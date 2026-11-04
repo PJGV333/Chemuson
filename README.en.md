@@ -116,7 +116,7 @@ On Windows activate `.venv\Scripts\activate`; with fish use `source .venv/bin/ac
 
 ChemUSON originates from the **Supramolecular Chemistry Group, University of Sonora (Mexico)**. The project seeks to make molecular representation and analysis more accessible for chemical education, research and communication, while retaining the central role of scientific judgment.
 
-**Authors:** Pedro Jancarlo Gomez Vega*, José Octavio Juárez Sánchez, Alondra Karolina Montaño Preciado, Ramón Moreno Corral, Felipe Medrano Valenzuela, David Octavio Corona Martínez, Karen L. Ochoa Lara*, and Jesús David Albino-Espíndola.
+**Authors:** Pedro Jancarlo Gomez Vega*, José Octavio Juárez Sánchez, Alondra Karolina Montaño Preciado, Jesús David Albino-Espíndola, Ramón Moreno Corral, David Octavio Corona Martínez, Karen L. Ochoa Lara*.
 
 \* Corresponding authors.
 
