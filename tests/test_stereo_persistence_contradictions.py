@@ -145,3 +145,97 @@ def test_contradiction_dialog_buttons() -> None:
     assert choice["value"] == "reflect"
     buttons[1].click()  # Conservar dibujo y recalcular
     assert choice["value"] == "recalculate"
+
+# ---------------------------------------------------------------------------
+# Corrección 4: el documento queda modificado si hubo resolución.
+# ---------------------------------------------------------------------------
+
+
+def _stub_file_context(canvas, tabs=None):
+    from types import SimpleNamespace
+
+    tab_manager = SimpleNamespace(
+        set_canvas_file_path=lambda c, p: None,
+        discard_canvas=lambda c: None,
+        autosave_manager_for=lambda c: None,
+    )
+    context = SimpleNamespace(
+        parent=None,
+        canvas=canvas,
+        tabs=tabs if tabs is not None else SimpleNamespace(
+            setCurrentWidget=lambda w: None, count=lambda: 1
+        ),
+        tab_manager=tab_manager,
+        create_document_tab=lambda make_current=True: canvas,
+        apply_toolbar_defaults=lambda c: None,
+        set_active_canvas=lambda c: None,
+        before_canvas_discard=lambda c: None,
+        add_recent_file=lambda p: None,
+        refresh_recent_menu=lambda: None,
+        update_total_charge_indicator=lambda: None,
+        show_status=lambda m: None,
+    )
+    return context
+
+
+def test_open_file_path_leaves_document_dirty_after_resolution(monkeypatch) -> None:
+    """Con resolución (reflejar/recalcular), open_file_path NO marca clean."""
+    from chemuson.gui.controllers import file_controller as fc_module
+    from chemuson.gui.controllers.file_controller import FileController
+
+    monkeypatch.setattr(
+        fc_module, "present_stereo_contradictions", lambda *args, **kwargs: "reflect"
+    )
+    canvas = ChemusonCanvas()
+    context = _stub_file_context(canvas)
+    FileController().open_file_path(context, str(BETA4_DICHLOROBUTANE))
+    assert canvas.undo_stack.index() >= 1
+    assert not canvas.undo_stack.isClean(), (
+        "hubo resolución: el documento debe quedar modificado"
+    )
+
+
+def test_open_file_path_defer_keeps_document_clean(monkeypatch) -> None:
+    """Sin resolución («Decidir después»), el documento queda clean."""
+    from chemuson.gui.controllers import file_controller as fc_module
+    from chemuson.gui.controllers.file_controller import FileController
+
+    monkeypatch.setattr(
+        fc_module, "present_stereo_contradictions", lambda *args, **kwargs: "defer"
+    )
+    canvas = ChemusonCanvas()
+    context = _stub_file_context(canvas)
+    FileController().open_file_path(context, str(BETA4_DICHLOROBUTANE))
+    assert canvas.undo_stack.isClean()
+
+
+def test_recovery_leaves_document_dirty_after_resolution(monkeypatch) -> None:
+    """La recuperación de sesiones también deja el documento modificado."""
+    from types import SimpleNamespace
+
+    from chemuson.gui.controllers import recovery_controller as rc_module
+    from chemuson.gui.controllers.recovery_controller import RecoveryController
+
+    monkeypatch.setattr(
+        rc_module, "present_stereo_contradictions", lambda *args, **kwargs: "recalculate"
+    )
+    canvas = ChemusonCanvas()
+    window = SimpleNamespace(
+        _create_document_tab=lambda make_current=True: canvas,
+        _apply_toolbar_defaults_to_canvas=lambda c: None,
+        tabs=SimpleNamespace(setCurrentWidget=lambda w: None, count=lambda: 1),
+        _set_canvas_file_path=lambda c, p: None,
+        _set_active_canvas=lambda c: None,
+        _update_total_charge_indicator=lambda: None,
+    )
+    ok = RecoveryController().open_autosave_document(window, str(BETA4_DICHLOROBUTANE))
+    assert ok
+    assert not canvas.undo_stack.isClean()
+
+
+def test_manifest_has_stable_prompt_test_ids() -> None:
+    """Los node IDs del test de prompt inválido son estables (ids= explícitos)."""
+    manifest = Path(__file__).parent.parent / "tests" / "ci" / "expected_pytest_nodeids.txt"
+    content = manifest.read_text(encoding="utf-8")
+    assert "test_invalid_prompt_is_rejected_before_provider_call[empty_prompt]" in content
+    assert "test_invalid_prompt_is_rejected_before_provider_call[request_too_large]" in content

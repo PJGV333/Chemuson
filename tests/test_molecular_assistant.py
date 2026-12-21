@@ -331,6 +331,9 @@ def test_model_content_limit_is_checked_before_json_parsing(monkeypatch):
 @pytest.mark.parametrize(
     ("description", "reason"),
     [(" \n\t", "empty_prompt"), ("x" * (MAX_PROMPT_BYTES + 1), "request_too_large")],
+    # IDs explícitos: el identificador automático de pytest depende de la
+    # versión (escapa espacios de otra forma) y rompería el manifiesto CI.
+    ids=["empty_prompt", "request_too_large"],
 )
 def test_invalid_prompt_is_rejected_before_provider_call(description, reason):
     provider = FakeProvider()

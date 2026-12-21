@@ -42,8 +42,14 @@ class FileWorkflowContext:
 class FileController:
     """Flujos de archivo desacoplados de `ChemusonWindow`."""
 
-    def load_file_into_canvas(self, filepath: str, canvas: ChemusonCanvas) -> None:
-        """Carga un archivo químico dentro de un canvas específico."""
+    def load_file_into_canvas(self, filepath: str, canvas: ChemusonCanvas) -> bool:
+        """Carga un archivo químico dentro de un canvas específico.
+
+        Returns:
+            True si se aplicó una resolución de contradicción estereoquímica
+            (el documento queda modificado; el llamador no debe marcarlo
+            limpio).
+        """
         if filepath.lower().endswith(".sdf"):
             raise ValueError("SDF multi-registro no está soportado; abre un archivo MOL (.mol).")
         if filepath.lower().endswith(".cmsn"):
@@ -56,8 +62,8 @@ class FileController:
                 choice = present_stereo_contradictions(
                     canvas.window(), canvas, contradictions
                 )
-                apply_stereo_resolution(canvas, contradictions, choice)
-            return
+                return apply_stereo_resolution(canvas, contradictions, choice)
+            return False
 
         with open(filepath, "r", encoding="utf-8") as fh:
             text = fh.read()
@@ -84,8 +90,11 @@ class FileController:
         canvas = context.create_document_tab(True)
         context.apply_toolbar_defaults(canvas)
         try:
-            self.load_file_into_canvas(filepath, canvas)
-            canvas.undo_stack.setClean()
+            resolved = self.load_file_into_canvas(filepath, canvas)
+            if not resolved:
+                # Con resolución de contradicciones el documento queda
+                # modificado (hay un comando deshacible pendiente).
+                canvas.undo_stack.setClean()
             context.tab_manager.set_canvas_file_path(canvas, filepath)
             context.tabs.setCurrentWidget(canvas)
             context.set_active_canvas(canvas)

@@ -49,12 +49,16 @@ class RecoveryController:
         try:
             contradictions = PersistenceManager.load_from_file(autosave_path, canvas)
             register_load_contradictions(canvas, contradictions)
+            resolved = False
             if contradictions:
                 # Recuperación de sesión: misma verificación no destructiva que
                 # al abrir un .cmsn (OpenSpec fix-stereo-consistency-followup).
                 choice = present_stereo_contradictions(window, canvas, contradictions)
-                apply_stereo_resolution(canvas, contradictions, choice)
-            canvas.undo_stack.setClean()
+                resolved = apply_stereo_resolution(canvas, contradictions, choice)
+            if not resolved:
+                # Con resolución el documento queda modificado (hay un comando
+                # deshacible pendiente).
+                canvas.undo_stack.setClean()
             window._set_canvas_file_path(canvas, original_path)
             window.tabs.setCurrentWidget(canvas)
             window._set_active_canvas(canvas)
