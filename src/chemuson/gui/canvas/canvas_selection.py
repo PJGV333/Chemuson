@@ -40,6 +40,7 @@ from chemuson.gui.commands import (
     ChangeCanvasOpacityCommand,
     ChangeCoordinationSphereStyleCommand,
     DeleteSelectionCommand,
+    FlipSelectionCommand,
     MoveArrowItemsCommand,
     MoveAtomsCommand,
     MoveTextItemsCommand,
@@ -4949,75 +4950,112 @@ class CanvasSelectionMixin:
              self._update_selection_overlay()
 
     def flip_selection_horizontal(self) -> None:
-        """Método auxiliar para flip selection horizontal.
+        """Giro 180° fuera del plano (espejo horizontal) de la selección.
 
-        Returns:
-            Resultado de la operación o None.
-
-        Side Effects:
-            Puede modificar el estado interno o la escena.
+        Refleja coordenadas e intercambia cuña/rayado y UP/DOWN de los enlaces
+        completamente seleccionados, en una sola acción de undo; así R/S y E/Z se
+        conservan (OpenSpec fix-stereo-consistency-followup, punto 4).
         """
-        if not self._selected_atom_ids_for_transform() and not self._selected_text_items():
-            return
-        bbox = self._selected_items_bbox()
-        if bbox is None:
-            return
-        cx = bbox.center().x()
-        
-        # Atoms
-        atom_ids = self._selected_atom_ids_for_transform()
-        # ... existing atom flip logic ...
-        if atom_ids:
-            before = {
-                atom_id: (self.model.get_atom(atom_id).x, self.model.get_atom(atom_id).y)
-                for atom_id in atom_ids
-                if atom_id in self.model.atoms
-            }
-            after = {
-                atom_id: (cx - (x0 - cx), y0)
-                for atom_id, (x0, y0) in before.items()
-            }
-            cmd = MoveAtomsCommand(self.model, self, before, after)
-            self.undo_stack.push(cmd)
-            
-        # Text Items
-        # Flip position relative to cx
-        for item in self._selected_text_items():
-            # Flip center X
-            br = item.sceneBoundingRect()
-            center = br.center()
-            new_cx = cx - (center.x() - cx)
-            # Move
-            item.moveBy(new_cx - center.x(), 0)
-            # Potentially flip content? Usually text isn't mirrored.
-            
-        self._update_selection_overlay()
+        self._flip_selection(axis="horizontal")
 
     def flip_selection_vertical(self) -> None:
-        """Método auxiliar para flip selection vertical.
+        """Giro 180° fuera del plano (espejo vertical) de la selección."""
+        self._flip_selection(axis="vertical")
 
-        Returns:
-            Resultado de la operación o None.
-
-        Side Effects:
-            Puede modificar el estado interno o la escena.
+    def _flip_selection(self, *, axis: str) -> None:
+        """Aplica el giro 180° según el eje; bloquea si un enlace con cuña
+        cruza el límite de la selección (no puede conservarse la configuración).
         """
-        if not self._selected_atom_ids_for_transform() and not self._selected_text_items():
+        from chemuson.gui.commands._shared import (
+            flip_directional_stereo,
+        )
+
+        atom_ids = self._selected_atom_ids_for_transform()
+        text_items = self._selected_text_items()
+        if not atom_ids and not text_items:
             return
         bbox = self._selected_items_bbox()
-        if bbox is None:
+
+        before_positions: dict = {}
+        for atom_id in atom_ids:
+            if atom_id not in self.model.atoms:
+                continue
+            atom = self.model.get_atom(atom_id)
+            before_positions[atom_id] = (atom.x, atom.y)
+
+        # El eje del giro sale del bbox visual de la selección; cuando los
+        # ítems no aportan límites válidos (p. ej. carbonos implícitos sin
+        # etiqueta), se usa el centroide de las posiciones seleccionadas para
+        # que la selección parcial siga siendo operable.
+        if bbox is not None:
+            center_x = bbox.center().x()
+            center_y = bbox.center().y()
+        elif before_positions:
+            center_x = sum(x for x, _ in before_positions.values()) / len(before_positions)
+            center_y = sum(y for _, y in before_positions.values()) / len(before_positions)
+        else:
             return
-        cy = bbox.center().y()
-        atom_ids = self._selected_atom_ids_for_transform()
-        before = {
-            atom_id: (self.model.get_atom(atom_id).x, self.model.get_atom(atom_id).y)
-            for atom_id in atom_ids
-            if atom_id in self.model.atoms
-        }
-        after = {
-            atom_id: (x0, cy - (y0 - cy))
-            for atom_id, (x0, y0) in before.items()
-        }
-        cmd = MoveAtomsCommand(self.model, self, before, after)
-        self.undo_stack.push(cmd)
+
+        after_positions: dict = {}
+        for atom_id, (x, y) in before_positions.items():
+            if axis == "horizontal":
+                after_positions[atom_id] = (2.0 * center_x - x, y)
+            else:
+                after_positions[atom_id] = (x, 2.0 * center_y - y)
+
+        selected = set(after_positions)
+
+        def _directional(bond) -> bool:
+            style = getattr(bond.style, "value", bond.style)
+            stereo = getattr(bond.stereo, "value", bond.stereo)
+            return style in ("wedge", "hashed") or stereo in ("up", "down")
+
+        bond_changes = []
+        for bond in self.model.bonds.values():
+            directional = _directional(bond)
+            inside = bond.a1_id in selected and bond.a2_id in selected
+            crosses = (bond.a1_id in selected) != (bond.a2_id in selected)
+            if inside and directional:
+                new_style, new_stereo = flip_directional_stereo(
+                    bond.style, bond.stereo
+                )
+                bond_changes.append(
+                    (bond.id, bond.style, bond.stereo, new_style, new_stereo)
+                )
+            elif crosses and directional:
+                # Un extremo se mueve y el otro no: la cuña perdería su
+                # significado y la configuración no podría conservarse.
+                self._show_status_message(
+                    "Giro 180° no aplicado: la selección incluye un enlace con "
+                    "cuña/rayado que cruza el límite de la selección."
+                )
+                return
+
+        text_before: dict = {}
+        text_after: dict = {}
+        for item in text_items:
+            br = item.sceneBoundingRect()
+            item_center = br.center()
+            pos = item.pos()
+            text_before[item] = (QPointF(pos), item.rotation())
+            if axis == "horizontal":
+                new_cx = 2.0 * center_x - item_center.x()
+                text_after[item] = (QPointF(new_cx, pos.y()), item.rotation())
+            else:
+                new_cy = 2.0 * center_y - item_center.y()
+                text_after[item] = (QPointF(pos.x(), new_cy), item.rotation())
+
+        if not after_positions and not text_after:
+            return
+        self.undo_stack.push(
+            FlipSelectionCommand(
+                self.model,
+                self,
+                before_positions=before_positions,
+                after_positions=after_positions,
+                bond_changes=bond_changes,
+                text_before=text_before,
+                text_after=text_after,
+            )
+        )
         self._update_selection_overlay()

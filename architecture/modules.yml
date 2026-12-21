@@ -946,6 +946,7 @@ modules:
   - SetGeometry3DCommand
   - DeleteSelectionCommand
   - RecalculateStereoDescriptorsCommand
+  - FlipSelectionCommand
   responsibility: 'Comandos undo/redo para el canvas: operaciones atómicas sobre átomos,
     enlaces, texto y diagramas.'
   risk_level: medium

@@ -73,6 +73,7 @@ from .transform_commands import (
     DeleteSelectionCommand,
     SetGeometry3DCommand,
     RecalculateStereoDescriptorsCommand,
+    FlipSelectionCommand,
 )
 
 __all__ = [
@@ -129,4 +130,5 @@ __all__ = [
     "DeleteSelectionCommand",
     "SetGeometry3DCommand",
     "RecalculateStereoDescriptorsCommand",
+    "FlipSelectionCommand",
 ]

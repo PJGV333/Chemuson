@@ -12,7 +12,7 @@ from typing import Callable, Optional
 from PyQt6.QtCore import QPointF
 from PyQt6.QtGui import QUndoStack
 
-from chemuson.core.model import BondStyle, MolGraph, bond_is_structural
+from chemuson.core.model import BondStereo, BondStyle, MolGraph, bond_is_structural
 from chemuson.gui.geom import angle_deg, angle_distance_deg, endpoint_from_angle_len
 
 _IMPLICIT_ELEMENTS = {"C"}
@@ -263,3 +263,27 @@ class StereoSyncUndoStack(QUndoStack):
 
 
 __all__ = [name for name in globals() if not name.startswith("__")]
+
+
+def flip_directional_stereo(style, stereo):
+    """Intercambia WEDGE↔HASHED y UP↔DOWN para un giro 180° fuera del plano.
+
+    WAVY/EITHER y los estilos sin dirección (PLAIN, BOLD, FLEX, …) no cambian.
+    Devuelve `(new_style, new_stereo)` conservando los enums originales cuando
+    no hay nada que intercambiar.
+    """
+    style_value = getattr(style, "value", style)
+    stereo_value = getattr(stereo, "value", stereo)
+    if style_value == "wedge":
+        new_style = BondStyle.HASHED
+    elif style_value == "hashed":
+        new_style = BondStyle.WEDGE
+    else:
+        new_style = style
+    if stereo_value == "up":
+        new_stereo = BondStereo.DOWN
+    elif stereo_value == "down":
+        new_stereo = BondStereo.UP
+    else:
+        new_stereo = stereo
+    return new_style, new_stereo

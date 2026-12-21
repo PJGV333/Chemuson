@@ -619,3 +619,72 @@ class RecalculateStereoDescriptorsCommand(QUndoCommand):
 
     def _refresh_view(self) -> None:
         _validate_view_structure(self._view)
+
+
+class FlipSelectionCommand(QUndoCommand):
+    """Giro 180° fuera del plano de la selección en una sola acción de undo.
+
+    Refleja las coordenadas de los átomos y de los textos, e intercambia
+    WEDGE↔HASHED y UP↔DOWN de los enlaces cuyo par de extremos queda dentro
+    de la selección (WAVY/EITHER y los estilos sin dirección no cambian).
+    Así la configuración R/S y E/Z se conserva: dos giros iguales restauran
+    el original.
+
+    `bond_changes` lleva tuplas `(bond_id, old_style, old_stereo, new_style,
+    new_stereo)`; `text_before`/`text_after` mapean ítems de texto a
+    `(QPointF, rotation)`.
+    """
+
+    def __init__(
+        self,
+        model: MolGraph,
+        view,
+        *,
+        before_positions: Dict[int, Tuple[float, float]],
+        after_positions: Dict[int, Tuple[float, float]],
+        bond_changes: list,
+        text_before: Optional[Dict] = None,
+        text_after: Optional[Dict] = None,
+        text: str = "Flip selection 180°",
+    ) -> None:
+        super().__init__(text)
+        self._model = model
+        self._view = view
+        self._before_positions = dict(before_positions)
+        self._after_positions = dict(after_positions)
+        self._bond_changes = list(bond_changes)
+        self._text_before = dict(text_before or {})
+        self._text_after = dict(text_after or {})
+
+    def redo(self) -> None:
+        changes = [
+            (bond_id, new_style, new_stereo)
+            for bond_id, _old_style, _old_stereo, new_style, new_stereo
+            in self._bond_changes
+        ]
+        self._apply(self._after_positions, changes, self._text_after)
+
+    def undo(self) -> None:
+        changes = [
+            (bond_id, old_style, old_stereo)
+            for bond_id, old_style, old_stereo, _new_style, _new_stereo
+            in self._bond_changes
+        ]
+        self._apply(self._before_positions, changes, self._text_before)
+
+    def _apply(self, positions, bond_changes, text_changes) -> None:
+        """`bond_changes`: `(bond_id, style, stereo)` a aplicar."""
+        for atom_id, (x, y) in positions.items():
+            self._model.update_atom_position(atom_id, x, y)
+            self._view.update_atom_item(atom_id, x, y)
+        for bond_id, style, stereo in bond_changes:
+            self._model.update_bond(bond_id, style=style, stereo=stereo)
+            self._view.update_bond_item(bond_id)
+        for item, (pos, rotation) in text_changes.items():
+            item.setPos(pos)
+            item.setRotation(rotation)
+        self._view.update_bond_items_for_atoms(set(positions.keys()))
+        if hasattr(self._view, "recompute_numbering"):
+            self._view.recompute_numbering()
+        self._view._update_selection_overlay()
+        _validate_view_structure(self._view)
