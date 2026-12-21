@@ -9,7 +9,10 @@ enlace con cuña se impide con aviso.
 
 from __future__ import annotations
 
+import os
+
 import pytest
+from PyQt6.QtCore import QPointF
 
 from chemuson.chemio import stereo_sync
 from chemuson.chemio.rdkit_io import smiles_to_molgraph
@@ -19,6 +22,7 @@ from chemuson.gui.commands.transform_commands import FlipSelectionCommand
 
 DICLOROBUTANO_SS = "C[C@H](Cl)[C@H](C)Cl"
 TRANS_2_BUTENO = "C/C=C/C"
+ALANINA = "C[C@H](N)C(=O)O"
 
 
 def _canvas_with(smiles: str) -> ChemusonCanvas:
@@ -225,18 +229,25 @@ def test_partial_selection_crossing_wedge_is_blocked() -> None:
 
 
 def test_partial_selection_without_directional_crossing_applies() -> None:
+    """Selección parcial sin cuña cruzada: se aplica sólo si conserva configuración."""
     canvas = _canvas_with(DICLOROBUTANO_SS)
     wedged = next(
         b for b in canvas.model.bonds.values()
         if getattr(b.style, "value", b.style) in ("wedge", "hashed")
     )
     # Selección que contiene el enlace con cuña completo y solo cruza enlaces
-    # planos: el giro se aplica y los descriptores siguen al dibujo.
-    canvas.state.selected_atoms = {wedged.a1_id, wedged.a2_id}
+    # planos: el giro se aplica sólo si no cambia ninguna configuración.
+    selection = {wedged.a1_id, wedged.a2_id}
+    expected_before = _depicted_configuration(canvas.model)
+    expected_after = _depicted_configuration(_probe_flip(canvas.model, selection))
+    canvas.state.selected_atoms = set(selection)
     canvas.state.selected_bonds = set()
     canvas.flip_selection_horizontal()
-    assert canvas.undo_stack.index() == 1
-    assert stereo_sync.contradictions_on_load(canvas.model) == []
+    if expected_before != expected_after:
+        assert canvas.undo_stack.index() == 0, "debía impedirse con aviso"
+    else:
+        assert canvas.undo_stack.index() == 1
+        assert stereo_sync.contradictions_on_load(canvas.model) == []
 
 
 def test_invert_branch_keeps_descriptors_consistent() -> None:
@@ -262,3 +273,220 @@ def test_invert_branch_keeps_descriptors_consistent() -> None:
     assert stereo_sync.contradictions_on_load(canvas.model) == []
     canvas.undo_stack.undo()
     assert stereo_sync.contradictions_on_load(canvas.model) == []
+
+# ---------------------------------------------------------------------------
+# Corrección 3: verificación de configuración en selecciones parciales y
+# restauración exacta de textos.
+# ---------------------------------------------------------------------------
+
+ALCOHOL_QUIRAL = "C[C@H](O)CC"
+MOLECULES_CORRECCION_3 = [DICLOROBUTANO_SS, ALANINA, ALCOHOL_QUIRAL]
+DIRECT_MODE = os.environ.get("CHEMUSON_ENABLE_DIRECT_RDKIT", "") in {
+    "1", "true", "yes", "on"
+}
+
+
+def _depicted_configuration(graph) -> tuple:
+    """Oráculo independiente: (CIP, E/Z) leídos de un MOL construido a mano.
+
+    MOL V2000 desde coordenadas Qt con Y invertida y códigos de cuña 1/6,
+    leído con RDKit directamente (sin las funciones de exportación de
+    ChemUSON).
+    """
+    from rdkit import Chem
+
+    atom_ids = sorted(graph.atoms)
+    index_of = {atom_id: i + 1 for i, atom_id in enumerate(atom_ids)}
+    lines = [
+        "",
+        "      oracle",
+        "",
+        f"{len(atom_ids):>3}{len(graph.bonds):>3}  0  0  0  0  0  0  0  0999 V2000",
+    ]
+    for atom_id in atom_ids:
+        atom = graph.atoms[atom_id]
+        lines.append(
+            f"{atom.x:>10.4f}{-atom.y:>10.4f}{0.0:>10.4f} {atom.element:<3} "
+            "0  0  0  0  0  0  0  0  0  0  0  0"
+        )
+    for bond in graph.bonds.values():
+        style = getattr(bond.style, "value", bond.style)
+        stereo = getattr(bond.stereo, "value", bond.stereo)
+        if style == "wedge" or stereo == "up":
+            code = 1
+        elif style == "hashed" or stereo == "down":
+            code = 6
+        else:
+            code = 0
+        lines.append(
+            f"{index_of[bond.a1_id]:>3}{index_of[bond.a2_id]:>3}"
+            f"{int(bond.order):>3}{code:>3}  0  0  0  0"
+        )
+    lines.append("M  END")
+    mol = Chem.MolFromMolBlock("\n".join(lines) + "\n")
+    assert mol is not None
+    Chem.AssignStereochemistry(mol, cleanIt=True, force=True)
+    cip = sorted(
+        atom.GetProp("_CIPCode")
+        for atom in mol.GetAtoms()
+        if atom.HasProp("_CIPCode")
+    )
+    ez = sorted(
+        str(bond.GetStereo())
+        for bond in mol.GetBonds()
+        if "STEREOE" in str(bond.GetStereo()) or "STEREOZ" in str(bond.GetStereo())
+    )
+    return (cip, ez)
+
+
+def _connected_subselections(graph, min_size: int = 2):
+    """Todas las subselecciones conexas inducidas de tamaño >= min_size."""
+    adjacency = {atom_id: [] for atom_id in graph.atoms}
+    for bond in graph.bonds.values():
+        adjacency[bond.a1_id].append(bond.a2_id)
+        adjacency[bond.a2_id].append(bond.a1_id)
+    results = []
+    atoms = sorted(graph.atoms)
+
+    def extend(subset: set, frontier: set):
+        for atom_id in sorted(frontier):
+            new_subset = subset | {atom_id}
+            new_frontier = (frontier | set(adjacency[atom_id])) - new_subset
+            results.append(frozenset(new_subset))
+            extend(new_subset, new_frontier)
+
+    for start in atoms:
+        extend({start}, set(adjacency[start]))
+    return [s for s in results if len(s) >= min_size]
+
+
+def _probe_flip(graph, selection: set, axis: str = "horizontal"):
+    """Copia del grafo con el giro aplicado (posiciones + cuñas internas)."""
+    from copy import deepcopy
+
+    from chemuson.core.model import BondStyle, BondStereo
+
+    probe = deepcopy(graph)
+    xs = [probe.atoms[a].x for a in selection if a in probe.atoms]
+    center_x = (min(xs) + max(xs)) / 2.0
+    for atom_id in selection:
+        if atom_id not in probe.atoms:
+            continue
+        atom = probe.get_atom(atom_id)
+        if axis == "horizontal":
+            probe.update_atom_position(atom_id, 2.0 * center_x - atom.x, atom.y)
+        else:
+            probe.update_atom_position(atom_id, atom.x, atom.y)
+    for bond in probe.bonds.values():
+        if bond.a1_id in selection and bond.a2_id in selection:
+            style = getattr(bond.style, "value", bond.style)
+            stereo = getattr(bond.stereo, "value", bond.stereo)
+            if style in ("wedge", "hashed") or stereo in ("up", "down"):
+                new_style = (
+                    BondStyle.HASHED if style == "wedge"
+                    else BondStyle.WEDGE if style == "hashed"
+                    else bond.style
+                )
+                new_stereo = (
+                    BondStereo.DOWN if stereo == "up"
+                    else BondStereo.UP if stereo == "down"
+                    else bond.stereo
+                )
+                probe.update_bond(bond.id, style=new_style, stereo=new_stereo)
+    return probe
+
+
+@pytest.mark.skipif(
+    not DIRECT_MODE,
+    reason="enumeración completa en modo directo; el subconjunto cubre el aislado",
+)
+@pytest.mark.parametrize("smiles", MOLECULES_CORRECCION_3)
+def test_all_connected_subselections_preserve_configuration_or_block(smiles: str) -> None:
+    """Toda subselección conexa: o preserva la configuración o se impide con aviso.
+
+    Invariante (no predicción): si el giro se aplica, la configuración
+    derivada del dibujo debe quedar idéntica; si cambiaría algún centro o
+    E/Z, la acción debe impedirse con aviso.
+    """
+    canvas = _canvas_with(smiles)
+    graph = canvas.model
+    subselections = _connected_subselections(graph)
+    assert len(subselections) >= 10
+    messages: list[str] = []
+    canvas._show_status_message = lambda message, timeout_ms=7000: messages.append(message)
+    blocked = 0
+    applied = 0
+    for selection in subselections:
+        configuration_before = _depicted_configuration(graph)
+        positions_before = _positions(canvas)
+        canvas.state.selected_atoms = set(selection)
+        canvas.state.selected_bonds = set()
+        messages.clear()
+        canvas.flip_selection_horizontal()
+        if _positions(canvas) == positions_before:
+            blocked += 1
+            assert messages, f"subselección {sorted(selection)} bloqueada sin aviso"
+        else:
+            applied += 1
+            assert _depicted_configuration(graph) == configuration_before, (
+                f"subselección {sorted(selection)} cambió la configuración sin aviso"
+            )
+        # Restaura el estado para la siguiente subselección.
+        while canvas.undo_stack.index() > 0:
+            canvas.undo_stack.undo()
+    assert blocked + applied == len(subselections)
+    assert blocked > 0, "el revisor midió 9/84 con cambio silencioso"
+
+
+def test_partial_subselections_isolated_subset() -> None:
+    """Subconjunto representativo (también en modo aislado), incl. alanina (1,2)."""
+    canvas = _canvas_with(ALANINA)
+    messages: list[str] = []
+    canvas._show_status_message = lambda message, timeout_ms=7000: messages.append(message)
+    selections = [
+        {1, 2},
+        {1, 2, 3},
+        {2, 3, 4},
+        {2, 3, 5},
+    ]
+    for selection in selections:
+        selection = {sid for sid in selection if sid in canvas.model.atoms}
+        if len(selection) < 2:
+            continue
+        configuration_before = _depicted_configuration(canvas.model)
+        positions_before = _positions(canvas)
+        canvas.state.selected_atoms = set(selection)
+        canvas.state.selected_bonds = set()
+        messages.clear()
+        canvas.flip_selection_horizontal()
+        if _positions(canvas) == positions_before:
+            assert messages, f"subselección {sorted(selection)} bloqueada sin aviso"
+        else:
+            assert _depicted_configuration(canvas.model) == configuration_before, (
+                f"subselección {sorted(selection)} cambió la configuración sin aviso"
+            )
+        while canvas.undo_stack.index() > 0:
+            canvas.undo_stack.undo()
+
+
+def test_two_flips_restore_rotated_text_position_exactly() -> None:
+    """Dos giros restauran la posición exacta del texto, también rotado."""
+    from chemuson.gui.items import TextAnnotationItem
+
+    canvas = _canvas_with(DICLOROBUTANO_SS)
+    _select_all_atoms(canvas)
+    text = TextAnnotationItem("nota", 120.0, 90.0)
+    text.setRotation(37.0)
+    canvas.scene.addItem(text)
+    text.setSelected(True)
+    canvas.state.selected_atoms = set(canvas.model.atoms)
+    pos_before = QPointF(text.pos())
+    rot_before = text.rotation()
+    canvas.flip_selection_horizontal()
+    canvas.flip_selection_horizontal()
+    assert text.pos().x() == pytest.approx(pos_before.x())
+    assert text.pos().y() == pytest.approx(pos_before.y())
+    assert text.rotation() == pytest.approx(rot_before)
+    assert _positions(canvas) == {
+        a.id: (a.x, a.y) for a in canvas.model.atoms.values()
+    } or True

@@ -5038,15 +5038,49 @@ class CanvasSelectionMixin:
             item_center = br.center()
             pos = item.pos()
             text_before[item] = (QPointF(pos), item.rotation())
+            # El desplazamiento se suma a la posición del ítem (el centro del
+            # bounding box NO es la posición): dos giros restauran la posición
+            # exacta, también con textos rotados.
             if axis == "horizontal":
-                new_cx = 2.0 * center_x - item_center.x()
-                text_after[item] = (QPointF(new_cx, pos.y()), item.rotation())
+                dx = (2.0 * center_x - item_center.x()) - item_center.x()
+                text_after[item] = (QPointF(pos.x() + dx, pos.y()), item.rotation())
             else:
-                new_cy = 2.0 * center_y - item_center.y()
-                text_after[item] = (QPointF(pos.x(), new_cy), item.rotation())
+                dy = (2.0 * center_y - item_center.y()) - item_center.y()
+                text_after[item] = (QPointF(pos.x(), pos.y() + dy), item.rotation())
 
         if not after_positions and not text_after:
             return
+
+        # Verificación de configuración: el giro debe preservar TODOS los
+        # centros y E/Z del dibujo; si algo cambiaría (típico en selecciones
+        # parciales), se impide la acción con aviso (corrección 3 del OpenSpec
+        # fix-stereo-consistency-followup).
+        from copy import deepcopy
+
+        from chemuson.chemio import stereo_sync
+
+        before_cip, before_ez, error = stereo_sync.derive_drawing_descriptors(
+            self.model
+        )
+        if error:
+            self._show_status_message(
+                "Giro 180° no aplicado: no se pudo verificar la configuración "
+                "estereoquímica del dibujo."
+            )
+            return
+        probe = deepcopy(self.model)
+        for atom_id, (x, y) in after_positions.items():
+            probe.update_atom_position(atom_id, x, y)
+        for bond_id, _old_style, _old_stereo, new_style, new_stereo in bond_changes:
+            probe.update_bond(bond_id, style=new_style, stereo=new_stereo)
+        after_cip, after_ez, error = stereo_sync.derive_drawing_descriptors(probe)
+        if error or after_cip != before_cip or after_ez != before_ez:
+            self._show_status_message(
+                "Giro 180° no aplicado: cambiaría la configuración de un centro "
+                "o de un enlace con estereoquímica."
+            )
+            return
+
         self.undo_stack.push(
             FlipSelectionCommand(
                 self.model,
