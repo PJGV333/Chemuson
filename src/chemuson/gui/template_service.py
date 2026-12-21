@@ -241,3 +241,30 @@ def merge_imported_library(
         existing_signatures.add(signature)
         added += 1
     return added
+
+
+def update_template_stereo(
+    data: dict[str, Any],
+    template_id: str,
+    *,
+    molblock: str,
+    smiles: str,
+) -> dict[str, Any]:
+    """Actualiza molblock/smiles de una plantilla y limpia su marca de revisión."""
+    target = str(template_id).strip()
+    for template in data.get("templates", []):
+        if str(template.get("id", "")).strip() == target:
+            template["molblock"] = str(molblock or "")
+            template["smiles"] = str(smiles or "")
+            template["stereo_review"] = False
+            return deepcopy(template)
+    raise ValueError("Plantilla no encontrada")
+
+
+def clear_stereo_review(data: dict[str, Any], template_id: str) -> None:
+    """Descarta la marca de revisión sin alterar el contenido químico."""
+    target = str(template_id).strip()
+    for template in data.get("templates", []):
+        if str(template.get("id", "")).strip() == target:
+            template["stereo_review"] = False
+            return

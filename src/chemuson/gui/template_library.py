@@ -18,6 +18,7 @@ from chemuson.gui.template_builtins import default_data as build_default_data
 from chemuson.gui.template_builtins import ring_graph, sync_builtin_templates
 from chemuson.gui.template_conversion import safe_smiles
 from chemuson.gui.template_repository import TemplateRepository
+from chemuson.gui.template_stereo_migration import flag_legacy_stereo_templates
 from chemuson.gui.template_store import (
     clean_name,
     default_config_dir,
@@ -27,7 +28,7 @@ from chemuson.gui.template_store import (
 )
 
 
-LIBRARY_VERSION = 1
+LIBRARY_VERSION = 2
 DEFAULT_CATEGORY_USER = "Usuario"
 
 
@@ -88,6 +89,7 @@ class TemplateLibrary:
             default_category_user=DEFAULT_CATEGORY_USER,
             clean_name_fn=_clean_name,
             normalize_molblock_header_fn=normalize_molblock_header,
+            stereo_migration_fn=flag_legacy_stereo_templates,
         )
         self._chem_adapter = TemplateChemAdapter(
             molgraph_to_molfile_fn=molgraph_to_molfile,
@@ -225,3 +227,45 @@ class TemplateLibrary:
             merge=merge,
             clean_name_fn=_clean_name,
         )
+
+    # --- Revisión estereoquímica de plantillas beta.4 (punto 2) ---
+
+    def templates_needing_review(self) -> list[dict[str, Any]]:
+        """Plantillas marcadas `stereo_review` pendientes de decisión."""
+        return [
+            template
+            for template in self._repository.list_templates()
+            if template.get("stereo_review")
+        ]
+
+    def flip_template_stereo(self, template_id: str) -> bool:
+        """Opción «reflejar": invierte la Y del molblock y recalcula el SMILES.
+
+        No toca las cuñas (los códigos de enlace se conservan) y limpia la marca
+        de revisión. Devuelve False si la plantilla no tiene molblock V2000
+        reconocible.
+        """
+        from chemuson.gui.template_stereo_migration import (
+            flip_template_molblock_y,
+            template_flipped_smiles,
+        )
+
+        try:
+            template = self._repository.get_template(template_id)
+        except ValueError:
+            return False
+        molblock = str(template.get("molblock") or "")
+        if not molblock:
+            return False
+        flipped = flip_template_molblock_y(molblock)
+        if not flipped or flipped == molblock:
+            return False
+        smiles = template_flipped_smiles(flipped)
+        self._repository.update_template_stereo(
+            template_id, molblock=flipped, smiles=smiles
+        )
+        return True
+
+    def dismiss_stereo_review(self, template_id: str) -> None:
+        """Opción «conservar/omitir": descarta la marca sin tocar el contenido."""
+        self._repository.clear_stereo_review(template_id)

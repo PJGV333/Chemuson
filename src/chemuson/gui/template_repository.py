@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import shutil
 from pathlib import Path
 from typing import Any, Callable, Optional
 
@@ -23,6 +24,7 @@ class TemplateRepository:
         default_category_user: str,
         clean_name_fn: Callable[[str, str], str],
         normalize_molblock_header_fn: Callable[[str], str],
+        stereo_migration_fn: Optional[Callable[..., dict[str, Any]]] = None,
     ) -> None:
         self._path = Path(path)
         self._default_data_fn = default_data_fn
@@ -31,6 +33,7 @@ class TemplateRepository:
         self._default_category_user = default_category_user
         self._clean_name_fn = clean_name_fn
         self._normalize_molblock_header_fn = normalize_molblock_header_fn
+        self._stereo_migration_fn = stereo_migration_fn
         self._data: dict[str, Any] = {}
         self.load()
 
@@ -47,10 +50,43 @@ class TemplateRepository:
             with self._path.open("r", encoding="utf-8") as fh:
                 raw = json.load(fh)
             self._data = self._normalize_fn(raw)
+            self._run_stereo_migration(backup=True)
             self._sync_builtins_fn(self._data)
             self.save()
             return
         self._data = self._default_data_fn()
+        self.save()
+
+    def _run_stereo_migration(self, *, backup: bool) -> dict[str, Any]:
+        """Marca plantillas beta.4 con estereo para revisión (idempotente).
+
+        Con `backup=True` conserva una copia del archivo previo a la migración
+        (`*.pre-stereo-migration.bak`) antes de sobrescribirlo.
+        """
+        if self._stereo_migration_fn is None:
+            return {"changed": False, "flagged": []}
+        report = self._stereo_migration_fn(
+            self._data,
+            clean_name_fn=self._clean_name_fn,
+        )
+        if backup and report.get("flagged") and self._path.exists():
+            backup_path = self._path.with_name(
+                self._path.name + ".pre-stereo-migration.bak"
+            )
+            shutil.copy2(self._path, backup_path)
+        return report
+
+    def update_template_stereo(
+        self, template_id: str, *, molblock: str, smiles: str
+    ) -> dict[str, Any]:
+        template = template_service.update_template_stereo(
+            self._data, template_id, molblock=molblock, smiles=smiles
+        )
+        self.save()
+        return template
+
+    def clear_stereo_review(self, template_id: str) -> None:
+        template_service.clear_stereo_review(self._data, template_id)
         self.save()
 
     def save(self) -> None:
@@ -175,6 +211,18 @@ class TemplateRepository:
         with in_path.open("r", encoding="utf-8") as fh:
             raw = json.load(fh)
         imported = self._normalize_fn(raw)
+        # Bibliotecas exportadas por versiones antiguas reciben el mismo
+        # tratamiento de revisión estereoquímica que la carga local.
+        if self._stereo_migration_fn is not None:
+            report = self._stereo_migration_fn(
+                imported,
+                clean_name_fn=self._clean_name_fn,
+            )
+            if report.get("flagged") and self._path.exists():
+                backup_path = self._path.with_name(
+                    self._path.name + ".pre-stereo-migration.bak"
+                )
+                shutil.copy2(self._path, backup_path)
         if not merge:
             self._data = imported
             self.save()

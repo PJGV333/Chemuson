@@ -540,6 +540,7 @@ modules:
   - template_chem_adapter
   - template_conversion
   - template_library
+  - template_stereo_migration
   - toolbar
   - style
   - actions
@@ -621,6 +622,7 @@ modules:
   - src/chemuson/gui/template_conversion.py
   - src/chemuson/gui/template_library.py
   - src/chemuson/gui/template_repository.py
+  - src/chemuson/gui/template_stereo_migration.py
   - src/chemuson/gui/template_service.py
   - src/chemuson/gui/templates.py
   - src/chemuson/gui/projections/

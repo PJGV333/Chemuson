@@ -438,6 +438,7 @@ def assemble_application_shell(self) -> None:
     self._create_main_toolbar()
     self._sync_label_menu_state()
     self._template_browser.migrate_legacy_templates(self._template_browser_context())
+    self._template_browser.review_stereo_templates(self._template_browser_context())
     self._template_browser.refresh_template_views(self._template_browser_context())
 
     # === PALETA DE COMANDOS (Fase 6) ===

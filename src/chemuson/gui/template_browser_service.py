@@ -109,87 +109,188 @@ class TemplateBrowserService:
             if not graph.atoms:
                 context.preview_cache[template_id] = icon
                 return icon
-            # Fase 7: HiDPI sin artefactos. El pixmap se renderiza a
-            # ``(88×56) × dpr`` de píxeles físicos y se marca con
-            # ``setDevicePixelRatio`` para que la UI lo pinte a 88×56 lógicos
-            # nítido en pantallas de 125/150/200 %. El grafo químico (átomos,
-            # enlaces, posiciones relativas) NO se modifica: solo cambia la
-            # escala de render.
-            #
-            # Orden obligatorio (patrón de ``theme.icon_provider._render_svg``):
-            #   1. backing físico ``logical × dpr``;
-            #   2. el pixmap permanece con DPR = 1 durante el pintado;
-            #   3. las coordenadas lógicas se escalan a píxeles físicos;
-            #   4. ``painter.end()``;
-            #   5. solo entonces ``setDevicePixelRatio(dpr)``.
-            # Etiquetar el backing antes de pintar hace que QPainter interprete
-            # las coordenadas como lógicas y aplique el DPR una segunda vez
-            # (``dpr²``): la estructura sale sobredimensionada y recortada por
-            # los bordes (evidencia ``templates_after_200.png``).
-            logical_w, logical_h = 88, 56
-            dpr = self._device_pixel_ratio()
-            pixmap = QPixmap(max(1, int(round(logical_w * dpr))),
-                            max(1, int(round(logical_h * dpr))))
-            pixmap.fill(Qt.GlobalColor.transparent)
-            painter = QPainter(pixmap)
-            painter.scale(dpr, dpr)  # coordenadas lógicas -> píxeles físicos
-            painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
-
-            xs = [atom.x for atom in graph.atoms.values()]
-            ys = [atom.y for atom in graph.atoms.values()]
-            min_x, max_x = min(xs), max(xs)
-            min_y, max_y = min(ys), max(ys)
-            width = max(1.0, max_x - min_x)
-            height = max(1.0, max_y - min_y)
-            margin = 8.0
-            scale = min(
-                (logical_w - 2.0 * margin) / width,
-                (logical_h - 2.0 * margin) / height,
-            )
-
-            def map_point(x: float, y: float) -> tuple[float, float]:
-                sx = margin + (x - min_x) * scale
-                sy = margin + (max_y - y) * scale
-                return sx, sy
-
-            bond_pen = QPen(QColor("#222222"))
-            bond_pen.setWidth(2)
-            bond_pen.setCapStyle(Qt.PenCapStyle.RoundCap)
-            painter.setPen(bond_pen)
-            for bond in graph.bonds.values():
-                a1 = graph.get_atom(bond.a1_id)
-                a2 = graph.get_atom(bond.a2_id)
-                x1, y1 = map_point(a1.x, a1.y)
-                x2, y2 = map_point(a2.x, a2.y)
-                painter.drawLine(int(round(x1)), int(round(y1)), int(round(x2)), int(round(y2)))
-
-            color_map = {
-                "N": QColor("#2A56D1"),
-                "O": QColor("#D11E1E"),
-                "S": QColor("#D48400"),
-                "P": QColor("#E66A00"),
-                "Cl": QColor("#18B81F"),
-                "Br": QColor("#A04300"),
-                "I": QColor("#5E2A88"),
-            }
-            font = painter.font()
-            font.setPointSize(8)
-            painter.setFont(font)
-            for atom in graph.atoms.values():
-                if atom.element == "C":
-                    continue
-                x, y = map_point(atom.x, atom.y)
-                painter.setPen(color_map.get(atom.element, QColor("#1A1A1A")))
-                painter.drawText(int(round(x)) - 6, int(round(y)) + 4, atom.element)
-            painter.end()
-            # El DPR se asigna después del pintado: el tamaño lógico del
-            # backing queda en 88×56 y su contenido ya está en píxeles físicos.
-            pixmap.setDevicePixelRatio(dpr)
+            pixmap = self._render_template_pixmap(context, graph)
             icon = QIcon(pixmap)
         except Exception:
             icon = QIcon()
         context.preview_cache[template_id] = icon
         return icon
+
+    def _render_template_pixmap(self, context: TemplateBrowserContext, graph) -> QPixmap:
+        """Renderiza un grafo de plantilla como pixmap de previsualización.
+
+        Fase 7: HiDPI sin artefactos. El pixmap se renderiza a
+        ``(88×56) × dpr`` píxeles físicos y se marca con
+        ``setDevicePixelRatio`` para que la UI lo pinte a 88×56 lógicos
+        nítido en pantallas de 125/150/200 %. El grafo químico (átomos,
+        enlaces, posiciones relativas) NO se modifica: solo cambia la
+        escala de render.
+
+        Orden obligatorio (patrón de ``theme.icon_provider._render_svg``):
+          1. backing físico ``logical × dpr``;
+          2. ``painter.scale(dpr, dpr)`` con DPR = 1 durante el pintado;
+          3. dibujar;
+          4. ``painter.end()``;
+          5. ``setDevicePixelRatio(dpr)`` (nunca 4 y 5 al revés: el
+             contenido se dibujaría a escala dpr²).
+        """
+        logical_w, logical_h = 88, 56
+        dpr = self._device_pixel_ratio()
+        pixmap = QPixmap(max(1, int(round(logical_w * dpr))),
+                        max(1, int(round(logical_h * dpr))))
+        pixmap.fill(Qt.GlobalColor.transparent)
+        painter = QPainter(pixmap)
+        painter.scale(dpr, dpr)  # coordenadas lógicas -> píxeles físicos
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+
+        xs = [atom.x for atom in graph.atoms.values()]
+        ys = [atom.y for atom in graph.atoms.values()]
+        min_x, max_x = min(xs), max(xs)
+        min_y, max_y = min(ys), max(ys)
+        width = max(1.0, max_x - min_x)
+        height = max(1.0, max_y - min_y)
+        margin = 8.0
+        scale = min(
+            (logical_w - 2.0 * margin) / width,
+            (logical_h - 2.0 * margin) / height,
+        )
+
+        def map_point(x: float, y: float) -> tuple[float, float]:
+            sx = margin + (x - min_x) * scale
+            sy = margin + (max_y - y) * scale
+            return sx, sy
+
+        bond_pen = QPen(QColor("#222222"))
+        bond_pen.setWidth(2)
+        bond_pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+        painter.setPen(bond_pen)
+        for bond in graph.bonds.values():
+            a1 = graph.get_atom(bond.a1_id)
+            a2 = graph.get_atom(bond.a2_id)
+            x1, y1 = map_point(a1.x, a1.y)
+            x2, y2 = map_point(a2.x, a2.y)
+            painter.drawLine(int(round(x1)), int(round(y1)), int(round(x2)), int(round(y2)))
+
+        color_map = {
+            "N": QColor("#2A56D1"),
+            "O": QColor("#D11E1E"),
+            "S": QColor("#D48400"),
+            "P": QColor("#E66A00"),
+            "Cl": QColor("#18B81F"),
+            "Br": QColor("#A04300"),
+            "I": QColor("#5E2A88"),
+        }
+        font = painter.font()
+        font.setPointSize(8)
+        painter.setFont(font)
+        for atom in graph.atoms.values():
+            if atom.element == "C":
+                continue
+            x, y = map_point(atom.x, atom.y)
+            painter.setPen(color_map.get(atom.element, QColor("#1A1A1A")))
+            painter.drawText(int(round(x)) - 6, int(round(y)) + 4, atom.element)
+        painter.end()
+        # El DPR se asigna después del pintado: el tamaño lógico del
+        # backing queda en 88×56 y su contenido ya está en píxeles físicos.
+        pixmap.setDevicePixelRatio(dpr)
+        return pixmap
+
+    def review_stereo_templates(self, context: TemplateBrowserContext) -> int:
+        """Revisión con vista previa de plantillas beta.4 marcadas (punto 2).
+
+        Para cada plantilla con ``stereo_review`` muestra el dibujo actual y
+        su versión reflejada (Y invertida, cuñas intactas) y aplica la opción:
+        ``flip`` invierte la Y del molblock y recalcula el SMILES; ``keep`` y
+        ``skip`` descartan la marca sin tocar el contenido. Devuelve cuántas
+        plantillas se revisaron.
+        """
+        flagged = [
+            template
+            for template in context.template_library.list_templates()
+            if template.get("stereo_review")
+        ]
+        reviewed = 0
+        for template in flagged:
+            template_id = str(template.get("id", "")).strip()
+            if not template_id:
+                continue
+            choice = self._review_single_template(context, template)
+            if choice == "flip":
+                context.template_library.flip_template_stereo(template_id)
+            else:
+                context.template_library.dismiss_stereo_review(template_id)
+            reviewed += 1
+        if reviewed:
+            context.show_status(
+                f"Revisión estereoquímica de plantillas: {reviewed} resuelta(s)."
+            )
+            self.refresh_template_views(context)
+        return reviewed
+
+    def _flipped_preview_graph(self, template: dict):
+        """Grafo de la plantilla con la Y invertida (vista previa «reflejada»)."""
+        from chemuson.chemio.rdkit_io import molfile_to_molgraph
+
+        molblock = str(template.get("molblock") or "")
+        if not molblock:
+            return None
+        try:
+            graph = molfile_to_molgraph(molblock)
+        except Exception:
+            return None
+        for atom in graph.atoms.values():
+            atom.y = -atom.y
+        return graph
+
+    def _review_single_template(self, context: TemplateBrowserContext, template: dict) -> str:
+        """Diálogo de una plantilla; devuelve ``flip``/``keep``/``skip``."""
+        from PyQt6.QtWidgets import (
+            QDialog,
+            QDialogButtonBox,
+            QHBoxLayout,
+            QLabel,
+            QVBoxLayout,
+        )
+
+        template_id = str(template.get("id", "")).strip()
+        choice = {"value": "skip"}
+        dialog = QDialog(context.parent)
+        dialog.setWindowTitle("Revisión estereoquímica de plantilla")
+        layout = QVBoxLayout(dialog)
+        layout.addWidget(
+            QLabel(
+                f"«{template.get('name', '')}» fue guardada con una versión "
+                "anterior (beta.4) y su orientación Y es incierta. Compara el "
+                "dibujo actual con su versión reflejada (la cuña no cambia):"
+            )
+        )
+        previews = QHBoxLayout()
+        current_graph = None
+        try:
+            current_graph = context.template_library.graph_from_template(template_id)
+        except Exception:
+            current_graph = None
+        flipped_graph = self._flipped_preview_graph(template)
+        for caption, graph in (("Actual", current_graph), ("Reflejada", flipped_graph)):
+            column = QVBoxLayout()
+            column.addWidget(QLabel(caption))
+            if graph is not None and graph.atoms:
+                view = QLabel()
+                view.setPixmap(self._render_template_pixmap(context, graph))
+                column.addWidget(view)
+            previews.addLayout(column)
+        layout.addLayout(previews)
+        buttons = QDialogButtonBox(dialog)
+        keep_btn = buttons.addButton("Conservar", QDialogButtonBox.ButtonRole.AcceptRole)
+        flip_btn = buttons.addButton("Reflejar", QDialogButtonBox.ButtonRole.ActionRole)
+        skip_btn = buttons.addButton("Omitir", QDialogButtonBox.ButtonRole.RejectRole)
+        keep_btn.clicked.connect(lambda: (choice.update(value="keep"), dialog.accept()))
+        flip_btn.clicked.connect(lambda: (choice.update(value="flip"), dialog.accept()))
+        skip_btn.clicked.connect(dialog.reject)
+        layout.addWidget(buttons)
+        dialog.exec()
+        return choice["value"]
+
 
     def refresh_template_views(self, context: TemplateBrowserContext) -> None:
         context.preview_cache.clear()

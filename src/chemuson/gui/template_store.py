@@ -46,11 +46,17 @@ def clean_name(value: str, fallback: str) -> str:
 
 
 def save_library_data(path: str | Path, data: dict[str, Any]) -> None:
-    """Guarda biblioteca a disco."""
+    """Guarda biblioteca a disco de forma atómica (tmp + replace).
+
+    La escritura atómica hace segura la migración ante interrupciones: el
+    archivo anterior permanece intacto hasta que el nuevo está completo.
+    """
     target = Path(path)
     target.parent.mkdir(parents=True, exist_ok=True)
-    with target.open("w", encoding="utf-8") as fh:
+    temp_path = target.with_name(target.name + ".tmp")
+    with temp_path.open("w", encoding="utf-8") as fh:
         json.dump(data, fh, ensure_ascii=False, indent=2)
+    os.replace(temp_path, target)
 
 
 def normalize_library_data(
@@ -84,15 +90,18 @@ def normalize_library_data(
         if not name or (not molblock and not smiles):
             continue
         template_id = str(template.get("id", "")).strip() or f"tpl_{uuid4().hex}"
-        normalized["templates"].append(
-            {
-                "id": template_id,
-                "name": name,
-                "category": category,
-                "molblock": molblock,
-                "smiles": smiles,
-            }
-        )
+        entry = {
+            "id": template_id,
+            "name": name,
+            "category": category,
+            "molblock": molblock,
+            "smiles": smiles,
+        }
+        if template.get("stereo_review"):
+            # La marca de revisión sobrevive a la normalización (la migración
+            # corre antes que sync_builtin y no debe perderse al recargar).
+            entry["stereo_review"] = True
+        normalized["templates"].append(entry)
         if category not in seen_categories:
             seen_categories.add(category)
             normalized["categories"].append(category)
