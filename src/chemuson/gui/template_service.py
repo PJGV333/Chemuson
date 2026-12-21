@@ -155,6 +155,9 @@ def add_template(
         "category": template_category,
         "molblock": clean_molblock,
         "smiles": clean_smiles,
+        # Creada con el código actual: la Y del molblock es correcta por
+        # contrato; el pase de revisión beta.4 nunca la marca.
+        "stereo_clean": True,
     }
     data["templates"].append(entry)
     return deepcopy(entry)

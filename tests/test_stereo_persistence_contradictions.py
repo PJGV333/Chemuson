@@ -117,3 +117,31 @@ def test_load_from_file_returns_contradictions_for_recovery_path() -> None:
         str(BETA4_DICHLOROBUTANE), canvas
     )
     assert len(contradictions) == 2
+
+
+def test_contradiction_dialog_buttons() -> None:
+    """Los botones del diálogo de contradicción devuelven la opción correcta."""
+    from PyQt6.QtWidgets import QWidget
+
+    from chemuson.gui.stereo_resolution import _build_contradiction_box
+
+    canvas = _load_canvas(BETA4_DICHLOROBUTANE)
+    contradictions = stereo_sync.contradictions_on_load(canvas.model)
+    parent = QWidget()  # referencia viva: el cuadro es hijo y no puede morir con el padre
+    box, choice = _build_contradiction_box(parent, contradictions)
+    buttons = [
+        b for b in box.findChildren(QWidget)
+        if hasattr(b, "text") and b.text()
+        in (
+            "Conservar descriptor y reflejar dibujo",
+            "Conservar dibujo y recalcular descriptores",
+            "Decidir después",
+        )
+    ]
+    assert len(buttons) == 3
+    buttons[2].click()  # Decidir después
+    assert choice["value"] == "defer"
+    buttons[0].click()  # Conservar descriptor y reflejar
+    assert choice["value"] == "reflect"
+    buttons[1].click()  # Conservar dibujo y recalcular
+    assert choice["value"] == "recalculate"

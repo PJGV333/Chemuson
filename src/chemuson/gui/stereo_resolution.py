@@ -53,8 +53,13 @@ def _describe(contradictions: List[Dict[str, Any]]) -> str:
     return "; ".join(parts)
 
 
-def present_stereo_contradictions(parent, canvas, contradictions) -> Optional[str]:
-    """Muestra las tres opciones; devuelve `reflect`/`recalculate`/`defer`/None."""
+def _build_contradiction_box(parent, contradictions):
+    """Construye (sin ejecutar) el cuadro de contradicción.
+
+    Devuelve `(box, choice)`: `choice` es un dict mutable cuya clave `value`
+    los botones actualizan (`reflect`/`recalculate`/`defer`), para poder
+    probar los botones sin abrir el bucle de eventos.
+    """
     box = QMessageBox(parent)
     box.setIcon(QMessageBox.Icon.Warning)
     box.setWindowTitle("Contradicción estereoquímica en el documento")
@@ -66,6 +71,7 @@ def present_stereo_contradictions(parent, canvas, contradictions) -> Optional[st
         + "\n\nEl archivo no se sobrescribe al abrir; cualquier resolución puede "
         "deshacerse con Undo."
     )
+    choice = {"value": None}
     reflect_btn = box.addButton(
         "Conservar descriptor y reflejar dibujo", QMessageBox.ButtonRole.ActionRole
     )
@@ -74,15 +80,17 @@ def present_stereo_contradictions(parent, canvas, contradictions) -> Optional[st
     )
     defer_btn = box.addButton("Decidir después", QMessageBox.ButtonRole.ActionRole)
     box.setDefaultButton(defer_btn)
+    reflect_btn.clicked.connect(lambda: choice.update(value="reflect"))
+    recalc_btn.clicked.connect(lambda: choice.update(value="recalculate"))
+    defer_btn.clicked.connect(lambda: choice.update(value="defer"))
+    return box, choice
+
+
+def present_stereo_contradictions(parent, canvas, contradictions) -> Optional[str]:
+    """Muestra las tres opciones; devuelve `reflect`/`recalculate`/`defer`/None."""
+    box, choice = _build_contradiction_box(parent, contradictions)
     box.exec()
-    clicked = box.clickedButton()
-    if clicked is reflect_btn:
-        return "reflect"
-    if clicked is recalc_btn:
-        return "recalculate"
-    if clicked is defer_btn:
-        return "defer"
-    return None
+    return choice["value"]
 
 
 def register_load_contradictions(canvas, contradictions) -> None:

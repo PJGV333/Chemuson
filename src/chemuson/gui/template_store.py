@@ -73,6 +73,14 @@ def normalize_library_data(
         "categories": [],
         "templates": [],
     }
+    # El marcador de pase de revisión estereoquímica debe sobrevivir a la
+    # normalización (si no, el pase reevaluaría y re-marcaría en cada carga).
+    try:
+        review_pass = int(raw.get("stereo_review_pass", 0))
+    except (TypeError, ValueError):
+        review_pass = 0
+    if review_pass:
+        normalized["stereo_review_pass"] = review_pass
     seen_categories: set[str] = set()
     for category in raw.get("categories", []):
         name = clean_name_fn(category, "")
@@ -101,6 +109,9 @@ def normalize_library_data(
             # La marca de revisión sobrevive a la normalización (la migración
             # corre antes que sync_builtin y no debe perderse al recargar).
             entry["stereo_review"] = True
+        if template.get("stereo_clean"):
+            # Plantilla creada con el código actual: nunca se marca beta.4.
+            entry["stereo_clean"] = True
         normalized["templates"].append(entry)
         if category not in seen_categories:
             seen_categories.add(category)

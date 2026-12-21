@@ -35,6 +35,10 @@ from chemuson.gui.template_builtins import builtin_template_specs
 from chemuson.gui.template_conversion import safe_smiles
 
 STEREO_REVIEW_VERSION = 2
+# Marcador de raíz: el pase de revisión corre una sola vez por biblioteca.
+# Las bibliotecas en versión 2 que esta rama pasó sin marcar (huérfanas) no
+# tienen el marcador y se reconsideran; las ya paseadas no se reevalúan.
+STEREO_REVIEW_PASS = 2
 
 
 def _clean_key(value: str) -> str:
@@ -52,16 +56,35 @@ def _builtin_keys(clean_name_fn: Callable[[str, str], str]) -> set:
 
 
 def is_beta4_canvas_molblock(molblock: str) -> bool:
-    """¿El molblock lleva el título «RDKit…2D» del worker beta.4 desplazado?"""
+    """¿El molblock lleva una de las firmas de exportación del lienzo beta.4?
+
+    Firmas reconocidas (verificadas con plantillas reales de `94d13645`):
+    - `Chemuson`/`Chemuson` como título y programa (writer de respaldo sin
+      RDKit en el proceso padre, el camino habitual de beta.4).
+    - Título «RDKit…2D» desplazado (bug de `strip()` del worker + relleno de
+      `normalize_molblock_header`).
+
+    Un MOL externo legítimo conserva su propio encabezado y no casa con
+    ninguna de las dos firmas.
+    """
     lines = str(molblock or "").splitlines()
-    if not lines:
+    if len(lines) < 2:
         return False
-    first = lines[0].strip()
-    return first.startswith("RDKit") and first.endswith("2D")
+    title = lines[0].strip()
+    program = lines[1].strip()
+    if title == "Chemuson" and program == "Chemuson":
+        return True
+    if title.startswith("RDKit") and title.endswith("2D"):
+        return True
+    return False
 
 
 def _molblock_text_has_stereo(molblock: str) -> bool:
-    """Chequeo textual barato: códigos de cuña en líneas de enlace."""
+    """Chequeo textual barato del estereo V2000 (columnas correctas).
+
+    Línea de enlace: código de estereo en `[9:12]` (1=cuña/up, 4=wavy/either,
+    6=rayado/down). Línea de átomo: paridad en el carácter `[39]` (1/2).
+    """
     try:
         from chemuson.chemio.rdkit_io import (
             _find_counts_line_index,
@@ -73,10 +96,20 @@ def _molblock_text_has_stereo(molblock: str) -> bool:
         counts = _parse_counts(lines[counts_idx]) if counts_idx is not None else None
         if counts is None:
             return False
-        _atom_count, bond_count = counts
-        for line in lines[counts_idx + 1 + counts[0] : counts_idx + 1 + counts[0] + bond_count]:
+        atom_count, bond_count = counts
+        atom_lines = lines[counts_idx + 1 : counts_idx + 1 + atom_count]
+        bond_lines = lines[
+            counts_idx + 1 + atom_count : counts_idx + 1 + atom_count + bond_count
+        ]
+        for line in bond_lines:
             try:
-                if int(line[39:42].strip() or "0") in {1, 4, 6}:
+                if int(line[9:12].strip() or "0") in {1, 4, 6}:
+                    return True
+            except (TypeError, ValueError, IndexError):
+                continue
+        for line in atom_lines:
+            try:
+                if int(line[39:40].strip() or "0") in {1, 2}:
                     return True
             except (TypeError, ValueError, IndexError):
                 continue
@@ -137,15 +170,20 @@ def flag_legacy_stereo_templates(
         "version_before": data.get("version"),
     }
     try:
-        version = int(data.get("version", 0))
+        passed = int(data.get("stereo_review_pass", 0))
     except (TypeError, ValueError):
-        version = 0
-    if version >= STEREO_REVIEW_VERSION:
+        passed = 0
+    if passed >= STEREO_REVIEW_PASS:
         return report
 
     builtin_keys = _builtin_keys(clean_name_fn)
     for template in data.get("templates", []):
-        if not isinstance(template, dict) or template.get("stereo_review"):
+        if not isinstance(template, dict):
+            continue
+        if template.get("stereo_review"):
+            continue
+        if template.get("stereo_clean"):
+            # Plantilla creada con el código actual: Y correcta por contrato.
             continue
         key = (
             _clean_key(clean_name_fn(str(template.get("name", "")), "")),
@@ -173,6 +211,7 @@ def flag_legacy_stereo_templates(
         report["flagged"].append(str(template.get("id", "")))
 
     data["version"] = STEREO_REVIEW_VERSION
+    data["stereo_review_pass"] = STEREO_REVIEW_PASS
     report["changed"] = bool(report["flagged"])
     return report
 

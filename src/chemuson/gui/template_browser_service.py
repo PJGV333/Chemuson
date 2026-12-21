@@ -4,9 +4,11 @@ import os
 from dataclasses import dataclass
 from typing import Callable
 
-from PyQt6.QtCore import Qt
+from PyQt6.QtCore import QPointF, Qt
 from PyQt6.QtGui import (
     QAction,
+    QBrush,
+    QPolygonF,
     QColor,
     QGuiApplication,
     QIcon,
@@ -32,6 +34,23 @@ class TemplateBrowserContext:
     start_template_insert_by_id: Callable[[str], None]
     insert_template: Callable[[str, object], None]
     default_category_user: str
+
+
+def preview_map_point(
+    x: float,
+    y: float,
+    min_x: float,
+    min_y: float,
+    scale: float,
+    margin: float,
+) -> tuple[float, float]:
+    """Mapea coordenadas de grafo a píxeles de previsualización.
+
+    Orientación del lienzo Qt (+Y abajo): `y` creciente hacia abajo. NO se
+    invierte la Y: la vista previa debe coincidir con lo que se dibuja en el
+    lienzo (corrección 2 del OpenSpec fix-stereo-consistency-followup).
+    """
+    return margin + (x - min_x) * scale, margin + (y - min_y) * scale
 
 
 class TemplateBrowserService:
@@ -156,9 +175,7 @@ class TemplateBrowserService:
         )
 
         def map_point(x: float, y: float) -> tuple[float, float]:
-            sx = margin + (x - min_x) * scale
-            sy = margin + (max_y - y) * scale
-            return sx, sy
+            return preview_map_point(x, y, min_x, min_y, scale, margin)
 
         bond_pen = QPen(QColor("#222222"))
         bond_pen.setWidth(2)
@@ -169,7 +186,46 @@ class TemplateBrowserService:
             a2 = graph.get_atom(bond.a2_id)
             x1, y1 = map_point(a1.x, a1.y)
             x2, y2 = map_point(a2.x, a2.y)
-            painter.drawLine(int(round(x1)), int(round(y1)), int(round(x2)), int(round(y2)))
+            style_value = getattr(bond.style, "value", bond.style)
+            stereo_value = getattr(bond.stereo, "value", bond.stereo)
+            directional = style_value in ("wedge", "hashed") or stereo_value in (
+                "up",
+                "down",
+            )
+            if not directional:
+                painter.drawLine(
+                    int(round(x1)), int(round(y1)), int(round(x2)), int(round(y2))
+                )
+                continue
+            # Cuña/rayado con la orientación del lienzo: la punta estrecha va
+            # en a1 (estereocentro) y la base/marcas ensanchan hacia a2.
+            dx, dy = x2 - x1, y2 - y1
+            norm = max(1e-9, (dx * dx + dy * dy) ** 0.5)
+            px, py = -dy / norm, dx / norm
+            half_width = 3.0
+            is_hashed = style_value == "hashed" or stereo_value == "down"
+            if is_hashed:
+                for t in (0.35, 0.55, 0.75, 0.95):
+                    cx, cy = x1 + dx * t, y1 + dy * t
+                    width = half_width * t
+                    painter.drawLine(
+                        int(round(cx - px * width)),
+                        int(round(cy - py * width)),
+                        int(round(cx + px * width)),
+                        int(round(cy + py * width)),
+                    )
+            else:
+                painter.setBrush(QBrush(QColor("#222222")))
+                painter.drawPolygon(
+                    QPolygonF(
+                        [
+                            QPointF(x1, y1),
+                            QPointF(x2 + px * half_width, y2 + py * half_width),
+                            QPointF(x2 - px * half_width, y2 - py * half_width),
+                        ]
+                    )
+                )
+                painter.setBrush(Qt.BrushStyle.NoBrush)
 
         color_map = {
             "N": QColor("#2A56D1"),
@@ -217,8 +273,10 @@ class TemplateBrowserService:
             choice = self._review_single_template(context, template)
             if choice == "flip":
                 context.template_library.flip_template_stereo(template_id)
-            else:
+            elif choice == "keep":
                 context.template_library.dismiss_stereo_review(template_id)
+            # «Omitir» (skip) deja la revisión pendiente: sólo Conservar y
+            # Reflejar la cierran.
             reviewed += 1
         if reviewed:
             context.show_status(
@@ -244,6 +302,17 @@ class TemplateBrowserService:
 
     def _review_single_template(self, context: TemplateBrowserContext, template: dict) -> str:
         """Diálogo de una plantilla; devuelve ``flip``/``keep``/``skip``."""
+        dialog, choice = self._build_review_dialog(context, template)
+        dialog.exec()
+        return choice["value"]
+
+    def _build_review_dialog(self, context: TemplateBrowserContext, template: dict):
+        """Construye (sin ejecutar) el diálogo de revisión.
+
+        Devuelve ``(dialog, choice)`` donde `choice` es un dict mutable con
+        clave ``value`` (``skip`` por defecto) que los botones actualizan, para
+        poder probar los botones sin abrir el bueno de eventos.
+        """
         from PyQt6.QtWidgets import (
             QDialog,
             QDialogButtonBox,
@@ -286,10 +355,9 @@ class TemplateBrowserService:
         skip_btn = buttons.addButton("Omitir", QDialogButtonBox.ButtonRole.RejectRole)
         keep_btn.clicked.connect(lambda: (choice.update(value="keep"), dialog.accept()))
         flip_btn.clicked.connect(lambda: (choice.update(value="flip"), dialog.accept()))
-        skip_btn.clicked.connect(dialog.reject)
+        skip_btn.clicked.connect(lambda: (choice.update(value="skip"), dialog.reject()))
         layout.addWidget(buttons)
-        dialog.exec()
-        return choice["value"]
+        return dialog, choice
 
 
     def refresh_template_views(self, context: TemplateBrowserContext) -> None:
