@@ -35,3 +35,31 @@
   colectados: 22 IDs preexistentes documentados (tests de update/release) +
   4 de `test_mol_interoperability_p0.py` del cambio anterior + 49 de los
   4 archivos de test nuevos de este cambio. 0 bajas.
+
+
+## Ronda 2 — hallazgos de la revisión independiente (reproducidos)
+
+- Undo tras borrar descriptores: doble→sencillo→undo perdía `stereo_ez`;
+  N→C→undo perdía `stereo_cip` (el recalculo no restaura). Corregido en
+  `155775cd`.
+- Contradicción «Decidir después»: trasladar `cmsn_beta4_dichlorobutane.cmsn`
+  pasaba (S,S)→(R,R) y eliminaba el aviso. Corregido en `155775cd`.
+- Plantilla beta.4 real (fixture generada con `94d13645`): encabezado
+  `Chemuson`/`Chemuson` (no `RDKit 2D`); `_molblock_text_has_stereo` leía
+  `[39:42]` en enlaces (campo correcto `[9:12]`); bibliotecas v2 huérfanas sin
+  re-pase; «Omitir» cerraba la revisión; vista previa con Y invertida y sin
+  cuñas/rayados. Corregido en `9e0f97da`.
+- Giro 180°: 9/84 subselecciones conexas cambiaban la configuración sin aviso
+  (ej. alanina átomos (1,2)); `text_after` usaba el centro como posición.
+  Corregido en `03cf5a14`.
+- `open_file_path`/recuperación marcaban clean tras resolver; ids automáticos
+  del test de prompt dependían de la versión de pytest. Corregido en `41ffba6e`.
+
+### Errores previos (no corregidos en esta rama, documentados)
+- Exportación de ácido tíglico (`C/C=C(\C)C(=O)O`, importado con `stereo_ez=E`):
+  `molgraph_to_molfile` → `RuntimeError: E/Z annotation has tied substituents at
+  atom 2`. Verificado idéntico en `4dc68b58` (worktree temporal): preexistente,
+  misma familia de ranking E/Z de alquenos que el fallo `FC=CF` en modo directo.
+- SMILES de morfina: reportado por la revisión independiente; sin SMILES de
+  referencia en el repositorio, no reproducido localmente. Queda documentado
+  como error previo fuera de alcance.

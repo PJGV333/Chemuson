@@ -31,3 +31,17 @@
 - [x] Nota de versión sobre `.mol` quirales de beta.4 o anteriores.
 - [x] Suites focalizadas + `compileall` + Ruff + `git diff --check` + reconciliación de
       `tests/ci/expected_pytest_nodeids.txt`.
+
+
+## Ronda 2 — Correcciones de revisión independiente
+- [x] 1. Undo/redo exacto por snapshots (macros, setIndex, clear) y
+      contradicciones pendientes protegidas (`155775cd`).
+- [x] 2. Plantillas beta.4 reales: ambas firmas, `[9:12]`, re-pase v2,
+      `stereo_clean`, «Omitir» pendiente, vista previa orientada al lienzo
+      con cuñas/rayados (`9e0f97da`).
+- [x] 3. Giro 180°: verificación completa de configuración en subselecciones
+      y textos por desplazamiento (`03cf5a14`).
+- [x] 4. `setClean()` condicionado a resolución; ids estables + manifiesto
+      (`41ffba6e`).
+- [x] Diálogos con pruebas automatizadas de botones; design.md/validation.md
+      corregidos; ácido tíglico y morfina documentados como errores previos.

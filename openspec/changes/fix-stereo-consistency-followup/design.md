@@ -30,8 +30,14 @@ sin cuña visible) **no se pierde en silencio**.
      alterar prioridades CIP), no solo los átomos editados.
 - Fast path: si el grafo no tiene ninguna anotación CIP/E/Z, no se toca RDKit (ni en proceso ni
   worker). Coste por comando: una derivación por componente anotado.
-- **Undo/redo:** el recalculo es determinista a partir del dibujo; al deshacer se restaura la
-  geometría y el recalculo posterior restaura exactamente los descriptores. Se prueba.
+- **Undo/redo (corregido en ronda 2):** el recalculo determinista NO restaura
+  descriptores ya borrados (doble→sencillo→undo perdía `stereo_ez`; N→C→undo
+  perdía `stereo_cip`). El mecanismo real es un journal de snapshots de
+  descriptores por índice de pila: `undo`/`redo`/`setIndex` restauran el estado
+  exacto anterior/posterior sin recalcular; los comandos internos de un macro no
+  mueven el índice (snapshot en `beginMacro`/`endMacro`); `push` trunca la rama
+  rehacible. Ver `StereoSyncUndoStack`/`StereoSyncJournal` y
+  `tests/test_stereo_undo_journal.py`.
 
 ## Punto 3 — Gancho central (sin parches por comando)
 - `StereoSyncUndoStack(QUndoStack)` en `gui/commands/_shared.py`: tras `push`, `undo` y `redo`
@@ -78,18 +84,29 @@ sin cuña visible) **no se pierde en silencio**.
   archivos antiguos siguen leyéndose (la detección no depende de la versión).
 
 ## Punto 2 — Biblioteca de plantillas de usuario
-- Procedencia: los datos guardados (id/name/category/molblock/smiles + versión global) no llevan
-  campo de procedencia. Evidencia fiable disponible:
-  - Las predefinidas se regeneran en cada carga con `sync_builtin_templates` → **no se migran**.
-  - Para las de usuario: un MOL con estereoisómero donde el CIP derivado del molblock (Y-up)
-    contradice el SMILES guardado es inequívocamente un MOL del lienzo beta.4 (Y antigua): el
-    SMILES guardado pudo generarse con el error, pero la contradicción solo aparece cuando el
-    molblock está reflejado.
-  - Un MOL sin estereo no tiene evidencia de reflexión → **ambiguo**, no se toca.
+- Procedencia (corregido en ronda 2 con la plantilla real de `94d13645`): los datos
+  guardados no llevan campo de procedencia. Evidencia:
+  - **Encabezado:** las plantillas del lienzo beta.4 llevan `Chemuson`/`Chemuson`
+    (writer de respaldo sin RDKit, el camino habitual) o el título «RDKit…2D»
+    desplazado por el bug de `strip()`. Ambas firmas se reconocen; los MOL
+    externos conservan su encabezado propio.
+  - **SMILES guardado:** NO prueba nada — una plantilla dibujada a mano queda
+    reflejada de forma coherente con su SMILES (ambos equivocados); la falta de
+    contradicción no demuestra que esté bien.
+  - **Escala:** no discrimina.
+  - Las predefinidas se regeneran con `sync_builtin_templates` → no se marcan.
+  - Las plantillas creadas con el código actual se sellan `stereo_clean` → nunca
+    se marcan. El pase corre una sola vez por biblioteca (marcador raíz
+    `stereo_review_pass`); las bibliotecas v2 huérfanas de esta rama (pasadas a
+    versión 2 sin marcar) se reconsideran porque no tienen el marcador.
   - SMILES sin molblock → sin evidencia → no se toca.
-- Migración selectiva e idempotente: invierte la Y del molblock **sin tocar las cuñas** y recalcula
-  el SMILES. Marca los ambiguos con `needs_review: true` para revisión con vista previa y opción
-  de reflejar; nunca adivina.
+- No existe migración automática inequívoca (ver evidencia anterior): las
+  plantillas de usuario con firma beta.4 + estereo (o contradictorias) se marcan
+  `stereo_review` para revisión con vista previa actual/reflejada (conservar /
+  reflejar / omitir). «Omitir» deja la revisión pendiente; sólo Conservar y
+  Reflejar la cierran. Reflejar invierte la Y del molblock **sin tocar las cuñas**
+  y recalcula el SMILES. La vista previa dibuja cuñas/rayados con la orientación
+  del lienzo (`preview_map_point` sin invertir Y, punta estrecha en a1).
 - Copia de seguridad antes de escribir (`*.bak`); escritura atómica; reejecución segura si se
   interrumpe (la marca de migrado hace idempotente el proceso).
 - `LIBRARY_VERSION` sube de 1 a 2; `normalize_library_data` conserva la versión original leída
@@ -102,9 +119,12 @@ sin cuña visible) **no se pierde en silencio**.
   cambian. R/S y E/Z se conservan; dos giros iguales restauran el original.
 - Coordenadas e intercambio de cuñas son **una sola** acción de undo: comando nuevo
   `FlipSelectionCommand` (coords + pares de enlaces con estilo/estereo antes/después).
-- Selección parcial: los enlaces cuña que cruzan el límite (un extremo seleccionado y el otro no)
-  no pueden intercambiar cuña de forma significativa; la acción se **impide con aviso** si el
-  componente implicado cambiaría su configuración sin poder conservarla.
+- Selección parcial (corregido en ronda 2): además de impedir los enlaces cuña
+  que cruzan el límite, `_flip_selection` deriva la configuración (CIP+E/Z) del
+  dibujo original y de una sonda con el giro aplicado; si **algún** centro o E/Z
+  cambiaría, se impide la acción con aviso. Los textos se reflejan sumando el
+  desplazamiento del centro a `item.pos()` (dos giros restauran la posición
+  exacta, también rotados).
 - `invert_branch_side` («Invertir rama (180°)») rota 180° alrededor del enlace pivote dentro del
   plano: mismo tipo de reflejo → mismo tratamiento de intercambio de cuñas; se revisa y prueba.
 - `BOLD`, Haworth y silla: se comprueba el efecto y se documenta la limitación si la representa­ción
@@ -174,3 +194,28 @@ sin cuña visible) **no se pierde en silencio**.
 - Los ítems de texto ahora se reflejan en ambos ejes y dentro de la misma
   acción de undo (antes: horizontal los movía fuera del comando y vertical no
   los movía).
+
+
+## Ronda 2 — Correcciones de revisión independiente
+
+1. **Undo/redo exacto:** journal de snapshots por índice (ver Punto 3 corregido);
+   macros con profundidad; `setIndex` con override explícito (Qt lo resuelve en
+   C++ sin pasar por los overrides Python); `clear` reinicia el journal.
+2. **Contradicciones pendientes:** `canvas.stereo_pending_contradictions` +
+   `_protected_stereo_components` protegen del recálculo a los componentes con
+   contradicción vigente no resuelta; el recálculo se limita a las componentes
+   cuya firma estereoquímica cambió (`component_signature`, sin RDKit). La
+   contradicción sobrevive a traslados, rotaciones, ediciones de otra molécula y
+   guardar/reabrir; editar el componente pendiente conserva el descriptor
+   original de forma recuperable y el aviso sigue vigente.
+3. **Plantillas beta.4:** firma real `Chemuson`/`Chemuson` + columna V2000
+   `[9:12]` + marcador `stereo_review_pass` + sello `stereo_clean` + «Omitir»
+   pendiente + vista previa con orientación del lienzo y cuñas/rayados.
+4. **Giro 180°:** verificación completa de configuración (sonda + derivación) y
+   textos por desplazamiento.
+5. **Estado del documento:** `open_file_path` y la recuperación sólo marcan
+   `setClean()` si no hubo resolución.
+6. **Errores previos documentados (no corregidos aquí):** exportación de ácido
+   tíglico (`E/Z annotation has tied substituents`, idéntico en `4dc68b58`),
+   SMILES de morfina (hallazgo de la revisión, sin SMILES de referencia en el
+   repo) y `FC=CF` en modo directo (`test_smiles_stereo_import`). Ver baseline.md.

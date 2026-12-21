@@ -22,7 +22,7 @@
   `Pre-condition Violation getNumImplicitHs()` en MOL y SMILES. Después:
   consistencia MOL==SMILES==oráculo en alanina, 2,3-diclorobutano, ácido
   tartárico (RR y meso), glucosa, colesterol y alqueno con centro quiral;
-  Undo/redo restauran descriptores exactos; traslación no altera CIP; dibujo a
+  Undo/redo restauran descriptores exactos *(afirmación sólo cumplida en ronda 2 — ver abajo; en ronda 1 el recalculo no restauraba descriptores borrados)*; traslación no altera CIP; dibujo a
   mano sin CIP intacto; centro con CIP sin cuña conservado.
 - Punto 1 (`tests/test_stereo_persistence_contradictions.py`, 7 casos): el
   fixture real de `94d13645` no detectaba contradicción antes de esta rama
@@ -30,7 +30,9 @@
   reescritura (SHA-256 estable), resolución reflect/recalculate deshacible,
   documento multimosición y dibujo a mano sin avisos.
 - Punto 2 (`tests/test_template_stereo_migration.py`, 8 casos): antes no había
-  verificación ni marca; ahora firma beta.4 detectada, externas y predefinidas
+  verificación ni marca; ahora firma beta.4 detectada *(en ronda 1 la firma
+  reconocida era errónea: las plantillas reales llevan `Chemuson`/`Chemuson` —
+  corregido en ronda 2)*, externas y predefinidas
   intactas, marcado idempotente con bump 1→2, backup `.pre-stereo-migration.bak`,
   flip que invierte Y sin tocar cuñas y recalcula SMILES (S,S↔R,R), importación
   de biblioteca antigua con el mismo tratamiento.
@@ -38,7 +40,9 @@
   producía el enantiómero (espejo solo → R,R verificado con RDKit); ahora R/S y
   E/Z conservados, WAVE/EITHER y BOLD sin cambio, dos giros restauran el
   original, una sola acción de undo, selección parcial con cuña cruzada
-  impedida con aviso, `invert_branch_side` consistente con el dibujo.
+  impedida con aviso *(criterio incompleto en ronda 1: 9/84 subselecciones
+  cambiaban la configuración por otras vías — corregido en ronda 2 con
+  verificación completa)*, `invert_branch_side` consistente con el dibujo.
 
 ## Ejecuciones (esta rama, SHA final en el commit de docs)
 - Modo aislado (por defecto):
@@ -63,3 +67,57 @@
 V2000 desde las coordenadas Qt con Y invertida a mano (códigos de cuña 1/6) y
 lo lee con RDKit directamente, sin usar ninguna función de exportación de
 ChemUSON; se compara contra `molgraph_to_molfile` en cada caso.
+
+
+## Ronda 2 — Correcciones de revisión independiente (2026-12-21)
+
+La revisión independiente reprodujo fallos en las afirmaciones marcadas arriba.
+Correcciones y resultados:
+
+- **Commit `155775cd` (sección 1):** journal de snapshots de descriptores por
+  índice (`StereoSyncUndoStack`/`StereoSyncJournal`); undo/redo/setIndex/macros/
+  clear exactos; recálculo limitado a componentes cambiados no protegidos;
+  contradicciones pendientes (`stereo_pending_contradictions`) que sobreviven a
+  traslados, rotaciones, ediciones de otra molécula y guardar/reabrir.
+  Pruebas: `tests/test_stereo_undo_journal.py` (11 casos; 8 fallaban antes).
+- **Commit `9e0f97da` (sección 2):** plantilla beta.4 real generada con
+  `94d13645` via `TemplateLibrary` (fixture
+  `tests/fixtures/template_library_beta4_handdrawn.json`); reconocimiento de
+  ambas firmas de encabezado; columna V2000 `[9:12]`; marcador
+  `stereo_review_pass` (re-pase de v2 huérfanas); sello `stereo_clean`;
+  «Omitir» deja pendiente; vista previa con orientación del lienzo y
+  cuñas/rayados. Pruebas: 10 casos nuevos + 1 de botón del diálogo.
+- **Commit `03cf5a14` (sección 3):** verificación completa de configuración en
+  `_flip_selection` (sonda + derivación CIP/E-Z; impedir+avisar si algo
+  cambiaría); textos por desplazamiento desde `item.pos()`. Pruebas:
+  enumeración completa de subselecciones conexas de alanina,
+  2,3-diclorobutano y 2-butanol con oráculo independiente (modo directo) +
+  subconjunto aislado + texto rotado.
+- **Commit `41ffba6e` (sección 4):** `setClean()` condicionado a la ausencia de
+  resolución (apertura y recuperación); `ids=` explícitos en
+  `test_invalid_prompt_is_rejected_before_provider_call`; manifiesto
+  reconciliado (34 inserciones, 2 bajas).
+
+### Ejecuciones de la ronda 2
+- Modo aislado: `test_stereo_undo_journal` + `test_stereo_edit_sync` +
+  `test_stereo_persistence_contradictions` + `test_flip_stereo_preservation` +
+  `test_template_stereo_migration` + `test_persistence_contract` → 65 passed,
+  1 skipped; `tests/architecture` → 283 passed; plantillas+arquitectura → 337
+  passed.
+- Modo directo (`CHEMUSON_ENABLE_DIRECT_RDKIT=1`): suite de undo/journal +
+  contradicciones + plantillas → 27 passed; enumeración completa de
+  subselecciones → 16 passed.
+- Botones de ambos diálogos verificados con pruebas automatizadas
+  (`test_review_dialog_buttons_choice`, `test_contradiction_dialog_buttons`).
+- `compileall`, Ruff focal y `git diff --check`: PASS.
+
+### Errores previos documentados (fuera de alcance, no corregidos)
+- **Ácido tíglico:** `molgraph_to_molfile` falla con `E/Z annotation has tied
+  substituents at atom 2` (ranking rdCIPLabeler incompleto en alquenos con
+  sustituyente ácido). Reproducido idéntico en `4dc68b58` (worktree): es
+  preexistente.
+- **SMILES de morfina:** hallazgo de la revisión independiente (round-trip
+  SMILES). Sin SMILES de referencia en el repo; no se reproduce localmente.
+  Documentado como error previo.
+- **`FC=CF` en modo directo:** `test_smiles_stereo_import` falla también en
+  `4dc68b58` (misma familia de ranking E/Z).
