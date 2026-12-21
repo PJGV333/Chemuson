@@ -201,65 +201,207 @@ def _collect_attached_hydrogens(
     return removed_atoms, removed_bonds
 
 
-class StereoSyncUndoStack(QUndoStack):
-    """Pila de undo/redo que sincroniza los descriptores estereoquímicos.
+class StereoSyncJournal:
+    """Captura/restaura descriptores y limita el recálculo al dibujo cambiado.
 
-    Tras cada `push`/`undo`/`redo` invoca un callback de sincronización
-    inyectado (`chemio.stereo_sync.refresh_stereo_descriptors` a través del
-    lienzo). Los comandos de edición se empujan una vez por interacción (las
-    arrastras terminan en `mouseReleaseEvent`), por lo que el callback no se
-    ejecuta por cada movimiento de ratón. El callback nunca propaga
-    excepciones hacia la edición.
+    - `capture()`/`restore(state)`: snapshots exactos de `stereo_cip` y
+      `stereo_ez` de todos los átomos/enlaces para que undo/redo/setIndex
+      restauran los descriptores previos sin recalcular.
+    - `begin()`/`sync()`: firmas por componente antes y después del comando;
+      sólo se recalculan las componentes cuya estereoquímica cambió y que no
+      estén protegidas (contradicciones pendientes de resolución).
     """
 
-    def __init__(self, parent=None, sync_callback: Optional[Callable[[], None]] = None) -> None:
+    def __init__(self, model, protected_provider: Optional[Callable[[], set]] = None) -> None:
+        self._model = model
+        self._protected_provider = protected_provider
+        self._before_signatures: dict = {}
+
+    def capture(self):
+        state = []
+        for atom in self._model.atoms.values():
+            state.append(("a", int(atom.id), getattr(atom, "stereo_cip", None)))
+        for bond in self._model.bonds.values():
+            state.append(("b", int(bond.id), getattr(bond, "stereo_ez", None)))
+        return state
+
+    def restore(self, state) -> None:
+        for kind, entity_id, value in state:
+            if kind == "a":
+                atom = self._model.atoms.get(entity_id)
+                if atom is not None:
+                    atom.stereo_cip = value
+            else:
+                bond = self._model.bonds.get(entity_id)
+                if bond is not None:
+                    bond.stereo_ez = value
+
+    def begin(self) -> None:
+        self._before_signatures = self._signatures()
+
+    def sync(self) -> None:
+        from chemuson.chemio.stereo_sync import (
+            has_stereo_annotations,
+            refresh_components,
+        )
+
+        if not has_stereo_annotations(self._model):
+            self._before_signatures = {}
+            return
+        after = self._signatures()
+        before = self._before_signatures or {}
+        changed = {
+            component
+            for component, signature in after.items()
+            if before.get(component) != signature
+        }
+        self._before_signatures = {}
+        if not changed:
+            return
+        protected: set = set()
+        if self._protected_provider is not None:
+            try:
+                protected = set(self._protected_provider())
+            except Exception:
+                protected = set()
+        targets = [component for component in changed if component not in protected]
+        if targets:
+            refresh_components(self._model, targets)
+
+    def clear(self) -> None:
+        self._before_signatures = {}
+
+    def _signatures(self) -> dict:
+        from chemuson.chemio.stereo_sync import (
+            annotated_components,
+            component_signature,
+        )
+
+        return {
+            component: component_signature(self._model, component)
+            for component in annotated_components(self._model)
+        }
+
+
+class StereoSyncUndoStack(QUndoStack):
+    """Pila de undo/redo con journal exacto de descriptores estereoquímicos.
+
+    Mantiene un snapshot de descriptores por índice de pila
+    (`_snapshots[k]` = estado cuando `index() == k`):
+
+    - `push`: trunca la rama rehacible, captura el estado previo, ejecuta el
+      comando, recalcula sólo las componentes cambiadas no protegidas y
+      captura el estado posterior. Dentro de un macro los comandos internos no
+      alteran índice: el snapshot se captura una vez en `endMacro`.
+    - `undo`/`redo`/`setIndex`: restauran el snapshot del índice resultante
+      (restauración exacta, NO recálculo). `setIndex` requiere override
+      explícito porque Qt lo resuelve en C++ sin pasar por los overrides
+      Python de `undo`/`redo`.
+    - `clear`: reinicia el journal.
+
+    Los comandos con `skip_stereo_sync` (p. ej.
+    RecalculateStereoDescriptorsCommand) no recalculan, pero su snapshot se
+    captura: gestionan sus descriptores explícitamente y undo/redo los
+    restauran exactamente.
+    """
+
+    def __init__(self, parent=None, journal: Optional[StereoSyncJournal] = None) -> None:
         super().__init__(parent)
-        self._stereo_sync_callback = sync_callback
+        self._journal = journal
+        self._snapshots: list = []
+        self._macro_depth = 0
 
-    def set_stereo_sync_callback(self, callback: Optional[Callable[[], None]]) -> None:
-        self._stereo_sync_callback = callback
+    def set_stereo_sync_callback(self, callback) -> None:
+        """Compatibilidad: ya no se usa; el journal se inyecta al construir."""
 
-    def _run_stereo_sync(self, command=None) -> None:
-        if command is not None and getattr(command, "skip_stereo_sync", False):
-            # Comando que gestiona sus descriptores explícitamente (p. ej.
-            # RecalculateStereoDescriptorsCommand): su undo/redo ya restaura
-            # los valores exactos y no debe recalcularse encima.
-            return
-        callback = self._stereo_sync_callback
-        if callback is None:
-            return
-        try:
-            callback()
-        except Exception:
-            # La sincronización estereoquímica nunca debe romper la edición.
-            pass
+    def beginMacro(self, text) -> None:
+        self._macro_depth += 1
+        if self._macro_depth == 1 and self._journal is not None:
+            # El estado previo al macro debe capturarse ahora: los push
+            # internos no mueven el índice y no capturan snapshots.
+            if len(self._snapshots) > self.index() + 1:
+                del self._snapshots[self.index() + 1:]
+            if not self._snapshots:
+                self._snapshots.append(self._capture())
+        super().beginMacro(text)
+
+    def endMacro(self) -> None:
+        super().endMacro()
+        self._macro_depth -= 1
+        if self._macro_depth == 0 and self._journal is not None:
+            self._journal.sync()
+            while len(self._snapshots) < self.index() + 1:
+                self._snapshots.append(self._capture())
 
     def push(self, command) -> None:
+        skip = getattr(command, "skip_stereo_sync", False)
+        if self._macro_depth > 0:
+            # Los comandos internos de un macro no mueven el índice: el
+            # snapshot se captura una sola vez al cerrar el macro.
+            super().push(command)
+            return
+        # Truncamiento de la rama rehacible (push sobre index < count).
+        if len(self._snapshots) > self.index() + 1:
+            del self._snapshots[self.index() + 1:]
+        if not self._snapshots:
+            self._snapshots.append(self._capture())
+        if self._journal is not None and not skip:
+            try:
+                self._journal.begin()
+            except Exception:
+                pass
         super().push(command)
-        self._run_stereo_sync(command)
+        if self._journal is not None and not skip:
+            try:
+                self._journal.sync()
+            except Exception:
+                # La sincronización estereoquímica nunca rompe la edición.
+                pass
+        self._append_snapshot()
 
     def undo(self) -> None:
-        # QUndoStack.undo() es void en PyQt6: se comprueba el cambio de índice.
-        index_before = self.index()
+        # QUndoStack.undo() es void en PyQt6: se restaura por índice.
         super().undo()
-        command = None
-        if index_before > 0 and self.index() < index_before:
-            try:
-                command = self.command(index_before - 1)
-            except Exception:
-                command = None
-        self._run_stereo_sync(command)
+        self._restore_at(self.index())
 
     def redo(self) -> None:
-        index_before = self.index()
         super().redo()
-        command = None
-        if self.index() > index_before:
+        self._restore_at(self.index())
+
+    def setIndex(self, index: int) -> None:
+        super().setIndex(index)
+        self._restore_at(self.index())
+
+    def clear(self) -> None:
+        super().clear()
+        self._snapshots.clear()
+        if self._journal is not None:
+            self._journal.clear()
+
+    def _capture(self):
+        if self._journal is None:
+            return None
+        try:
+            return self._journal.capture()
+        except Exception:
+            return None
+
+    def _append_snapshot(self) -> None:
+        if self._journal is None:
+            return
+        self._snapshots.append(self._capture())
+
+    def _restore_at(self, index: int) -> None:
+        if self._journal is None:
+            return
+        if 0 <= index < len(self._snapshots):
+            state = self._snapshots[index]
+            if state is None:
+                return
             try:
-                command = self.command(self.index() - 1)
+                self._journal.restore(state)
             except Exception:
-                command = None
-        self._run_stereo_sync(command)
+                pass
 
 
 __all__ = [name for name in globals() if not name.startswith("__")]

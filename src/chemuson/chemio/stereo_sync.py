@@ -24,7 +24,7 @@ RDKit (fast path).
 from __future__ import annotations
 
 from copy import deepcopy
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, Iterable, List, Tuple
 
 from chemuson.core.model import BondStyle, BondStereo, MolGraph
 
@@ -275,12 +275,80 @@ def derive_drawing_descriptors(
     return cip, derive_ez_from_geometry(graph, ranks), ""
 
 
-def refresh_stereo_descriptors(graph: MolGraph) -> Dict[str, Any]:
-    """Recalcula los descriptores CIP/E/Z existentes desde el dibujo.
+def annotated_components(graph: MolGraph) -> List[frozenset]:
+    """Componentes conectadas que contienen al menos un descriptor anotado."""
+    adjacency = _adjacency(graph)
+    annotated: set[int] = set()
+    annotated_bond_atoms: set[int] = set()
+    for atom in graph.atoms.values():
+        if str(getattr(atom, "stereo_cip", None) or "").strip():
+            annotated.add(int(atom.id))
+    for bond in graph.bonds.values():
+        if str(getattr(bond, "stereo_ez", None) or "").strip():
+            annotated_bond_atoms.add(int(bond.a1_id))
+            annotated_bond_atoms.add(int(bond.a2_id))
+    seeds = annotated | annotated_bond_atoms
+    if not seeds:
+        return []
+    seen: set[int] = set()
+    components: List[frozenset] = []
+    for start in sorted(seeds):
+        if start in seen:
+            continue
+        component: set[int] = set()
+        stack = [start]
+        while stack:
+            node = stack.pop()
+            if node in seen:
+                continue
+            seen.add(node)
+            component.add(node)
+            stack.extend(adjacency.get(node, []))
+        components.append(frozenset(component))
+    return components
 
-    Devuelve un reporte con los cambios aplicados (`cip_updated`,
-    `cip_cleared`, `cip_kept_undirected`, `ez_updated`, `ez_cleared`) y los
-    errores de derivación. Si la derivación falla no se modifica el grafo.
+
+def component_signature(graph: MolGraph, component: frozenset) -> tuple:
+    """Firma barata (sin RDKit) del estado estereoquímico de un componente.
+
+    Cubre átomo (elemento, posición redondeada, isótopo, carga, CIP) y enlace
+    (extremos, orden, estilo, estereo dibujado, E/Z) para detectar
+    estereoquímica cambiada entre dos estados sin lanzar derivación.
+    """
+    atom_part = tuple(
+        (
+            graph.atoms[atom_id].element,
+            round(float(graph.atoms[atom_id].x), 3),
+            round(float(graph.atoms[atom_id].y), 3),
+            getattr(graph.atoms[atom_id], "isotope", None),
+            getattr(graph.atoms[atom_id], "charge", 0),
+            getattr(graph.atoms[atom_id], "stereo_cip", None),
+        )
+        for atom_id in sorted(component)
+        if atom_id in graph.atoms
+    )
+    bond_part = tuple(
+        sorted(
+            (
+                bond.a1_id,
+                bond.a2_id,
+                int(getattr(bond, "order", 1) or 1),
+                getattr(getattr(bond, "style", None), "value", getattr(bond, "style", None)),
+                getattr(getattr(bond, "stereo", None), "value", getattr(bond, "stereo", None)),
+                getattr(bond, "stereo_ez", None),
+            )
+            for bond in graph.bonds.values()
+            if bond.a1_id in component and bond.a2_id in component
+        )
+    )
+    return (atom_part, bond_part)
+
+
+def refresh_components(graph: MolGraph, components: Iterable[frozenset]) -> Dict[str, Any]:
+    """Recalcula CIP/E/Z limitados a las componentes dadas (una derivación).
+
+    Mismas reglas que :func:`refresh_stereo_descriptors`; si la derivación
+    falla no se modifica el grafo.
     """
     report: Dict[str, Any] = {
         "cip_updated": [],
@@ -290,7 +358,19 @@ def refresh_stereo_descriptors(graph: MolGraph) -> Dict[str, Any]:
         "ez_cleared": [],
         "errors": [],
     }
-    if not has_stereo_annotations(graph):
+    targets: set[int] = set()
+    for component in components:
+        targets.update(int(atom_id) for atom_id in component)
+    if not targets:
+        return report
+    if not any(
+        str(getattr(graph.atoms[a], "stereo_cip", None) or "").strip()
+        for a in targets if a in graph.atoms
+    ) and not any(
+        str(getattr(bond, "stereo_ez", None) or "").strip()
+        for bond in graph.bonds.values()
+        if bond.a1_id in targets or bond.a2_id in targets
+    ):
         return report
     cip, ez, error = derive_drawing_descriptors(graph)
     if error:
@@ -298,6 +378,8 @@ def refresh_stereo_descriptors(graph: MolGraph) -> Dict[str, Any]:
         return report
 
     for atom in sorted(graph.atoms.values(), key=lambda item: item.id):
+        if int(atom.id) not in targets:
+            continue
         saved = str(getattr(atom, "stereo_cip", None) or "").strip().upper()
         if not saved:
             continue
@@ -316,6 +398,8 @@ def refresh_stereo_descriptors(graph: MolGraph) -> Dict[str, Any]:
             report["cip_kept_undirected"].append(int(atom.id))
 
     for bond in sorted(graph.bonds.values(), key=lambda item: item.id):
+        if int(bond.a1_id) not in targets and int(bond.a2_id) not in targets:
+            continue
         saved = str(getattr(bond, "stereo_ez", None) or "").strip().upper()
         if not saved:
             continue
@@ -329,6 +413,25 @@ def refresh_stereo_descriptors(graph: MolGraph) -> Dict[str, Any]:
             bond.stereo_ez = None
             report["ez_cleared"].append(int(bond.id))
     return report
+
+
+def refresh_stereo_descriptors(graph: MolGraph) -> Dict[str, Any]:
+    """Recalcula los descriptores CIP/E/Z existentes desde el dibujo.
+
+    Devuelve un reporte con los cambios aplicados (`cip_updated`,
+    `cip_cleared`, `cip_kept_undirected`, `ez_updated`, `ez_cleared`) y los
+    errores de derivación. Si la derivación falla no se modifica el grafo.
+    """
+    if not has_stereo_annotations(graph):
+        return {
+            "cip_updated": [],
+            "cip_cleared": [],
+            "cip_kept_undirected": [],
+            "ez_updated": [],
+            "ez_cleared": [],
+            "errors": [],
+        }
+    return refresh_components(graph, annotated_components(graph))
 
 
 def affected_components(

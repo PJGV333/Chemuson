@@ -21,7 +21,7 @@ from PyQt6.QtWidgets import (
 
 from chemuson.core.model import ChemState, MolGraph
 from chemuson.geometry3d.model import CoordinateSet3D
-from chemuson.gui.commands._shared import StereoSyncUndoStack
+from chemuson.gui.commands._shared import StereoSyncJournal, StereoSyncUndoStack
 from chemuson.gui.composite_diagram_item import CompositeDiagramItem
 from chemuson.gui.items import (
     AromaticCircleItem,
@@ -114,7 +114,11 @@ class ChemusonCanvas(
         # Preferencias de nomenclatura avanzada (fase 4/6) por documento.
         self.name_advanced_enabled = True
         self.name_rdkit_isolated = True
-        self.undo_stack = StereoSyncUndoStack(self, self._sync_stereo_descriptors)
+        self.stereo_pending_contradictions: list = []
+        self._stereo_journal = StereoSyncJournal(
+            self.model, protected_provider=self._protected_stereo_components
+        )
+        self.undo_stack = StereoSyncUndoStack(self, self._stereo_journal)
         self.drawing_style: DrawingStyle = CHEMDOODLE_LIKE
         self._ring_centers: dict[int, QPointF] = {}
         self._next_ring_id = 1
@@ -279,21 +283,45 @@ class ChemusonCanvas(
         """Alias for model for compatibility."""
         return self.model
 
-    def _sync_stereo_descriptors(self) -> None:
-        """Recalcula `stereo_cip`/`stereo_ez` obsoletos tras un comando de edición.
+    def _protected_stereo_components(self) -> set:
+        """Componentes con contradicción estereoquímica pendiente de resolver.
 
-        El dibujo (coordenadas + cuñas) manda sobre los descriptores guardados;
-        ver `openspec/changes/fix-stereo-consistency-followup/design.md`. El
-        fast path evita tocar RDKit cuando el grafo no tiene anotaciones.
+        Las contradicciones detectadas al abrir un `.cmsn` heredado y no
+        resueltas («Decidir después») protegen a su componente del recálculo
+        automático: el descriptor original se conserva de forma recuperable y
+        el aviso sigue vigente antes de exportar (OpenSpec
+        fix-stereo-consistency-followup, corrección 1).
         """
+        pending = getattr(self, "stereo_pending_contradictions", None) or []
+        if not pending:
+            return set()
         from chemuson.chemio.stereo_sync import (
-            has_stereo_annotations,
-            refresh_stereo_descriptors,
+            affected_components,
+            contradictions_on_load,
         )
 
-        if not has_stereo_annotations(self.model):
-            return
-        refresh_stereo_descriptors(self.model)
+        try:
+            current_keys = {
+                (entry.get("kind"), entry.get("id"))
+                for entry in contradictions_on_load(self.model)
+            }
+        except Exception:
+            return set()
+        active = [
+            entry
+            for entry in pending
+            if (entry.get("kind"), entry.get("id")) in current_keys
+        ]
+        if not active:
+            return set()
+        try:
+            return set(affected_components(self.model, active))
+        except Exception:
+            return set()
+
+    def _sync_stereo_descriptors(self) -> None:
+        """Compatibilidad: el recálculo lo orquesta StereoSyncJournal.sync."""
+        self._stereo_journal.sync()
 
     def set_geometry3d_coordinates(self, coordinates: CoordinateSet3D | None) -> None:
         """Actualiza la conformación 3D de este documento y notifica su revisión."""

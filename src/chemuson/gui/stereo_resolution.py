@@ -85,11 +85,41 @@ def present_stereo_contradictions(parent, canvas, contradictions) -> Optional[st
     return None
 
 
+def register_load_contradictions(canvas, contradictions) -> None:
+    """Registra las contradicciones detectadas al abrir como pendientes.
+
+    Mientras queden pendientes y vigentes, sus componentes están protegidos
+    del recálculo automático (`ChemusonCanvas._protected_stereo_components`):
+    el descriptor original se conserva de forma recuperable y el aviso antes
+    de exportar sigue vigente.
+    """
+    canvas.stereo_pending_contradictions = list(contradictions or [])
+
+
+def _refresh_pending(canvas) -> None:
+    """Mantiene sólo las contradicciones pendientes que siguen vigentes."""
+    pending = getattr(canvas, "stereo_pending_contradictions", None) or []
+    if not pending:
+        return
+    try:
+        current_keys = {
+            (entry.get("kind"), entry.get("id"))
+            for entry in stereo_sync.contradictions_on_load(canvas.model)
+        }
+    except Exception:
+        return
+    canvas.stereo_pending_contradictions = [
+        entry
+        for entry in pending
+        if (entry.get("kind"), entry.get("id")) in current_keys
+    ]
+
+
 def apply_stereo_resolution(canvas, contradictions, choice: Optional[str]) -> bool:
     """Aplica la resolución elegida como comando deshacible."""
     if choice == "reflect":
-        return _apply_reflect(canvas, contradictions)
-    if choice == "recalculate":
+        applied = _apply_reflect(canvas, contradictions)
+    elif choice == "recalculate":
         from chemuson.gui.commands.transform_commands import (
             RecalculateStereoDescriptorsCommand,
         )
@@ -97,8 +127,11 @@ def apply_stereo_resolution(canvas, contradictions, choice: Optional[str]) -> bo
         canvas.undo_stack.push(
             RecalculateStereoDescriptorsCommand(canvas.model, canvas)
         )
-        return True
-    return False
+        applied = True
+    else:
+        applied = False
+    _refresh_pending(canvas)
+    return applied
 
 
 def _apply_reflect(canvas, contradictions) -> bool:

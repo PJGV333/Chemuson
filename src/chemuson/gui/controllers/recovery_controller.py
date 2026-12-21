@@ -26,6 +26,7 @@ from chemuson.resilience.autosave import AutosaveManager
 from chemuson.gui.stereo_resolution import (
     apply_stereo_resolution,
     present_stereo_contradictions,
+    register_load_contradictions,
 )
 
 
@@ -47,6 +48,7 @@ class RecoveryController:
         window._apply_toolbar_defaults_to_canvas(canvas)
         try:
             contradictions = PersistenceManager.load_from_file(autosave_path, canvas)
+            register_load_contradictions(canvas, contradictions)
             if contradictions:
                 # Recuperación de sesión: misma verificación no destructiva que
                 # al abrir un .cmsn (OpenSpec fix-stereo-consistency-followup).

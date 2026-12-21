@@ -16,6 +16,7 @@ from chemuson.gui.canvas import ChemusonCanvas
 from chemuson.gui.stereo_resolution import (
     apply_stereo_resolution,
     present_stereo_contradictions,
+    register_load_contradictions,
     warn_if_unresolved_stereo,
 )
 
@@ -48,6 +49,7 @@ class FileController:
         if filepath.lower().endswith(".cmsn"):
             canvas.clear_canvas()
             contradictions = PersistenceManager.load_from_file(filepath, canvas)
+            register_load_contradictions(canvas, contradictions)
             if contradictions:
                 # Detección no destructiva (lógica en chemio.stereo_sync): el
                 # archivo no se reescribe y la resolución es deshacible.
