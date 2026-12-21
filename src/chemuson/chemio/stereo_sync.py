@@ -331,6 +331,44 @@ def refresh_stereo_descriptors(graph: MolGraph) -> Dict[str, Any]:
     return report
 
 
+def affected_components(
+    graph: MolGraph, contradictions: List[Dict[str, Any]]
+) -> List[frozenset]:
+    """Componentes conectadas que contienen los átomos/enlaces en contradicción."""
+    targets: set[int] = set()
+    for entry in contradictions:
+        kind = entry.get("kind")
+        entry_id = entry.get("id")
+        if entry_id is None:
+            continue
+        if kind == "cip" and int(entry_id) in graph.atoms:
+            targets.add(int(entry_id))
+        elif kind == "ez":
+            bond = graph.bonds.get(int(entry_id))
+            if bond is not None:
+                targets.add(int(bond.a1_id))
+                targets.add(int(bond.a2_id))
+    if not targets:
+        return []
+    adjacency = _adjacency(graph)
+    seen: set[int] = set()
+    components: List[frozenset] = []
+    for start in sorted(targets):
+        if start in seen:
+            continue
+        component: set[int] = set()
+        stack = [start]
+        while stack:
+            node = stack.pop()
+            if node in seen:
+                continue
+            seen.add(node)
+            component.add(node)
+            stack.extend(adjacency.get(node, []))
+        components.append(frozenset(component))
+    return components
+
+
 def contradictions_on_load(graph: MolGraph) -> List[Dict[str, Any]]:
     """Compara los descriptores guardados con los derivados del dibujo al abrir.
 

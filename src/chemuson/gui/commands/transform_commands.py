@@ -575,3 +575,47 @@ class SetGeometry3DCommand(QUndoCommand):
     def undo(self) -> None:
         """Restaura exactamente el snapshot previo del documento."""
         self._view.set_geometry3d_coordinates(self._before)
+
+
+class RecalculateStereoDescriptorsCommand(QUndoCommand):
+    """Recalcula `stereo_cip`/`stereo_ez` desde el dibujo como acción deshacible.
+
+    Captura los descriptores anotados antes del recálculo para que undo restaure
+    exactamente el estado previo (inclusive contradicciones heredadas de
+    `.cmsn` de beta.4). Lleva `skip_stereo_sync = True` para que el gancho
+    central de `StereoSyncUndoStack` no vuelva a recalcular sobre undo/redo de
+    este comando, que ya gestiona sus descriptores de forma explícita.
+    """
+
+    skip_stereo_sync = True
+
+    def __init__(self, model: MolGraph, view, text: str = "Recalcular estereoquímica") -> None:
+        super().__init__(text)
+        self._model = model
+        self._view = view
+        self._before_cip: Dict[int, Optional[str]] = {}
+        self._before_ez: Dict[int, Optional[str]] = {}
+        for atom in model.atoms.values():
+            self._before_cip[atom.id] = getattr(atom, "stereo_cip", None)
+        for bond in model.bonds.values():
+            self._before_ez[bond.id] = getattr(bond, "stereo_ez", None)
+
+    def redo(self) -> None:
+        from chemuson.chemio.stereo_sync import refresh_stereo_descriptors
+
+        refresh_stereo_descriptors(self._model)
+        self._refresh_view()
+
+    def undo(self) -> None:
+        for atom_id, cip in self._before_cip.items():
+            atom = self._model.atoms.get(atom_id)
+            if atom is not None:
+                atom.stereo_cip = cip
+        for bond_id, ez in self._before_ez.items():
+            bond = self._model.bonds.get(bond_id)
+            if bond is not None:
+                bond.stereo_ez = ez
+        self._refresh_view()
+
+    def _refresh_view(self) -> None:
+        _validate_view_structure(self._view)

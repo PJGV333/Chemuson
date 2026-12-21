@@ -219,7 +219,12 @@ class StereoSyncUndoStack(QUndoStack):
     def set_stereo_sync_callback(self, callback: Optional[Callable[[], None]]) -> None:
         self._stereo_sync_callback = callback
 
-    def _run_stereo_sync(self) -> None:
+    def _run_stereo_sync(self, command=None) -> None:
+        if command is not None and getattr(command, "skip_stereo_sync", False):
+            # Comando que gestiona sus descriptores explícitamente (p. ej.
+            # RecalculateStereoDescriptorsCommand): su undo/redo ya restaura
+            # los valores exactos y no debe recalcularse encima.
+            return
         callback = self._stereo_sync_callback
         if callback is None:
             return
@@ -231,17 +236,30 @@ class StereoSyncUndoStack(QUndoStack):
 
     def push(self, command) -> None:
         super().push(command)
-        self._run_stereo_sync()
+        self._run_stereo_sync(command)
 
-    def undo(self) -> bool:
-        result = super().undo()
-        self._run_stereo_sync()
-        return result
+    def undo(self) -> None:
+        # QUndoStack.undo() es void en PyQt6: se comprueba el cambio de índice.
+        index_before = self.index()
+        super().undo()
+        command = None
+        if index_before > 0 and self.index() < index_before:
+            try:
+                command = self.command(index_before - 1)
+            except Exception:
+                command = None
+        self._run_stereo_sync(command)
 
-    def redo(self) -> bool:
-        result = super().redo()
-        self._run_stereo_sync()
-        return result
+    def redo(self) -> None:
+        index_before = self.index()
+        super().redo()
+        command = None
+        if self.index() > index_before:
+            try:
+                command = self.command(self.index() - 1)
+            except Exception:
+                command = None
+        self._run_stereo_sync(command)
 
 
 __all__ = [name for name in globals() if not name.startswith("__")]

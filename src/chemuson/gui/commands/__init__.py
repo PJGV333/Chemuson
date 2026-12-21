@@ -72,6 +72,7 @@ from .transform_commands import (
     ScaleBracketItemsCommand,
     DeleteSelectionCommand,
     SetGeometry3DCommand,
+    RecalculateStereoDescriptorsCommand,
 )
 
 __all__ = [
@@ -127,4 +128,5 @@ __all__ = [
     "ScaleBracketItemsCommand",
     "DeleteSelectionCommand",
     "SetGeometry3DCommand",
+    "RecalculateStereoDescriptorsCommand",
 ]

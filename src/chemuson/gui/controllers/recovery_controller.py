@@ -23,6 +23,10 @@ from PyQt6.QtWidgets import (
 from chemuson.chemio.persistence import PersistenceManager
 import chemuson.resilience.recovery as recovery_policy
 from chemuson.resilience.autosave import AutosaveManager
+from chemuson.gui.stereo_resolution import (
+    apply_stereo_resolution,
+    present_stereo_contradictions,
+)
 
 
 class RecoveryController:
@@ -42,7 +46,12 @@ class RecoveryController:
         canvas = window._create_document_tab(make_current=True)
         window._apply_toolbar_defaults_to_canvas(canvas)
         try:
-            PersistenceManager.load_from_file(autosave_path, canvas)
+            contradictions = PersistenceManager.load_from_file(autosave_path, canvas)
+            if contradictions:
+                # Recuperación de sesión: misma verificación no destructiva que
+                # al abrir un .cmsn (OpenSpec fix-stereo-consistency-followup).
+                choice = present_stereo_contradictions(window, canvas, contradictions)
+                apply_stereo_resolution(canvas, contradictions, choice)
             canvas.undo_stack.setClean()
             window._set_canvas_file_path(canvas, original_path)
             window.tabs.setCurrentWidget(canvas)

@@ -128,6 +128,7 @@ modules:
   tests:
   - tests/test_rdkit_roundtrip.py
   - tests/test_stereo_edit_sync.py
+  - tests/test_stereo_persistence_contradictions.py
   - tests/test_cml_io.py
   - tests/test_smiles_import_isolated.py
   - tests/test_rdkit_smoke.py
@@ -597,6 +598,7 @@ modules:
   - src/chemuson/gui/document_tabs.py
   - src/chemuson/gui/docks.py
   - src/chemuson/gui/side_panel.py
+  - src/chemuson/gui/stereo_resolution.py
   - src/chemuson/gui/elemental_analysis_dialog.py
   - src/chemuson/gui/energy_diagrams.py
   - src/chemuson/gui/geom.py
@@ -878,6 +880,7 @@ modules:
 - circular_dependencies: []
   current_dependencies:
   - M00
+  - M01
   - M05
   - M08
   entry_points: []
@@ -940,6 +943,7 @@ modules:
   - ScaleBracketItemsCommand
   - SetGeometry3DCommand
   - DeleteSelectionCommand
+  - RecalculateStereoDescriptorsCommand
   responsibility: 'Comandos undo/redo para el canvas: operaciones atómicas sobre átomos,
     enlaces, texto y diagramas.'
   risk_level: medium

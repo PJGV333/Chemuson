@@ -7,8 +7,9 @@ de la interfaz para reconstruir el lienzo al abrir un archivo.
 from __future__ import annotations
 import json
 import os
-from typing import Any, Dict, Protocol
+from typing import Any, Dict, List, Protocol
 from chemuson.core.model import MolGraph, BondStyle, BondStereo
+from chemuson.chemio import stereo_sync
 
 
 class PersistenceDocument(Protocol):
@@ -174,12 +175,19 @@ class PersistenceManager:
         }
 
     @staticmethod
-    def load_from_dict(data: Dict[str, Any], document: PersistenceDocument) -> None:
+    def load_from_dict(data: Dict[str, Any], document: PersistenceDocument) -> List[Dict[str, Any]]:
         """Restaura el estado del canvas y el modelo desde un diccionario.
 
         Args:
             data: Diccionario de estado (resultado de `save_to_dict`).
             document: Documento donde se cargará la información.
+
+        Returns:
+            Lista de contradicciones estereoquímicas detectadas al abrir
+            (`stereo_sync.contradictions_on_load`), vacía si no hay ninguna.
+            La detección es no destructiva: el archivo y el modelo se quedan
+            tal cual; la resolución la aplica el llamador (GUI) con comandos
+            deshacibles.
 
         Raises:
             ValueError: Si el archivo no corresponde a Chemuson.
@@ -273,6 +281,10 @@ class PersistenceManager:
         # 3. Reconstrucción visual de moléculas en el lienzo
         document.rebuild_persistence_view()
 
+        # 4. Verificación no destructiva de contradicciones CIP/E/Z heredadas
+        # (documentos de beta.4 y anteriores: dibujo reflejado + CIP original).
+        return stereo_sync.contradictions_on_load(document.model)
+
     @staticmethod
     def save_to_file(filepath: str, document: PersistenceDocument) -> None:
         """Guarda el estado del canvas en un archivo `.cmsn`.
@@ -291,16 +303,20 @@ class PersistenceManager:
         os.replace(temp_path, filepath)
 
     @staticmethod
-    def load_from_file(filepath: str, document: PersistenceDocument) -> None:
+    def load_from_file(filepath: str, document: PersistenceDocument) -> List[Dict[str, Any]]:
         """Carga un archivo `.cmsn` y restaura el lienzo.
 
         Args:
             filepath: Ruta del archivo de entrada.
             document: Documento donde se cargará el estado.
 
+        Returns:
+            Contradicciones estereoquímicas detectadas al abrir (ver
+            `load_from_dict`); el archivo nunca se reescribe.
+
         Side Effects:
             Lee desde disco y modifica el canvas.
         """
         with open(filepath, 'r', encoding='utf-8') as f:
             data = json.load(f)
-        PersistenceManager.load_from_dict(data, document)
+        return PersistenceManager.load_from_dict(data, document)

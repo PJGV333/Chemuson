@@ -13,6 +13,11 @@ from chemuson.chemio.rdkit_io import (
     molgraph_to_molfile,
 )
 from chemuson.gui.canvas import ChemusonCanvas
+from chemuson.gui.stereo_resolution import (
+    apply_stereo_resolution,
+    present_stereo_contradictions,
+    warn_if_unresolved_stereo,
+)
 
 
 @dataclass(slots=True)
@@ -42,7 +47,14 @@ class FileController:
             raise ValueError("SDF multi-registro no está soportado; abre un archivo MOL (.mol).")
         if filepath.lower().endswith(".cmsn"):
             canvas.clear_canvas()
-            PersistenceManager.load_from_file(filepath, canvas)
+            contradictions = PersistenceManager.load_from_file(filepath, canvas)
+            if contradictions:
+                # Detección no destructiva (lógica en chemio.stereo_sync): el
+                # archivo no se reescribe y la resolución es deshacible.
+                choice = present_stereo_contradictions(
+                    canvas.window(), canvas, contradictions
+                )
+                apply_stereo_resolution(canvas, contradictions, choice)
             return
 
         with open(filepath, "r", encoding="utf-8") as fh:
@@ -123,6 +135,7 @@ class FileController:
         try:
             autosave_manager = context.tab_manager.autosave_manager_for(context.canvas)
             if filepath.lower().endswith(".cml") or "CML" in selected_filter:
+                warn_if_unresolved_stereo(context.parent, context.canvas)
                 target_path = filepath if filepath.lower().endswith(".cml") else filepath + ".cml"
                 with open(target_path, "w", encoding="utf-8") as fh:
                     fh.write(molgraph_to_cml(context.canvas.graph))
@@ -159,6 +172,7 @@ class FileController:
             )
             return
         target_path = filepath if filepath.lower().endswith(".mol") else filepath + ".mol"
+        warn_if_unresolved_stereo(context.parent, context.canvas)
         try:
             molfile = molgraph_to_molfile(context.canvas.graph)
             with open(target_path, "w", encoding="utf-8") as fh:
@@ -177,6 +191,7 @@ class FileController:
 
     def copy_as(self, context: FileWorkflowContext, format_name: str) -> None:
         """Copia la estructura actual en el formato textual solicitado."""
+        warn_if_unresolved_stereo(context.parent, context.canvas)
         try:
             clipboard = QApplication.clipboard()
             graph, _bbox = context.canvas._analysis_graph_and_bbox()
