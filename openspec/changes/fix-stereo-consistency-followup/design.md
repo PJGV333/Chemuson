@@ -119,3 +119,58 @@ sin cuña visible) **no se pierde en silencio**.
 - Suites: MOL, estereoquímica, ChemName, 3D, Clean2D, plantillas, persistencia, portapapeles y
   arquitectura; `compileall`, Ruff focal, `git diff --check`; `QT_QPA_PLATFORM=offscreen` y
   `XDG_CONFIG_HOME` temporal (nunca la biblioteca real del usuario).
+
+## Hallazgos de verificación (añadidos durante la implementación)
+
+### Punto 3
+- `QUndoStack.undo()`/`redo()` son `void` en PyQt6: `StereoSyncUndoStack`
+  identifica el comando ejecutado por cambio de índice, no por valor de retorno.
+- La percepción E/Z desde coordenadas 2D puras funciona en moléculos parseados
+  desde molblock pero NO en moléculos construidos con RWMol (`AssignStereochemistry`
+  no los asigna; `MolToMolBlock` marca ANY). Por eso el E/Z se deriva
+  geométricamente (lado del eje + prioridad CIP vía `rdCIPLabeler`/`_CIPRank`)
+  con semántica idéntica en ruta directa y worker.
+- `RecalculateStereoDescriptorsCommand` y el `MoveAtomsCommand` del reflejo
+  llevan `skip_stereo_sync`: su undo debe restaurar el estado previo exacto
+  (inclusive la contradicción) sin que el gancho recalcule encima.
+
+### Punto 1
+- `contradictions_on_load` no marca centros con `stereo_cip` sin cuña visible
+  (el dibujo no los contradice); sólo contradicciones reales CIP/E-Z.
+- La recuperación de sesiones comparte `PersistenceManager.load_from_file`, por
+  lo que la detección cubre ambos caminos sin duplicar lógica.
+
+### Punto 2
+- Investigación de procedencia (evidencia): el encabezado SÍ discrimina
+  (plantillas del lienzo beta.4 llevan «RDKit          2D» como título por el
+  bug de `strip()` + `normalize_molblock_header`); el SMILES guardado NO
+  (pudo generarse con el mismo error: una plantilla dibujada a mano queda
+  reflejada de forma consistente con su SMILES); la escala no discrimina.
+  Además, una plantilla beta.4 importada tiene el molblock CORRECTO (el grafo
+  guardaba coordenadas Y-up de RDKit), así que ni la firma distingue "importada
+  en beta.4" (correcta) de "dibujada a mano en beta.4" (reflejada).
+  Conclusión: **no hay migración automática inequívoca**; se marca para revisión
+  con vista previa (conservar/reflejar/omitir) y `flip_template_stereo` aplica
+  la reflexión sólo a elección explícita del usuario.
+- `normalize_library_data` conserva `stereo_review`; `save_library_data` es
+  ahora atómico (tmp + `os.replace`) para interrupciones seguras.
+
+### Punto 4
+- Verificado con RDKit: espejo de coordenadas + intercambio de cuñas conserva
+  R/S (`C[C@H](Cl)[C@H](C)Cl`: espejo+swap → S,S; espejo solo → R,R).
+- `invert_branch_side` («Invertir rama (180°)») NO tiene el problema: rota en
+  el plano alrededor del átomo pivote (orientación preservada, determinante
+  +1) y no refleja; los descriptores siguen al dibujo vía el gancho central
+  (probado: `test_invert_branch_keeps_descriptors_consistent`).
+- Selección parcial con `selection_bounds` == None (carbonos implícitos sin
+  etiqueta): el eje del giro cae al centroide de las posiciones seleccionadas
+  (antes la acción era un no-op silencioso).
+- Enlaces con cuña que cruzan el límite de la selección: se IMPIDE el giro con
+  aviso (un extremo móvil y el otro quieto haría perder significado a la cuña).
+- **Limitación BOLD/Haworth/silla:** BOLD no es dirección cuña; el giro refleja
+  coordenadas y conserva BOLD, por lo que la convención visual de «arista
+  frontal» de Haworth/silla no se invierte. Se documenta; no se migra BOLD
+  (fuera de alcance: cambiar BOLD rompería proyecciones correctas).
+- Los ítems de texto ahora se reflejan en ambos ejes y dentro de la misma
+  acción de undo (antes: horizontal los movía fuera del comando y vertical no
+  los movía).

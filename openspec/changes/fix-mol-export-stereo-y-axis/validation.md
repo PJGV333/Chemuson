@@ -1,7 +1,7 @@
 # Validation — fix-mol-export-stereo-y-axis
 
 - Date: 2026-12-21
-- Branch: `fix/mol-export-stereo-y-axis` (base HEAD `94d1364589119e08964e1c8d341d3d8283fa2025`, uncommitted changes awaiting owner review)
+- Branch: `fix/mol-export-stereo-y-axis` (base HEAD `94d1364589119e08964e1c8d341d3d8283fa2025`; changes committed as `4dc68b58` and validated by independent review — the earlier "uncommitted changes awaiting owner review" note is obsolete)
 - Environment: `chem/bin/python` — Python 3.14.10, RDKit 2026.03.6, Qt 6.11.0, PyQt 6.11.0
 
 ## Modified & Added Files
@@ -24,4 +24,4 @@
 - `chem/bin/python -m pytest tests/test_geometry3d_stereochemistry.py tests/test_rdkit_live_stream.py tests/test_rdkit_descriptors.py tests/test_geometry3d_commands.py tests/test_geometry3d_editing.py tests/test_chemname_pr28.py tests/test_chemname_acceptance.py tests/test_mol_interoperability_p0.py -q`: `139 passed, 5 skipped in 47.19s`
 - `QT_QPA_PLATFORM=offscreen chem/bin/python -m pytest tests/test_molecular_identity_verification.py -q`: `10 passed in 5.19s`
 - `XDG_CONFIG_HOME=/tmp/chemuson-test-config QT_QPA_PLATFORM=offscreen chem/bin/python -m pytest tests/test_clean2d_wedge_stereo.py -q`: `35 passed in 25.43s`
-- Local note: Full `pytest -q` was NOT run (per `AGENT_TESTING_POLICY.md`). `tests/ci/expected_pytest_nodeids.txt` was NOT modified (3 new test node IDs from `test_mol_interoperability_p0.py` remain to be reconciled alongside the pre-existing 22-ID discrepancy documented in `AGENT_REPORT.md`).
+- Local note: Full `pytest -q` was NOT run (per `AGENT_TESTING_POLICY.md`). `tests/ci/expected_pytest_nodeids.txt` was NOT modified at that time (3 new test node IDs from `test_mol_interoperability_p0.py` plus the pre-existing 22-ID discrepancy documented in `AGENT_REPORT.md`); the manifest was later reconciled on branch `fix/stereo-consistency-followup` (75 insertions, 0 deletions) with the additions justified there.

@@ -9,7 +9,7 @@
 1. **Export (`MolGraph` Y-down → chemical Y-up):**
    - `_normalized_molgraph_for_mol_export`: keeps **positive uniform scaling only** (no Y flip) so no downstream path can double-flip.
    - `molgraph_to_rdkit_with_map` (`rdkit_io.py`): writes `(atom.x, -atom.y, 0.0)` into the RDKit conformer.
-   - `_molgraph_to_molfile_fallback` (`rdkit_io.py`): writes `_negate_y(atom.y)` (avoiding `-0.0`).
+   - `_molgraph_to_molfile_fallback` (`rdkit_io.py`): writes `_flip_y_coord(atom.y)` (avoiding `-0.0`).
    - `_graph_request_payload` (`rdkit_safe.py`): adds `flip_y: bool = False` keyword argument.
      - Enabled (`flip_y=True`) for: `molgraph_to_molblock_isolated`, `molgraph_to_smiles_isolated`, `molgraph_to_inchi_isolated`, `stereo_descriptors_for_chain`, `advanced_stereo_descriptors_for_chain`, `conformer_3d_isolated`, `conformer_3d_stream_isolated`, `optimize_3d_isolated`, `optimize_3d_stream_isolated` (so 3D stereochemistry perception matches canvas orientation and imported `stereo_cip`; explicit 3D `coordinates` payloads are untouched).
      - Remains `False` for: `molecular_descriptors_isolated`, `clean2d_isolated` (out of scope for this change).
