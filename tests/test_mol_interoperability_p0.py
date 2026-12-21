@@ -19,7 +19,7 @@ from chemuson.chemio.rdkit_io import (
     molgraph_to_smiles,
     smiles_to_molgraph,
 )
-from chemuson.core.model import MolGraph
+from chemuson.core.model import BondStereo, BondStyle, MolGraph
 from chemuson.gui.controllers import file_controller as file_controller_module
 from chemuson.gui.canvas import ChemusonCanvas
 from chemuson.gui.commands.annotation_commands import AddArrowCommand
@@ -183,7 +183,9 @@ def test_mol_export_uses_same_uniform_scale_in_rdkit_and_fallback(monkeypatch) -
             (coordinates[1][0] - coordinates[0][0]) * (coordinates[2][1] - coordinates[0][1])
             - (coordinates[1][1] - coordinates[0][1]) * (coordinates[2][0] - coordinates[0][0])
         )
-        assert exported_area > 0, "uniform positive scaling must not reflect the drawing"
+        assert exported_area < 0, (
+            "Qt Y-down canvas coords must flip Y to MOL V2000 Y-up to preserve visual chirality"
+        )
         ratios = [new / old for new, old in zip(lengths, original_lengths, strict=True)]
         assert max(ratios) - min(ratios) < 2e-5
 
@@ -552,3 +554,134 @@ def test_mol_read_failure_is_shown_by_open_file_workflow(monkeypatch, tmp_path) 
 
     assert errors and errors[0].startswith("No se pudo abrir el archivo:")
     assert "Mol inválido" in errors[0]
+
+
+def _hand_drawn_2r3r_dichlorobutane_qt() -> MolGraph:
+    """(2R,3R)-2,3-dichlorobutane drawn in Qt screen coords (+Y downward)."""
+    graph = MolGraph()
+    c1 = graph.add_atom("C", 100.0, 120.0)
+    c2 = graph.add_atom("C", 134.64, 100.0)
+    c3 = graph.add_atom("C", 169.28, 120.0)
+    c4 = graph.add_atom("C", 203.92, 100.0)
+    cl2 = graph.add_atom("Cl", 134.64, 60.0, is_explicit=True)
+    cl3 = graph.add_atom("Cl", 169.28, 160.0, is_explicit=True)
+    graph.add_bond(c1.id, c2.id, 1)
+    graph.add_bond(c2.id, c3.id, 1)
+    graph.add_bond(c3.id, c4.id, 1)
+    graph.add_bond(c2.id, cl2.id, 1, style=BondStyle.WEDGE, stereo=BondStereo.UP)
+    graph.add_bond(c3.id, cl3.id, 1, style=BondStyle.WEDGE, stereo=BondStereo.UP)
+    return graph
+
+
+def _hand_drawn_2s3s_tartaric_acid_qt() -> MolGraph:
+    """(2S,3S)-tartaric acid drawn in Qt screen coords (+Y downward)."""
+    graph = MolGraph()
+    c1 = graph.add_atom("C", 100.0, 120.0)
+    o1a = graph.add_atom("O", 65.36, 100.0, is_explicit=True)
+    o1b = graph.add_atom("O", 100.0, 160.0, is_explicit=True)
+    c2 = graph.add_atom("C", 134.64, 100.0)
+    oh2 = graph.add_atom("O", 134.64, 60.0, is_explicit=True)
+    c3 = graph.add_atom("C", 169.28, 120.0)
+    oh3 = graph.add_atom("O", 169.28, 160.0, is_explicit=True)
+    c4 = graph.add_atom("C", 203.92, 100.0)
+    o4a = graph.add_atom("O", 238.56, 120.0, is_explicit=True)
+    o4b = graph.add_atom("O", 203.92, 60.0, is_explicit=True)
+    graph.add_bond(c1.id, o1a.id, 2)
+    graph.add_bond(c1.id, o1b.id, 1)
+    graph.add_bond(c1.id, c2.id, 1)
+    graph.add_bond(c2.id, oh2.id, 1, style=BondStyle.WEDGE, stereo=BondStereo.UP)
+    graph.add_bond(c2.id, c3.id, 1)
+    graph.add_bond(c3.id, oh3.id, 1, style=BondStyle.WEDGE, stereo=BondStereo.UP)
+    graph.add_bond(c3.id, c4.id, 1)
+    graph.add_bond(c4.id, o4a.id, 2)
+    graph.add_bond(c4.id, o4b.id, 1)
+    return graph
+
+
+@pytest.mark.parametrize(
+    ("factory", "expected_cip"),
+    [
+        (_hand_drawn_2r3r_dichlorobutane_qt, ("R", "R")),
+        (_hand_drawn_2s3s_tartaric_acid_qt, ("S", "S")),
+    ],
+)
+def test_hand_drawn_double_chiral_mol_export_preserves_visual_cip(
+    monkeypatch,
+    factory,
+    expected_cip,
+) -> None:
+    for backend in ("fallback", "rdkit"):
+        graph = factory()
+        if backend == "fallback":
+            monkeypatch.setattr(rdkit_io, "_rdkit_available", lambda: False)
+        else:
+            monkeypatch.setattr(rdkit_io, "Chem", Chem)
+            monkeypatch.setattr(rdkit_io, "AllChem", AllChem)
+            monkeypatch.setattr(rdkit_io, "_rdkit_available", lambda: True)
+
+        molblock = molgraph_to_molfile(graph)
+        lines = molblock.splitlines()
+        assert len(lines) >= 4 and "V2000" in lines[3]
+
+        parsed = Chem.MolFromMolBlock(molblock)
+        assert parsed is not None
+        Chem.AssignStereochemistry(parsed, cleanIt=True, force=True)
+        exported_cip = tuple(cip for _idx, cip in Chem.FindMolChiralCenters(parsed))
+        assert exported_cip == expected_cip
+
+        smiles = molgraph_to_smiles(graph)
+        assert _cip(smiles) == expected_cip
+
+        restored = molfile_to_molgraph(molblock)
+        restored_cip = tuple(
+            atom.stereo_cip
+            for atom in sorted(restored.atoms.values(), key=lambda a: a.id)
+            if atom.stereo_cip
+        )
+        assert restored_cip == expected_cip
+        # Verify vertical orientation matches original Qt canvas (not reflected).
+        orig_y = [atom.y for atom in sorted(graph.atoms.values(), key=lambda a: a.id)]
+        rest_y = [atom.y for atom in sorted(restored.atoms.values(), key=lambda a: a.id)]
+        assert [a - orig_y[0] for a in orig_y] == pytest.approx(
+            [b - rest_y[0] for b in rest_y], abs=0.05
+        )
+
+
+def test_isolated_worker_mol_export_preserves_v2000_header(monkeypatch) -> None:
+    monkeypatch.setattr(rdkit_io, "_rdkit_available", lambda: False)
+    smiles = "C[C@H](Cl)[C@H](C)Cl"
+    graph = smiles_to_molgraph(smiles)
+    assert any(atom.stereo_cip for atom in graph.atoms.values())
+
+    molblock = molgraph_to_molfile(graph)
+    lines = molblock.splitlines()
+    assert len(lines) >= 4
+    assert "V2000" in lines[3]
+
+    parsed = Chem.MolFromMolBlock(molblock)
+    assert parsed is not None
+    Chem.AssignStereochemistry(parsed, cleanIt=True, force=True)
+    assert _cip(Chem.MolToSmiles(parsed, isomericSmiles=True)) == _cip(smiles)
+
+
+def test_smiles_import_flips_y_to_match_qt_canvas_and_roundtrips() -> None:
+    smiles = "C[C@H](Cl)[C@H](C)Cl"
+    ref = Chem.MolFromSmiles(smiles)
+    AllChem.Compute2DCoords(ref)
+    ref_conf = ref.GetConformer()
+    ref_ys = [ref_conf.GetAtomPosition(i).y for i in range(ref.GetNumAtoms())]
+
+    graph = smiles_to_molgraph(smiles)
+    graph_ys = [graph.atoms[aid].y for aid in sorted(graph.atoms)]
+    # Imported Y-down coords must mirror RDKit's Y-up conformer signs.
+    for ref_y, graph_y in zip(ref_ys, graph_ys, strict=True):
+        if abs(ref_y) > 1e-3:
+            assert (ref_y > 0) != (graph_y > 0)
+
+    molblock = molgraph_to_molfile(graph)
+    parsed = Chem.MolFromMolBlock(molblock)
+    assert parsed is not None
+    out_conf = parsed.GetConformer()
+    out_ys = [out_conf.GetAtomPosition(i).y for i in range(parsed.GetNumAtoms())]
+    assert out_ys == pytest.approx(ref_ys, abs=2e-3)
+    assert _cip(Chem.MolToSmiles(parsed, isomericSmiles=True)) == _cip(smiles)

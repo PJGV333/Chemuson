@@ -403,6 +403,12 @@ def _median_structural_bond_length(molgraph: MolGraph) -> float:
     return (float(lengths[mid - 1]) + float(lengths[mid])) * 0.5
 
 
+def _flip_y_coord(value: float) -> float:
+    """Convierte la coordenada Y entre lienzo Qt (+Y abajo) y MOL/RDKit (+Y arriba)."""
+    coord = float(value)
+    return 0.0 if coord == 0.0 else -coord
+
+
 def _normalized_molgraph_for_mol_export(
     molgraph: MolGraph,
     target_bond_length: float = 1.5,
@@ -971,12 +977,13 @@ def molgraph_to_rdkit_with_map(molgraph: MolGraph):
                 rd_bond.SetProp("_ChemusonStereoHelical", str(bond.stereo_helical))
 
     mol = rw.GetMol()
-    # Preservar coordenadas 2D del editor.
+    # Preservar coordenadas 2D del editor convirtiendo Y de pantalla (+Y abajo)
+    # a convención química RDKit/MOL (+Y arriba).
     conf = Chem.Conformer(mol.GetNumAtoms())
     conf.Set3D(False)
     for atom_id, idx in id_map.items():
         atom = molgraph.atoms[atom_id]
-        conf.SetAtomPosition(idx, (atom.x, atom.y, 0.0))
+        conf.SetAtomPosition(idx, (atom.x, _flip_y_coord(atom.y), 0.0))
     mol.AddConformer(conf, assignId=True)
     _apply_graph_stereo_to_rdkit(Chem, mol, molgraph, id_map)
     return mol, id_map
@@ -1112,7 +1119,7 @@ def molgraph_to_molfile(molgraph: MolGraph) -> str:
 
         molblock, error = molgraph_to_molblock_isolated(export_graph)
         if not error and molblock:
-            return molblock
+            return normalize_molblock_header(molblock)
         if rdkit_only_stereo:
             raise RuntimeError(f"MOL stereo serialization failed: {error or 'empty_molblock'}")
     return _molgraph_to_molfile_fallback(export_graph)
@@ -1355,7 +1362,7 @@ def _molfile_to_molgraph_fallback(molfile: str) -> MolGraph:
     atom_ids: list[int] = []
     for offset in range(atom_count):
         x, y, symbol = _parse_atom_line(lines[atom_start + offset])
-        atom = graph.add_atom(symbol, x, y, is_explicit=(symbol != "C"))
+        atom = graph.add_atom(symbol, x, _flip_y_coord(y), is_explicit=(symbol != "C"))
         atom_ids.append(atom.id)
 
     unique_bonds: dict[tuple[int, int], tuple[int, int, int, bool, int]] = {}
@@ -1700,7 +1707,7 @@ def rdkit_to_molgraph(mol) -> MolGraph:
         new_atom = graph.add_atom(
             symbol,
             pos.x,
-            pos.y,
+            _flip_y_coord(pos.y),
             is_explicit=symbol != "C",
         )
         new_atom.charge = atom.GetFormalCharge()
@@ -2157,7 +2164,7 @@ def _molgraph_to_molfile_fallback(molgraph: MolGraph) -> str:
             symbol_for_line = "*"
             aliases.append((idx, symbol))
         lines.append(
-            f"{atom.x:>10.4f}{atom.y:>10.4f}{0.0:>10.4f} {symbol_for_line:<3} 0  0  0  0  0  0  0  0  0  0  0  0"
+            f"{atom.x:>10.4f}{_flip_y_coord(atom.y):>10.4f}{0.0:>10.4f} {symbol_for_line:<3} 0  0  0  0  0  0  0  0  0  0  0  0"
         )
 
     for bond in bonds:

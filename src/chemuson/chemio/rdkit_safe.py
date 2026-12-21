@@ -138,14 +138,16 @@ def molgraph_to_molblock_isolated(
         graph=graph,
         chain_atom_ids=[],
         mode="graph_to_molblock",
+        flip_y=True,
     )
     response = _run_worker(request, timeout_s=timeout_s)
     if not response.get("ok"):
         return None, str(response.get("error", "worker_error"))
-    molblock = str(response.get("molblock", "") or "").strip()
-    if not molblock:
+    raw_molblock = str(response.get("molblock", "") or "")
+    if not raw_molblock.strip():
         return None, "empty_molblock"
-    return molblock, None
+    # Preservar la primera línea en blanco del encabezado V2000 (título vacío).
+    return raw_molblock.rstrip("\r\n"), None
 
 
 def molgraph_to_smiles_isolated(
@@ -157,6 +159,7 @@ def molgraph_to_smiles_isolated(
         graph=graph,
         chain_atom_ids=[],
         mode="graph_to_smiles",
+        flip_y=True,
     )
     response = _run_worker(request, timeout_s=timeout_s)
     if not response.get("ok"):
@@ -176,6 +179,7 @@ def molgraph_to_inchi_isolated(
         graph=graph,
         chain_atom_ids=[],
         mode="graph_to_inchi",
+        flip_y=True,
     )
     response = _run_worker(request, timeout_s=timeout_s)
     if not response.get("ok"):
@@ -214,6 +218,7 @@ def conformer_3d_isolated(
         graph=graph,
         chain_atom_ids=[],
         mode="graph_conformer3d",
+        flip_y=True,
     )
     response = _run_worker(request, timeout_s=timeout_s)
     if not response.get("ok"):
@@ -241,6 +246,7 @@ def conformer_3d_stream_isolated(
         graph=graph,
         chain_atom_ids=[],
         mode="graph_conformer3d_stream",
+        flip_y=True,
     )
     request.update(
         {
@@ -314,6 +320,7 @@ def optimize_3d_isolated(
         graph=graph,
         chain_atom_ids=[],
         mode="graph_optimize3d",
+        flip_y=True,
     )
     request.update(
         {
@@ -353,6 +360,7 @@ def optimize_3d_stream_isolated(
         graph=graph,
         chain_atom_ids=[],
         mode="graph_optimize3d_stream",
+        flip_y=True,
     )
     request.update(
         {
@@ -512,6 +520,7 @@ def stereo_descriptors_for_chain(
         graph=graph,
         chain_atom_ids=chain_atom_ids,
         mode="graph",
+        flip_y=True,
     )
     response = _run_worker(request, timeout_s=timeout_s)
     if not response.get("ok"):
@@ -532,6 +541,7 @@ def advanced_stereo_descriptors_for_chain(
         graph=graph,
         chain_atom_ids=chain_atom_ids,
         mode="advanced_graph",
+        flip_y=True,
     )
     response = _run_worker(request, timeout_s=timeout_s)
     if not response.get("ok"):
@@ -546,8 +556,16 @@ def _graph_request_payload(
     graph,
     chain_atom_ids: list[int],
     mode: str,
+    *,
+    flip_y: bool = False,
 ) -> dict[str, Any]:
     """Serializa un grafo interno para el worker aislado de RDKit."""
+    def _payload_y(value: float) -> float:
+        coord = float(value)
+        if coord == 0.0:
+            return 0.0
+        return -coord if flip_y else coord
+
     return {
         "mode": str(mode),
         "chain": [int(atom_id) for atom_id in chain_atom_ids],
@@ -556,7 +574,7 @@ def _graph_request_payload(
                 "id": int(atom.id),
                 "element": str(atom.element),
                 "x": float(getattr(atom, "x", 0.0)),
-                "y": float(getattr(atom, "y", 0.0)),
+                "y": _payload_y(getattr(atom, "y", 0.0)),
                 "formal_charge": int(getattr(atom, "formal_charge", getattr(atom, "charge", 0)) or 0),
                 "isotope": getattr(atom, "isotope", None),
                 "radical_electrons": int(getattr(atom, "radical_electrons", 0) or 0),

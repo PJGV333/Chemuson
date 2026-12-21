@@ -240,7 +240,9 @@ def test_manual_wedge_without_cip_metadata_is_interpreted_from_2d_graph():
     )
 
     assert result.ok, result.message
+    # Qt canvas coords (+Y down): I(0,-1.5) is top, Br(0,1.5) is bottom,
+    # Cl(-1.5,0) is left, and F(1.5,0) is right-hashed (away), which is (R).
     assert result.metadata.get("stereochemistry") == {
-        "atoms": {str(center): "S"},
+        "atoms": {str(center): "R"},
         "bonds": {},
     }
