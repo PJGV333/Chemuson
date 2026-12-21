@@ -108,6 +108,7 @@ modules:
   - rdkit_safe
   - persistence
   - cml_io
+  - stereo_sync
   - _rdkit_worker
   - rdkit_packaged_smoke
   name: chemio
@@ -126,6 +127,7 @@ modules:
   temporary_exceptions: []
   tests:
   - tests/test_rdkit_roundtrip.py
+  - tests/test_stereo_edit_sync.py
   - tests/test_cml_io.py
   - tests/test_smiles_import_isolated.py
   - tests/test_rdkit_smoke.py

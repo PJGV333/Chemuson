@@ -1,0 +1,45 @@
+# Proposal — Consistencia estereoquímica tras editar, abrir y transformar (follow-up)
+
+## Context
+El cambio `fix-mol-export-stereo-y-axis` (commit `4dc68b58`) corrigió la inversión de Y en la
+frontera ChemIO y fue validado por revisión independiente. Quedan cuatro casos en los que la
+quiralidad sigue siendo inconsistente entre lienzo, MOL, SMILES, InChI, nombre y 3D:
+
+1. **Punto 3 — CIP obsoleto al editar:** `stereo_cip`/`stereo_ez` se conservan al editar.
+   Invertir cuñas deja el MOL en un enantiómero mientras SMILES/nombre conservan el CIP viejo;
+   cambiar un elemento puede romper la exportación con `cannot_preserve_tetrahedral_descriptor`.
+   Además, borrar `stereo_cip` conservando `stereo_ez` en un centro adyacente a un doble enlace
+   lanza `Pre-condition Violation getNumImplicitHs()` en la ruta directa y en el worker.
+2. **Punto 1 — Documentos `.cmsn` de beta.4 y anteriores:** las moléculas quirales importadas se
+   guardaron con el dibujo reflejado (Y antigua) y el CIP original. Al abrir con el código
+   corregido, el MOL sale como el enantiómero mientras SMILES/nombre dan el original.
+3. **Punto 2 — Biblioteca de plantillas de usuario:** las plantillas guardadas desde el lienzo en
+   beta.4 contienen un MOL con la Y antigua; ahora se cargan reflejadas y con la quiralidad
+   invertida. `add_template` y las plantillas externas guardan MOL tal cual (Y ya correcta), por
+   lo que la migración debe ser selectiva e idempotente.
+4. **Punto 4 — «Giro 180°» horizontal/vertical:** `flip_selection_horizontal`/
+   `flip_selection_vertical` reflejan coordenadas sin intercambiar cuña/rayado y producen el
+   enantiómero.
+
+## Invariante
+Lo que se ve en el lienzo, el MOL, el SMILES, el InChI, el nombre y el 3D deben describir el
+mismo estereoisómero. Si no puede garantizarse, se avisa; nunca se exporta en silencio algo
+contradictorio.
+
+## Scope
+- In scope:
+  - `src/chemuson/chemio/stereo_sync.py` (nuevo, módulo acotado dentro del paquete existente chemio)
+  - `src/chemuson/chemio/rdkit_io.py`, `_rdkit_worker.py` (fix pre-condición `rdCIPLabeler`)
+  - `src/chemuson/chemio/persistence.py` (detección de contradicción al abrir; sin reescritura)
+  - `src/chemuson/gui/` (gancho central en la pila de undo/redo, resolución de contradicciones al
+    abrir, migración de plantillas, giro 180° con intercambio de cuñas)
+  - `architecture/modules.yml` (registro de `stereo_sync` y de los tests nuevos)
+  - Tests nuevos y fixtures `.cmsn`/plantillas generados con el código de `94d13645`
+  - Este directorio OpenSpec y la corrección documental de `fix-mol-export-stereo-y-axis`
+- Out of scope:
+  - Revertir o duplicar la inversión de Y de `4dc68b58` (confirmada correcta)
+  - Heurísticas de Clean2D, reglas de nomenclatura ChemName, formato `.cmsn` existente, CML
+  - E/Z en alquenos dibujados a mano sin anotación (se reporta, no se corrige)
+
+## Orden de implementación
+3 → 1 → 2 → 4, con prueba que falle antes de cada corrección y un commit local por punto.

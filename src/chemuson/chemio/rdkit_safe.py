@@ -150,6 +150,33 @@ def molgraph_to_molblock_isolated(
     return raw_molblock.rstrip("\r\n"), None
 
 
+def drawing_stereo_metadata_isolated(
+    graph,
+    timeout_s: float = 8.0,
+) -> tuple[dict[str, Any] | None, str | None]:
+    """Deriva centros CIP y E/Z del dibujo de un grafo en una sola llamada al worker.
+
+    El payload viaja con `flip_y=True` para que la percepción coincida con la
+    orientación química estándar. Devuelve `(metadata, error)`; `metadata` lleva
+    `chiral_centers` (índices RDKit del mol del worker, en el orden de
+    `sorted(graph.atoms)` por id) y `double_bond_descriptors`.
+    """
+    request = _graph_request_payload(
+        graph=graph,
+        chain_atom_ids=[],
+        mode="graph_stereo_extract",
+        flip_y=True,
+    )
+    response = _run_worker(request, timeout_s=timeout_s)
+    if not response.get("ok"):
+        return None, str(response.get("error", "worker_error"))
+    return {
+        "chiral_centers": response.get("chiral_centers", []),
+        "double_bond_descriptors": response.get("double_bond_descriptors", []),
+        "cip_ranks": response.get("cip_ranks", []),
+    }, None
+
+
 def molgraph_to_smiles_isolated(
     graph,
     timeout_s: float = 5.0,

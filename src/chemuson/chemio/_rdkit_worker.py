@@ -219,6 +219,12 @@ def _apply_graph_stereo(Chem, mol, request: dict[str, Any], id_map: dict[int, in
     if stereo_bonds:
         from rdkit.Chem import rdCIPLabeler
 
+        # rdCIPLabeler exige valencias implícitas computadas; el mol RWMol
+        # recién construido con cuñas y sin stereo_cip (p. ej. tras editar un
+        # centro adyacente a un doble enlace E/Z) llega aquí con
+        # d_implicitValence == -1 y AssignCIPLabels lanza una violación de
+        # pre-condición. Misma corrección que la ruta directa de rdkit_io.py.
+        mol.UpdatePropertyCache(strict=False)
         rdCIPLabeler.AssignCIPLabels(mol)
 
     for bond_data in stereo_bonds:
@@ -740,18 +746,8 @@ def _advanced_stereo_descriptors_for_chain(
     return merged
 
 
-def _handle_text_mode(Chem, request: dict[str, Any]) -> dict[str, Any]:
-    """Ruta simple para SMILES/molblock sin mapeo de locantes."""
-    fmt = str(request.get("format", "smiles") or "smiles").lower()
-    value = str(request.get("value", "") or "")
-    if not value:
-        return {"ok": False, "error": "empty_input"}
-    if fmt == "molblock":
-        mol = Chem.MolFromMolBlock(value, sanitize=False)
-    else:
-        mol = Chem.MolFromSmiles(value)
-    if mol is None:
-        return {"ok": False, "error": "invalid_input"}
+def _collect_visual_stereo(Chem, mol) -> dict[str, Any]:
+    """Recolecta centros CIP y descriptores E/Z derivados del mol recibido."""
     Chem.AssignStereochemistry(mol, cleanIt=True, force=True)
     Chem.FindPotentialStereoBonds(mol)
     centers = Chem.FindMolChiralCenters(mol, includeUnassigned=False, useLegacyImplementation=False)
@@ -782,12 +778,61 @@ def _handle_text_mode(Chem, request: dict[str, Any]) -> dict[str, Any]:
             }
         )
     return {
-        "ok": True,
         "chiral_centers": [[int(idx), str(label)] for idx, label in centers],
         "double_bond_stereo": bonds,
         "double_bond_descriptors": double_bond_descriptors,
+    }
+
+
+def _handle_text_mode(Chem, request: dict[str, Any]) -> dict[str, Any]:
+    """Ruta simple para SMILES/molblock sin mapeo de locantes."""
+    fmt = str(request.get("format", "smiles") or "smiles").lower()
+    value = str(request.get("value", "") or "")
+    if not value:
+        return {"ok": False, "error": "empty_input"}
+    if fmt == "molblock":
+        mol = Chem.MolFromMolBlock(value, sanitize=False)
+    else:
+        mol = Chem.MolFromSmiles(value)
+    if mol is None:
+        return {"ok": False, "error": "invalid_input"}
+    collected = _collect_visual_stereo(Chem, mol)
+    return {
+        "ok": True,
+        **collected,
         "stereo_metadata": _visual_stereo_metadata(Chem, mol),
     }
+
+
+def _handle_graph_stereo_extract_mode(Chem, request: dict[str, Any]) -> dict[str, Any]:
+    """Deriva la estereoquímica visual de un payload de grafo en una sola llamada.
+
+    Usado por `chemio.stereo_sync` para recalcular `stereo_cip`/`stereo_ez`
+    desde el dibujo sin recorrer el ciclo molblock→texto. El payload debe venir
+    de una sonda sin anotaciones CIP/E/Z para que la derivación refleje sólo
+    coordenadas y cuñas.
+    """
+    mol, _id_map, error = _build_mol_from_graph_payload(Chem, request)
+    if mol is None:
+        return {"ok": False, "error": error or "invalid_graph"}
+    try:
+        collected = _collect_visual_stereo(Chem, mol)
+    except Exception as exc:
+        return {"ok": False, "error": "visual_stereo_failed", "detail": str(exc)}
+    # Rangos CIP para que stereo_sync derive E/Z geométricamente con la misma
+    # semántica que la ruta directa (prioridad de sustituyentes).
+    ranks: list[list[int]] = []
+    try:
+        mol.UpdatePropertyCache(strict=False)
+        from rdkit.Chem import rdCIPLabeler
+
+        rdCIPLabeler.AssignCIPLabels(mol)
+        for atom in mol.GetAtoms():
+            if atom.HasProp("_CIPRank"):
+                ranks.append([int(atom.GetIdx()), int(atom.GetProp("_CIPRank"))])
+    except Exception:
+        ranks = []
+    return {"ok": True, **collected, "cip_ranks": ranks}
 
 
 def _handle_to_molblock_mode(Chem, request: dict[str, Any]) -> dict[str, Any]:
@@ -1829,6 +1874,10 @@ def main(stdin: TextIO | None = None, stdout: TextIO | None = None) -> int:
         return 0
     if mode == "graph_to_molblock":
         result = _handle_graph_to_molblock_mode(Chem, request)
+        output_stream.write(json.dumps(result))
+        return 0
+    if mode == "graph_stereo_extract":
+        result = _handle_graph_stereo_extract_mode(Chem, request)
         output_stream.write(json.dumps(result))
         return 0
     if mode == "graph_to_smiles":

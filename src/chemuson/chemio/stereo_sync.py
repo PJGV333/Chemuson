@@ -1,0 +1,378 @@
+"""Sincronización central de descriptores estereoquímicos con el dibujo.
+
+Tras una edición que afecta la estereoquímica, el dibujo (coordenadas + cuñas/
+rayado) manda: los descriptores serializables existentes (`Atom.stereo_cip`,
+`Bond.stereo_ez`) se recalculan desde la representación visual. Las reglas
+completas están documentadas en
+`openspec/changes/fix-stereo-consistency-followup/design.md`:
+
+- Átomo con `stereo_cip` y etiqueta derivada del dibujo → se sobrescribe.
+- Átomo con `stereo_cip`, cuña/rayado visible y sin etiqueta derivada (dejó de
+  ser centro de estereoquímica) → se limpia.
+- Átomo con `stereo_cip` sin cuña visible → se conserva el descriptor guardado
+  (el dibujo no puede contradecirlo; no se pierde en silencio).
+- Enlace con `stereo_ez`: se sobrescribe con el E/Z derivado; si el dibujo ya no
+  lo determina, se limpia.
+- Átomos/enlaces sin anotación previa no se tocan: un dibujo hecho a mano nunca
+  gana ni pierde descriptores por este mecanismo.
+
+La derivación usa RDKit en proceso cuando `CHEMUSON_ENABLE_DIRECT_RDKIT=1` y el
+worker aislado en caso contrario; si el grafo no tiene anotaciones no se toca
+RDKit (fast path).
+"""
+
+from __future__ import annotations
+
+from copy import deepcopy
+from typing import Any, Dict, List, Tuple
+
+from chemuson.core.model import BondStyle, BondStereo, MolGraph
+
+_DIRECTIONAL_STYLES = frozenset({BondStyle.WEDGE, BondStyle.HASHED})
+_DIRECTIONAL_STEREOS = frozenset({BondStereo.UP, BondStereo.DOWN})
+
+
+def _style_of(bond) -> object:
+    return getattr(bond, "style", BondStyle.PLAIN)
+
+
+def _stereo_of(bond) -> object:
+    return getattr(bond, "stereo", BondStereo.NONE)
+
+
+def has_stereo_annotations(graph: MolGraph) -> bool:
+    """Indica si el grafo contiene algún descriptor CIP/E/Z serializable."""
+    for atom in graph.atoms.values():
+        if str(getattr(atom, "stereo_cip", None) or "").strip():
+            return True
+    for bond in graph.bonds.values():
+        if str(getattr(bond, "stereo_ez", None) or "").strip():
+            return True
+    return False
+
+
+def atom_has_directional_bond(graph: MolGraph, atom_id: int) -> bool:
+    """¿Toca al átomo algún enlace con cuña/rayado visible (WEDGE/HASHED/UP/DOWN)?"""
+    for bond in graph.bonds.values():
+        if atom_id not in (bond.a1_id, bond.a2_id):
+            continue
+        style = _style_of(bond)
+        stereo = _stereo_of(bond)
+        style_value = getattr(style, "value", style)
+        stereo_value = getattr(stereo, "value", stereo)
+        if style in _DIRECTIONAL_STYLES or style_value in {"wedge", "hashed"}:
+            return True
+        if stereo in _DIRECTIONAL_STEREOS or stereo_value in {"up", "down"}:
+            return True
+    return False
+
+
+def _probe_without_descriptors(graph: MolGraph) -> MolGraph:
+    """Copia del grafo sin anotaciones, para derivar la estereoquímica del dibujo."""
+    probe = deepcopy(graph)
+    for atom in probe.atoms.values():
+        atom.stereo_cip = None
+    for bond in probe.bonds.values():
+        bond.stereo_ez = None
+    return probe
+
+
+def _derive_in_process(probe: MolGraph) -> Tuple[Dict[int, str], Dict[int, int], str]:
+    """Deriva CIP y rangos CIP desde el dibujo con RDKit en el proceso principal."""
+    from chemuson.chemio import rdkit_io
+
+    if not rdkit_io._rdkit_available():
+        return {}, {}, "rdkit_unavailable_in_process"
+    try:
+        mol, id_map = rdkit_io.molgraph_to_rdkit_with_map(probe)
+        # rdCIPLabeler exige valencias implícitas computadas (misma lección que
+        # la trampa getNumImplicitHs de fix-mol-export-stereo-y-axis).
+        mol.UpdatePropertyCache(strict=False)
+        rdkit_io.Chem.AssignStereochemistry(mol, cleanIt=True, force=True)
+        try:
+            from rdkit.Chem import rdCIPLabeler
+
+            rdCIPLabeler.AssignCIPLabels(mol)
+        except Exception:
+            # Sin rangos no se deriva E/Z en extremos con dos sustituyentes
+            # pesados; los demás casos siguen siendo derivables.
+            pass
+    except Exception as exc:
+        return {}, {}, f"drawing_derivation_failed:{exc}"
+    reverse = {rd_idx: atom_id for atom_id, rd_idx in id_map.items()}
+    cip: Dict[int, str] = {}
+    ranks: Dict[int, int] = {}
+    for rd_atom in mol.GetAtoms():
+        atom_id = reverse.get(rd_atom.GetIdx())
+        if atom_id is None:
+            continue
+        if rd_atom.HasProp("_CIPCode"):
+            label = str(rd_atom.GetProp("_CIPCode")).strip().upper()
+            if label in {"R", "S"}:
+                cip[atom_id] = label
+        if rd_atom.HasProp("_CIPRank"):
+            try:
+                ranks[atom_id] = int(rd_atom.GetProp("_CIPRank"))
+            except (TypeError, ValueError):
+                pass
+    return cip, ranks, ""
+
+
+def _derive_isolated(probe: MolGraph) -> Tuple[Dict[int, str], Dict[int, int], str]:
+    """Deriva CIP y rangos CIP desde el dibujo mediante el worker RDKit aislado."""
+    from chemuson.chemio.rdkit_safe import drawing_stereo_metadata_isolated
+
+    try:
+        metadata, error = drawing_stereo_metadata_isolated(probe, timeout_s=8.0)
+    except Exception as exc:
+        return {}, {}, f"drawing_stereo_extract_failed:{exc}"
+    if not metadata:
+        return {}, {}, f"drawing_stereo_extract_failed:{error or 'empty_response'}"
+    atom_ids = sorted(probe.atoms)
+    cip: Dict[int, str] = {}
+    for entry in metadata.get("chiral_centers", []) or []:
+        if not isinstance(entry, (list, tuple)) or len(entry) < 2:
+            continue
+        try:
+            atom_index = int(entry[0])
+        except (TypeError, ValueError):
+            continue
+        label = str(entry[1]).strip().upper()
+        if 0 <= atom_index < len(atom_ids) and label in {"R", "S"}:
+            cip[int(atom_ids[atom_index])] = label
+    ranks: Dict[int, int] = {}
+    for entry in metadata.get("cip_ranks", []) or []:
+        if not isinstance(entry, (list, tuple)) or len(entry) < 2:
+            continue
+        try:
+            atom_index = int(entry[0])
+            rank = int(entry[1])
+        except (TypeError, ValueError):
+            continue
+        if 0 <= atom_index < len(atom_ids):
+            ranks[int(atom_ids[atom_index])] = rank
+    return cip, ranks, ""
+
+
+def _adjacency(graph: MolGraph) -> Dict[int, list[int]]:
+    adjacency: Dict[int, list[int]] = {atom_id: [] for atom_id in graph.atoms}
+    for bond in graph.bonds.values():
+        if bond.a1_id in adjacency:
+            adjacency[bond.a1_id].append(bond.a2_id)
+        if bond.a2_id in adjacency:
+            adjacency[bond.a2_id].append(bond.a1_id)
+    return adjacency
+
+
+def _side_sign(axis: Tuple[float, float], vec: Tuple[float, float]) -> int:
+    """Signo del producto cruzado 2D (lado del eje del doble enlace)."""
+    cross = axis[0] * vec[1] - axis[1] * vec[0]
+    if cross > 1e-9:
+        return 1
+    if cross < -1e-9:
+        return -1
+    return 0
+
+
+def derive_ez_from_geometry(
+    graph: MolGraph, ranks: Dict[int, int]
+) -> Dict[int, str]:
+    """Deriva E/Z de los dobles enlaces desde la geometría del dibujo.
+
+    Reglas: en cada extremo del doble enlace se toman los sustituyentes pesados
+    dibujados; con un solo sustituyente, el H implícito ocupa el lado opuesto y
+    el sustituyente pesado gana prioridad; con dos o más se comparan por rango
+    CIP (`ranks`). Extremos sin sustituyentes (=CH2), empates de rango o
+    geometría colineal hacen el enlace no derivable (no aparece en el resultado).
+    Las coordenadas se leen con la convención química (+Y arriba), invirtiendo la Y
+    de pantalla igual que la frontera ChemIO.
+    """
+    derived: Dict[int, str] = {}
+    adjacency = _adjacency(graph)
+    for bond in graph.bonds.values():
+        if int(getattr(bond, "order", 1) or 1) != 2:
+            continue
+        a1 = graph.atoms.get(bond.a1_id)
+        a2 = graph.atoms.get(bond.a2_id)
+        if a1 is None or a2 is None:
+            continue
+        p1 = (float(a1.x), -float(a1.y))
+        p2 = (float(a2.x), -float(a2.y))
+        axis = (p2[0] - p1[0], p2[1] - p1[1])
+        high_sides: list[int] = []
+        derivable = True
+        for end_id, other_id in ((bond.a1_id, bond.a2_id), (bond.a2_id, bond.a1_id)):
+            end = graph.atoms.get(end_id)
+            if end is None:
+                derivable = False
+                break
+            p_end = p1 if end_id == bond.a1_id else p2
+            neighbors = [
+                graph.atoms.get(nid)
+                for nid in adjacency.get(end_id, [])
+                if nid != other_id
+            ]
+            neighbors = [n for n in neighbors if n is not None]
+            if not neighbors:
+                # =CH2 terminal: sin E/Z determinable.
+                derivable = False
+                break
+            if len(neighbors) == 1:
+                only = neighbors[0]
+                vec = (float(only.x) - p_end[0], -(float(only.y)) - p_end[1])
+                side = _side_sign(axis, vec)
+                if side == 0:
+                    derivable = False
+                    break
+                # El H implícito queda del lado opuesto; el sustituyente pesa.
+                high_sides.append(side)
+                continue
+            candidates = []
+            for neighbor in neighbors:
+                vec = (float(neighbor.x) - p_end[0], -(float(neighbor.y)) - p_end[1])
+                side = _side_sign(axis, vec)
+                if side == 0:
+                    derivable = False
+                    break
+                rank = ranks.get(int(neighbor.id))
+                candidates.append((rank, side))
+            if not derivable:
+                break
+            if any(rank is None for rank, _ in candidates):
+                derivable = False
+                break
+            candidates.sort(key=lambda item: item[0], reverse=True)
+            if len(candidates) > 1 and candidates[0][0] == candidates[1][0]:
+                derivable = False
+                break
+            high_sides.append(candidates[0][1])
+        if not derivable or len(high_sides) != 2:
+            continue
+        derived[int(bond.id)] = "E" if high_sides[0] != high_sides[1] else "Z"
+    return derived
+
+
+def derive_drawing_descriptors(
+    graph: MolGraph,
+) -> Tuple[Dict[int, str], Dict[int, str], str]:
+    """Deriva `(cip_por_atomo, ez_por_enlace, error)` desde el dibujo del grafo.
+
+    El CIP se deriva con RDKit desde las cuñas del dibujo; el E/Z se deriva
+    geométricamente (lados del eje + prioridad CIP) para que la semántica sea
+    idéntica en la ruta directa y en el worker aislado. No modifica el grafo.
+    Devuelve diccionarios vacíos con `error` cuando la derivación falla; el
+    llamador NO debe aplicar nada en ese caso.
+    """
+    probe = _probe_without_descriptors(graph)
+    from chemuson.chemio import rdkit_io
+
+    if rdkit_io._rdkit_available():
+        cip, ranks, error = _derive_in_process(probe)
+    else:
+        cip, ranks, error = _derive_isolated(probe)
+    if error:
+        return {}, {}, error
+    return cip, derive_ez_from_geometry(graph, ranks), ""
+
+
+def refresh_stereo_descriptors(graph: MolGraph) -> Dict[str, Any]:
+    """Recalcula los descriptores CIP/E/Z existentes desde el dibujo.
+
+    Devuelve un reporte con los cambios aplicados (`cip_updated`,
+    `cip_cleared`, `cip_kept_undirected`, `ez_updated`, `ez_cleared`) y los
+    errores de derivación. Si la derivación falla no se modifica el grafo.
+    """
+    report: Dict[str, Any] = {
+        "cip_updated": [],
+        "cip_cleared": [],
+        "cip_kept_undirected": [],
+        "ez_updated": [],
+        "ez_cleared": [],
+        "errors": [],
+    }
+    if not has_stereo_annotations(graph):
+        return report
+    cip, ez, error = derive_drawing_descriptors(graph)
+    if error:
+        report["errors"].append(error)
+        return report
+
+    for atom in sorted(graph.atoms.values(), key=lambda item: item.id):
+        saved = str(getattr(atom, "stereo_cip", None) or "").strip().upper()
+        if not saved:
+            continue
+        derived = cip.get(int(atom.id))
+        if derived and derived != saved:
+            atom.stereo_cip = derived
+            report["cip_updated"].append({"atom_id": int(atom.id), "old": saved, "new": derived})
+        elif derived == saved:
+            continue
+        elif atom_has_directional_bond(graph, int(atom.id)):
+            atom.stereo_cip = None
+            report["cip_cleared"].append(int(atom.id))
+        else:
+            # Sin cuña visible el dibujo no puede contradecir el descriptor:
+            # se conserva (no pérdida silenciosa; ver design.md).
+            report["cip_kept_undirected"].append(int(atom.id))
+
+    for bond in sorted(graph.bonds.values(), key=lambda item: item.id):
+        saved = str(getattr(bond, "stereo_ez", None) or "").strip().upper()
+        if not saved:
+            continue
+        derived = ez.get(int(bond.id))
+        if derived and derived != saved:
+            bond.stereo_ez = derived
+            report["ez_updated"].append({"bond_id": int(bond.id), "old": saved, "new": derived})
+        elif derived == saved:
+            continue
+        else:
+            bond.stereo_ez = None
+            report["ez_cleared"].append(int(bond.id))
+    return report
+
+
+def contradictions_on_load(graph: MolGraph) -> List[Dict[str, Any]]:
+    """Compara los descriptores guardados con los derivados del dibujo al abrir.
+
+    Devuelve una lista de contradicciones `{kind, id, saved, drawn}` sin
+    modificar el grafo ni el archivo. Solo informa sobre átomos/enlaces que ya
+    tienen descriptor guardado; un dibujo hecho a mano sin CIP no genera nada.
+    """
+    contradictions: List[Dict[str, Any]] = []
+    if not has_stereo_annotations(graph):
+        return contradictions
+    cip, ez, error = derive_drawing_descriptors(graph)
+    if error:
+        return [
+            {
+                "kind": "derivation_error",
+                "id": None,
+                "saved": None,
+                "drawn": None,
+                "error": error,
+            }
+        ]
+    for atom in sorted(graph.atoms.values(), key=lambda item: item.id):
+        saved = str(getattr(atom, "stereo_cip", None) or "").strip().upper()
+        if not saved:
+            continue
+        derived = cip.get(int(atom.id))
+        if derived == saved:
+            continue
+        if derived is None and not atom_has_directional_bond(graph, int(atom.id)):
+            # Descriptor sin cuña: el dibujo no lo contradice (se conserva).
+            continue
+        contradictions.append(
+            {"kind": "cip", "id": int(atom.id), "saved": saved, "drawn": derived}
+        )
+    for bond in sorted(graph.bonds.values(), key=lambda item: item.id):
+        saved = str(getattr(bond, "stereo_ez", None) or "").strip().upper()
+        if not saved:
+            continue
+        derived = ez.get(int(bond.id))
+        if derived == saved:
+            continue
+        contradictions.append(
+            {"kind": "ez", "id": int(bond.id), "saved": saved, "drawn": derived}
+        )
+    return contradictions

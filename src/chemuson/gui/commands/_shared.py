@@ -7,8 +7,10 @@ para integrarlas con la pila de undo/redo de Qt.
 from __future__ import annotations
 
 from dataclasses import replace
+from typing import Callable, Optional
 
 from PyQt6.QtCore import QPointF
+from PyQt6.QtGui import QUndoStack
 
 from chemuson.core.model import BondStyle, MolGraph, bond_is_structural
 from chemuson.gui.geom import angle_deg, angle_distance_deg, endpoint_from_angle_len
@@ -197,6 +199,49 @@ def _collect_attached_hydrogens(
         removed_atoms.append(replace(other))
         removed_bonds.append(replace(bond))
     return removed_atoms, removed_bonds
+
+
+class StereoSyncUndoStack(QUndoStack):
+    """Pila de undo/redo que sincroniza los descriptores estereoquímicos.
+
+    Tras cada `push`/`undo`/`redo` invoca un callback de sincronización
+    inyectado (`chemio.stereo_sync.refresh_stereo_descriptors` a través del
+    lienzo). Los comandos de edición se empujan una vez por interacción (las
+    arrastras terminan en `mouseReleaseEvent`), por lo que el callback no se
+    ejecuta por cada movimiento de ratón. El callback nunca propaga
+    excepciones hacia la edición.
+    """
+
+    def __init__(self, parent=None, sync_callback: Optional[Callable[[], None]] = None) -> None:
+        super().__init__(parent)
+        self._stereo_sync_callback = sync_callback
+
+    def set_stereo_sync_callback(self, callback: Optional[Callable[[], None]]) -> None:
+        self._stereo_sync_callback = callback
+
+    def _run_stereo_sync(self) -> None:
+        callback = self._stereo_sync_callback
+        if callback is None:
+            return
+        try:
+            callback()
+        except Exception:
+            # La sincronización estereoquímica nunca debe romper la edición.
+            pass
+
+    def push(self, command) -> None:
+        super().push(command)
+        self._run_stereo_sync()
+
+    def undo(self) -> bool:
+        result = super().undo()
+        self._run_stereo_sync()
+        return result
+
+    def redo(self) -> bool:
+        result = super().redo()
+        self._run_stereo_sync()
+        return result
 
 
 __all__ = [name for name in globals() if not name.startswith("__")]

@@ -822,6 +822,12 @@ def _apply_graph_stereo_to_rdkit(Chem, mol, molgraph: MolGraph, id_map: Dict[int
         try:
             from rdkit.Chem import rdCIPLabeler
 
+            # rdCIPLabeler exige valencias implícitas computadas. Un mol RWMol
+            # recién construido con cuñas y sin stereo_cip (p. ej. tras editar un
+            # centro adyacente a un doble enlace E/Z) llega aquí con
+            # d_implicitValence == -1 y AssignCIPLabels lanza una violación de
+            # pre-condición; refrescar la caché lo evita.
+            mol.UpdatePropertyCache(strict=False)
             rdCIPLabeler.AssignCIPLabels(mol)
         except Exception as exc:
             raise ValueError(f"Cannot rank E/Z substituents: {exc}") from exc

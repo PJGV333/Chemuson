@@ -6,7 +6,7 @@ import uuid
 from typing import Dict, List, Optional, Tuple
 
 from PyQt6.QtCore import QPoint, QPointF, QRectF, QTimer, Qt, pyqtSignal
-from PyQt6.QtGui import QBrush, QColor, QFont, QPainter, QPainterPath, QPen, QUndoStack
+from PyQt6.QtGui import QBrush, QColor, QFont, QPainter, QPainterPath, QPen
 from PyQt6.QtWidgets import (
     QGraphicsDropShadowEffect,
     QGraphicsEllipseItem,
@@ -21,6 +21,7 @@ from PyQt6.QtWidgets import (
 
 from chemuson.core.model import ChemState, MolGraph
 from chemuson.geometry3d.model import CoordinateSet3D
+from chemuson.gui.commands._shared import StereoSyncUndoStack
 from chemuson.gui.composite_diagram_item import CompositeDiagramItem
 from chemuson.gui.items import (
     AromaticCircleItem,
@@ -113,7 +114,7 @@ class ChemusonCanvas(
         # Preferencias de nomenclatura avanzada (fase 4/6) por documento.
         self.name_advanced_enabled = True
         self.name_rdkit_isolated = True
-        self.undo_stack = QUndoStack(self)
+        self.undo_stack = StereoSyncUndoStack(self, self._sync_stereo_descriptors)
         self.drawing_style: DrawingStyle = CHEMDOODLE_LIKE
         self._ring_centers: dict[int, QPointF] = {}
         self._next_ring_id = 1
@@ -277,6 +278,22 @@ class ChemusonCanvas(
     def graph(self) -> MolGraph:
         """Alias for model for compatibility."""
         return self.model
+
+    def _sync_stereo_descriptors(self) -> None:
+        """Recalcula `stereo_cip`/`stereo_ez` obsoletos tras un comando de edición.
+
+        El dibujo (coordenadas + cuñas) manda sobre los descriptores guardados;
+        ver `openspec/changes/fix-stereo-consistency-followup/design.md`. El
+        fast path evita tocar RDKit cuando el grafo no tiene anotaciones.
+        """
+        from chemuson.chemio.stereo_sync import (
+            has_stereo_annotations,
+            refresh_stereo_descriptors,
+        )
+
+        if not has_stereo_annotations(self.model):
+            return
+        refresh_stereo_descriptors(self.model)
 
     def set_geometry3d_coordinates(self, coordinates: CoordinateSet3D | None) -> None:
         """Actualiza la conformación 3D de este documento y notifica su revisión."""
