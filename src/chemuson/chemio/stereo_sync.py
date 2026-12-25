@@ -277,6 +277,139 @@ def derive_drawing_descriptors(
     return cip, derive_ez_from_geometry(graph, ranks), ""
 
 
+STEREO_CONVENTION_KEY = "stereo_convention"
+STEREO_PENDING_KEY = "stereo_pending"
+STEREO_PENDING_CONTRADICTIONS_KEY = "stereo_pending_contradictions"
+# Las coordenadas del canvas son Qt (+Y hacia abajo). Este valor describe la
+# convención completa (coordenadas y cuñas), no una versión del archivo CMSN.
+CURRENT_STEREO_CONVENTION = "chemuson_qt_y_down_v1"
+
+
+def connected_components(graph: MolGraph, seeds=None) -> List[frozenset]:
+    """Componentes conectadas que contienen los semillas indicadas."""
+    adjacency = _adjacency(graph)
+    if seeds is None:
+        seeds = set(graph.atoms)
+    seen: set[int] = set()
+    components: List[frozenset] = []
+    for start in sorted(int(item) for item in seeds):
+        if start not in graph.atoms or start in seen:
+            continue
+        component: set[int] = set()
+        stack = [start]
+        while stack:
+            node = stack.pop()
+            if node in seen:
+                continue
+            seen.add(node)
+            component.add(node)
+            stack.extend(adjacency.get(node, []))
+        components.append(frozenset(component))
+    return components
+
+
+def directional_stereo_components(graph: MolGraph) -> List[frozenset]:
+    """Componentes con cuñas/rayados visibles, ordenadas por su primer átomo."""
+    seeds: set[int] = set()
+    for bond in graph.bonds.values():
+        style = getattr(getattr(bond, "style", None), "value", getattr(bond, "style", None))
+        stereo = getattr(getattr(bond, "stereo", None), "value", getattr(bond, "stereo", None))
+        if style in {"wedge", "hashed"} or stereo in {"up", "down"}:
+            seeds.update((int(bond.a1_id), int(bond.a2_id)))
+    return connected_components(graph, seeds)
+
+
+def _filter_derived_for_component(graph, component, cip, ez, error):
+    atom_ids = {int(item) for item in component}
+    bond_ids = {
+        int(bond.id)
+        for bond in graph.bonds.values()
+        if int(bond.a1_id) in atom_ids and int(bond.a2_id) in atom_ids
+    }
+    return {
+        "cip": {str(key): value for key, value in sorted(cip.items()) if int(key) in atom_ids},
+        "ez": {str(key): value for key, value in sorted(ez.items()) if int(key) in bond_ids},
+        "error": error or None,
+    }
+
+
+def legacy_convention_reviews(graph: MolGraph) -> List[Dict[str, Any]]:
+    """Revisiones necesarias cuando falta la convención de coordenadas.
+
+    No se infiere el origen manual/SMILES/MOL: cada componente recibe dos
+    opciones calculables (dibujo actual y Y reflejada) y el usuario decide.
+    Los datos serializables guardan identificadores y resúmenes R/S/E/Z; las
+    coordenadas reflejadas se recalculan al aplicar la elección.
+    """
+    reviews: List[Dict[str, Any]] = []
+    for component in directional_stereo_components(graph):
+        atom_ids = sorted(int(item) for item in component)
+        current_cip, current_ez, current_error = derive_drawing_descriptors(graph)
+        reflected = deepcopy(graph)
+        if atom_ids:
+            centroid_y = sum(float(reflected.atoms[item].y) for item in atom_ids) / len(atom_ids)
+            for item in atom_ids:
+                reflected.atoms[item].y = 2.0 * centroid_y - float(reflected.atoms[item].y)
+        reflected_cip, reflected_ez, reflected_error = derive_drawing_descriptors(reflected)
+        reviews.append({
+            "kind": "legacy_convention",
+            "id": f"component:{atom_ids[0] if atom_ids else 0}",
+            "component": atom_ids,
+            "reason": "missing_stereo_convention",
+            "current": _filter_derived_for_component(graph, component, current_cip, current_ez, current_error),
+            "reflected": _filter_derived_for_component(reflected, component, reflected_cip, reflected_ez, reflected_error),
+        })
+    return reviews
+
+
+def reflected_component_positions(graph: MolGraph, component) -> Dict[int, tuple[float, float]]:
+    """Posiciones con Y reflejada alrededor del centroide del componente."""
+    atom_ids = sorted(int(item) for item in component if int(item) in graph.atoms)
+    if not atom_ids:
+        return {}
+    centroid_y = sum(float(graph.atoms[item].y) for item in atom_ids) / len(atom_ids)
+    return {
+        item: (float(graph.atoms[item].x), 2.0 * centroid_y - float(graph.atoms[item].y))
+        for item in atom_ids
+    }
+
+
+def apply_derived_component_descriptors(
+    graph: MolGraph,
+    component,
+    cip: Dict[int, str],
+    ez: Dict[int, str],
+) -> None:
+    """Aplica descriptores derivados a una componente sin tocar otros campos.
+
+    Un centro sin cuña visible conserva un CIP guardado (el dibujo no puede
+    contradecirlo); un centro direccional que ya no se deriva lo limpia. E/Z
+    se deriva geométricamente y se guarda sólo cuando es inequívoco.
+    """
+    atom_ids = {int(item) for item in component}
+    for atom in graph.atoms.values():
+        if int(atom.id) not in atom_ids:
+            continue
+        derived = cip.get(int(atom.id))
+        if derived:
+            atom.stereo_cip = derived
+        elif atom_has_directional_bond(graph, int(atom.id)):
+            atom.stereo_cip = None
+    bond_ids = {
+        int(bond.id)
+        for bond in graph.bonds.values()
+        if int(bond.a1_id) in atom_ids and int(bond.a2_id) in atom_ids
+    }
+    for bond in graph.bonds.values():
+        if int(bond.id) not in bond_ids:
+            continue
+        derived = ez.get(int(bond.id))
+        if derived:
+            bond.stereo_ez = derived
+        elif str(getattr(bond, "stereo_ez", None) or "").strip():
+            bond.stereo_ez = None
+
+
 def annotated_components(graph: MolGraph) -> List[frozenset]:
     """Componentes conectadas que contienen al menos un descriptor anotado."""
     adjacency = _adjacency(graph)

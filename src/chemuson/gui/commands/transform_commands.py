@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from copy import deepcopy
 from typing import Dict, Iterable, Optional, Tuple
 
 from PyQt6.QtCore import QPointF, QRectF
@@ -589,10 +590,18 @@ class RecalculateStereoDescriptorsCommand(QUndoCommand):
 
     skip_stereo_sync = True
 
-    def __init__(self, model: MolGraph, view, text: str = "Recalcular estereoquímica") -> None:
+    def __init__(
+        self,
+        model: MolGraph,
+        view,
+        text: str = "Recalcular estereoquímica",
+        *,
+        components=None,
+    ) -> None:
         super().__init__(text)
         self._model = model
         self._view = view
+        self._components = None if components is None else [frozenset(c) for c in components]
         self._before_cip: Dict[int, Optional[str]] = {}
         self._before_ez: Dict[int, Optional[str]] = {}
         for atom in model.atoms.values():
@@ -601,9 +610,15 @@ class RecalculateStereoDescriptorsCommand(QUndoCommand):
             self._before_ez[bond.id] = getattr(bond, "stereo_ez", None)
 
     def redo(self) -> None:
-        from chemuson.chemio.stereo_sync import refresh_stereo_descriptors
+        from chemuson.chemio.stereo_sync import (
+            refresh_components,
+            refresh_stereo_descriptors,
+        )
 
-        refresh_stereo_descriptors(self._model)
+        if self._components is None:
+            refresh_stereo_descriptors(self._model)
+        else:
+            refresh_components(self._model, self._components)
         self._refresh_view()
 
     def undo(self) -> None:
@@ -618,6 +633,91 @@ class RecalculateStereoDescriptorsCommand(QUndoCommand):
         self._refresh_view()
 
     def _refresh_view(self) -> None:
+        _validate_view_structure(self._view)
+
+
+class ResolveLegacyStereoCommand(QUndoCommand):
+    """Resuelve una componente heredada como una acción undoable atómica.
+
+    La geometría (sólo si se eligió reflejar) y los descriptores derivados se
+    aplicán juntos. Los estilos/estereo de cuñas no se modifican. El estado de
+    pendientes y convención se guarda explícitamente para que undo/redo no
+    pierda una decisión intermedia de un documento mixto.
+    """
+
+    skip_stereo_sync = True
+
+    def __init__(
+        self,
+        model: MolGraph,
+        view,
+        *,
+        component,
+        before_positions: Dict[int, Tuple[float, float]],
+        after_positions: Dict[int, Tuple[float, float]],
+        before_cip: Dict[int, Optional[str]],
+        after_cip: Dict[int, Optional[str]],
+        before_ez: Dict[int, Optional[str]],
+        after_ez: Dict[int, Optional[str]],
+        before_document: dict,
+        after_document: dict,
+        text: str = "Resolver estereoquímica heredada",
+    ) -> None:
+        super().__init__(text)
+        self._model = model
+        self._view = view
+        self._component = frozenset(int(item) for item in component)
+        self._before_positions = dict(before_positions)
+        self._after_positions = dict(after_positions)
+        self._before_cip = dict(before_cip)
+        self._after_cip = dict(after_cip)
+        self._before_ez = dict(before_ez)
+        self._after_ez = dict(after_ez)
+        self._before_document = deepcopy(before_document)
+        self._after_document = deepcopy(after_document)
+
+    def redo(self) -> None:
+        self._apply(
+            self._after_positions,
+            self._after_cip,
+            self._after_ez,
+            self._after_document,
+        )
+
+    def undo(self) -> None:
+        self._apply(
+            self._before_positions,
+            self._before_cip,
+            self._before_ez,
+            self._before_document,
+        )
+
+    def _apply(self, positions, cip, ez, document) -> None:
+        for atom_id, (x, y) in positions.items():
+            if atom_id in self._model.atoms:
+                self._model.update_atom_position(atom_id, x, y)
+                self._view.update_atom_item(atom_id, x, y)
+        for atom_id, value in cip.items():
+            atom = self._model.atoms.get(atom_id)
+            if atom is not None:
+                atom.stereo_cip = value
+        for bond_id, value in ez.items():
+            bond = self._model.bonds.get(bond_id)
+            if bond is not None:
+                bond.stereo_ez = value
+        self._view.stereo_convention = document.get("convention")
+        self._view.stereo_pending_reviews = deepcopy(
+            document.get("pending_reviews", []) or []
+        )
+        self._view.stereo_pending_contradictions = deepcopy(
+            document.get("pending_contradictions", []) or []
+        )
+        if positions:
+            self._view.update_bond_items_for_atoms(set(positions))
+        if hasattr(self._view, "recompute_numbering"):
+            self._view.recompute_numbering()
+        if hasattr(self._view, "_update_selection_overlay"):
+            self._view._update_selection_overlay()
         _validate_view_structure(self._view)
 
 

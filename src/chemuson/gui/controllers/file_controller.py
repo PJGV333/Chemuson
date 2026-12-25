@@ -14,9 +14,13 @@ from chemuson.chemio.rdkit_io import (
 )
 from chemuson.gui.canvas import ChemusonCanvas
 from chemuson.gui.stereo_resolution import (
+    apply_stereo_convention_reviews,
     apply_stereo_resolution,
+    present_stereo_convention_reviews,
     present_stereo_contradictions,
     register_load_contradictions,
+    register_legacy_stereo_reviews,
+    unresolved_stereo_contradictions,
     warn_if_unresolved_stereo,
 )
 
@@ -56,14 +60,23 @@ class FileController:
             canvas.clear_canvas()
             contradictions = PersistenceManager.load_from_file(filepath, canvas)
             register_load_contradictions(canvas, contradictions)
+            reviews = register_legacy_stereo_reviews(canvas)
+            resolved = False
+            if reviews:
+                choices = present_stereo_convention_reviews(
+                    canvas.window(), canvas, reviews
+                )
+                resolved = apply_stereo_convention_reviews(canvas, reviews, choices)
+            # La resolución de la convención puede eliminar una contradicción;
+            # se reevalúa el estado actual antes de mostrar el otro diálogo.
+            contradictions = unresolved_stereo_contradictions(canvas)
             if contradictions:
-                # Detección no destructiva (lógica en chemio.stereo_sync): el
-                # archivo no se reescribe y la resolución es deshacible.
+                register_load_contradictions(canvas, contradictions)
                 choice = present_stereo_contradictions(
                     canvas.window(), canvas, contradictions
                 )
-                return apply_stereo_resolution(canvas, contradictions, choice)
-            return False
+                resolved = apply_stereo_resolution(canvas, contradictions, choice) or resolved
+            return resolved
 
         with open(filepath, "r", encoding="utf-8") as fh:
             text = fh.read()

@@ -6,6 +6,7 @@ para integrarlas con la pila de undo/redo de Qt.
 
 from __future__ import annotations
 
+from copy import deepcopy
 from dataclasses import replace
 from typing import Callable, Optional
 
@@ -305,9 +306,18 @@ class StereoSyncUndoStack(QUndoStack):
     restauran exactamente.
     """
 
-    def __init__(self, parent=None, journal: Optional[StereoSyncJournal] = None) -> None:
+    def __init__(
+        self,
+        parent=None,
+        journal: Optional[StereoSyncJournal] = None,
+        *,
+        document_state_provider: Optional[Callable[[], object]] = None,
+        document_state_restorer: Optional[Callable[[object], None]] = None,
+    ) -> None:
         super().__init__(parent)
         self._journal = journal
+        self._document_state_provider = document_state_provider
+        self._document_state_restorer = document_state_restorer
         self._snapshots: list = []
         self._macro_depth = 0
 
@@ -382,9 +392,30 @@ class StereoSyncUndoStack(QUndoStack):
         if self._journal is None:
             return None
         try:
-            return self._journal.capture()
+            journal_state = self._journal.capture()
+            if self._document_state_provider is None:
+                return journal_state
+            document_state = self._document_state_provider()
+            return {
+                "journal": journal_state,
+                "document": deepcopy(document_state),
+            }
         except Exception:
             return None
+
+    def capture_current(self) -> None:
+        """Actualiza el snapshot del índice después de un cambio de estado.
+
+        Las resoluciones heredadas refrescan sus pendientes justo después de
+        push(); este método evita dejar ese cambio fuera del historial.
+        """
+        if self._journal is None:
+            return
+        snapshot = self._capture()
+        if self.index() < len(self._snapshots):
+            self._snapshots[self.index()] = snapshot
+        else:
+            self._snapshots.append(snapshot)
 
     def _append_snapshot(self) -> None:
         if self._journal is None:
@@ -399,7 +430,13 @@ class StereoSyncUndoStack(QUndoStack):
             if state is None:
                 return
             try:
-                self._journal.restore(state)
+                if isinstance(state, dict) and "journal" in state:
+                    self._journal.restore(state["journal"])
+                    if self._document_state_restorer is not None:
+                        self._document_state_restorer(state.get("document"))
+                else:
+                    # Compatibilidad con snapshots anteriores sólo de CIP/E/Z.
+                    self._journal.restore(state)
             except Exception:
                 pass
 

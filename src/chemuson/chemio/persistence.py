@@ -7,6 +7,7 @@ de la interfaz para reconstruir el lienzo al abrir un archivo.
 from __future__ import annotations
 import json
 import os
+from copy import deepcopy
 from typing import Any, Dict, List, Protocol
 from chemuson.core.model import MolGraph, BondStyle, BondStereo
 from chemuson.chemio import stereo_sync
@@ -161,8 +162,9 @@ class PersistenceManager:
         # 2. Serializar elementos del canvas (flechas, brackets, texto)
         canvas_data = document.get_persistence_data()
         
-        # 3. Combinar todo en un único documento
-        return {
+        # 3. Combinar todo en un único documento. El marcador describe la
+        # convención, no cambia VERSION: una versión antigua sigue siendo 0.1.0.
+        data = {
             "application": "Chemuson",
             "version": PersistenceManager.VERSION,
             "model": {
@@ -173,6 +175,24 @@ class PersistenceManager:
             },
             "canvas": canvas_data
         }
+        pending_reviews = list(getattr(document, "stereo_pending_reviews", []) or [])
+        pending_contradictions = list(
+            getattr(document, "stereo_pending_contradictions", []) or []
+        )
+        convention = getattr(document, "stereo_convention", None)
+        if (
+            not pending_reviews
+            and not pending_contradictions
+            and convention == stereo_sync.CURRENT_STEREO_CONVENTION
+        ):
+            data[stereo_sync.STEREO_CONVENTION_KEY] = convention
+        if pending_reviews:
+            data[stereo_sync.STEREO_PENDING_KEY] = deepcopy(pending_reviews)
+        if pending_contradictions:
+            data[stereo_sync.STEREO_PENDING_CONTRADICTIONS_KEY] = deepcopy(
+                pending_contradictions
+            )
+        return data
 
     @staticmethod
     def load_from_dict(data: Dict[str, Any], document: PersistenceDocument) -> List[Dict[str, Any]]:
@@ -197,6 +217,22 @@ class PersistenceManager:
         """
         if data.get("application") != "Chemuson":
             raise ValueError("Not a valid Chemuson file")
+
+        # La ausencia del marcador es ambigua, incluso si el documento fue
+        # guardado por una compilación intermedia de esta rama. Los pendientes
+        # serializados se restauran antes de detectar nuevas revisiones.
+        pending_reviews = deepcopy(data.get(stereo_sync.STEREO_PENDING_KEY, []) or [])
+        pending_contradictions = deepcopy(
+            data.get(stereo_sync.STEREO_PENDING_CONTRADICTIONS_KEY, []) or []
+        )
+        convention = data.get(stereo_sync.STEREO_CONVENTION_KEY)
+        document.stereo_convention = (
+            convention
+            if convention == stereo_sync.CURRENT_STEREO_CONVENTION and not pending_reviews
+            else None
+        )
+        document.stereo_pending_reviews = pending_reviews
+        document.stereo_pending_contradictions = pending_contradictions
             
         # 1. Restaurar MolGraph
         document.model.clear()
@@ -275,15 +311,45 @@ class PersistenceManager:
         document.model._next_atom_id = model_data.get("_next_atom_id", document.model._next_atom_id)
         document.model._next_bond_id = model_data.get("_next_bond_id", document.model._next_bond_id)
         
-        # 2. Restaurar elementos del canvas y preferencias visuales
+        # 2. Restaurar elementos del canvas y preferencias visuales. Los
+        # metadatos estereoquímicos están en la raíz, no en `canvas`; se
+        # reinserta el estado después de la normalización del payload visual.
         document.load_persistence_data(data.get("canvas", {}))
+        document.stereo_convention = (
+            convention
+            if convention == stereo_sync.CURRENT_STEREO_CONVENTION and not pending_reviews
+            else None
+        )
+        document.stereo_pending_reviews = pending_reviews
+        document.stereo_pending_contradictions = pending_contradictions
         
         # 3. Reconstrucción visual de moléculas en el lienzo
         document.rebuild_persistence_view()
 
         # 4. Verificación no destructiva de contradicciones CIP/E/Z heredadas
         # (documentos de beta.4 y anteriores: dibujo reflejado + CIP original).
-        return stereo_sync.contradictions_on_load(document.model)
+        detected = stereo_sync.contradictions_on_load(document.model)
+        if not pending_contradictions:
+            document.stereo_pending_contradictions = list(detected)
+            return detected
+        current_keys = {
+            (entry.get("kind"), entry.get("id")) for entry in detected
+        }
+        has_derivation_error = any(
+            entry.get("kind") == "derivation_error" for entry in detected
+        )
+        merged = list(detected)
+        known = set(current_keys)
+        for entry in pending_contradictions:
+            key = (entry.get("kind"), entry.get("id"))
+            # Si la derivación falla, no se puede afirmar que el pendiente se
+            # resolvió; se conserva. En caso contrario sólo se conserva lo que
+            # sigue vigente.
+            if (has_derivation_error or key in current_keys) and key not in known:
+                merged.append(entry)
+                known.add(key)
+        document.stereo_pending_contradictions = merged
+        return merged
 
     @staticmethod
     def save_to_file(filepath: str, document: PersistenceDocument) -> None:

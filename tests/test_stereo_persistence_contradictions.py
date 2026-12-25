@@ -12,6 +12,8 @@ from __future__ import annotations
 import hashlib
 from pathlib import Path
 
+import pytest
+
 from chemuson.chemio.persistence import PersistenceManager
 from chemuson.chemio import stereo_sync
 from chemuson.gui.canvas import ChemusonCanvas
@@ -103,6 +105,22 @@ def test_recalculate_resolution_clears_contradiction_and_is_undoable() -> None:
     assert len(stereo_sync.contradictions_on_load(canvas.model)) == 2
 
 
+@pytest.mark.parametrize("choice", ["reflect", "recalculate"])
+def test_pending_contradiction_decision_is_undoable(choice: str) -> None:
+    canvas = _load_canvas(BETA4_DICHLOROBUTANE)
+    contradictions = stereo_sync.contradictions_on_load(canvas.model)
+    canvas.stereo_pending_contradictions = contradictions
+    canvas.stereo_convention = None
+    assert apply_stereo_resolution(canvas, contradictions, choice)
+    assert canvas.stereo_pending_contradictions == []
+    canvas.undo_stack.undo()
+    assert canvas.stereo_pending_contradictions == contradictions
+    assert canvas.stereo_convention is None
+    canvas.undo_stack.redo()
+    assert canvas.stereo_pending_contradictions == []
+    canvas.close()
+
+
 def test_defer_keeps_document_untouched_and_flagged() -> None:
     canvas = _load_canvas(BETA4_DICHLOROBUTANE)
     contradictions = stereo_sync.contradictions_on_load(canvas.model)
@@ -184,6 +202,10 @@ def test_open_file_path_leaves_document_dirty_after_resolution(monkeypatch) -> N
     from chemuson.gui.controllers.file_controller import FileController
 
     monkeypatch.setattr(
+        fc_module, "present_stereo_convention_reviews",
+        lambda _parent, _canvas, reviews: ["defer"] * len(reviews),
+    )
+    monkeypatch.setattr(
         fc_module, "present_stereo_contradictions", lambda *args, **kwargs: "reflect"
     )
     canvas = ChemusonCanvas()
@@ -201,6 +223,10 @@ def test_open_file_path_defer_keeps_document_clean(monkeypatch) -> None:
     from chemuson.gui.controllers.file_controller import FileController
 
     monkeypatch.setattr(
+        fc_module, "present_stereo_convention_reviews",
+        lambda _parent, _canvas, reviews: ["defer"] * len(reviews),
+    )
+    monkeypatch.setattr(
         fc_module, "present_stereo_contradictions", lambda *args, **kwargs: "defer"
     )
     canvas = ChemusonCanvas()
@@ -216,6 +242,10 @@ def test_recovery_leaves_document_dirty_after_resolution(monkeypatch) -> None:
     from chemuson.gui.controllers import recovery_controller as rc_module
     from chemuson.gui.controllers.recovery_controller import RecoveryController
 
+    monkeypatch.setattr(
+        rc_module, "present_stereo_convention_reviews",
+        lambda _parent, _canvas, reviews: ["defer"] * len(reviews),
+    )
     monkeypatch.setattr(
         rc_module, "present_stereo_contradictions", lambda *args, **kwargs: "recalculate"
     )

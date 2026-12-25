@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import math
 import uuid
+from copy import deepcopy
 from typing import Dict, List, Optional, Tuple
 
 from PyQt6.QtCore import QPoint, QPointF, QRectF, QTimer, Qt, pyqtSignal
@@ -19,6 +20,7 @@ from PyQt6.QtWidgets import (
     QGraphicsView,
 )
 
+from chemuson.chemio import stereo_sync
 from chemuson.core.model import ChemState, MolGraph
 from chemuson.geometry3d.model import CoordinateSet3D
 from chemuson.gui.commands._shared import StereoSyncJournal, StereoSyncUndoStack
@@ -115,10 +117,17 @@ class ChemusonCanvas(
         self.name_advanced_enabled = True
         self.name_rdkit_isolated = True
         self.stereo_pending_contradictions: list = []
+        self.stereo_pending_reviews: list = []
+        self.stereo_convention = stereo_sync.CURRENT_STEREO_CONVENTION
         self._stereo_journal = StereoSyncJournal(
             self.model, protected_provider=self._protected_stereo_components
         )
-        self.undo_stack = StereoSyncUndoStack(self, self._stereo_journal)
+        self.undo_stack = StereoSyncUndoStack(
+            self,
+            self._stereo_journal,
+            document_state_provider=self._capture_stereo_document_state,
+            document_state_restorer=self._restore_stereo_document_state,
+        )
         self.drawing_style: DrawingStyle = CHEMDOODLE_LIKE
         self._ring_centers: dict[int, QPointF] = {}
         self._next_ring_id = 1
@@ -283,6 +292,26 @@ class ChemusonCanvas(
         """Alias for model for compatibility."""
         return self.model
 
+    def _capture_stereo_document_state(self) -> dict:
+        """Estado estereoquímico que debe acompañar a cada índice undo."""
+        return {
+            "convention": getattr(self, "stereo_convention", None),
+            "pending_reviews": deepcopy(getattr(self, "stereo_pending_reviews", []) or []),
+            "pending_contradictions": deepcopy(
+                getattr(self, "stereo_pending_contradictions", []) or []
+            ),
+        }
+
+    def _restore_stereo_document_state(self, state) -> None:
+        """Restaura pendiente y convención sin recalcular el dibujo."""
+        if not isinstance(state, dict):
+            return
+        self.stereo_convention = state.get("convention")
+        self.stereo_pending_reviews = deepcopy(state.get("pending_reviews", []) or [])
+        self.stereo_pending_contradictions = deepcopy(
+            state.get("pending_contradictions", []) or []
+        )
+
     def _protected_stereo_components(self) -> set:
         """Componentes con contradicción estereoquímica pendiente de resolver.
 
@@ -292,32 +321,41 @@ class ChemusonCanvas(
         el aviso sigue vigente antes de exportar (OpenSpec
         fix-stereo-consistency-followup, corrección 1).
         """
-        pending = getattr(self, "stereo_pending_contradictions", None) or []
-        if not pending:
-            return set()
         from chemuson.chemio.stereo_sync import (
             affected_components,
+            connected_components,
             contradictions_on_load,
         )
 
-        try:
-            current_keys = {
-                (entry.get("kind"), entry.get("id"))
-                for entry in contradictions_on_load(self.model)
-            }
-        except Exception:
-            return set()
-        active = [
-            entry
-            for entry in pending
-            if (entry.get("kind"), entry.get("id")) in current_keys
-        ]
-        if not active:
-            return set()
-        try:
-            return set(affected_components(self.model, active))
-        except Exception:
-            return set()
+        protected: set = set()
+        pending = getattr(self, "stereo_pending_contradictions", None) or []
+        if pending:
+            try:
+                current_keys = {
+                    (entry.get("kind"), entry.get("id"))
+                    for entry in contradictions_on_load(self.model)
+                }
+                active = [
+                    entry
+                    for entry in pending
+                    if (entry.get("kind"), entry.get("id")) in current_keys
+                ]
+                protected.update(affected_components(self.model, active))
+            except Exception:
+                pass
+
+        # Una revisión de convención también está pendiente aunque todavía no
+        # tenga CIP/E/Z guardados: no debe recalcularse silenciosamente al
+        # mover o editar esa componente.
+        for review in getattr(self, "stereo_pending_reviews", []) or []:
+            atom_ids = [
+                int(item)
+                for item in review.get("component", [])
+                if int(item) in self.model.atoms
+            ]
+            if atom_ids:
+                protected.update(connected_components(self.model, atom_ids))
+        return protected
 
     def _sync_stereo_descriptors(self) -> None:
         """Compatibilidad: el recálculo lo orquesta StereoSyncJournal.sync."""

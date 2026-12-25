@@ -17,6 +17,8 @@ Opciones (OpenSpec fix-stereo-consistency-followup, punto 1):
 
 from __future__ import annotations
 
+from copy import deepcopy
+from types import SimpleNamespace
 from typing import Any, Dict, List, Optional
 
 from PyQt6.QtWidgets import QMessageBox
@@ -39,7 +41,13 @@ def _describe(contradictions: List[Dict[str, Any]]) -> str:
         if kind == "derivation_error":
             parts.append(f"no se pudo derivar la estereoquímica del dibujo ({entry.get('error')})")
             continue
-        drawn = entry.get("drawn") or "sin descriptor"
+        if entry.get("drawn") is None:
+            parts.append(
+                f"átomo/enlace {entry.get('id')}: no se pudo derivar R/S o E/Z "
+                "del dibujo; no se puede concluir que sea un problema de beta.4"
+            )
+            continue
+        drawn = entry.get("drawn")
         if kind == "cip":
             parts.append(
                 f"átomo {entry.get('id')}: guardado {entry.get('saved')}, "
@@ -63,24 +71,41 @@ def _build_contradiction_box(parent, contradictions):
     box = QMessageBox(parent)
     box.setIcon(QMessageBox.Icon.Warning)
     box.setWindowTitle("Contradicción estereoquímica en el documento")
+    has_derivable_contradiction = any(
+        entry.get("kind") in {"cip", "ez"} and entry.get("drawn") is not None
+        for entry in contradictions
+    )
+    if has_derivable_contradiction:
+        introduction = (
+            "Este documento fue guardado con una versión anterior (beta.4 o previa): "
+            "el dibujo y los descriptores estereoquímicos guardados pueden describir "
+            "estereoisómeros diferentes."
+        )
+    else:
+        introduction = (
+            "No se pudo derivar la estereoquímica del dibujo. Esto no demuestra "
+            "que el documento sea beta.4 ni que exista una contradicción."
+        )
     box.setText(
-        "Este documento fue guardado con una versión anterior (beta.4 o previa): "
-        "el dibujo y los descriptores estereoquímicos guardados pueden describir "
-        "estereoisómeros diferentes.\n\n"
+        introduction
+        + "\n\n"
         + _describe(contradictions)
         + "\n\nEl archivo no se sobrescribe al abrir; cualquier resolución puede "
         "deshacerse con Undo."
     )
     choice = {"value": None}
-    reflect_btn = box.addButton(
-        "Conservar descriptor y reflejar dibujo", QMessageBox.ButtonRole.ActionRole
-    )
+    reflect_btn = None
+    if has_derivable_contradiction:
+        reflect_btn = box.addButton(
+            "Conservar descriptor y reflejar dibujo", QMessageBox.ButtonRole.ActionRole
+        )
     recalc_btn = box.addButton(
         "Conservar dibujo y recalcular descriptores", QMessageBox.ButtonRole.ActionRole
     )
     defer_btn = box.addButton("Decidir después", QMessageBox.ButtonRole.ActionRole)
     box.setDefaultButton(defer_btn)
-    reflect_btn.clicked.connect(lambda: choice.update(value="reflect"))
+    if reflect_btn is not None:
+        reflect_btn.clicked.connect(lambda: choice.update(value="reflect"))
     recalc_btn.clicked.connect(lambda: choice.update(value="recalculate"))
     defer_btn.clicked.connect(lambda: choice.update(value="defer"))
     return box, choice
@@ -93,15 +118,29 @@ def present_stereo_contradictions(parent, canvas, contradictions) -> Optional[st
     return choice["value"]
 
 
-def register_load_contradictions(canvas, contradictions) -> None:
-    """Registra las contradicciones detectadas al abrir como pendientes.
+def _capture_current(canvas) -> None:
+    capture = getattr(canvas.undo_stack, "capture_current", None)
+    if callable(capture):
+        capture()
 
-    Mientras queden pendientes y vigentes, sus componentes están protegidos
-    del recálculo automático (`ChemusonCanvas._protected_stereo_components`):
-    el descriptor original se conserva de forma recuperable y el aviso antes
-    de exportar sigue vigente.
-    """
+
+def _finalize_convention_if_ready(canvas) -> None:
+    """Sella la convención sólo cuando no queda ninguna revisión pendiente."""
+    pending_reviews = getattr(canvas, "stereo_pending_reviews", []) or []
+    pending_contradictions = getattr(canvas, "stereo_pending_contradictions", []) or []
+    if not pending_reviews and not pending_contradictions:
+        canvas.stereo_convention = stereo_sync.CURRENT_STEREO_CONVENTION
+    else:
+        canvas.stereo_convention = None
+    _capture_current(canvas)
+
+
+def register_load_contradictions(canvas, contradictions) -> None:
+    """Registra contradicciones sin modificar el archivo ni recalcular."""
     canvas.stereo_pending_contradictions = list(contradictions or [])
+    if canvas.stereo_pending_contradictions:
+        canvas.stereo_convention = None
+    _capture_current(canvas)
 
 
 def _refresh_pending(canvas) -> None:
@@ -123,22 +162,43 @@ def _refresh_pending(canvas) -> None:
     ]
 
 
+def _derivable_contradictions(contradictions) -> List[Dict[str, Any]]:
+    """Sólo entradas con R/S/E/Z derivable; `None` queda pendiente."""
+    return [
+        entry for entry in contradictions
+        if entry.get("kind") in {"cip", "ez"} and entry.get("drawn") is not None
+    ]
+
+
 def apply_stereo_resolution(canvas, contradictions, choice: Optional[str]) -> bool:
     """Aplica la resolución elegida como comando deshacible."""
+    if contradictions and not getattr(canvas, "stereo_pending_contradictions", []):
+        canvas.stereo_pending_contradictions = list(contradictions)
+    derivable = _derivable_contradictions(contradictions)
     if choice == "reflect":
-        applied = _apply_reflect(canvas, contradictions)
+        applied = _apply_reflect(canvas, derivable)
     elif choice == "recalculate":
         from chemuson.gui.commands.transform_commands import (
             RecalculateStereoDescriptorsCommand,
         )
 
-        canvas.undo_stack.push(
-            RecalculateStereoDescriptorsCommand(canvas.model, canvas)
-        )
-        applied = True
+        components = stereo_sync.affected_components(canvas.model, derivable)
+        if components:
+            canvas.undo_stack.push(
+                RecalculateStereoDescriptorsCommand(
+                    canvas.model, canvas, components=components
+                )
+            )
+            applied = True
+        else:
+            applied = False
     else:
         applied = False
     _refresh_pending(canvas)
+    if applied or choice == "defer":
+        _finalize_convention_if_ready(canvas)
+    else:
+        _capture_current(canvas)
     return applied
 
 
@@ -146,7 +206,10 @@ def _apply_reflect(canvas, contradictions) -> bool:
     """Opción 1: refleja el dibujo de los componentes afectados (deshacible)."""
     from chemuson.gui.commands.transform_commands import MoveAtomsCommand
 
-    components = stereo_sync.affected_components(canvas.model, contradictions)
+    # Una entrada drawn=None no autoriza a reflejar esa componente: se deja
+    # pendiente aunque otra componente del mismo documento sí sea derivable.
+    derivable = _derivable_contradictions(contradictions)
+    components = stereo_sync.affected_components(canvas.model, derivable)
     if not components:
         return False
     before: Dict[int, tuple] = {}
@@ -168,16 +231,270 @@ def _apply_reflect(canvas, contradictions) -> bool:
     return True
 
 
+def _same_review(left: dict, right: dict) -> bool:
+    left_id = str(left.get("id") or "")
+    right_id = str(right.get("id") or "")
+    if left_id and right_id:
+        return left_id == right_id
+    return tuple(left.get("component", [])) == tuple(right.get("component", []))
+
+
+def register_legacy_stereo_reviews(canvas) -> List[Dict[str, Any]]:
+    """Detecta y conserva las revisiones de convención por componente.
+
+    Los pendientes serializados se fusionan con la detección actual para no
+    duplicarlos al guardar/reabrir. Un documento sin cuñas/rayados no tiene
+    ambigüedad de origen y puede sellarse con la convención actual.
+    """
+    saved = deepcopy(getattr(canvas, "stereo_pending_reviews", []) or [])
+    if canvas.stereo_convention == stereo_sync.CURRENT_STEREO_CONVENTION and not saved:
+        return []
+    detected = stereo_sync.legacy_convention_reviews(canvas.model)
+    merged: List[Dict[str, Any]] = []
+    for review in saved:
+        component = [
+            int(item) for item in review.get("component", [])
+            if int(item) in canvas.model.atoms
+        ]
+        if not component:
+            continue
+        replacement = next(
+            (item for item in detected if _same_review(item, review)),
+            None,
+        )
+        if replacement is not None:
+            replacement = deepcopy(replacement)
+            replacement["component"] = component
+            merged.append(replacement)
+        else:
+            review = deepcopy(review)
+            review["component"] = component
+            merged.append(review)
+    for candidate in detected:
+        if not any(_same_review(candidate, item) for item in merged):
+            merged.append(candidate)
+    merged.sort(key=lambda item: min(item.get("component", [0])))
+    canvas.stereo_pending_reviews = merged
+    if merged or getattr(canvas, "stereo_pending_contradictions", []) or []:
+        canvas.stereo_convention = None
+    else:
+        canvas.stereo_convention = stereo_sync.CURRENT_STEREO_CONVENTION
+    _capture_current(canvas)
+    return merged
+
+
+def _component_graph(graph, component):
+    """Copia sólo una componente para la vista previa, conservando IDs."""
+    probe = deepcopy(graph)
+    component = {int(item) for item in component}
+    for atom_id in list(probe.atoms):
+        if int(atom_id) not in component:
+            probe.remove_atom(atom_id)
+    return probe
+
+
+def _option_description(option: dict, caption: str) -> str:
+    if option.get("error"):
+        return f"{caption}: no se pudo derivar R/S o E/Z ({option['error']})"
+    cip = option.get("cip", {}) or {}
+    ez = option.get("ez", {}) or {}
+    labels = [f"átomo {atom_id}: {value}" for atom_id, value in cip.items()]
+    labels += [f"enlace {bond_id}: {value}" for bond_id, value in ez.items()]
+    if not labels:
+        labels.append("R/S o E/Z no derivables")
+    return f"{caption}\nR/S y E/Z: " + "; ".join(labels)
+
+
+def _build_legacy_convention_dialog(parent, canvas, review: dict):
+    """Construye el diálogo de una componente sin ejecutar `exec()`."""
+    from PyQt6.QtWidgets import (
+        QDialog,
+        QDialogButtonBox,
+        QHBoxLayout,
+        QLabel,
+        QVBoxLayout,
+    )
+    from chemuson.gui.template_browser_service import TemplateBrowserService
+
+    component = [int(item) for item in review.get("component", [])]
+    current_graph = _component_graph(canvas.model, component)
+    reflected_graph = deepcopy(current_graph)
+    for atom_id, (_x, y) in stereo_sync.reflected_component_positions(
+        reflected_graph, component
+    ).items():
+        reflected_graph.atoms[atom_id].y = y
+    dialog = QDialog(parent)
+    dialog.setWindowTitle("Convención estereoquímica heredada")
+    layout = QVBoxLayout(dialog)
+    layout.addWidget(QLabel(
+        "Falta el marcador de convención estereoquímica. No se infiere si la "
+        "componente fue dibujada a mano o importada de SMILES/MOL. Compara "
+        "ambas opciones; las cuñas y rayados no cambian al reflejar Y."
+    ))
+    previews = QHBoxLayout()
+    renderer = TemplateBrowserService()
+    context = SimpleNamespace(parent=parent, preview_cache={})
+    for caption, graph, option in (
+        ("Conservar dibujo", current_graph, review.get("current", {})),
+        ("Reflejar Y", reflected_graph, review.get("reflected", {})),
+    ):
+        column = QVBoxLayout()
+        column.addWidget(QLabel(caption))
+        column.addWidget(QLabel(_option_description(option, caption)))
+        if graph.atoms:
+            preview = QLabel()
+            preview.setPixmap(renderer._render_template_pixmap(context, graph))
+            column.addWidget(preview)
+        previews.addLayout(column)
+    layout.addLayout(previews)
+    choice = {"value": "defer"}
+    buttons = QDialogButtonBox(dialog)
+    keep_btn = buttons.addButton("Conservar dibujo", QDialogButtonBox.ButtonRole.AcceptRole)
+    reflect_btn = buttons.addButton("Reflejar Y (cuñas intactas)", QDialogButtonBox.ButtonRole.ActionRole)
+    defer_btn = buttons.addButton("Decidir después", QDialogButtonBox.ButtonRole.RejectRole)
+    keep_btn.setEnabled(not bool(review.get("current", {}).get("error")))
+    reflect_btn.setEnabled(not bool(review.get("reflected", {}).get("error")))
+    keep_btn.clicked.connect(lambda: (choice.update(value="keep"), dialog.accept()))
+    reflect_btn.clicked.connect(lambda: (choice.update(value="reflect"), dialog.accept()))
+    defer_btn.clicked.connect(lambda: (choice.update(value="defer"), dialog.reject()))
+    layout.addWidget(buttons)
+    return dialog, choice
+
+
+def present_stereo_convention_reviews(parent, canvas, reviews) -> List[Optional[str]]:
+    """Pregunta una vez por componente y devuelve una elección por revisión."""
+    choices: List[Optional[str]] = []
+    for review in reviews:
+        dialog, choice = _build_legacy_convention_dialog(parent, canvas, review)
+        dialog.exec()
+        choices.append(choice.get("value"))
+    return choices
+
+
+def _document_state(canvas) -> dict:
+    provider = getattr(canvas, "_capture_stereo_document_state", None)
+    if callable(provider):
+        return deepcopy(provider())
+    return {
+        "convention": getattr(canvas, "stereo_convention", None),
+        "pending_reviews": deepcopy(getattr(canvas, "stereo_pending_reviews", []) or []),
+        "pending_contradictions": deepcopy(
+            getattr(canvas, "stereo_pending_contradictions", []) or []
+        ),
+    }
+
+
+def apply_stereo_convention_reviews(canvas, reviews, choices) -> bool:
+    """Aplica keep/reflect por componente y deja defer fuera del comando."""
+    if isinstance(choices, dict):
+        choice_values = [choices.get(str(review.get("id"))) for review in reviews]
+    elif isinstance(choices, str) or choices is None:
+        choice_values = [choices for _review in reviews]
+    else:
+        choice_values = list(choices)
+    applied_any = False
+    for index, review in enumerate(reviews):
+        choice = choice_values[index] if index < len(choice_values) else None
+        if choice not in {"keep", "reflect"}:
+            continue
+        component = [int(item) for item in review.get("component", []) if int(item) in canvas.model.atoms]
+        if not component:
+            continue
+        option = review.get("current" if choice == "keep" else "reflected", {})
+        if option.get("error"):
+            continue
+        before_document = _document_state(canvas)
+        before_positions = {
+            atom_id: (float(canvas.model.atoms[atom_id].x), float(canvas.model.atoms[atom_id].y))
+            for atom_id in component
+        }
+        probe = deepcopy(canvas.model)
+        after_positions = dict(before_positions)
+        if choice == "reflect":
+            after_positions = stereo_sync.reflected_component_positions(probe, component)
+            for atom_id, (_x, y) in after_positions.items():
+                probe.atoms[atom_id].y = y
+        cip, ez, error = stereo_sync.derive_drawing_descriptors(probe)
+        if error:
+            continue
+        after_probe = deepcopy(probe)
+        stereo_sync.apply_derived_component_descriptors(after_probe, component, cip, ez)
+        before_cip = {
+            atom_id: getattr(canvas.model.atoms[atom_id], "stereo_cip", None)
+            for atom_id in component
+        }
+        after_cip = {
+            atom_id: getattr(after_probe.atoms[atom_id], "stereo_cip", None)
+            for atom_id in component
+        }
+        component_bonds = [
+            bond for bond in canvas.model.bonds.values()
+            if bond.a1_id in component and bond.a2_id in component
+        ]
+        before_ez = {bond.id: getattr(bond, "stereo_ez", None) for bond in component_bonds}
+        after_ez = {
+            bond.id: getattr(after_probe.bonds[bond.id], "stereo_ez", None)
+            for bond in component_bonds
+        }
+        after_document = deepcopy(before_document)
+        after_document["pending_reviews"] = [
+            item for item in before_document.get("pending_reviews", [])
+            if not _same_review(item, review)
+        ]
+        try:
+            # El estado actual es la fuente de verdad: se eliminan pendientes
+            # resueltos y se incorporan cualquier contradicción nueva detectada
+            # al aplicar la elección.
+            after_document["pending_contradictions"] = deepcopy(
+                stereo_sync.contradictions_on_load(after_probe)
+            )
+        except Exception:
+            # Si no se puede comprobar, se conserva el pendiente anterior.
+            pass
+        if not after_document["pending_reviews"] and not after_document["pending_contradictions"]:
+            after_document["convention"] = stereo_sync.CURRENT_STEREO_CONVENTION
+        else:
+            after_document["convention"] = None
+        from chemuson.gui.commands.transform_commands import ResolveLegacyStereoCommand
+
+        command = ResolveLegacyStereoCommand(
+            canvas.model,
+            canvas,
+            component=component,
+            before_positions=before_positions,
+            after_positions=after_positions,
+            before_cip=before_cip,
+            after_cip=after_cip,
+            before_ez=before_ez,
+            after_ez=after_ez,
+            before_document=before_document,
+            after_document=after_document,
+            text="Conservar dibujo y derivar estereo" if choice == "keep" else "Reflejar Y y derivar estereo",
+        )
+        canvas.undo_stack.push(command)
+        _refresh_pending(canvas)
+        _finalize_convention_if_ready(canvas)
+        applied_any = True
+    return applied_any
+
+
 def warn_if_unresolved_stereo(parent, canvas) -> bool:
     """Avisa (sin bloquear) antes de exportar datos químicos contradictorios."""
     contradictions = unresolved_stereo_contradictions(canvas)
-    if not contradictions:
+    reviews = list(getattr(canvas, "stereo_pending_reviews", []) or [])
+    if not contradictions and not reviews:
         return False
+    details = []
+    if reviews:
+        details.append(
+            "Hay componentes sin resolver la convención estereoquímica "
+            "heredada; no se debe exportar como si el origen fuese conocido."
+        )
+    if contradictions:
+        details.append(_describe(contradictions))
     QMessageBox.warning(
         parent,
-        "Contradicción estereoquímica sin resolver",
-        "El documento todavía tiene contradicciones entre el dibujo y los "
-        "descriptores guardados; los datos exportados pueden describir un "
-        "estereoisómero diferente:\n\n" + _describe(contradictions),
+        "Estereoquímica sin resolver",
+        "\n\n".join(details),
     )
     return True

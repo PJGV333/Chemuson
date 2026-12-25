@@ -10,6 +10,7 @@ from PyQt6.QtCore import QObject, QPointF, QRectF, QThread, Qt, pyqtSignal, pyqt
 from PyQt6.QtGui import QBrush, QColor, QFont, QFontMetrics, QPen
 from PyQt6.QtWidgets import QDialog, QGraphicsRectItem, QInputDialog
 
+from chemuson.chemio import stereo_sync
 from chemuson.chemio.rdkit_io import (
     expand_abbreviations_for_calculation,
     kekulize_display_orders,
@@ -600,6 +601,13 @@ class CanvasStructureMixin:
         self.state.canvas_opacity = normalize_opacity(settings.get("canvas_opacity", 1.0))
         self.name_advanced_enabled = bool(settings.get("name_advanced_enabled", True))
         self.name_rdkit_isolated = bool(settings.get("name_rdkit_isolated", True))
+        convention = data.get(stereo_sync.STEREO_CONVENTION_KEY)
+        self.stereo_convention = (
+            convention
+            if convention == stereo_sync.CURRENT_STEREO_CONVENTION
+            else None
+        )
+        self.stereo_pending_reviews = list(data.get(stereo_sync.STEREO_PENDING_KEY, []) or [])
         self._restore_geometry3d(data)
 
         self._group_anchor_overrides = {
@@ -836,6 +844,9 @@ class CanvasStructureMixin:
 
         self.scene.clear()
         self.model.clear()
+        self.stereo_pending_contradictions = []
+        self.stereo_pending_reviews = []
+        self.stereo_convention = stereo_sync.CURRENT_STEREO_CONVENTION
         self.undo_stack.clear()
         self.undo_stack.blockSignals(False)
         self.atom_items.clear()
