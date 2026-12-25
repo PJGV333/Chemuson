@@ -16,10 +16,20 @@
 - **SHALL:** Undo y redo SHALL restaurar exactamente los descriptores previos.
 - **SHALL:** El mecanismo central SHALL NO lanzar el worker RDKit por cada movimiento de ratón.
 
+#### Scenario: Edición y undo conservan la estereoquímica
+- **GIVEN** un centro con CIP y un doble enlace con E/Z
+- **WHEN** se edita el componente y luego se deshace la edición
+- **THEN** los descriptores se recalculan y undo restaura el estado exacto.
+
 ### Requirement: La exportación no debe fallar con pre-condiciones de RDKit
 - **SHALL:** Con `stereo_cip` borrado y `stereo_ez` conservado en un doble enlace adyacente a un
   centro (p. ej. `C/C=C/[C@@H](C)O`), tanto la ruta directa como el worker aislado SHALL exportar
   MOL y SMILES sin `Pre-condition Violation getNumImplicitHs()`.
+
+#### Scenario: Exportación con E/Z adyacente a un centro
+- **GIVEN** un SMILES con E/Z y un centro tetraédrico adyacente
+- **WHEN** se exporta en ruta directa o worker aislado
+- **THEN** ambos producen MOL y SMILES sin la pre-condición RDKit.
 
 ### Requirement: Los `.cmsn` heredados se verifican al abrir sin reescribirse
 - **SHALL:** Al abrir un `.cmsn`, cada componente con CIP guardado SHALL compararse contra el CIP
@@ -34,6 +44,11 @@
   el marcador `stereo_convention` SHALL omitirse mientras exista cualquier pendiente. `VERSION`
   SHALL permanecer `0.1.0`.
 
+#### Scenario: Documento heredado con revisión pendiente
+- **GIVEN** un CMSN sin marcador y una componente con cuñas sin resolver
+- **WHEN** se abre, se guarda y se reabre
+- **THEN** se conserva el pendiente, no se sobrescribe el archivo y no se escribe el marcador.
+
 ### Requirement: La biblioteca de plantillas revisa las heredadas sin sellarlas por suposición
 - **SHALL:** No se migrate automáticamente una plantilla heredada. Toda entrada sin sello de
   convención actual y con estereo SHALL marcarse para revisión, incluso si su MOL externo es
@@ -43,6 +58,11 @@
   `.pre-stereo-migration.bak` SHALL no sobrescribirse, el pase SHALL ser idempotente y
   `LIBRARY_VERSION` SHALL aumentar. Las predefinidas SHALL regenerarse con
   `sync_builtin_templates` y no migrarse.
+
+#### Scenario: Plantilla externa heredada
+- **GIVEN** una plantilla externa sin sello de convención actual
+- **WHEN** se importa y se revisa conservando su dibujo
+- **THEN** queda revisada pero sin sello actual y se preserva el primer backup.
 
 ### Requirement: La inserción y las decisiones estereoquímicas conservan el estado exacto
 - **SHALL:** `_insert_molgraph`, `_insert_molgraph_at`, macros, portapapeles y plantillas SHALL
@@ -54,7 +74,17 @@
 - **SHALL:** Fumarico, maleico, `C/C=C/[C@@H](C)O` y ácido tíglico SHALL exportar MOL y SMILES
   coherentes con su configuración y nombre en ambos modos RDKit.
 
+#### Scenario: Inserción de un alqueno con descriptores
+- **GIVEN** un grafo con CIP/E/Z y descriptores axial/helical
+- **WHEN** se inserta mediante MOL, SMILES, template o macro
+- **THEN** se transfieren todos los descriptores y undo/redo los restaura.
+
 ### Requirement: El giro 180° preserva la configuración
 - **SHALL:** `flip_selection_horizontal`/`flip_selection_vertical` SHALL reflejar coordenadas e
   intercambiar WEDGE↔HASHED y UP↔DOWN (WAVY/EITHER sin cambio) en una sola acción de undo,
   conservando R/S y E/Z; dos giros iguales SHALL restaurar el original.
+
+#### Scenario: Dos giros de 180°
+- **GIVEN** una selección con cuñas y descriptores CIP/E/Z
+- **WHEN** se aplican dos giros iguales con undo entre ellos
+- **THEN** la configuración se conserva y el segundo giro restaura el original.

@@ -124,6 +124,22 @@ Correcciones y resultados:
 
 ## Ronda 3 — verificación final (2026-12-25)
 
+- SHA exacto de código y tests comprobados: `af0753d9d7505b14a8f3a04a5d5272f92ee08cb6`.
+  La siguiente actualización de OpenSpec es sólo documental; se comprobó que `src`,
+  `tests` y `tools` no cambiaron desde ese SHA.
+- Entorno local: Python `3.14.10`, RDKit `2026.03.6`, PyQt `6.11.0`, Qt `6.11.0`;
+  `QT_QPA_PLATFORM=offscreen` y `XDG_CONFIG_HOME` temporal en todas las GUI.
+- Los dos comandos focales usaron la misma lista de 16 módulos, con y sin
+  `CHEMUSON_ENABLE_DIRECT_RDKIT=1`, y terminaron con los resultados 275 passed y
+  271 passed/4 skipped respectivamente. Comandos exactos:
+
+  ```bash
+  MODULES="tests/test_stereo_edit_sync.py tests/test_stereo_undo_journal.py tests/test_stereo_persistence_contradictions.py tests/test_template_stereo_migration.py tests/test_template_stereo_convention_round3.py tests/test_flip_stereo_preservation.py tests/test_mol_interoperability_p0.py tests/test_persistence_contract.py tests/test_stereo_insert_descriptors_round3.py tests/test_stereo_legacy_convention_round3.py tests/test_stereo_artemisinin_round3.py tests/test_stereo_origin_matrix_round3.py tests/test_template_library.py tests/test_template_browser_service.py tests/test_main_window_tabs.py tests/test_molecular_assistant.py"
+  CHEMUSON_ENABLE_DIRECT_RDKIT=1 QT_QPA_PLATFORM=offscreen XDG_CONFIG_HOME=/tmp/chemuson-r3-trace-direct-config chem/bin/python -m pytest $MODULES -q
+  env -u CHEMUSON_ENABLE_DIRECT_RDKIT QT_QPA_PLATFORM=offscreen XDG_CONFIG_HOME=/tmp/chemuson-r3-trace-isolated-config chem/bin/python -m pytest $MODULES -q
+  ```
+- `openspec validate fix-stereo-consistency-followup --strict`: PASS.
+
 ### Commits locales por sección
 - `0f7dabdf`: transferencia de descriptores en inserción/paste/macros y export
   RDKit (incluye ácido tíglico).

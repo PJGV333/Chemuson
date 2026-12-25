@@ -1,5 +1,12 @@
 # Proposal — Consistencia estereoquímica tras editar, abrir y transformar (follow-up)
 
+## Why
+
+Las exportaciones y los documentos heredados pueden representar estereoisómeros
+distintos aunque las cadenas SMILES o los nombres parezcan correctos. Es
+necesario resolver la convención por componente y conservar el estado exacto
+para no propagar enantiómeros ni descartar archivos importados válidos.
+
 ## Context
 El cambio `fix-mol-export-stereo-y-axis` (commit `4dc68b58`) corrigió la inversión de Y en la
 frontera ChemIO y fue validado por revisión independiente. Quedan cuatro casos en los que la
