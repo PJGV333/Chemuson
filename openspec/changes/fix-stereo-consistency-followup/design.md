@@ -219,3 +219,53 @@ sin cuña visible) **no se pierde en silencio**.
    tíglico (`E/Z annotation has tied substituents`, idéntico en `4dc68b58`),
    SMILES de morfina (hallazgo de la revisión, sin SMILES de referencia en el
    repo) y `FC=CF` en modo directo (`test_smiles_stereo_import`). Ver baseline.md.
+
+## Ronda 3 — Convención, inserción y matriz de origen (2026-12-25)
+
+### Convención persistente sin cambiar el formato
+- `PersistenceManager.VERSION` permanece `0.1.0`. La raíz del CMSN puede llevar
+  `stereo_convention: "chemuson_qt_y_down_v1"`; este campo describe coordenadas
+  Qt y cuñas, no una nueva versión del formato.
+- La ausencia del marcador es ambigua también para documentos guardados por una
+  compilación intermedia de esta rama. Al cargar se restauran `stereo_pending`
+  y `stereo_pending_contradictions`; no se reescribe el archivo.
+- Mientras exista cualquier pendiente, `save_to_dict` omite el marcador nuevo.
+  Cuando todas las componentes quedan resueltas, se escribe la convención actual.
+
+### Resolución por componente
+- `legacy_convention_reviews` enumera las componentes conectadas con cuñas o
+  rayados y calcula dos opciones: dibujo actual y Y reflejada alrededor del
+  centroide. Cada opción contiene CIP/E/Z derivados o un error explícito; no se
+  infiere manual/SMILES/MOL.
+- El diálogo muestra las dos vistas previas y sus R/S/E/Z. Las opciones son
+  `keep` (conservar dibujo y derivar descriptores), `reflect` (invertir Y sin
+  modificar cuñas/rayados y derivar) y `defer` (pendiente).
+- `ResolveLegacyStereoCommand` aplica geometría, descriptores y estado de
+  pendientes como una acción atómica. `StereoSyncUndoStack` añade snapshots del
+  estado del documento por índice, incluyendo macros, `setIndex` y redo.
+- Apertura y `RecoveryController` comparten el flujo. `drawn=None` no se trata
+  como contradicción beta.4: no se ofrece reflexión para esa componente y se
+  mantiene pendiente. El SMILES de artemisinina proporcionado no reprodujo
+  `drawn=None` en ninguna de las dos rutas; el caso sintético mixto sí verifica
+  que una componente no derivable no se refleja junto con otra derivable.
+
+### Inserción y exportación
+- `AddAtomCommand`/`AddBondCommand` reciben y restauran todos los descriptores
+  estéreo; `_insert_molgraph`, `_insert_molgraph_at`, selección/pegado y
+  plantillas los transfieren dentro del macro. La percepción E/Z de grafos
+  `RWMol` inicializa `GetSymmSSSR` y `FindPotentialStereoBonds` antes de
+  `rdCIPLabeler`, en worker y ruta directa. Esto también corrige la exportación
+  del ácido tíglico probada en la ronda 3.
+- La matriz `tests/test_stereo_origin_matrix_round3.py` cubre manual/SMILES/MOL
+  × beta.4/actual × dibujo/MOL/SMILES/nombre con 2,3-diclorobutano. El oráculo
+  `tools/stereo_oracle_round3.py` construye un MOL RDKit directamente desde
+  coordenadas Qt con Y invertida, sin ChemIO ni `stereo_sync`.
+
+### Plantillas
+- `stereo_clean` ya no se concede automáticamente a una importación cruda.
+  `add_template_from_graph` declara creación actual; las entradas heredadas
+  conservan `stereo_inherited` y requieren revisión aunque el MOL externo sea
+  legible. «Conservar» marca `stereo_reviewed` sin sello; «Reflejar» sí sella la
+  convención actual tras recalcular el SMILES.
+- El pase por plantilla distingue entradas ya revisadas de importaciones nuevas;
+  el primer `.pre-stereo-migration.bak` nunca se sobrescribe.

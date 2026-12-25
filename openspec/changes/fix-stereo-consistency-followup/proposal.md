@@ -43,3 +43,18 @@ contradictorio.
 
 ## Orden de implementación
 3 → 1 → 2 → 4, con prueba que falle antes de cada corrección y un commit local por punto.
+
+## Ronda 3 — seguimiento de convención y provenance
+- Se añaden fixtures reales desde `94d13645`, un marcador `stereo_convention`
+  en la raíz CMSN sin cambiar `PersistenceManager.VERSION` (`0.1.0`), revisión
+  por componente de documentos sin marcador y persistencia de pendientes al
+  guardar/reabrir/recuperar.
+- La inserción, selección/pegado, macros y plantillas conservan todos los
+  descriptores estéreo; undo/redo restaura el estado exacto.
+- Las plantillas heredadas no se presumen correctas ni se sellan automáticamente;
+  sólo la creación desde un grafo actual o una reflexión explícita recibe el
+  sello actual. El primer backup no se sobrescribe.
+- La matriz de origen × versión × salida usa un oráculo RDKit independiente.
+  Los `.mol` importados pueden ser correctos aunque algunos sean ilegibles;
+  **no se reexporta desde un `.cmsn` antiguo antes de resolver su origen**.
+  Los `.mol` dibujados a mano antiguos sí pueden necesitar reexportación.

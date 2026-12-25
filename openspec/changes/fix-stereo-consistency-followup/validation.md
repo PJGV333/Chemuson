@@ -111,13 +111,65 @@ Correcciones y resultados:
   (`test_review_dialog_buttons_choice`, `test_contradiction_dialog_buttons`).
 - `compileall`, Ruff focal y `git diff --check`: PASS.
 
-### Errores previos documentados (fuera de alcance, no corregidos)
+### Errores previos documentados (históricos; estado final en Ronda 3)
 - **Ácido tíglico:** `molgraph_to_molfile` falla con `E/Z annotation has tied
   substituents at atom 2` (ranking rdCIPLabeler incompleto en alquenos con
   sustituyente ácido). Reproducido idéntico en `4dc68b58` (worktree): es
-  preexistente.
+  preexistente; **corregido en `0f7dabdf`** y verificado en Ronda 3.
 - **SMILES de morfina:** hallazgo de la revisión independiente (round-trip
   SMILES). Sin SMILES de referencia en el repo; no se reproduce localmente.
   Documentado como error previo.
 - **`FC=CF` en modo directo:** `test_smiles_stereo_import` falla también en
   `4dc68b58` (misma familia de ranking E/Z).
+
+## Ronda 3 — verificación final (2026-12-25)
+
+### Commits locales por sección
+- `0f7dabdf`: transferencia de descriptores en inserción/paste/macros y export
+  RDKit (incluye ácido tíglico).
+- `8113c3d4`: convención CMSN, fixtures reales, revisión por componente,
+  pendientes, recovery, undo/redo y caso sintético `drawn=None`.
+- `1657cf28`: provenance/sello/backup de plantillas.
+- El commit final de esta revisión incluye oráculo/matriz, OpenSpec, nota de
+  versión y reconciliación del manifiesto.
+
+### Execuciones focalizadas
+- Modo directo (`CHEMUSON_ENABLE_DIRECT_RDKIT=1`), 16 módulos de estereo,
+  persistencia, plantilla, ventana y assistant: **275 passed**.
+- Modo worker aislado, mismo conjunto: **271 passed, 4 skipped**.
+- `tests/test_smiles_stereo_import.py` directo: **1 failed, 11 passed**; el único
+  fallo es el caso conocido `FC=CF` (exporta `F/C=C/F`, E/Z). En modo aislado:
+  **12 passed**. No se relaxó la aserción ni se cambió el caso.
+- `tests/architecture`: **283 passed**.
+- `compileall -q src tests tools packaging`: PASS.
+- Ruff focal (`F401,F811,F821,E722,E741`) sobre archivos modificados: PASS.
+- `git diff --check`: PASS.
+- Colector + `tests/ci/expected_pytest_nodeids.txt`: **2.798 IDs coincidentes;
+  +40/-0** respecto al manifiesto previo (14 de inserción y 26 de ronda 3).
+- Suite completa `pytest -q`: no ejecutada, conforme a la política de pruebas.
+
+### Matriz independiente origen × versión × salida
+El oráculo `tools/stereo_oracle_round3.py` reparsea un MOL RDKit construido desde
+las coordenadas Qt con Y invertida; no usa ChemIO ni `stereo_sync` para derivar
+las expectativas. `tests/test_stereo_origin_matrix_round3.py`: **6 passed en
+modo directo y 6 passed en modo aislado**.
+
+| Origen | Versión/decisión | CIP esperado | SMILES esperado |
+|---|---|---|---|
+| manual | beta.4, conservar | R,R | `C[C@@H](Cl)[C@@H](C)Cl` |
+| manual | actual | R,R | `C[C@@H](Cl)[C@@H](C)Cl` |
+| SMILES | beta.4, reflejar | S,S | `C[C@H](Cl)[C@H](C)Cl` |
+| MOL | beta.4, reflejar | S,S | `C[C@H](Cl)[C@H](C)Cl` |
+| SMILES | actual | S,S | `C[C@H](Cl)[C@H](C)Cl` |
+| MOL | actual | S,S | `C[C@H](Cl)[C@H](C)Cl` |
+
+En las seis filas se comparan dibujo (oráculo), MOL reparado, SMILES y nombre
+`(2R,3R)`/`(2S,3S)`. Los MOL importados pueden ser correctos aunque algunos sean
+ilegibles; no se reexporta desde un `.cmsn` antiguo antes de resolver el origen.
+
+### Pendientes manuales / fuera de alcance
+- El SMILES de artemisinina proporcionado no reprodujo `drawn=None`; el caso
+  general se cubrió con componentes sintéticas derivables/no derivables.
+- Quedan fuera de esta ronda CML, E/Z de alquenos dibujados a mano sin
+  anotación, morfina y el fallo `FC=CF` directo. No se hicieron pruebas frozen,
+  interactivas de diálogo/recovery ni auditoría visual de Haworth/silla.

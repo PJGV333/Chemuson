@@ -55,11 +55,31 @@
 - `open_file_path`/recuperación marcaban clean tras resolver; ids automáticos
   del test de prompt dependían de la versión de pytest. Corregido en `41ffba6e`.
 
-### Errores previos (no corregidos en esta rama, documentados)
+### Errores previos históricos (el estado final se indica en Ronda 3)
 - Exportación de ácido tíglico (`C/C=C(\C)C(=O)O`, importado con `stereo_ez=E`):
   `molgraph_to_molfile` → `RuntimeError: E/Z annotation has tied substituents at
   atom 2`. Verificado idéntico en `4dc68b58` (worktree temporal): preexistente,
   misma familia de ranking E/Z de alquenos que el fallo `FC=CF` en modo directo.
+  **Corregido en `0f7dabdf`; ver la verificación de Ronda 3.**
 - SMILES de morfina: reportado por la revisión independiente; sin SMILES de
   referencia en el repositorio, no reproducido localmente. Queda documentado
   como error previo fuera de alcance.
+
+## Ronda 3 — baseline y reproducciones (2026-12-25)
+
+- Antes de `0f7dabdf`, las 14 pruebas de inserción/exportación fallaban en modo
+  directo: descriptores CIP/E/Z ausentes en fumarico, maleico y alqueno quiral,
+  y fallo de tíglico. Después: 14 passed en ambos modos.
+- Antes de `8113c3d4`, las pruebas de convención heredada terminaron con
+  6 failed y 1 passed: no había marcador, diálogo por componente ni persistencia
+  de pendientes. Los fixtures se generaron en `/tmp/wt-94-r3` desde `94d13645`.
+- Antes de `1657cf28`, las pruebas de plantillas terminaron con 3 failed y 1
+  passed: falta sello explícito, revisión de externo heredado y preservación del
+  primer backup.
+- La componente mixta de artemisinina/contradicciones reprodujo que «Reflejar»
+  afectaba también a una componente con `drawn=None`. El SMILES de artemisinina
+  proporcionado no reprodujo `drawn=None` en directo ni aislado; no se afirma un
+  fallo no observado.
+- El fallo `FC=CF` de `test_smiles_stereo_import` permanece preexistente en
+  `4dc68b58` y fuera de alcance; el ácido tíglico sí quedó corregido y verificado
+  en la ronda 3. Morfina, CML y E/Z de alquenos dibujados a mano siguen fuera.

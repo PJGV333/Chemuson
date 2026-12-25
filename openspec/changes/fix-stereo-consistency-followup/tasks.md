@@ -45,3 +45,21 @@
       (`41ffba6e`).
 - [x] Diálogos con pruebas automatizadas de botones; design.md/validation.md
       corregidos; ácido tíglico y morfina documentados como errores previos.
+
+## Ronda 3 — Convención estereoquímica y matriz de origen (2026-12-25)
+- [x] Fixtures reales desde `94d13645` para importación SMILES, `FileController`
+      y dibujo manual; marcador `stereo_convention` sin cambiar `VERSION` (`0.1.0`).
+- [x] Revisión por componente con vista previa/R/S, conservar/reflejar/defer,
+      documentos mixtos, recuperación y persistencia de pendientes sin sobrescribir al abrir
+      (`8113c3d4`).
+- [x] Transferencia de descriptores en `_insert_molgraph`, `_insert_molgraph_at`,
+      macros, portapapeles y plantillas; undo/redo exacto y exportación de tíglico
+      (`0f7dabdf`).
+- [x] Pendientes de contradicciones y decisiones de reflexión/recálculo en el historial;
+      `drawn=None` sin culpa a beta.4 ni reflexión para esa componente.
+- [x] Sello sólo de creación actual/reflejo explícito en plantillas; revisión de
+      heredadas externas y primer backup preservado (`1657cf28`).
+- [x] Matriz origen × versión × salida con oráculo RDKit independiente, nota de
+      versión corregida y manifiesto CI reconciliado (2.798 IDs, +40/-0).
+- [x] Verificación focalizada en worker aislado y directo, arquitectura, compileall,
+      Ruff focal y `git diff --check`; suite completa no ejecutada por política.

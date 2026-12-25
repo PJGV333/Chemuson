@@ -1,13 +1,24 @@
 # Nota de versión (borrador para la próxima release)
 
-**Estereoquímica de archivos `.mol` exportados con beta.4 o anteriores.**
-Los `.mol` de moléculas quirales dibujadas a mano y exportadas con ChemUSON
-`0.3.0-beta.4` o versiones anteriores pueden contener el enantiómero
-equivocado: la exportación no invertía el eje Y de las coordenadas de pantalla.
-Los archivos `.mol` exportados con esta versión (y posteriores) son correctos;
-si conservás exportaciones antiguas de moléculas quirales dibujadas a mano,
-**volver a exportarlas** desde ChemUSON. Las moléculas importadas (SMILES/MOL)
-no se ven afectadas en su SMILES/nombre, pero sus `.mol` antiguos tampoco
-deben fiarse: reexportá también esos. Los documentos nativos `.cmsn` y las
-plantillas de la biblioteca se verifican al abrir/guardar y ofrecen resolución
-con vista previa (ver notas de la release).
+## Estereoquímica de archivos `.mol` de beta.4 o anteriores
+
+- Los `.mol` de moléculas quirales **dibujadas a mano** y exportadas con
+  ChemUSON `0.3.0-beta.4` o versiones anteriores **pueden contener el
+  enantiómero equivocado**, porque la exportación no invertía el eje Y de las
+  coordenadas de pantalla. Deben revisarse y, si corresponde, **reexportarse**.
+- Los `.mol` **importados de SMILES o MOL pueden ser correctos**, aunque algunos
+  archivos antiguos sean ilegibles o presenten otros problemas de lectura. No
+  deben descartarse ni reexportarse automáticamente sólo por su antigüedad.
+- **No reexportes desde un `.cmsn` antiguo antes de resolver el origen y la
+  convención estereoquímica de cada componente.** Al abrir no se sobrescribe el
+  archivo; si falta el marcador y hay cuñas/rayados, ChemUSON muestra las
+  opciones de conservación, reflexión o decisión posterior con vista previa y
+  R/S. Los pendientes se conservan al guardar/reabrir y impiden escribir el
+  marcador nuevo.
+- Las plantillas heredadas se revisan sin adivinar su procedencia. Sólo las
+  creadas con la convención actual (o reflejadas explícitamente por el usuario)
+  reciben el sello actual; el primer `.pre-stereo-migration.bak` se conserva.
+
+El invariante es que lienzo, MOL, SMILES, InChI, nombre y 3D describan el mismo
+estereoisómero. Si no puede garantizarse, ChemUSON avisa en lugar de exportar en
+silencio datos contradictorios.
