@@ -828,6 +828,11 @@ def _apply_graph_stereo_to_rdkit(Chem, mol, molgraph: MolGraph, id_map: Dict[int
             # d_implicitValence == -1 y AssignCIPLabels lanza una violación de
             # pre-condición; refrescar la caché lo evita.
             mol.UpdatePropertyCache(strict=False)
+            # Los grafos construidos con RWMol todavía no tienen estereo de
+            # doble enlace percibido; sin este paso los rangos CIP faltan y
+            # los sustituyentes parecen empatados artificialmente.
+            Chem.GetSymmSSSR(mol)
+            Chem.FindPotentialStereoBonds(mol)
             rdCIPLabeler.AssignCIPLabels(mol)
         except Exception as exc:
             raise ValueError(f"Cannot rank E/Z substituents: {exc}") from exc

@@ -43,6 +43,11 @@ class AddBondCommand(QUndoCommand):
         opacity: Optional[float] = None,
         new_atom_element: Optional[str] = None,
         new_atom_pos: Optional[Tuple[float, float]] = None,
+        stereo_ez: Optional[str] = None,
+        stereo_axial: Optional[str] = None,
+        stereo_endo_exo: Optional[str] = None,
+        stereo_helical: Optional[str] = None,
+        pi_offset_sign: Optional[int] = None,
     ) -> None:
         """Inicializa el comando de adición de enlace.
 
@@ -85,6 +90,11 @@ class AddBondCommand(QUndoCommand):
         self._flex_curve_1 = flex_curve_1
         self._flex_curve_2 = flex_curve_2
         self._opacity = opacity
+        self._stereo_ez = stereo_ez
+        self._stereo_axial = stereo_axial
+        self._stereo_endo_exo = stereo_endo_exo
+        self._stereo_helical = stereo_helical
+        self._pi_offset_sign = pi_offset_sign
         self._bond_id: Optional[int] = None
         resolved_new_atom = (
             _resolve_atom_label_spec(view, new_atom_element)
@@ -194,6 +204,11 @@ class AddBondCommand(QUndoCommand):
                 flex_curve_1=self._flex_curve_1,
                 flex_curve_2=self._flex_curve_2,
                 opacity=self._opacity,
+                stereo_ez=self._stereo_ez,
+                stereo_axial=self._stereo_axial,
+                stereo_endo_exo=self._stereo_endo_exo,
+                stereo_helical=self._stereo_helical,
+                pi_offset_sign=self._pi_offset_sign,
             )
             self._bond_id = bond.id
         else:
@@ -214,6 +229,11 @@ class AddBondCommand(QUndoCommand):
                 flex_curve_1=self._flex_curve_1,
                 flex_curve_2=self._flex_curve_2,
                 opacity=self._opacity,
+                stereo_ez=self._stereo_ez,
+                stereo_axial=self._stereo_axial,
+                stereo_endo_exo=self._stereo_endo_exo,
+                stereo_helical=self._stereo_helical,
+                pi_offset_sign=self._pi_offset_sign,
             )
         self._view.add_bond_item(bond)
         if self._demoted_explicit_atoms is None:

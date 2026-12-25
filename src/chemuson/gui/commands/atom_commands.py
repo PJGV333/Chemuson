@@ -48,6 +48,10 @@ class AddAtomCommand(QUndoCommand):
         sphere_filled: bool = True,
         sphere_transparent: bool = False,
         opacity: Optional[float] = None,
+        stereo_cip: Optional[str] = None,
+        stereo_axial: Optional[str] = None,
+        stereo_helical: Optional[str] = None,
+        stereo_si_re: Optional[str] = None,
     ) -> None:
         """Inicializa el comando de adición de átomo.
 
@@ -116,6 +120,10 @@ class AddAtomCommand(QUndoCommand):
         self._sphere_filled = bool(sphere_filled)
         self._sphere_transparent = bool(sphere_transparent)
         self._opacity = opacity
+        self._stereo_cip = stereo_cip
+        self._stereo_axial = stereo_axial
+        self._stereo_helical = stereo_helical
+        self._stereo_si_re = stereo_si_re
         self._atom_id: Optional[int] = None
         self._hydrogen_specs: list[tuple[int, float, float, int]] = []
 
@@ -147,6 +155,10 @@ class AddAtomCommand(QUndoCommand):
                 sphere_filled=self._sphere_filled,
                 sphere_transparent=self._sphere_transparent,
                 opacity=self._opacity,
+                stereo_cip=self._stereo_cip,
+                stereo_axial=self._stereo_axial,
+                stereo_helical=self._stereo_helical,
+                stereo_si_re=self._stereo_si_re,
             )
             self._atom_id = atom.id
         else:
@@ -172,6 +184,10 @@ class AddAtomCommand(QUndoCommand):
                 sphere_filled=self._sphere_filled,
                 sphere_transparent=self._sphere_transparent,
                 opacity=self._opacity,
+                stereo_cip=self._stereo_cip,
+                stereo_axial=self._stereo_axial,
+                stereo_helical=self._stereo_helical,
+                stereo_si_re=self._stereo_si_re,
             )
         self._view.add_atom_item(atom)
         if self._anchor_override:

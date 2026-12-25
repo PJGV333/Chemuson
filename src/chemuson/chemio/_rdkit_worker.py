@@ -225,6 +225,8 @@ def _apply_graph_stereo(Chem, mol, request: dict[str, Any], id_map: dict[int, in
         # d_implicitValence == -1 y AssignCIPLabels lanza una violación de
         # pre-condición. Misma corrección que la ruta directa de rdkit_io.py.
         mol.UpdatePropertyCache(strict=False)
+        Chem.GetSymmSSSR(mol)
+        Chem.FindPotentialStereoBonds(mol)
         rdCIPLabeler.AssignCIPLabels(mol)
 
     for bond_data in stereo_bonds:
@@ -826,6 +828,8 @@ def _handle_graph_stereo_extract_mode(Chem, request: dict[str, Any]) -> dict[str
         mol.UpdatePropertyCache(strict=False)
         from rdkit.Chem import rdCIPLabeler
 
+        Chem.GetSymmSSSR(mol)
+        Chem.FindPotentialStereoBonds(mol)
         rdCIPLabeler.AssignCIPLabels(mol)
         for atom in mol.GetAtoms():
             if atom.HasProp("_CIPRank"):

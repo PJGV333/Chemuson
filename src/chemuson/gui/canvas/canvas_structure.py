@@ -1069,6 +1069,10 @@ class CanvasStructureMixin:
                     sphere_color=getattr(atom, "sphere_color", None),
                     sphere_filled=bool(getattr(atom, "sphere_filled", True)),
                     sphere_transparent=bool(getattr(atom, "sphere_transparent", False)),
+                    stereo_cip=getattr(atom, "stereo_cip", None),
+                    stereo_axial=getattr(atom, "stereo_axial", None),
+                    stereo_helical=getattr(atom, "stereo_helical", None),
+                    stereo_si_re=getattr(atom, "stereo_si_re", None),
                 )
                 self.undo_stack.push(cmd)
                 if cmd.atom_id is not None:
@@ -1099,6 +1103,11 @@ class CanvasStructureMixin:
                     donor_atom_id=id_map.get(getattr(bond, "donor_atom_id", -1)),
                     flex_curve_1=getattr(bond, "flex_curve_1", None),
                     flex_curve_2=getattr(bond, "flex_curve_2", None),
+                    stereo_ez=getattr(bond, "stereo_ez", None),
+                    stereo_axial=getattr(bond, "stereo_axial", None),
+                    stereo_endo_exo=getattr(bond, "stereo_endo_exo", None),
+                    stereo_helical=getattr(bond, "stereo_helical", None),
+                    pi_offset_sign=getattr(bond, "pi_offset_sign", None),
                 )
                 self.undo_stack.push(cmd)
         finally:
@@ -1204,6 +1213,10 @@ class CanvasStructureMixin:
                     sphere_color=getattr(atom, "sphere_color", None),
                     sphere_filled=bool(getattr(atom, "sphere_filled", True)),
                     sphere_transparent=bool(getattr(atom, "sphere_transparent", False)),
+                    stereo_cip=getattr(atom, "stereo_cip", None),
+                    stereo_axial=getattr(atom, "stereo_axial", None),
+                    stereo_helical=getattr(atom, "stereo_helical", None),
+                    stereo_si_re=getattr(atom, "stereo_si_re", None),
                 )
                 self.undo_stack.push(cmd)
                 if cmd.atom_id is not None:
@@ -1233,6 +1246,11 @@ class CanvasStructureMixin:
                     donor_atom_id=id_map.get(getattr(bond, "donor_atom_id", -1)),
                     flex_curve_1=getattr(bond, "flex_curve_1", None),
                     flex_curve_2=getattr(bond, "flex_curve_2", None),
+                    stereo_ez=getattr(bond, "stereo_ez", None),
+                    stereo_axial=getattr(bond, "stereo_axial", None),
+                    stereo_endo_exo=getattr(bond, "stereo_endo_exo", None),
+                    stereo_helical=getattr(bond, "stereo_helical", None),
+                    pi_offset_sign=getattr(bond, "pi_offset_sign", None),
                 )
                 self.undo_stack.push(cmd)
             if attach_to_atom_id is not None and attach_template_id is not None:

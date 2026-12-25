@@ -92,6 +92,8 @@ def _derive_in_process(probe: MolGraph) -> Tuple[Dict[int, str], Dict[int, int],
         try:
             from rdkit.Chem import rdCIPLabeler
 
+            rdkit_io.Chem.GetSymmSSSR(mol)
+            rdkit_io.Chem.FindPotentialStereoBonds(mol)
             rdCIPLabeler.AssignCIPLabels(mol)
         except Exception:
             # Sin rangos no se deriva E/Z en extremos con dos sustituyentes
