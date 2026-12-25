@@ -98,9 +98,11 @@ def test_flags_only_beta4_stereo_templates(tmp_path: Path) -> None:
     beta4_flat = _template("tpl_flat", _beta4_canvas_molblock("CCCC"))
     data = _library_payload(beta4_stereo, external_stereo, beta4_flat)
     report = migration.flag_legacy_stereo_templates(data)
-    assert report["flagged"] == ["tpl_beta4"]
+    # Sin sello de convención, una plantilla externa heredada también requiere
+    # revisión; el encabezado no demuestra que sea correcta.
+    assert report["flagged"] == ["tpl_beta4", "tpl_external"]
     assert beta4_stereo["stereo_review"] is True
-    assert "stereo_review" not in external_stereo
+    assert external_stereo["stereo_review"] is True
     assert "stereo_review" not in beta4_flat
     assert data["version"] == migration.STEREO_REVIEW_VERSION
 
@@ -315,8 +317,10 @@ def test_add_template_stamps_stereo_clean(tmp_path: Path) -> None:
     template = library.add_template(
         "Nueva", "Usuario", _external_consistent_molblock("C[C@H](Cl)[C@H](C)Cl"),
         smiles="C[C@H](Cl)[C@H](C)Cl",
+        stereo_clean=True,  # Creación explícita con la convención actual.
     )
     assert template.get("stereo_clean") is True
+    assert template.get("stereo_convention") == "chemuson_qt_y_down_v1"
     reloaded = TemplateLibrary(path)
     assert reloaded.get_template(template["id"]).get("stereo_clean") is True
 

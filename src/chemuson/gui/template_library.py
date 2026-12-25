@@ -181,6 +181,8 @@ class TemplateLibrary:
         category: str,
         molblock: str,
         smiles: str = "",
+        stereo_clean: bool = False,
+        stereo_inherited: bool = True,
     ) -> dict[str, Any]:
         """Agrega una plantilla cruda (molblock + smiles opcional)."""
         return self._repository.add_template(
@@ -190,6 +192,8 @@ class TemplateLibrary:
             smiles=smiles,
             clean_name_fn=_clean_name,
             normalize_molblock_header_fn=normalize_molblock_header,
+            stereo_clean=stereo_clean,
+            stereo_inherited=stereo_inherited,
         )
 
     def add_template_from_graph(self, name: str, category: str, graph: MolGraph) -> dict[str, Any]:

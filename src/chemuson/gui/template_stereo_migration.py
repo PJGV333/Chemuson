@@ -45,6 +45,13 @@ def _clean_key(value: str) -> str:
     return " ".join(str(value).strip().split()).lower()
 
 
+def _review_pass_number(value: Any) -> int:
+    try:
+        return int(value or 0)
+    except (TypeError, ValueError):
+        return 0
+
+
 def _builtin_keys(clean_name_fn: Callable[[str, str], str]) -> set:
     keys = set()
     for name, category, _graph in builtin_template_specs():
@@ -159,10 +166,11 @@ def flag_legacy_stereo_templates(
     *,
     clean_name_fn: Callable[[str, str], str] = lambda value, fallback: value,
 ) -> Dict[str, Any]:
-    """Marca para revisión las plantillas beta.4 con estereo (idempotente).
+    """Marca las plantillas heredadas con estereo para revisión humana.
 
-    Sólo corre si `data["version"] < STEREO_REVIEW_VERSION`; al correr actualiza
-    la versión. No modifica molblocks ni SMILES: sólo añade `stereo_review`.
+    No se presume que un MOL externo sea correcto sólo por su encabezado: sin
+    sello de convención actual toda entrada con estereo requiere revisión.
+    Las entradas ya revisadas o creadas con la convención actual no se marcan.
     """
     report: Dict[str, Any] = {
         "changed": False,
@@ -173,7 +181,15 @@ def flag_legacy_stereo_templates(
         passed = int(data.get("stereo_review_pass", 0))
     except (TypeError, ValueError):
         passed = 0
-    if passed >= STEREO_REVIEW_PASS:
+    if passed >= STEREO_REVIEW_PASS and not any(
+        template.get("stereo_inherited")
+        and not template.get("stereo_clean")
+        and not template.get("stereo_review")
+        and not template.get("stereo_reviewed")
+        and _review_pass_number(template.get("stereo_review_pass")) < STEREO_REVIEW_PASS
+        for template in data.get("templates", [])
+        if isinstance(template, dict)
+    ):
         return report
 
     builtin_keys = _builtin_keys(clean_name_fn)
@@ -182,8 +198,15 @@ def flag_legacy_stereo_templates(
             continue
         if template.get("stereo_review"):
             continue
+        if passed >= STEREO_REVIEW_PASS and _review_pass_number(
+            template.get("stereo_review_pass")
+        ) >= STEREO_REVIEW_PASS:
+            continue
+        if template.get("stereo_reviewed") and not template.get("stereo_clean"):
+            # «Conservar» cierra la revisión sin convertirla en sello actual.
+            continue
         if template.get("stereo_clean"):
-            # Plantilla creada con el código actual: Y correcta por contrato.
+            # Sello explícito de creación/reflejo con la convención actual.
             continue
         key = (
             _clean_key(clean_name_fn(str(template.get("name", "")), "")),
@@ -196,18 +219,17 @@ def flag_legacy_stereo_templates(
         if not molblock:
             # Sin molblock no hay dibujo que reflejar; sólo SMILES no se marca.
             continue
-        signature = is_beta4_canvas_molblock(molblock)
         textual_stereo = (
             _molblock_text_has_stereo(molblock) or _smiles_text_has_stereo(smiles)
         )
         inconsistent = _derived_vs_saved_stereo(molblock, smiles)
-        # Firma beta.4 con estereo (revisión humana: la evidencia sola no dice
-        # si el molblock está reflejado) o contradicción interna demostrada.
-        # Una molécula plana sin estereo no cambia químicamente al reflejarla
-        # y no se marca (ver design.md).
-        if not ((signature and textual_stereo) or inconsistent is True):
+        # La firma ayuda a documentar beta.4, pero no decide la procedencia.
+        # Una molécula plana sin estereo no cambia al reflejarla y no se marca.
+        if not (textual_stereo or inconsistent is True):
             continue
         template["stereo_review"] = True
+        template["stereo_inherited"] = True
+        template["stereo_review_pass"] = STEREO_REVIEW_PASS
         report["flagged"].append(str(template.get("id", "")))
 
     data["version"] = STEREO_REVIEW_VERSION

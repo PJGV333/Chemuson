@@ -6,6 +6,8 @@ from pathlib import Path
 from typing import Any, Callable
 from uuid import uuid4
 
+from chemuson.chemio.stereo_sync import CURRENT_STEREO_CONVENTION
+
 
 def is_windows_platform() -> bool:
     """Indica si la plataforma de ejecución es Windows."""
@@ -73,6 +75,8 @@ def normalize_library_data(
         "categories": [],
         "templates": [],
     }
+    if raw.get("stereo_convention") == CURRENT_STEREO_CONVENTION:
+        normalized["stereo_convention"] = CURRENT_STEREO_CONVENTION
     # El marcador de pase de revisión estereoquímica debe sobrevivir a la
     # normalización (si no, el pase reevaluaría y re-marcaría en cada carga).
     try:
@@ -110,8 +114,25 @@ def normalize_library_data(
             # corre antes que sync_builtin y no debe perderse al recargar).
             entry["stereo_review"] = True
         if template.get("stereo_clean"):
-            # Plantilla creada con el código actual: nunca se marca beta.4.
+            # El sello de la ronda 2 se conserva por compatibilidad. Las
+            # entradas nuevas además llevan la convención explícita.
             entry["stereo_clean"] = True
+            if template.get("stereo_convention") == CURRENT_STEREO_CONVENTION:
+                entry["stereo_convention"] = CURRENT_STEREO_CONVENTION
+        elif not template.get("stereo_clean"):
+            # Toda entrada sin sello es heredada hasta que el usuario la
+            # revise; no se infiere su origen del encabezado del MOL.
+            entry["stereo_inherited"] = True
+        if template.get("stereo_inherited") and not template.get("stereo_clean"):
+            entry["stereo_inherited"] = True
+        if template.get("stereo_reviewed"):
+            entry["stereo_reviewed"] = True
+        try:
+            template_pass = int(template.get("stereo_review_pass", 0) or 0)
+        except (TypeError, ValueError):
+            template_pass = 0
+        if template_pass:
+            entry["stereo_review_pass"] = template_pass
         normalized["templates"].append(entry)
         if category not in seen_categories:
             seen_categories.add(category)

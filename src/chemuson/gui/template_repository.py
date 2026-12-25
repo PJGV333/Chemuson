@@ -73,7 +73,8 @@ class TemplateRepository:
             backup_path = self._path.with_name(
                 self._path.name + ".pre-stereo-migration.bak"
             )
-            shutil.copy2(self._path, backup_path)
+            if not backup_path.exists():
+                shutil.copy2(self._path, backup_path)
         return report
 
     def update_template_stereo(
@@ -161,6 +162,8 @@ class TemplateRepository:
         smiles: str,
         clean_name_fn: Optional[Callable[[str, str], str]] = None,
         normalize_molblock_header_fn: Optional[Callable[[str], str]] = None,
+        stereo_clean: bool = False,
+        stereo_inherited: bool = True,
     ) -> dict[str, Any]:
         template = template_service.add_template(
             self._data,
@@ -173,6 +176,8 @@ class TemplateRepository:
             normalize_molblock_header_fn=(
                 normalize_molblock_header_fn or self._normalize_molblock_header_fn
             ),
+            stereo_clean=stereo_clean,
+            stereo_inherited=stereo_inherited,
         )
         self.save()
         return template
@@ -222,7 +227,8 @@ class TemplateRepository:
                 backup_path = self._path.with_name(
                     self._path.name + ".pre-stereo-migration.bak"
                 )
-                shutil.copy2(self._path, backup_path)
+                if not backup_path.exists():
+                    shutil.copy2(self._path, backup_path)
         if not merge:
             self._data = imported
             self.save()

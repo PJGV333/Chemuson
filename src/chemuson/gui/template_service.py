@@ -4,6 +4,8 @@ from copy import deepcopy
 from typing import Any, Callable
 from uuid import uuid4
 
+from chemuson.chemio.stereo_sync import CURRENT_STEREO_CONVENTION
+
 
 def as_dict(data: dict[str, Any]) -> dict[str, Any]:
     """Devuelve una copia serializable del estado actual."""
@@ -136,6 +138,8 @@ def add_template(
     clean_name_fn: Callable[[str, str], str],
     default_category_user: str,
     normalize_molblock_header_fn: Callable[[str], str],
+    stereo_clean: bool = False,
+    stereo_inherited: bool = True,
 ) -> dict[str, Any]:
     """Agrega una plantilla cruda (molblock + smiles opcional)."""
     template_name = clean_name_fn(name, "Plantilla")
@@ -155,10 +159,13 @@ def add_template(
         "category": template_category,
         "molblock": clean_molblock,
         "smiles": clean_smiles,
-        # Creada con el código actual: la Y del molblock es correcta por
-        # contrato; el pase de revisión beta.4 nunca la marca.
-        "stereo_clean": True,
+        # El sello sólo se concede cuando el llamador declara creación con la
+        # convención actual. Una importación cruda queda heredada/revisable.
+        "stereo_clean": bool(stereo_clean),
+        "stereo_inherited": bool(stereo_inherited and not stereo_clean),
     }
+    if stereo_clean:
+        entry["stereo_convention"] = CURRENT_STEREO_CONVENTION
     data["templates"].append(entry)
     return deepcopy(entry)
 
@@ -260,6 +267,12 @@ def update_template_stereo(
             template["molblock"] = str(molblock or "")
             template["smiles"] = str(smiles or "")
             template["stereo_review"] = False
+            template["stereo_reviewed"] = True
+            # La reflexión explícita y el recálculo del SMILES sellan esta
+            # entrada con la convención actual; no se hace para «conservar».
+            template["stereo_clean"] = True
+            template["stereo_convention"] = CURRENT_STEREO_CONVENTION
+            template["stereo_inherited"] = False
             return deepcopy(template)
     raise ValueError("Plantilla no encontrada")
 
@@ -270,4 +283,8 @@ def clear_stereo_review(data: dict[str, Any], template_id: str) -> None:
     for template in data.get("templates", []):
         if str(template.get("id", "")).strip() == target:
             template["stereo_review"] = False
+            template["stereo_reviewed"] = True
+            # Conservar una heredada cierra la revisión, pero no prueba que
+            # su convención sea la actual ni le concede el sello stereo_clean.
+            template.pop("stereo_convention", None)
             return

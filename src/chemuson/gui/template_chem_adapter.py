@@ -33,6 +33,8 @@ class TemplateChemAdapter:
             category,
             molblock,
             smiles=self._safe_smiles_fn(graph),
+            stereo_clean=True,
+            stereo_inherited=False,
         )
 
     def graph_from_template(self, template: dict) -> MolGraph:

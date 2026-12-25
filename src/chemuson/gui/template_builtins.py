@@ -4,6 +4,7 @@ import math
 from typing import Any, Callable, Iterable
 from uuid import uuid4
 
+from chemuson.chemio.stereo_sync import CURRENT_STEREO_CONVENTION
 from chemuson.core.model import BondStereo, BondStyle, MolGraph
 from chemuson.gui.templates import (
     build_chair_template,
@@ -79,6 +80,9 @@ def default_data(
                 "category": category,
                 "molblock": molblock,
                 "smiles": safe_smiles_fn(graph),
+                "stereo_clean": True,
+                "stereo_convention": CURRENT_STEREO_CONVENTION,
+                "stereo_inherited": False,
             }
         )
     return {
@@ -143,6 +147,9 @@ def sync_builtin_templates(
                 "category": payload["category"],
                 "molblock": payload["molblock"],
                 "smiles": payload["smiles"],
+                "stereo_clean": True,
+                "stereo_convention": CURRENT_STEREO_CONVENTION,
+                "stereo_inherited": False,
             }
         )
         if payload["category"] not in data["categories"]:
