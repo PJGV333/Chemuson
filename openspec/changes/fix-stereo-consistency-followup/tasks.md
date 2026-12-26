@@ -63,3 +63,12 @@
       versión corregida y manifiesto CI reconciliado (2.798 IDs, +40/-0).
 - [x] Verificación focalizada en worker aislado y directo, arquitectura, compileall,
       Ruff focal y `git diff --check`; suite completa no ejecutada por política.
+
+## Ronda 4 — sección 1: CIP S/P
+- [x] Reproducción con prueba nueva antes de corregir worker y ruta directa.
+- [x] Unificar `rdCIPLabeler` en importación, exportación, InChI, descriptores,
+      ChemName y validación 3D; preservar E/Z y pendientes.
+- [x] Cubrir los cinco SMILES, enantiómeros, sin cuñas, guardado/reapertura,
+      copiar/pegar, edición de cuña y rechazo de inversión 3D de P.
+- [x] Registrar el test en `architecture/modules.yml` y reconciliar el manifiesto
+      CI (2.869 IDs, +71/−0); ejecutar controles focales y commit local.

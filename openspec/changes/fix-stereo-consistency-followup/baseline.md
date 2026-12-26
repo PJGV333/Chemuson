@@ -83,3 +83,19 @@
 - El fallo `FC=CF` de `test_smiles_stereo_import` permanece preexistente en
   `4dc68b58` y fuera de alcance; el ácido tíglico sí quedó corregido y verificado
   en la ronda 3. Morfina, CML y E/Z de alquenos dibujados a mano siguen fuera.
+
+## Ronda 4 — sección 1: CIP en azufre y fósforo
+- Base antes del cambio: `accb5e0653ff1893dcda01752268f0cc0a754604`
+  (`fix/stereo-consistency-followup`). El árbol estaba limpio salvo el test nuevo.
+- El test nuevo reprodujo las inversiones S/P porque `stereo_cip` se generaba
+  con `rdCIPLabeler` mientras la comparación usaba `_CIPCode` heredado de
+  `AssignStereochemistry`. La primera ejecución directa tuvo 10 fallos y 10
+  pases; parte de los fallos eran artefactos de serializar un `RWMol` crudo y
+  el test se ajustó a `rdkit_io.molgraph_to_molfile` sin debilitar aserciones.
+- La prueba 3D previa terminó con 4 failed y 1 passed: los cuatro casos S/P
+  fallaban con `stereochemistry_conflict`; morfina pasaba. Después de la
+  corrección, los 10 casos (incluidos enantiómeros) pasan.
+- Baseline relacionado verificado en un worktree detached de `accb5e06` con
+  `PYTHONPATH=/tmp/chemuson-r4-base/src`: **1 failed, 136 passed**. El único
+  fallo era el caso preexistente `FC=CF`; no se usó como baseline la importación
+  editable de la rama actual.

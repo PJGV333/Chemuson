@@ -88,3 +88,18 @@
 - **GIVEN** una selección con cuñas y descriptores CIP/E/Z
 - **WHEN** se aplican dos giros iguales con undo entre ellos
 - **THEN** la configuración se conserva y el segundo giro restaura el original.
+
+### Requirement: Los CIP de azufre y fósforo usan el mismo algoritmo en todas las rutas
+- **SHALL:** Con cuñas/coordenadas, la quiralidad se deriva con
+  `AssignChiralTypesFromBondDirs` y no se sobrescribe desde una letra CIP
+  guardada. Sin cuña, el CIP guardado se compara usando `rdCIPLabeler` en ambas
+  rutas. Worker, ruta directa, MOL, SMILES, InChI, nombre, descriptores y 3D
+  SHALL usar la misma percepción R/S; E/Z y pendientes existentes SHALL conservarse.
+
+#### Scenario: S/P, enantiómeros y workflows reales
+- **GIVEN** los cinco SMILES de S/P y morfina, sus enantiómeros y un CIP guardado
+  sin cuñas
+- **WHEN** se importa, exporta, guarda/reabre, copia/pega o edita una cuña en
+  worker y ruta directa
+- **THEN** dibujo, MOL, SMILES e InChI representan el mismo estereoisómero; una
+  inversión 3D de P se rechaza y no se exporta en silencio.

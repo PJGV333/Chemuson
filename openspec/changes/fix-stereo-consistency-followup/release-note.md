@@ -22,3 +22,11 @@
 El invariante es que lienzo, MOL, SMILES, InChI, nombre y 3D describan el mismo
 estereoisómero. Si no puede garantizarse, ChemUSON avisa en lugar de exportar en
 silencio datos contradictorios.
+
+## Corrección CIP en azufre y fósforo
+
+La importación y exportación de centros S/P ya no mezclan `rdCIPLabeler` con el
+algoritmo CIP legado. El dibujo con cuñas manda; el CIP guardado sólo se usa como
+respaldo sin cuñas y con el mismo algoritmo. Las rutas worker/directa, MOL,
+SMILES, InChI, nombres y 3D conservan el mismo estereoisómero, y una inversión
+3D detectada se rechaza.

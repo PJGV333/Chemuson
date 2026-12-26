@@ -189,3 +189,36 @@ ilegibles; no se reexporta desde un `.cmsn` antiguo antes de resolver el origen.
 - Quedan fuera de esta ronda CML, E/Z de alquenos dibujados a mano sin
   anotación, morfina y el fallo `FC=CF` directo. No se hicieron pruebas frozen,
   interactivas de diálogo/recovery ni auditoría visual de Haworth/silla.
+
+## Ronda 4 — sección 1: CIP S/P
+- SHA exacto de código y tests comprobados: `91ab7e650de6e57ec0bf735444e12731f45a739f`
+  (commit local `91ab7e65`, `Fix S/P CIP stereo consistency`). La documentación
+  posterior se commitea aparte. Base: `accb5e06`.
+- Entorno: Python 3.14.10, RDKit 2026.03.6, PyQt/Qt 6.11.0; `QT_QPA_PLATFORM=offscreen`
+  y `XDG_CONFIG_HOME` temporal. No se usaron documentos ni bibliotecas reales.
+- Antes de la corrección, la prueba 3D nueva terminó **4 failed, 1 passed**:
+  los cuatro casos S/P fallaban con `stereochemistry_conflict`; morfina pasaba.
+  Las pruebas de round-trip también reprodujeron las inversiones S/P.
+- Comando final, modo directo:
+  `CHEMUSON_ENABLE_DIRECT_RDKIT=1 QT_QPA_PLATFORM=offscreen XDG_CONFIG_HOME=/tmp/chemuson-r4-s1-final-new-direct-config chem/bin/python -m pytest -q tests/test_stereo_cip_round4.py`
+  → **71 passed**.
+- Comando final, modo aislado:
+  `env -u CHEMUSON_ENABLE_DIRECT_RDKIT QT_QPA_PLATFORM=offscreen XDG_CONFIG_HOME=/tmp/chemuson-r4-s1-final-new-iso-config chem/bin/python -m pytest -q tests/test_stereo_cip_round4.py`
+  → **41 passed, 30 skipped** (los direct-only se omiten por entorno).
+- Las 10 suites relacionadas se ejecutaron con la misma lista en ambos modos.
+  Directo: **1 failed, 136 passed**; el único fallo es el preexistente `FC=CF`.
+  Aislado: **132 passed, 5 skipped**. No se modificaron aserciones existentes.
+- ChemName (`test_chemname_pr27.py`, `test_chemname_pr28.py`,
+  `test_chemname_acceptance.py`, `test_stereo_advanced.py`): directo **107 passed,
+  5 skipped**; aislado **103 passed, 9 skipped**.
+- `tests/architecture`: **283 passed**.
+- `chem/bin/python -m compileall -q src tests tools packaging`: PASS.
+- Ruff focal (`F401,F811,F821,E722,E741`) sobre los cuatro archivos de producción
+  y el test nuevo: PASS. `git diff --check`: PASS.
+- `pytest --collect-only -q`: **2.869 tests collected**. `tools/ci_pytest_shards.py
+  update-expected --confirm` escribió **2.869 IDs sorted unique**; el manifiesto
+  coincide con el colector (**+71/−0** respecto a 2.798).
+- `openspec validate fix-stereo-consistency-followup --strict`: PASS.
+- Suite completa `pytest -q`: NO ejecutada, conforme a la política. No se probó
+  el paquete frozen; las pruebas GUI fueron offscreen y no sustituyen una
+  auditoría visual manual de Haworth/silla o de diálogos interactivos.

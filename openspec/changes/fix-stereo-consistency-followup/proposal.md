@@ -65,3 +65,12 @@ contradictorio.
   Los `.mol` importados pueden ser correctos aunque algunos sean ilegibles;
   **no se reexporta desde un `.cmsn` antiguo antes de resolver su origen**.
   Los `.mol` dibujados a mano antiguos sí pueden necesitar reexportación.
+
+## Ronda 4 — sección 1: consistencia CIP en S y P
+- `stereo_cip` se generaba con `rdCIPLabeler`, pero la reconstrucción comparaba
+  contra `_CIPCode` del algoritmo legado de `AssignStereochemistry`. Esto
+  invertía SMILES/MOL/InChI en centros de azufre y fósforo.
+- Se exige que dibujo, MOL, SMILES, InChI, nombre y 3D describan el mismo
+  estereoisómero en worker y ruta directa, incluidos enantiómeros, guardado/
+  reapertura, copiar/pegar y edición de cuñas. Los pendientes y contradicciones
+  existentes se conservan.

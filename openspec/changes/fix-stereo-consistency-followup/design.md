@@ -269,3 +269,18 @@ sin cuña visible) **no se pierde en silencio**.
   convención actual tras recalcular el SMILES.
 - El pase por plantilla distingue entradas ya revisadas de importaciones nuevas;
   el primer `.pre-stereo-migration.bak` nunca se sobrescribe.
+
+## Ronda 4 — sección 1: un único algoritmo CIP
+- `_assign_cip_labels` calcula valencias, anillos, `AssignStereochemistry`,
+  `FindPotentialStereoBonds` y finalmente `rdCIPLabeler.AssignCIPLabels`, en
+  worker y ruta directa. El orden evita `STEREOANY` al leer MOL y conserva E/Z.
+- `AssignChiralTypesFromBondDirs` sólo se activa al construir desde cuñas; no
+  se reaplica al leer metadatos o validar geometría 3D. Con cuñas/coordenadas
+  manda el dibujo. El CIP guardado se usa como respaldo sólo sin cuña y cada
+  candidato CW/CCW se evalúa con `rdCIPLabeler`.
+- La importación directa genera coordenadas/cuñas y kekuliza una copia de los
+  sistemas aromáticos para coincidir con el parser MOL aislado, incluidos `[nH]`.
+- En 3D se usa `rdCIPLabeler` después de `AssignStereochemistryFrom3D`. Para P
+  con tres vecinos y par libre, RDKit puede borrar el tag; un respaldo de
+  volumen con el orden de vecinos verifica el signo e invierte una copia si la
+  geometría está invertida. Una inversión se rechaza, no se exporta en silencio.
