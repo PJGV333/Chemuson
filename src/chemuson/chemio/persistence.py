@@ -332,20 +332,24 @@ class PersistenceManager:
         if not pending_contradictions:
             document.stereo_pending_contradictions = list(detected)
             return detected
-        current_keys = {
-            (entry.get("kind"), entry.get("id")) for entry in detected
-        }
         has_derivation_error = any(
             entry.get("kind") == "derivation_error" for entry in detected
         )
         merged = list(detected)
-        known = set(current_keys)
-        for entry in pending_contradictions:
+        known = {(entry.get("kind"), entry.get("id")) for entry in detected}
+        # Si la derivación falla, no se puede afirmar que el pendiente se
+        # resolvió; se conserva. En caso contrario sólo se conserva lo que
+        # sigue vigente.
+        active = (
+            pending_contradictions
+            if has_derivation_error
+            else stereo_sync.active_pending_contradictions(
+                document.model, pending_contradictions, detected
+            )
+        )
+        for entry in active:
             key = (entry.get("kind"), entry.get("id"))
-            # Si la derivación falla, no se puede afirmar que el pendiente se
-            # resolvió; se conserva. En caso contrario sólo se conserva lo que
-            # sigue vigente.
-            if (has_derivation_error or key in current_keys) and key not in known:
+            if key not in known:
                 merged.append(entry)
                 known.add(key)
         document.stereo_pending_contradictions = merged

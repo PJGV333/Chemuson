@@ -210,13 +210,21 @@ class StereoSyncJournal:
       restauran los descriptores previos sin recalcular.
     - `begin()`/`sync()`: firmas por componente antes y después del comando;
       sólo se recalculan las componentes cuya estereoquímica cambió y que no
-      estén protegidas (contradicciones pendientes de resolución).
+      estén protegidas (contradicciones pendientes de resolución). Un centro
+      que pierde su última cuña propia pierde también su CIP; si está
+      protegido, lo conserva y se avisa por `withheld_callback`.
     """
 
-    def __init__(self, model, protected_provider: Optional[Callable[[], set]] = None) -> None:
+    def __init__(
+        self,
+        model,
+        protected_provider: Optional[Callable[[], set]] = None,
+        withheld_callback: Optional[Callable[[set], None]] = None,
+    ) -> None:
         self._model = model
         self._protected_provider = protected_provider
-        self._before_signatures: dict = {}
+        self._withheld_callback = withheld_callback
+        self.clear()
 
     def capture(self):
         state = []
@@ -238,7 +246,42 @@ class StereoSyncJournal:
                     bond.stereo_ez = value
 
     def begin(self) -> None:
+        from chemuson.chemio.stereo_sync import atoms_with_own_wedge
+
         self._before_signatures = self._signatures()
+        self._before_owners = {
+            atom_id
+            for atom_id in atoms_with_own_wedge(self._model)
+            if atom_id in self._model.atoms and self._model.atoms[atom_id].stereo_cip
+        }
+        # La protección se evalúa antes de editar: quitar la cuña puede hacer
+        # indetectable la contradicción que protegía a la componente.
+        self._before_protected = self._protected_atoms() if self._before_signatures else set()
+
+    def _protected_atoms(self) -> set:
+        if self._protected_provider is None:
+            return set()
+        try:
+            return {atom_id for component in self._protected_provider() for atom_id in component}
+        except Exception:
+            return set()
+
+    def _release_centers(self, owners: set, before_protected: set) -> None:
+        """Aplica la pérdida de la última cuña propia de un centro."""
+        from chemuson.chemio.stereo_sync import atoms_with_own_wedge
+
+        released = {
+            atom_id
+            for atom_id in owners - atoms_with_own_wedge(self._model)
+            if atom_id in self._model.atoms and self._model.atoms[atom_id].stereo_cip
+        }
+        if not released:
+            return
+        withheld = released & (before_protected | self._protected_atoms())
+        for atom_id in released - withheld:
+            self._model.atoms[atom_id].stereo_cip = None
+        if withheld and self._withheld_callback is not None:
+            self._withheld_callback(withheld)
 
     def sync(self) -> None:
         from chemuson.chemio.stereo_sync import (
@@ -246,31 +289,30 @@ class StereoSyncJournal:
             refresh_components,
         )
 
+        before = self._before_signatures
+        owners = self._before_owners
+        protected = self._before_protected
+        self.clear()
+        self._release_centers(owners, protected)
         if not has_stereo_annotations(self._model):
-            self._before_signatures = {}
             return
         after = self._signatures()
-        before = self._before_signatures or {}
         changed = {
             component
             for component, signature in after.items()
             if before.get(component) != signature
         }
-        self._before_signatures = {}
         if not changed:
             return
-        protected: set = set()
-        if self._protected_provider is not None:
-            try:
-                protected = set(self._protected_provider())
-            except Exception:
-                protected = set()
-        targets = [component for component in changed if component not in protected]
+        protected = protected | self._protected_atoms()
+        targets = [component for component in changed if not component & protected]
         if targets:
             refresh_components(self._model, targets)
 
     def clear(self) -> None:
-        self._before_signatures = {}
+        self._before_signatures: dict = {}
+        self._before_owners: set = set()
+        self._before_protected: set = set()
 
     def _signatures(self) -> dict:
         from chemuson.chemio.stereo_sync import (
@@ -294,6 +336,9 @@ class StereoSyncUndoStack(QUndoStack):
       comando, recalcula sólo las componentes cambiadas no protegidas y
       captura el estado posterior. Dentro de un macro los comandos internos no
       alteran índice: el snapshot se captura una vez en `endMacro`.
+    - Antes de abandonar un índice (`push`, `beginMacro`, `undo`, `redo`,
+      `setIndex`) se actualiza su snapshot: los descriptores y pendientes pueden
+      haber cambiado fuera de un comando.
     - `undo`/`redo`/`setIndex`: restauran el snapshot del índice resultante
       (restauración exacta, NO recálculo). `setIndex` requiere override
       explícito porque Qt lo resuelve en C++ sin pasar por los overrides
@@ -329,17 +374,18 @@ class StereoSyncUndoStack(QUndoStack):
         if self._macro_depth == 1 and self._journal is not None:
             # El estado previo al macro debe capturarse ahora: los push
             # internos no mueven el índice y no capturan snapshots.
-            if len(self._snapshots) > self.index() + 1:
-                del self._snapshots[self.index() + 1:]
-            if not self._snapshots:
-                self._snapshots.append(self._capture())
+            self._begin_edit()
         super().beginMacro(text)
 
     def endMacro(self) -> None:
         super().endMacro()
         self._macro_depth -= 1
         if self._macro_depth == 0 and self._journal is not None:
-            self._journal.sync()
+            try:
+                self._journal.sync()
+            except Exception:
+                # La sincronización estereoquímica nunca rompe la edición.
+                pass
             while len(self._snapshots) < self.index() + 1:
                 self._snapshots.append(self._capture())
 
@@ -350,16 +396,7 @@ class StereoSyncUndoStack(QUndoStack):
             # snapshot se captura una sola vez al cerrar el macro.
             super().push(command)
             return
-        # Truncamiento de la rama rehacible (push sobre index < count).
-        if len(self._snapshots) > self.index() + 1:
-            del self._snapshots[self.index() + 1:]
-        if not self._snapshots:
-            self._snapshots.append(self._capture())
-        if self._journal is not None and not skip:
-            try:
-                self._journal.begin()
-            except Exception:
-                pass
+        self._begin_edit(track=not skip)
         super().push(command)
         if self._journal is not None and not skip:
             try:
@@ -369,16 +406,29 @@ class StereoSyncUndoStack(QUndoStack):
                 pass
         self._append_snapshot()
 
+    def _begin_edit(self, *, track: bool = True) -> None:
+        """Trunca la rama rehacible y fija el estado previo a la edición."""
+        del self._snapshots[self.index() + 1:]
+        self.capture_current()
+        if self._journal is not None and track:
+            try:
+                self._journal.begin()
+            except Exception:
+                self._journal.clear()
+
     def undo(self) -> None:
+        self.capture_current()
         # QUndoStack.undo() es void en PyQt6: se restaura por índice.
         super().undo()
         self._restore_at(self.index())
 
     def redo(self) -> None:
+        self.capture_current()
         super().redo()
         self._restore_at(self.index())
 
     def setIndex(self, index: int) -> None:
+        self.capture_current()
         super().setIndex(index)
         self._restore_at(self.index())
 
@@ -404,14 +454,17 @@ class StereoSyncUndoStack(QUndoStack):
             return None
 
     def capture_current(self) -> None:
-        """Actualiza el snapshot del índice después de un cambio de estado.
+        """Actualiza el snapshot del índice actual con el estado del documento.
 
-        Las resoluciones heredadas refrescan sus pendientes justo después de
-        push(); este método evita dejar ese cambio fuera del historial.
+        Los descriptores y los pendientes pueden cambiar fuera de un comando
+        (resoluciones heredadas, metadatos asignados directamente); este método
+        evita dejar ese cambio fuera del historial.
         """
-        if self._journal is None:
+        if self._journal is None or self._macro_depth > 1:
             return
         snapshot = self._capture()
+        if snapshot is None and self.index() < len(self._snapshots):
+            return
         if self.index() < len(self._snapshots):
             self._snapshots[self.index()] = snapshot
         else:

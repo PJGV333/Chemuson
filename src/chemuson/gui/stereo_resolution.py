@@ -27,11 +27,23 @@ from chemuson.chemio import stereo_sync
 
 
 def unresolved_stereo_contradictions(canvas) -> List[Dict[str, Any]]:
-    """Contradicciones vigentes del documento (sin estado; siempre exactas)."""
+    """Contradicciones vigentes: las del dibujo y las pendientes sin su cuña."""
     try:
-        return stereo_sync.contradictions_on_load(canvas.model)
+        detected = stereo_sync.contradictions_on_load(canvas.model)
+        pending = getattr(canvas, "stereo_pending_contradictions", None) or []
+        return detected + [
+            entry
+            for entry in stereo_sync.active_pending_contradictions(
+                canvas.model, pending, detected
+            )
+            if entry.get("wedge_removed")
+        ]
     except Exception:
         return []
+
+
+def _wedge_removed_ids(entries) -> set[int]:
+    return {int(entry["id"]) for entry in entries if entry.get("wedge_removed")}
 
 
 def _describe(contradictions: List[Dict[str, Any]]) -> str:
@@ -40,6 +52,12 @@ def _describe(contradictions: List[Dict[str, Any]]) -> str:
         kind = entry.get("kind")
         if kind == "derivation_error":
             parts.append(f"no se pudo derivar la estereoquímica del dibujo ({entry.get('error')})")
+            continue
+        if entry.get("wedge_removed"):
+            parts.append(
+                f"átomo {entry.get('id')}: guardado {entry.get('saved')}, pero se "
+                "quitó la cuña que lo definía; recalcular borrará ese descriptor"
+            )
             continue
         if entry.get("drawn") is None:
             parts.append(
@@ -149,17 +167,10 @@ def _refresh_pending(canvas) -> None:
     if not pending:
         return
     try:
-        current_keys = {
-            (entry.get("kind"), entry.get("id"))
-            for entry in stereo_sync.contradictions_on_load(canvas.model)
-        }
+        active = stereo_sync.active_pending_contradictions(canvas.model, pending)
     except Exception:
         return
-    canvas.stereo_pending_contradictions = [
-        entry
-        for entry in pending
-        if (entry.get("kind"), entry.get("id")) in current_keys
-    ]
+    canvas.stereo_pending_contradictions = active
 
 
 def _derivable_contradictions(contradictions) -> List[Dict[str, Any]]:
@@ -182,11 +193,17 @@ def apply_stereo_resolution(canvas, contradictions, choice: Optional[str]) -> bo
             RecalculateStereoDescriptorsCommand,
         )
 
-        components = stereo_sync.affected_components(canvas.model, derivable)
+        # Recalcular desde el dibujo es la decisión explícita que borra el CIP
+        # de un centro pendiente cuya cuña se quitó.
+        removed = [entry for entry in contradictions if entry.get("wedge_removed")]
+        components = stereo_sync.affected_components(canvas.model, derivable + removed)
         if components:
             canvas.undo_stack.push(
                 RecalculateStereoDescriptorsCommand(
-                    canvas.model, canvas, components=components
+                    canvas.model,
+                    canvas,
+                    components=components,
+                    released=_wedge_removed_ids(removed),
                 )
             )
             applied = True
@@ -418,7 +435,16 @@ def apply_stereo_convention_reviews(canvas, reviews, choices) -> bool:
         if error:
             continue
         after_probe = deepcopy(probe)
-        stereo_sync.apply_derived_component_descriptors(after_probe, component, cip, ez)
+        pending = before_document.get("pending_contradictions", [])
+        stereo_sync.apply_derived_component_descriptors(
+            after_probe,
+            component,
+            cip,
+            ez,
+            released=_wedge_removed_ids(
+                stereo_sync.active_pending_contradictions(canvas.model, pending)
+            ),
+        )
         before_cip = {
             atom_id: getattr(canvas.model.atoms[atom_id], "stereo_cip", None)
             for atom_id in component
@@ -445,8 +471,16 @@ def apply_stereo_convention_reviews(canvas, reviews, choices) -> bool:
             # El estado actual es la fuente de verdad: se eliminan pendientes
             # resueltos y se incorporan cualquier contradicción nueva detectada
             # al aplicar la elección.
+            detected = stereo_sync.contradictions_on_load(after_probe)
             after_document["pending_contradictions"] = deepcopy(
-                stereo_sync.contradictions_on_load(after_probe)
+                detected
+                + [
+                    entry
+                    for entry in stereo_sync.active_pending_contradictions(
+                        after_probe, pending, detected
+                    )
+                    if entry.get("wedge_removed")
+                ]
             )
         except Exception:
             # Si no se puede comprobar, se conserva el pendiente anterior.

@@ -131,6 +131,7 @@ modules:
   - tests/test_stereo_cip_round4.py
   - tests/test_stereo_wedge_narrow_end_round4b.py
   - tests/test_smiles_export_merge_round4b.py
+  - tests/test_stereo_wedge_removal_round4c.py
   - tests/test_stereo_persistence_contradictions.py
   - tests/test_cml_io.py
   - tests/test_smiles_import_isolated.py

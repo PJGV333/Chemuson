@@ -120,7 +120,9 @@ class ChemusonCanvas(
         self.stereo_pending_reviews: list = []
         self.stereo_convention = stereo_sync.CURRENT_STEREO_CONVENTION
         self._stereo_journal = StereoSyncJournal(
-            self.model, protected_provider=self._protected_stereo_components
+            self.model,
+            protected_provider=self._protected_stereo_components,
+            withheld_callback=self._register_withheld_stereo_centers,
         )
         self.undo_stack = StereoSyncUndoStack(
             self,
@@ -322,25 +324,21 @@ class ChemusonCanvas(
         fix-stereo-consistency-followup, corrección 1).
         """
         from chemuson.chemio.stereo_sync import (
+            active_pending_contradictions,
             affected_components,
+            annotated_components,
             connected_components,
-            contradictions_on_load,
         )
 
         protected: set = set()
         pending = getattr(self, "stereo_pending_contradictions", None) or []
         if pending:
             try:
-                current_keys = {
-                    (entry.get("kind"), entry.get("id"))
-                    for entry in contradictions_on_load(self.model)
-                }
-                active = [
-                    entry
-                    for entry in pending
-                    if (entry.get("kind"), entry.get("id")) in current_keys
-                ]
+                active = active_pending_contradictions(self.model, pending)
                 protected.update(affected_components(self.model, active))
+                if any(entry.get("kind") == "derivation_error" for entry in active):
+                    # Nunca se pudo comparar el dibujo con lo guardado.
+                    protected.update(annotated_components(self.model))
             except Exception:
                 pass
 
@@ -356,6 +354,31 @@ class ChemusonCanvas(
             if atom_ids:
                 protected.update(connected_components(self.model, atom_ids))
         return protected
+
+    def _register_withheld_stereo_centers(self, atom_ids) -> None:
+        """Deja constancia de los centros pendientes a los que se quitó la cuña.
+
+        Su CIP no se borra porque la decisión del documento antiguo sigue
+        abierta; el usuario la verá al exportar o reabrir.
+        """
+        known = {
+            int(entry["id"])
+            for entry in self.stereo_pending_contradictions
+            if entry.get("kind") == "cip" and entry.get("id") is not None
+        }
+        # Lista nueva: los snapshots del historial no deben compartir estado.
+        self.stereo_pending_contradictions = list(self.stereo_pending_contradictions) + [
+            {
+                "kind": "cip",
+                "id": int(atom_id),
+                "saved": self.model.atoms[atom_id].stereo_cip,
+                "drawn": None,
+                "wedge_removed": True,
+            }
+            for atom_id in sorted(atom_ids)
+            if int(atom_id) not in known
+        ]
+        self.stereo_convention = None
 
     def _sync_stereo_descriptors(self) -> None:
         """Compatibilidad: el recálculo lo orquesta StereoSyncJournal.sync."""

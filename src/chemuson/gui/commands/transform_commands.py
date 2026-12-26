@@ -597,8 +597,10 @@ class RecalculateStereoDescriptorsCommand(QUndoCommand):
         text: str = "Recalcular estereoquímica",
         *,
         components=None,
+        released=(),
     ) -> None:
         super().__init__(text)
+        self._released = tuple(released)
         self._model = model
         self._view = view
         self._components = None if components is None else [frozenset(c) for c in components]
@@ -618,7 +620,7 @@ class RecalculateStereoDescriptorsCommand(QUndoCommand):
         if self._components is None:
             refresh_stereo_descriptors(self._model)
         else:
-            refresh_components(self._model, self._components)
+            refresh_components(self._model, self._components, released=self._released)
         self._refresh_view()
 
     def undo(self) -> None:

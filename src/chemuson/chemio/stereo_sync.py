@@ -9,7 +9,9 @@ completas están documentadas en
 - Átomo con `stereo_cip` y etiqueta derivada del dibujo → se sobrescribe.
 - Átomo con `stereo_cip`, cuña/rayado propio (extremo estrecho) y sin etiqueta
   derivada (dejó de ser centro de estereoquímica) → se limpia.
-- Átomo con `stereo_cip` sin cuña propia, incluido el extremo ancho de la cuña de
+- Átomo que pierde su última cuña/rayado propio en una edición → se limpia (lo
+  aplica `StereoSyncJournal`, que conoce el estado anterior).
+- Átomo con `stereo_cip` que ya estaba sin cuña propia, incluido el extremo ancho de la cuña de
   un vecino → se conserva el descriptor guardado (el dibujo no puede
   contradecirlo; no se pierde en silencio).
 - Enlace con `stereo_ez`: se sobrescribe con el E/Z derivado; si el dibujo ya no
@@ -57,18 +59,25 @@ def atom_has_directional_bond(graph: MolGraph, atom_id: int) -> bool:
 
     El extremo ancho no queda definido por esa cuña, aunque sea estereocentro.
     """
-    for bond in graph.bonds.values():
-        if atom_id != bond.a1_id:
-            continue
-        style = _style_of(bond)
-        stereo = _stereo_of(bond)
-        style_value = getattr(style, "value", style)
-        stereo_value = getattr(stereo, "value", stereo)
-        if style in _DIRECTIONAL_STYLES or style_value in {"wedge", "hashed"}:
-            return True
-        if stereo in _DIRECTIONAL_STEREOS or stereo_value in {"up", "down"}:
-            return True
-    return False
+    return any(
+        atom_id == bond.a1_id and _bond_is_directional(bond) for bond in graph.bonds.values()
+    )
+
+
+def _bond_is_directional(bond) -> bool:
+    style = _style_of(bond)
+    stereo = _stereo_of(bond)
+    return (
+        style in _DIRECTIONAL_STYLES
+        or getattr(style, "value", style) in {"wedge", "hashed"}
+        or stereo in _DIRECTIONAL_STEREOS
+        or getattr(stereo, "value", stereo) in {"up", "down"}
+    )
+
+
+def atoms_with_own_wedge(graph: MolGraph) -> set[int]:
+    """Átomos en el extremo estrecho de alguna cuña/rayado visible."""
+    return {int(bond.a1_id) for bond in graph.bonds.values() if _bond_is_directional(bond)}
 
 
 def _probe_without_descriptors(graph: MolGraph) -> MolGraph:
@@ -375,13 +384,17 @@ def apply_derived_component_descriptors(
     component,
     cip: Dict[int, str],
     ez: Dict[int, str],
+    *,
+    released: Iterable[int] = (),
 ) -> None:
     """Aplica descriptores derivados a una componente sin tocar otros campos.
 
     Un centro sin cuña visible conserva un CIP guardado (el dibujo no puede
-    contradecirlo); un centro direccional que ya no se deriva lo limpia. E/Z
-    se deriva geométricamente y se guarda sólo cuando es inequívoco.
+    contradecirlo); un centro direccional que ya no se deriva lo limpia, igual
+    que los de `released` (el usuario quitó su cuña). E/Z se deriva
+    geométricamente y se guarda sólo cuando es inequívoco.
     """
+    released_ids = {int(item) for item in released}
     atom_ids = {int(item) for item in component}
     for atom in graph.atoms.values():
         if int(atom.id) not in atom_ids:
@@ -389,7 +402,7 @@ def apply_derived_component_descriptors(
         derived = cip.get(int(atom.id))
         if derived:
             atom.stereo_cip = derived
-        elif atom_has_directional_bond(graph, int(atom.id)):
+        elif int(atom.id) in released_ids or atom_has_directional_bond(graph, int(atom.id)):
             atom.stereo_cip = None
     bond_ids = {
         int(bond.id)
@@ -475,12 +488,19 @@ def component_signature(graph: MolGraph, component: frozenset) -> tuple:
     return (atom_part, bond_part)
 
 
-def refresh_components(graph: MolGraph, components: Iterable[frozenset]) -> Dict[str, Any]:
+def refresh_components(
+    graph: MolGraph,
+    components: Iterable[frozenset],
+    *,
+    released: Iterable[int] = (),
+) -> Dict[str, Any]:
     """Recalcula CIP/E/Z limitados a las componentes dadas (una derivación).
 
     Mismas reglas que :func:`refresh_stereo_descriptors`; si la derivación
-    falla no se modifica el grafo.
+    falla no se modifica el grafo. Los centros de `released` perdieron su cuña:
+    sin etiqueta derivada, su CIP guardado se limpia.
     """
+    released_ids = {int(item) for item in released}
     report: Dict[str, Any] = {
         "cip_updated": [],
         "cip_cleared": [],
@@ -520,7 +540,7 @@ def refresh_components(graph: MolGraph, components: Iterable[frozenset]) -> Dict
             report["cip_updated"].append({"atom_id": int(atom.id), "old": saved, "new": derived})
         elif derived == saved:
             continue
-        elif atom_has_directional_bond(graph, int(atom.id)):
+        elif int(atom.id) in released_ids or atom_has_directional_bond(graph, int(atom.id)):
             atom.stereo_cip = None
             report["cip_cleared"].append(int(atom.id))
         else:
@@ -601,6 +621,38 @@ def affected_components(
             stack.extend(adjacency.get(node, []))
         components.append(frozenset(component))
     return components
+
+
+def active_pending_contradictions(
+    graph: MolGraph,
+    pending: Iterable[Dict[str, Any]],
+    detected: List[Dict[str, Any]] | None = None,
+) -> List[Dict[str, Any]]:
+    """Contradicciones pendientes que siguen sin resolver.
+
+    Quitar la cuña de un centro pendiente deja el dibujo sin R/S, así que
+    `contradictions_on_load` ya no lo detecta. Eso no resuelve la decisión: la
+    entrada sigue activa, con `drawn=None` y `wedge_removed=True`.
+    """
+    pending = list(pending)
+    if not pending:
+        return []
+    if detected is None:
+        detected = contradictions_on_load(graph)
+    keys = {(entry.get("kind"), entry.get("id")) for entry in detected}
+    owners = atoms_with_own_wedge(graph)
+    active: List[Dict[str, Any]] = []
+    for entry in pending:
+        if (entry.get("kind"), entry.get("id")) in keys:
+            active.append(entry)
+            continue
+        if entry.get("kind") != "cip" or entry.get("id") is None:
+            continue
+        atom = graph.atoms.get(int(entry["id"]))
+        saved = str(getattr(atom, "stereo_cip", None) or "").strip().upper()
+        if saved and int(entry["id"]) not in owners:
+            active.append({**entry, "saved": saved, "drawn": None, "wedge_removed": True})
+    return active
 
 
 def contradictions_on_load(graph: MolGraph) -> List[Dict[str, Any]]:
