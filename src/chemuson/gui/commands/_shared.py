@@ -213,6 +213,8 @@ class StereoSyncJournal:
       estén protegidas (contradicciones pendientes de resolución). Un centro
       que pierde su última cuña propia pierde también su CIP; si está
       protegido, lo conserva y se avisa por `withheld_callback`.
+    - `unverified` (el lienzo): guarda las moléculas cuyo recálculo falló. Se
+      reintentan con la siguiente edición, en la misma derivación.
     """
 
     def __init__(
@@ -220,10 +222,12 @@ class StereoSyncJournal:
         model,
         protected_provider: Optional[Callable[[], set]] = None,
         withheld_callback: Optional[Callable[[set], None]] = None,
+        unverified=None,
     ) -> None:
         self._model = model
         self._protected_provider = protected_provider
         self._withheld_callback = withheld_callback
+        self._unverified = unverified
         self.clear()
 
     def capture(self):
@@ -294,7 +298,10 @@ class StereoSyncJournal:
         protected = self._before_protected
         self.clear()
         self._release_centers(owners, protected)
+        waiting = [] if self._unverified is None else self._unverified.unverified_stereo_components()
         if not has_stereo_annotations(self._model):
+            if waiting:
+                self._unverified.set_unverified_stereo([], "")
             return
         after = self._signatures()
         changed = {
@@ -302,12 +309,18 @@ class StereoSyncJournal:
             for component, signature in after.items()
             if before.get(component) != signature
         }
-        if not changed:
+        if not changed and not waiting:
             return
         protected = protected | self._protected_atoms()
-        targets = [component for component in changed if not component & protected]
-        if targets:
-            refresh_components(self._model, targets)
+        targets = [
+            component for component in changed | set(waiting) if not component & protected
+        ]
+        if not targets:
+            return
+        errors = refresh_components(self._model, targets)["errors"]
+        if self._unverified is not None and (errors or waiting):
+            # El dibujo cambió y sus descriptores siguen siendo los de antes.
+            self._unverified.set_unverified_stereo(targets if errors else [], "".join(errors[:1]))
 
     def clear(self) -> None:
         self._before_signatures: dict = {}

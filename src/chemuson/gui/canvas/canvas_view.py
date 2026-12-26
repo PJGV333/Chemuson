@@ -126,6 +126,7 @@ class ChemusonCanvas(
             self.model,
             protected_provider=self._protected_stereo_components,
             withheld_callback=self._register_withheld_stereo_centers,
+            unverified=self,
         )
         self.undo_stack = StereoSyncUndoStack(
             self,
@@ -336,7 +337,10 @@ class ChemusonCanvas(
         )
 
         protected: set = set()
-        pending = getattr(self, "stereo_pending_contradictions", None) or []
+        # Una edición sin comprobar no se protege: se quiere recalcular.
+        _unverified, pending = stereo_sync.split_unverified(
+            getattr(self, "stereo_pending_contradictions", None) or []
+        )
         if pending:
             try:
                 active = active_pending_contradictions(self.model, pending)
@@ -388,15 +392,49 @@ class ChemusonCanvas(
         ]
         self.stereo_convention = None
 
+    # --- Ediciones cuyo recálculo falló ---------------------------------------
+
+    def unverified_stereo_components(self) -> list:
+        """Moléculas editadas cuyos descriptores no se pudieron recalcular."""
+        return stereo_sync.unverified_components(self.model, self.stereo_pending_contradictions)
+
+    def set_unverified_stereo(self, components, error: str) -> None:
+        """Sustituye la lista de moléculas editadas que faltan por comprobar."""
+        _old, decisions = stereo_sync.split_unverified(self.stereo_pending_contradictions)
+        atoms = set().union(*components)
+        self.stereo_pending_contradictions = decisions + (
+            [stereo_sync.unverified_entry(atoms, error)] if atoms else []
+        )
+        self._settle_stereo_convention()
+        if atoms:
+            self._show_status_message(
+                "No se pudo comprobar la estereoquímica tras editar. Los R/S y E/Z "
+                "guardados son los anteriores; se volverá a intentar."
+            )
+
+    def recover_unverified_stereo(self) -> bool:
+        """Reintenta el recálculo; True si no queda ninguna edición sin comprobar."""
+        pending = self.stereo_pending_contradictions
+        if not stereo_sync.split_unverified(pending)[0]:
+            return True
+        self.stereo_pending_contradictions = stereo_sync.recover_unverified(self.model, pending)
+        self._settle_stereo_convention()
+        self.undo_stack.capture_current()
+        return not stereo_sync.split_unverified(self.stereo_pending_contradictions)[0]
+
+    def _settle_stereo_convention(self) -> None:
+        pending = self.stereo_pending_reviews or self.stereo_pending_contradictions
+        self.stereo_convention = None if pending else stereo_sync.CURRENT_STEREO_CONVENTION
+
     # --- Decisiones pendientes por molécula ---------------------------------
     # El historial llama a estos tres métodos alrededor de cada comando o macro.
 
     def stereo_pending_state(self):
         """Moléculas pendientes antes de editar; None si no hay ninguna."""
         reviews = self.stereo_pending_reviews
-        atoms = stereo_sync.pending_atoms(
-            self.model, reviews, self.stereo_pending_contradictions
-        )
+        # Un fallo técnico tras editar no bloquea las ediciones siguientes.
+        _unverified, decisions = stereo_sync.split_unverified(self.stereo_pending_contradictions)
+        atoms = stereo_sync.pending_atoms(self.model, reviews, decisions)
         if not atoms:
             return None
         reviewed = stereo_sync.pending_atoms(self.model, reviews, [])
@@ -436,8 +474,7 @@ class ChemusonCanvas(
         self.stereo_pending_contradictions = stereo_sync.reconcile_contradictions(
             self.model, self.stereo_pending_contradictions
         )
-        pending = self.stereo_pending_reviews or self.stereo_pending_contradictions
-        self.stereo_convention = None if pending else stereo_sync.CURRENT_STEREO_CONVENTION
+        self._settle_stereo_convention()
 
     def request_stereo_decision(self, atom_ids) -> None:
         """Pide resolver las moléculas cuya edición se acaba de revertir.

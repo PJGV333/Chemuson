@@ -775,6 +775,76 @@ def refresh_components(
     return report
 
 
+def unverified_entry(atom_ids, error: str) -> Dict[str, Any]:
+    """Pendiente de una edición cuyo recálculo falló.
+
+    Los descriptores guardados describen el dibujo anterior: no se borran, pero
+    tampoco pueden darse por comprobados. No es una pregunta para el usuario:
+    se vuelve a calcular en cuanto RDKit responde.
+    """
+    return {
+        "kind": "derivation_error",
+        "id": None,
+        "saved": None,
+        "drawn": None,
+        "error": str(error),
+        "atoms": sorted(int(item) for item in atom_ids),
+        "after_edit": True,
+    }
+
+
+def split_unverified(entries) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
+    """Separa `(ediciones sin comprobar, decisiones del usuario)`."""
+    unverified: List[Dict[str, Any]] = []
+    decisions: List[Dict[str, Any]] = []
+    for entry in entries:
+        (unverified if entry.get("after_edit") else decisions).append(entry)
+    return unverified, decisions
+
+
+def unverified_components(graph: MolGraph, entries) -> List[frozenset]:
+    """Moléculas cuyos descriptores no se pudieron recalcular tras editar."""
+    atoms: set[int] = set()
+    for entry in split_unverified(entries)[0]:
+        atoms |= _entry_atoms(graph, entry)
+    return connected_components(graph, atoms)
+
+
+def recover_unverified(graph: MolGraph, entries) -> List[Dict[str, Any]]:
+    """Reintenta el recálculo pendiente y devuelve lo que siga sin resolver.
+
+    Las moléculas con una decisión abierta del usuario no se tocan.
+    """
+    unverified, decisions = split_unverified(entries)
+    if not unverified:
+        return decisions
+    # Otro fallo de comprobación no es una decisión: no impide reintentar.
+    blocked = pending_atoms(
+        graph, [], [entry for entry in decisions if entry.get("kind") != "derivation_error"]
+    )
+    components = [
+        item for item in unverified_components(graph, unverified) if not item & blocked
+    ]
+    if components and refresh_components(graph, components)["errors"]:
+        return decisions + reconcile_contradictions(graph, unverified)
+    return decisions
+
+
+def without_unverified_descriptors(graph: MolGraph, entries) -> MolGraph:
+    """Copia sin los descriptores que nadie ha podido comprobar."""
+    components = unverified_components(graph, entries)
+    if not components:
+        return graph
+    atoms = set().union(*components)
+    clean = deepcopy(graph)
+    for atom_id in atoms:
+        clean.atoms[atom_id].stereo_cip = None
+    for bond in clean.bonds.values():
+        if bond.a1_id in atoms:
+            bond.stereo_ez = None
+    return clean
+
+
 def refresh_stereo_descriptors(graph: MolGraph) -> Dict[str, Any]:
     """Recalcula los descriptores CIP/E/Z existentes desde el dibujo.
 
@@ -882,7 +952,7 @@ def current_contradictions(
     return detected + [
         entry
         for entry in active_pending_contradictions(graph, pending, detected)
-        if (entry.get("kind"), entry.get("id")) not in known
+        if entry.get("after_edit") or (entry.get("kind"), entry.get("id")) not in known
     ]
 
 

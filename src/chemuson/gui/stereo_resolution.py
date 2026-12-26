@@ -31,6 +31,9 @@ def unresolved_stereo_contradictions(canvas) -> List[Dict[str, Any]]:
     Un fallo al comprobar aparece como `derivation_error`: nunca se confunde
     con un documento coherente.
     """
+    recover = getattr(canvas, "recover_unverified_stereo", None)
+    if callable(recover):
+        recover()
     # Se exporta `graph`, que en el lienzo es el mismo objeto que `model`.
     return stereo_sync.current_contradictions(
         canvas.graph, getattr(canvas, "stereo_pending_contradictions", None) or []
@@ -45,6 +48,12 @@ def _describe(contradictions: List[Dict[str, Any]]) -> str:
     parts: List[str] = []
     for entry in contradictions:
         kind = entry.get("kind")
+        if entry.get("after_edit"):
+            parts.append(
+                "se editó la estructura y RDKit no pudo recalcular su estereoquímica: "
+                f"los R/S y E/Z guardados son los anteriores ({entry.get('error')})"
+            )
+            continue
         if kind == "derivation_error":
             parts.append(f"no se pudo derivar la estereoquímica del dibujo ({entry.get('error')})")
             continue

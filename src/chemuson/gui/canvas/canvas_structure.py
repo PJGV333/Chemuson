@@ -3481,7 +3481,10 @@ class CanvasStructureMixin:
 
     def current_iupac_name(self, graph: Optional[MolGraph] = None) -> str:
         """Devuelve nombre IUPAC actual con degradación segura a `N/D`."""
-        target = graph or self.model
+        # Un nombre no debe afirmar un R/S o E/Z que no se pudo comprobar.
+        target = stereo_sync.without_unverified_descriptors(
+            graph or self.model, self.stereo_pending_contradictions
+        )
         if len(getattr(target, "atoms", {})) > ANALYSIS_IUPAC_ATOM_LIMIT:
             return "N/D"
         try:
@@ -3588,7 +3591,11 @@ class CanvasStructureMixin:
         thread = QThread(self)
         worker = _CanvasAnalysisWorker(
             job_id,
-            copy.deepcopy(graph),
+            copy.deepcopy(
+                stereo_sync.without_unverified_descriptors(
+                    graph, self.stereo_pending_contradictions
+                )
+            ),
             mode,
             self.current_name_options(),
         )

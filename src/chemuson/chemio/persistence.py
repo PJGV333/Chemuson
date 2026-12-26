@@ -341,6 +341,8 @@ class PersistenceManager:
         # (documentos de beta.4 y anteriores: dibujo reflejado + CIP original).
         # Se comprueba el documento entero, también con lista de pendientes: esa
         # lista sólo decide por qué moléculas se pregunta el origen.
+        # Una edición guardada mientras RDKit fallaba tampoco se corrige aquí: si
+        # sus descriptores no coinciden con el dibujo, se pregunta.
         document.stereo_pending_contradictions = stereo_sync.current_contradictions(
             document.model, pending_contradictions
         )
