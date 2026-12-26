@@ -461,6 +461,37 @@ def apply_double_bond_stereo(Chem, mol, targets: dict[int, str], drawn: set[int]
         Chem.SetDoubleBondNeighborDirections(mol)
 
 
+def wedge_drawing(Chem, mol) -> bool:
+    """Pone cuñas y dice si, al releer el dibujo, se recuperan todos los centros.
+
+    En sistemas con puentes dos vecinos pueden quedar casi superpuestos: ninguna
+    cuña define entonces el centro, aunque RDKit dibuje una.
+    """
+    wedges = {Chem.BondDir.BEGINWEDGE, Chem.BondDir.BEGINDASH}
+    for bond in mol.GetBonds():
+        if bond.GetBondDir() in wedges:
+            bond.SetBondDir(Chem.BondDir.NONE)
+    Chem.WedgeMolBonds(mol, mol.GetConformer())
+    return _drawn_chiral_tags(Chem, mol) == _chiral_tags(Chem, mol)
+
+
+def _chiral_tags(Chem, mol) -> dict[int, Any]:
+    tetrahedral = {Chem.ChiralType.CHI_TETRAHEDRAL_CW, Chem.ChiralType.CHI_TETRAHEDRAL_CCW}
+    return {
+        atom.GetIdx(): atom.GetChiralTag()
+        for atom in mol.GetAtoms()
+        if atom.GetChiralTag() in tetrahedral
+    }
+
+
+def _drawn_chiral_tags(Chem, mol) -> dict[int, Any]:
+    probe = Chem.Mol(mol)
+    for atom in probe.GetAtoms():
+        atom.SetChiralTag(Chem.ChiralType.CHI_UNSPECIFIED)
+    Chem.AssignChiralTypesFromBondDirs(probe, replaceExistingTags=True)
+    return _chiral_tags(Chem, probe)
+
+
 def _apply_graph_stereo(Chem, mol, request: dict[str, Any], id_map: dict[int, int]) -> None:
     """Conserva el dibujo y usa el CIP guardado sólo para centros sin cuña."""
     try:
@@ -1186,7 +1217,8 @@ def _depict_with_coordgen(Chem, mol) -> dict[str, Any]:
             rdCoordGen.AddCoords(candidate, clearConfs=True)
         if candidate.GetNumConformers() == 0:
             return {"source": source, "ok": False, "error": "no_conformer", "metadata": {"depictor": source}}
-        _assign_visual_stereo(Chem, candidate)
+        if not _assign_visual_stereo(Chem, candidate):
+            return {"source": source, "ok": False, "error": "stereo_lost_in_drawing", "metadata": {"depictor": source}}
         return {
             "source": source,
             "ok": True,
@@ -1207,7 +1239,8 @@ def _depict_with_compute2d(Chem, mol) -> dict[str, Any]:
         AllChem.Compute2DCoords(candidate)
         if candidate.GetNumConformers() == 0:
             return {"source": source, "ok": False, "error": "no_conformer", "metadata": {"depictor": source}}
-        _assign_visual_stereo(Chem, candidate)
+        if not _assign_visual_stereo(Chem, candidate):
+            return {"source": source, "ok": False, "error": "stereo_lost_in_drawing", "metadata": {"depictor": source}}
         return {
             "source": source,
             "ok": True,
@@ -1218,26 +1251,43 @@ def _depict_with_compute2d(Chem, mol) -> dict[str, Any]:
         return {"source": source, "ok": False, "error": "compute2d_failed", "metadata": {"detail": str(exc)}}
 
 
-def _assign_visual_stereo(Chem, mol) -> None:
+def _assign_visual_stereo(Chem, mol) -> bool:
+    """Cuñas y marcas E/Z; False si el dibujo no conserva algún centro."""
     try:
         _assign_cip_labels(Chem, mol)
     except Exception:
         pass
     try:
-        if mol.GetNumConformers() > 0:
-            Chem.WedgeMolBonds(mol, mol.GetConformer())
+        keeps_centers = mol.GetNumConformers() == 0 or wedge_drawing(Chem, mol)
         mark_undefined_double_bonds(Chem, mol)
     except Exception:
-        pass
+        return True
+    return keeps_centers
 
 
 def depict_with_wedges(Chem, mol) -> None:
-    """Genera coordenadas y cuñas para la configuración de `mol`."""
+    """Genera coordenadas y cuñas que conservan la configuración de `mol`.
+
+    Usa CoordGen sólo si con el depictor habitual algún centro se pierde.
+    """
     from rdkit.Chem import AllChem
 
     _assign_cip_labels(Chem, mol)
     AllChem.Compute2DCoords(mol)
-    Chem.WedgeMolBonds(mol, mol.GetConformer())
+    if wedge_drawing(Chem, mol):
+        return
+    try:
+        from rdkit.Chem import rdCoordGen
+
+        candidate = Chem.Mol(mol)
+        rdCoordGen.AddCoords(candidate)
+        if not wedge_drawing(Chem, candidate):
+            return
+    except Exception:
+        return
+    mol.RemoveAllConformers()
+    mol.AddConformer(candidate.GetConformer(), assignId=True)
+    wedge_drawing(Chem, mol)
 
 
 def _visual_stereo_metadata(Chem, mol) -> dict[str, Any]:

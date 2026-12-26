@@ -14,6 +14,7 @@ from rdkit.Chem import rdCIPLabeler
 from chemuson.chemio import rdkit_io
 from chemuson.chemio.persistence import PersistenceManager
 from chemuson.core.model import BondStereo, BondStyle
+from chemuson.chemio._rdkit_worker import inchi_from_configuration
 from chemuson.chemio.rdkit_safe import (
     molgraph_to_inchi_isolated,
     molgraph_to_molblock_isolated,
@@ -97,7 +98,7 @@ def _outputs(graph, mode: str) -> dict[str, str]:
     return {
         "smiles": Chem.MolToSmiles(molecule, canonical=True, isomericSmiles=True),
         "mol": rdkit_io.molgraph_to_molfile(graph),
-        "inchi": Chem.MolToInchi(molecule),
+        "inchi": inchi_from_configuration(molecule),
     }
 
 
