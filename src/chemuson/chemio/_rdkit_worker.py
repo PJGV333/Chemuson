@@ -202,13 +202,12 @@ def _assign_cip_labels(Chem, mol, *, from_bond_dirs: bool = False) -> None:
 
 
 def _directional_atom_indices(Chem, mol) -> set[int]:
-    """Índices tocados por cuñas o rayados visibles."""
-    directional: set[int] = set()
-    for bond in mol.GetBonds():
-        if bond.GetBondDir() in {Chem.BondDir.BEGINWEDGE, Chem.BondDir.BEGINDASH}:
-            directional.add(int(bond.GetBeginAtomIdx()))
-            directional.add(int(bond.GetEndAtomIdx()))
-    return directional
+    """Centros con cuña o rayado propio: solo el extremo estrecho (inicial)."""
+    return {
+        int(bond.GetBeginAtomIdx())
+        for bond in mol.GetBonds()
+        if bond.GetBondDir() in {Chem.BondDir.BEGINWEDGE, Chem.BondDir.BEGINDASH}
+    }
 
 
 def _cip_label_for_tag(Chem, mol, rd_idx: int, tag):
@@ -253,9 +252,10 @@ def _apply_graph_stereo(Chem, mol, request: dict[str, Any], id_map: dict[int, in
             raise ValueError(f"unsupported_tetrahedral_descriptor:{expected}")
         atom_id = int(atom_data.get("id"))
         rd_idx = id_map[atom_id]
-        if rd_idx in directional:
+        if rd_idx in directional and mol.GetAtomWithIdx(rd_idx).HasProp("_CIPCode"):
             # AssignChiralTypesFromBondDirs ya fijó la quiralidad del dibujo;
-            # el CIP guardado no debe reemplazarla.
+            # el CIP guardado no debe reemplazarla. Si la cuña no llegó a
+            # definir el centro, se conserva el CIP o se informa del error.
             continue
         if not _select_saved_cip_tag(Chem, mol, rd_idx, expected):
             raise ValueError(f"cannot_preserve_tetrahedral_descriptor:{atom_id}:{expected}")
@@ -349,8 +349,7 @@ def _infer_wedge_tags_from_2d(Chem, mol, wedge_participants: list[tuple[int, int
         if parsed is None:
             return
         _assign_cip_labels(Chem, parsed)
-        participants = {idx for pair in wedge_participants for idx in pair}
-        for rd_idx in participants:
+        for rd_idx in {begin_idx for begin_idx, _end_idx in wedge_participants}:
             parsed_atom = parsed.GetAtomWithIdx(int(rd_idx))
             if parsed_atom.GetChiralTag() == Chem.ChiralType.CHI_UNSPECIFIED:
                 continue
@@ -387,18 +386,14 @@ def _apply_documented_tetrahedral_stereo(
     directional = _directional_atom_indices(Chem, mol)
 
     wedge_centers: set[int] = set()
-    for first_idx, second_idx in wedge_participants:
-        candidates = [
-            idx
-            for idx in (first_idx, second_idx)
-            if mol.GetAtomWithIdx(idx).HasProp("_ChemusonStereoCIP")
-            or mol.GetAtomWithIdx(idx).GetChiralTag()
-            != Chem.ChiralType.CHI_UNSPECIFIED
-        ]
-        if len(candidates) != 1:
-            return {}, "unsupported_stereochemistry:wedge_center_unresolved"
-        center_idx = candidates[0]
+    for center_idx, _wide_idx in wedge_participants:
+        # El extremo ancho puede ser otro estereocentro; esta cuña no lo define.
         center = mol.GetAtomWithIdx(center_idx)
+        if (
+            not center.HasProp("_ChemusonStereoCIP")
+            and center.GetChiralTag() == Chem.ChiralType.CHI_UNSPECIFIED
+        ):
+            return {}, "unsupported_stereochemistry:wedge_center_unresolved"
         label = (
             center.GetProp("_CIPCode")
             if center.HasProp("_CIPCode")
@@ -1225,7 +1220,23 @@ def _handle_graph_to_smiles_mode(Chem, request: dict[str, Any]) -> dict[str, Any
         smiles = Chem.MolToSmiles(mol, canonical=True)
     except Exception as exc:
         return {"ok": False, "error": "smiles_failed", "detail": str(exc)}
+    error = _unreadable_smiles_error(Chem, smiles)
+    if error:
+        return {"ok": False, "error": error}
     return {"ok": True, "smiles": smiles}
+
+
+def _unreadable_smiles_error(Chem, smiles: str) -> str:
+    """Mensaje de error si RDKit no puede volver a leer el SMILES; vacío si puede."""
+    if smiles and Chem.MolFromSmiles(smiles) is not None:
+        return ""
+    return f"invalid_smiles: RDKit no puede leer el SMILES generado ({smiles[:200]})"
+
+
+def _handle_validate_smiles_mode(Chem, request: dict[str, Any]) -> dict[str, Any]:
+    """Comprueba un SMILES emitido por el escritor interno."""
+    error = _unreadable_smiles_error(Chem, str(request.get("value", "") or ""))
+    return {"ok": False, "error": error} if error else {"ok": True}
 
 
 def _handle_graph_to_inchi_mode(Chem, request: dict[str, Any]) -> dict[str, Any]:
@@ -1981,6 +1992,10 @@ def main(stdin: TextIO | None = None, stdout: TextIO | None = None) -> int:
         return 0
     if mode == "graph_to_smiles":
         result = _handle_graph_to_smiles_mode(Chem, request)
+        output_stream.write(json.dumps(result))
+        return 0
+    if mode == "validate_smiles":
+        result = _handle_validate_smiles_mode(Chem, request)
         output_stream.write(json.dumps(result))
         return 0
     if mode == "graph_to_inchi":

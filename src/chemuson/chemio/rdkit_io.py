@@ -487,88 +487,287 @@ def _find(parent: dict[int, int], atom_id: int) -> int:
     return root
 
 
-def _merge_near_duplicate_atoms_for_export(molgraph: MolGraph) -> MolGraph:
-    """Colapsa átomos casi superpuestos solo en una copia para SMILES.
+_MERGE_MAX_VALENCE = {"B": 3, "C": 4, "N": 3, "O": 2, "Si": 4, "P": 5, "S": 6, "Se": 6, "F": 1, "Cl": 1, "Br": 1, "I": 1}
+_MERGE_CHARGE_VALENCE = {("N", 1): 4, ("N", -1): 2, ("O", 1): 3, ("O", -1): 1, ("C", 1): 3, ("C", -1): 3, ("S", 1): 5, ("S", -1): 1, ("P", 1): 4, ("B", -1): 4}
 
-    Esto cubre el caso de edicion donde un cierre de anillo se ve conectado
-    porque dos átomos caen sobre el mismo punto, pero internamente son nodos
-    distintos. El umbral es pequeño para no inferir enlaces por proximidad.
+
+def _merged_valence_is_possible(atom, bonds: list) -> bool:
+    """Valencia de un nodo fusionado; si no se conoce el elemento, no se fusiona."""
+    element = str(getattr(atom, "element", ""))
+    charge = int(getattr(atom, "charge", 0) or 0)
+    limit = _MERGE_CHARGE_VALENCE.get((element, charge)) if charge else _MERGE_MAX_VALENCE.get(element)
+    if limit is None:
+        return False
+    aromatic = sum(1 for bond in bonds if bond.is_aromatic)
+    used = aromatic + sum(int(bond.order or 1) for bond in bonds if not bond.is_aromatic)
+    if aromatic and element == "C":
+        used += 1
+    return used + int(getattr(atom, "radical_electrons", 0) or 0) <= limit
+
+
+def _segments_cross(p1, p2, q1, q2) -> bool:
+    """Cruce propio de dos segmentos (sin contar extremos compartidos)."""
+
+    def side(a, b, c) -> float:
+        return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+
+    return side(p1, p2, q1) * side(p1, p2, q2) < 0 and side(q1, q2, p1) * side(q1, q2, p2) < 0
+
+
+def _shortest_path_atoms(
+    adjacency: dict[int, set[int]], start: int, goal: int, *, skip_direct: bool = False
+) -> list[int]:
+    """Camino más corto entre dos átomos; `skip_direct` ignora su enlace directo."""
+    previous: dict[int, int] = {start: start}
+    queue = [start]
+    for node in queue:
+        if node == goal:
+            break
+        for neighbor in sorted(adjacency[node]):
+            if neighbor in previous or (skip_direct and node == start and neighbor == goal):
+                continue
+            previous[neighbor] = node
+            queue.append(neighbor)
+    if goal not in previous:
+        return []
+    path = [goal]
+    while path[-1] != start:
+        path.append(previous[path[-1]])
+    return path
+
+
+def _component_is_projected(
+    atoms: dict[int, tuple[float, float]], adjacency: dict[int, set[int]]
+) -> bool:
+    """¿El dibujo de la componente es la proyección de un esqueleto no plano?
+
+    Se reconoce por enlaces que se cruzan o por anillos que comparten dos o más
+    enlaces (sistema puenteado). Ahí la proximidad 2D no indica superposición.
+    """
+    edges = [(a, b) for a in atoms for b in adjacency[a] if a < b]
+    for index, (a, b) in enumerate(edges):
+        for c, d in edges[index + 1 :]:
+            if len({a, b, c, d}) == 4 and _segments_cross(atoms[a], atoms[b], atoms[c], atoms[d]):
+                return True
+    rings: set[frozenset[tuple[int, int]]] = set()
+    for a, b in edges:
+        path = _shortest_path_atoms(adjacency, a, b, skip_direct=True)
+        if path:
+            closed = path + [path[0]]
+            rings.add(frozenset((min(p), max(p)) for p in zip(closed, closed[1:])))
+    ordered = list(rings)
+    return any(
+        len(first & second) >= 2
+        for index, first in enumerate(ordered)
+        for second in ordered[index + 1 :]
+    )
+
+
+def _merge_near_duplicate_atoms_for_export(molgraph: MolGraph) -> MolGraph:
+    """Colapsa átomos que el usuario superpuso, solo en una copia para SMILES.
+
+    Cubre el caso de edición donde un anillo o una unión de fragmentos se ve
+    conectado porque dos átomos caen sobre el mismo punto, pero internamente
+    son nodos distintos. Cada fusión elimina un átomo, así que ante la duda no
+    se fusiona:
+
+    - Dentro de una molécula, uno de los átomos debe ser un extremo de cadena y
+      el dibujo no puede ser la proyección de un esqueleto puenteado.
+    - Entre fragmentos, el contacto se acepta o rechaza en bloque: sin enlaces
+      cruzados, y nunca si un fragmento es copia superpuesta del otro.
+    - Ningún nodo fusionado puede superar su valencia ni perder un CIP guardado
+      que no esté respaldado por una cuña propia.
     """
     if len(molgraph.atoms) < 2:
         return molgraph
     median_length = _median_structural_bond_length(molgraph)
-    threshold = min(6.0, max(1.5, median_length * 0.15))
-    threshold_sq = threshold * threshold
+    threshold = min(6.0, median_length * 0.15)
 
-    bonded_pairs = {
-        (min(int(bond.a1_id), int(bond.a2_id)), max(int(bond.a1_id), int(bond.a2_id)))
-        for bond in molgraph.bonds.values()
-        if bond_is_structural(bond)
+    points = {int(a.id): (float(a.x), float(a.y)) for a in molgraph.atoms.values()}
+    # Celdas del tamaño del umbral: solo se comparan átomos vecinos.
+    cells: dict[tuple[int, int], list[int]] = {}
+    close: list[tuple[float, int, int]] = []
+    for atom_id in sorted(points):
+        x, y = points[atom_id]
+        cell = (math.floor(x / threshold), math.floor(y / threshold))
+        for cx in range(cell[0] - 1, cell[0] + 2):
+            for cy in range(cell[1] - 1, cell[1] + 2):
+                for other in cells.get((cx, cy), ()):
+                    distance = math.dist(points[other], points[atom_id])
+                    if distance <= threshold and _atoms_are_export_merge_compatible(
+                        molgraph.atoms[other], molgraph.atoms[atom_id]
+                    ):
+                        close.append((distance, other, atom_id))
+        cells.setdefault(cell, []).append(atom_id)
+    if not close:
+        return molgraph
+    close.sort()
+
+    bonds = [
+        bond
+        for bond in _unique_bonds_for_export(molgraph)
+        if int(bond.a1_id) in points and int(bond.a2_id) in points and bond.a1_id != bond.a2_id
+    ]
+    adjacency: dict[int, set[int]] = {atom_id: set() for atom_id in points}
+    # Las abreviaturas ya expandidas apilan sus átomos en un punto: no son un
+    # dibujo y su cercanía no significa nada.
+    stacked: set[int] = set()
+    for bond in bonds:
+        a1_id, a2_id = int(bond.a1_id), int(bond.a2_id)
+        adjacency[a1_id].add(a2_id)
+        adjacency[a2_id].add(a1_id)
+        if math.dist(points[a1_id], points[a2_id]) <= threshold:
+            stacked.update((a1_id, a2_id))
+
+    # Un CIP sin cuña propia no sobrevive a un cambio de sustituyentes.
+    from chemuson.chemio.stereo_sync import atom_has_directional_bond
+
+    saved_cip = {
+        atom_id
+        for _distance, *pair in close
+        for atom_id in pair
+        if str(getattr(molgraph.atoms[atom_id], "stereo_cip", None) or "").strip()
+        and not atom_has_directional_bond(molgraph, atom_id)
     }
-    degree = _structural_degree_map(molgraph)
-    parent: dict[int, int] = {int(atom_id): int(atom_id) for atom_id in molgraph.atoms}
-    atoms = sorted(molgraph.atoms.values(), key=lambda item: int(item.id))
 
-    for idx, atom_a in enumerate(atoms):
-        for atom_b in atoms[idx + 1 :]:
-            pair = (
-                min(int(atom_a.id), int(atom_b.id)),
-                max(int(atom_a.id), int(atom_b.id)),
+    component: dict[int, int] = {}
+    members: dict[int, list[int]] = {}
+    for start in sorted(points):
+        if start in component:
+            continue
+        component[start] = start
+        queue = [start]
+        for node in queue:
+            for neighbor in adjacency[node]:
+                if neighbor not in component:
+                    component[neighbor] = start
+                    queue.append(neighbor)
+        members[start] = queue
+
+    groups: dict[tuple[int, int], list[tuple[int, int]]] = {}
+    for _distance, first, second in close:
+        if first in stacked or second in stacked or first in saved_cip or second in saved_cip:
+            continue
+        key = (
+            min(component[first], component[second]),
+            max(component[first], component[second]),
+        )
+        pairs = groups.setdefault(key, [])
+        if key[0] == key[1]:
+            pairs.append((first, second))
+        elif not any(first in pair or second in pair for pair in pairs):
+            # Entre fragmentos cada átomo se empareja solo con el más cercano.
+            pairs.append((first, second))
+
+    parent: dict[int, int] = {atom_id: atom_id for atom_id in points}
+    touched: set[int] = set()
+    projected: dict[int, bool] = {}
+
+    def is_projected(root: int) -> bool:
+        if root not in projected:
+            projected[root] = _component_is_projected(
+                {atom_id: points[atom_id] for atom_id in members[root]}, adjacency
             )
-            if pair in bonded_pairs:
-                continue
-            if not _atoms_are_export_merge_compatible(atom_a, atom_b):
-                continue
-            dx = float(atom_a.x) - float(atom_b.x)
-            dy = float(atom_a.y) - float(atom_b.y)
-            if dx * dx + dy * dy > threshold_sq:
-                continue
-            root_a = _find(parent, int(atom_a.id))
-            root_b = _find(parent, int(atom_b.id))
-            if root_a == root_b:
-                continue
-            keep = root_a
-            drop = root_b
-            keep_atom = molgraph.atoms[keep]
-            drop_atom = molgraph.atoms[drop]
-            drop_priority = _atom_export_merge_priority(drop_atom, degree.get(drop, 0))
-            keep_priority = _atom_export_merge_priority(keep_atom, degree.get(keep, 0))
-            if drop_priority > keep_priority:
-                keep, drop = drop, keep
-            parent[drop] = keep
+        return projected[root]
 
-    groups: dict[int, list[int]] = {}
-    for atom_id in molgraph.atoms:
-        root = _find(parent, int(atom_id))
-        groups.setdefault(root, []).append(int(atom_id))
-    if all(len(ids) == 1 for ids in groups.values()):
+    def collapsed_bonds(mapping: dict[int, int]) -> dict[tuple[int, int], object]:
+        unique: dict[tuple[int, int], object] = {}
+        for bond in bonds:
+            a1_id, a2_id = _find(mapping, int(bond.a1_id)), _find(mapping, int(bond.a2_id))
+            if a1_id == a2_id:
+                continue
+            pair = (min(a1_id, a2_id), max(a1_id, a2_id))
+            existing = unique.get(pair)
+            if existing is None or _bond_priority_for_export(bond) > _bond_priority_for_export(existing):
+                unique[pair] = bond
+        return unique
+
+    def fragments_overlap_badly(key: tuple[int, int], pairs: list[tuple[int, int]]) -> bool:
+        """Contacto que no es una unión dibujada: copia superpuesta o cruces."""
+        partner = {a: b for pair in pairs for a, b in (pair, pair[::-1])}
+        first, second = members[key[0]], members[key[1]]
+        for one, other in ((first, second), (second, first)):
+            if all(a in partner for a in one) and all(
+                partner[b] in adjacency[partner[a]] for a in one for b in adjacency[a]
+            ):
+                return True
+        # Los átomos emparejados comparten posición: sus enlaces no se cruzan.
+        for a in first:
+            for b in adjacency[a]:
+                if a > b:
+                    continue
+                for c in second:
+                    for d in adjacency[c]:
+                        if c > d or {partner.get(a), partner.get(b)} & {c, d}:
+                            continue
+                        if _segments_cross(points[a], points[b], points[c], points[d]):
+                            return True
+        return False
+
+    def try_merge(pairs: list[tuple[int, int]]) -> None:
+        trial = dict(parent)
+        for first, second in pairs:
+            keep, drop = _find(trial, first), _find(trial, second)
+            if keep != drop:
+                trial[drop] = keep
+        merged_roots = {_find(trial, atom_id) for pair in pairs for atom_id in pair}
+        if pairs and component[pairs[0][0]] != component[pairs[0][1]]:
+            # Un tercer fragmento no puede unir dos átomos próximos de otro.
+            origins = [
+                (_find(trial, atom_id), component[atom_id])
+                for atom_id in points
+                if _find(trial, atom_id) in merged_roots
+            ]
+            if len(origins) != len(set(origins)):
+                return
+        incident: dict[int, list] = {root: [] for root in merged_roots}
+        for pair, bond in collapsed_bonds(trial).items():
+            for root in pair:
+                if root in incident:
+                    incident[root].append(bond)
+        if not all(
+            _merged_valence_is_possible(molgraph.atoms[root], incident[root])
+            for root in merged_roots
+        ):
+            return
+        parent.update(trial)
+        touched.update(atom_id for pair in pairs for atom_id in pair)
+
+    # Primero las uniones entre fragmentos y después los cierres de anillo.
+    for key, pairs in sorted(groups.items(), key=lambda item: (item[0][0] == item[0][1], item[0])):
+        if key[0] != key[1]:
+            if not fragments_overlap_badly(key, pairs):
+                try_merge(pairs)
+            continue
+        for first, second in pairs:
+            if first in touched or second in touched:
+                continue
+            if min(len(adjacency[first]), len(adjacency[second])) != 1 or is_projected(key[0]):
+                continue
+            # Tres enlaces entre ambos como mínimo: con menos no hay anillo.
+            if len(_shortest_path_atoms(adjacency, first, second)) >= 4:
+                try_merge([(first, second)])
+
+    groups_by_root: dict[int, list[int]] = {}
+    for atom_id in sorted(points):
+        groups_by_root.setdefault(_find(parent, atom_id), []).append(atom_id)
+    if len(groups_by_root) == len(points):
         return molgraph
 
+    degree = _structural_degree_map(molgraph)
     merged = MolGraph()
     id_map: dict[int, int] = {}
-    for root, _atom_ids in sorted(groups.items()):
-        keep_atom = molgraph.atoms[root]
-        new_id = _copy_atom_for_export(merged, keep_atom, atom_id=int(root))
-        for atom_id in groups[root]:
-            id_map[int(atom_id)] = new_id
-
-    unique_bonds: dict[tuple[int, int], object] = {}
-    for bond in _unique_bonds_for_export(molgraph):
-        a1_id = id_map.get(int(bond.a1_id), int(bond.a1_id))
-        a2_id = id_map.get(int(bond.a2_id), int(bond.a2_id))
-        if a1_id == a2_id:
-            continue
-        pair = (min(a1_id, a2_id), max(a1_id, a2_id))
-        existing = unique_bonds.get(pair)
-        if existing is None or _bond_priority_for_export(bond) > _bond_priority_for_export(existing):
-            unique_bonds[pair] = bond
-
-    for bond in sorted(unique_bonds.values(), key=lambda item: int(getattr(item, "id", 0))):
-        a1_id = id_map.get(int(bond.a1_id), int(bond.a1_id))
-        a2_id = id_map.get(int(bond.a2_id), int(bond.a2_id))
-        if a1_id != a2_id:
-            _copy_bond_for_export(merged, bond, a1_id, a2_id)
-
+    for atom_ids in groups_by_root.values():
+        keep_id = max(
+            atom_ids,
+            key=lambda item: _atom_export_merge_priority(molgraph.atoms[item], degree.get(item, 0)),
+        )
+        for atom_id in atom_ids:
+            id_map[atom_id] = keep_id
+    for keep_id in sorted(set(id_map.values())):
+        _copy_atom_for_export(merged, molgraph.atoms[keep_id], atom_id=keep_id)
+    for bond in sorted(collapsed_bonds(parent).values(), key=lambda item: int(item.id)):
+        _copy_bond_for_export(merged, bond, id_map[int(bond.a1_id)], id_map[int(bond.a2_id)])
     return merged
 
 
@@ -805,13 +1004,12 @@ def _assign_cip_labels(Chem, mol, *, from_bond_dirs: bool = False) -> None:
 
 
 def _directional_atom_indices(Chem, mol) -> set[int]:
-    """Índices tocados por cuñas o rayados visibles."""
-    directional: set[int] = set()
-    for bond in mol.GetBonds():
-        if bond.GetBondDir() in {Chem.BondDir.BEGINWEDGE, Chem.BondDir.BEGINDASH}:
-            directional.add(int(bond.GetBeginAtomIdx()))
-            directional.add(int(bond.GetEndAtomIdx()))
-    return directional
+    """Centros con cuña o rayado propio: solo el extremo estrecho (inicial)."""
+    return {
+        int(bond.GetBeginAtomIdx())
+        for bond in mol.GetBonds()
+        if bond.GetBondDir() in {Chem.BondDir.BEGINWEDGE, Chem.BondDir.BEGINDASH}
+    }
 
 
 def _cip_label_for_tag(Chem, mol, rd_idx: int, tag):
@@ -855,9 +1053,10 @@ def _apply_graph_stereo_to_rdkit(Chem, mol, molgraph: MolGraph, id_map: Dict[int
         if expected not in {"R", "S"}:
             raise ValueError(f"Unsupported tetrahedral stereo descriptor: {expected}")
         rd_idx = id_map[int(atom.id)]
-        if rd_idx in directional:
+        if rd_idx in directional and mol.GetAtomWithIdx(rd_idx).HasProp("_CIPCode"):
             # Las cuñas y coordenadas ya determinaron la etiqueta. No la
             # sobrescribir para hacerla coincidir con una letra CIP antigua.
+            # Si la cuña no definió el centro, conservar el CIP o fallar.
             continue
         if not _select_saved_cip_tag(Chem, mol, rd_idx, expected):
             raise ValueError(f"Cannot preserve tetrahedral stereo descriptor {expected} for atom {atom.id}")
@@ -1080,13 +1279,17 @@ def molgraph_to_smiles(molgraph: MolGraph) -> str:
 
     Returns:
         SMILES canónico o aproximado en el camino de respaldo.
+
+    Raises:
+        RuntimeError: Si RDKit no puede leer el resultado o la estereoquímica
+            no se puede conservar.
     """
     export_graph = _prepare_molgraph_for_smiles_export(molgraph)
     has_stereo = _graph_has_stereo_annotations(export_graph)
     if _graph_requires_rdkit_fallback(export_graph):
         if has_stereo:
             raise RuntimeError("RDKit-required stereo cannot be exported with the internal SMILES fallback")
-        return _molgraph_to_smiles_fallback(export_graph)
+        return _validated_fallback_smiles(export_graph)
     if has_stereo or _rdkit_available():
         worker_error = ""
         try:
@@ -1100,7 +1303,18 @@ def molgraph_to_smiles(molgraph: MolGraph) -> str:
             worker_error = str(exc)
         if has_stereo:
             raise RuntimeError(f"Stereo-preserving SMILES export failed: {worker_error or 'worker_error'}")
-    return _molgraph_to_smiles_fallback(export_graph)
+    return _validated_fallback_smiles(export_graph)
+
+
+def _validated_fallback_smiles(export_graph: MolGraph) -> str:
+    """SMILES del escritor interno, rechazado si RDKit no puede leerlo."""
+    from chemuson.chemio.rdkit_safe import smiles_validation_error_isolated
+
+    smiles = _molgraph_to_smiles_fallback(export_graph)
+    error = smiles_validation_error_isolated(smiles) if smiles else None
+    if error:
+        raise RuntimeError(error)
+    return smiles
 
 
 def molgraph_to_smiles_isolated_or_error(

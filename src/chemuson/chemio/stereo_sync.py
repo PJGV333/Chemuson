@@ -7,10 +7,11 @@ completas están documentadas en
 `openspec/changes/fix-stereo-consistency-followup/design.md`:
 
 - Átomo con `stereo_cip` y etiqueta derivada del dibujo → se sobrescribe.
-- Átomo con `stereo_cip`, cuña/rayado visible y sin etiqueta derivada (dejó de
-  ser centro de estereoquímica) → se limpia.
-- Átomo con `stereo_cip` sin cuña visible → se conserva el descriptor guardado
-  (el dibujo no puede contradecirlo; no se pierde en silencio).
+- Átomo con `stereo_cip`, cuña/rayado propio (extremo estrecho) y sin etiqueta
+  derivada (dejó de ser centro de estereoquímica) → se limpia.
+- Átomo con `stereo_cip` sin cuña propia, incluido el extremo ancho de la cuña de
+  un vecino → se conserva el descriptor guardado (el dibujo no puede
+  contradecirlo; no se pierde en silencio).
 - Enlace con `stereo_ez`: se sobrescribe con el E/Z derivado; si el dibujo ya no
   lo determina, se limpia.
 - Átomos/enlaces sin anotación previa no se tocan: un dibujo hecho a mano nunca
@@ -52,9 +53,12 @@ def has_stereo_annotations(graph: MolGraph) -> bool:
 
 
 def atom_has_directional_bond(graph: MolGraph, atom_id: int) -> bool:
-    """¿Toca al átomo algún enlace con cuña/rayado visible (WEDGE/HASHED/UP/DOWN)?"""
+    """¿Es el átomo el extremo estrecho (`a1_id`) de una cuña/rayado visible?
+
+    El extremo ancho no queda definido por esa cuña, aunque sea estereocentro.
+    """
     for bond in graph.bonds.values():
-        if atom_id not in (bond.a1_id, bond.a2_id):
+        if atom_id != bond.a1_id:
             continue
         style = _style_of(bond)
         stereo = _stereo_of(bond)

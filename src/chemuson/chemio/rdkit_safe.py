@@ -10,6 +10,7 @@ import sys
 import tempfile
 import threading
 import time
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
@@ -195,6 +196,30 @@ def molgraph_to_smiles_isolated(
     if not smiles:
         return None, "empty_smiles"
     return smiles, None
+
+
+@lru_cache(maxsize=256)
+def _smiles_validation_error(smiles: str, timeout_s: float) -> str:
+    response = _run_worker({"mode": "validate_smiles", "value": smiles}, timeout_s=timeout_s)
+    if response.get("ok"):
+        return ""
+    error = str(response.get("error", "worker_error"))
+    if not error.startswith("invalid_smiles"):
+        # Fallo de infraestructura: no se memoriza.
+        raise RuntimeError(error)
+    return error
+
+
+def smiles_validation_error_isolated(smiles: str, timeout_s: float = 5.0) -> str | None:
+    """Error si RDKit no puede leer `smiles`; `None` si es legible.
+
+    Tampoco hay veredicto cuando RDKit no está disponible: el escritor interno
+    existe precisamente para ese caso y su salida se devuelve sin validar.
+    """
+    try:
+        return _smiles_validation_error(str(smiles), float(timeout_s)) or None
+    except RuntimeError:
+        return None
 
 
 def molgraph_to_inchi_isolated(
