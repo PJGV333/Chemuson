@@ -91,3 +91,9 @@ contradictorio.
 ## Ronda 4 — sección 2
 - Reabrir un documento con decisiones aplazadas volvía a preguntar por moléculas ya
   resueltas o nuevas; aceptar «Reflejar» de nuevo dejaba el enantiómero equivocado.
+
+## Ronda 4 — secciones 2b y 3
+- La lista de pendientes ocultaba contradicciones reales de otras moléculas, y un fallo
+  de RDKit se confundía con «no hay problemas».
+- La pregunta sobre el origen usaba lenguaje técnico y vistas poco legibles. Se rediseña
+  para que químicos y estudiantes comparen ambas estructuras antes de decidir.

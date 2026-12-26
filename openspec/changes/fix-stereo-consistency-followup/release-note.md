@@ -50,3 +50,13 @@ ChemUSON sigue avisando hasta que se resuelva.
 Al reabrir un documento antiguo, ChemUSON pregunta sólo por las moléculas que
 dejaste para después. Las copias de una molécula pendiente también quedan
 pendientes. Para unirla a otra, ampliarla o dibujarle cuñas, antes hay que decidir.
+
+## Nuevo diálogo «Revisar estereoquímica»
+
+Al abrir documentos antiguos, ChemUSON muestra las dos versiones posibles de cada
+molécula, una junto a otra, con su configuración R/S y E/Z. Sólo cambia algo al pulsar
+«La dibujé a mano» o «La importé», y se puede deshacer. Si las dos opciones son el
+mismo compuesto, lo indica.
+
+ChemUSON avisa además de cualquier molécula cuyo dibujo no coincida con la configuración
+guardada, aunque ya se hubiera revisado, y también al exportar SMILES.

@@ -282,3 +282,46 @@ ilegibles; no se reexporta desde un `.cmsn` antiguo antes de resolver el origen.
 - Manifiesto CI: 3.041 IDs (**+59/−0**).
 - No ejecutado: suite completa `pytest -q` (política), paquete frozen y revisión visual
   manual. Los avisos de la vista 3D al revertir una edición no tienen prueba propia.
+
+## Ronda 4 — secciones 2b y 3
+- Código y tests: `cbe3115d51e0474864c86f4ac5c45fa072f76f98` (2b) y
+  `7ab791ca77bcf73dcdbfff5221f8cfc8a9d0c10a` (3). Resultados locales, no de CI, con
+  `QT_QPA_PLATFORM=offscreen` y `XDG_CONFIG_HOME` temporal. Directo con
+  `CHEMUSON_ENABLE_DIRECT_RDKIT=1`; aislado sin ella.
+
+| Pruebas | RDKit 2026.03.6, directo / aislado | RDKit 2026.09.1, directo / aislado |
+|---|---|---|
+| `test_stereo_independent_contradictions_round4s2b.py` | 28 / 28 | 28 / 28 |
+| `test_stereo_visual_review_round4s3.py` | 55 / 55 | 55 / 55 |
+| `test_stereo_pending_per_molecule_round4s2.py` | 59 / 45 + 14 omitidas | 59 / 45 + 14 omitidas |
+| Resto de suites relacionadas | sólo `FC=CF` (directo) | `FC=CF` (directo) y artemisinina (ambos) |
+
+- Las 14 omitidas son casos exclusivos de la ruta directa. Los dos fallos son anteriores
+  (ver `baseline.md`). El último ajuste, quitar una línea junto al rótulo de isótopo, es
+  posterior a las suites relacionadas; tras él se repitieron las 55 del diálogo.
+- `tests/architecture`: 283 passed. compileall, Ruff focal y `git diff --check`: PASS.
+- Manifiesto CI: 3.124 IDs (**+83/−0**).
+- Pruebas existentes cambiadas, sin rebajar lo que comprueban:
+  - `test_r4s2_beta4_document_still_reports_every_molecule` y
+    `test_r4s2_resolving_a_beta4_contradiction_also_closes_its_review`:
+    los mismos centros, ahora en una pregunta por molécula ({4, 6} y {12});
+  - `test_legacy_dialog_shows_two_previews_and_rs_for_both_options` y
+    `test_r4s2_real_dialog_explains_why_the_edit_was_not_applied`: nuevos textos y
+    widgets; la primera compara ahora los R/S mostrados con los calculados.
+
+### Criterio científico
+- Oráculo independiente: RDKit lee el dibujo de cada vista desde sus coordenadas y
+  cuñas, sin código de ChemUSON. Se compara con el SMILES de partida y su imagen
+  especular, y las etiquetas mostradas con `rdCIPLabeler`. Catorce moléculas: ácido
+  láctico, 2-butanol, 2,3-diclorobutano, tartárico y su meso, mentol, esomeprazol,
+  fosfina, R/S con E/Z, espiro, alcanfor, morfina, artemisinina y colesterol.
+- El oráculo no lee E/Z; ese caso comprueba la etiqueta esperada (E en ambas opciones).
+- Ambos lados usan RDKit: un error propio de RDKit no se detectaría.
+
+### Inspección visual
+- Diecinueve capturas del diálogo real (Qt offscreen) y hoja de contactos, fuera del
+  repositorio. Los casos 06 y 07 fuerzan el error en la revisión; el 08 añade el aviso.
+- Defectos vistos y corregidos: recorte por la derecha a 150 %, texto recortado en el
+  botón con foco, etiquetas ambiguas en anillos fusionados e isótopos sin rotular.
+- No ejecutado: suite completa `pytest -q` (política), paquete frozen, escritorio real,
+  lector de pantalla y equipo de referencia i3-3220.

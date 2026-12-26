@@ -98,3 +98,21 @@
 - [x] Compatibilidad con beta.4 y versiones intermedias.
 - [x] Pruebas por la interfaz real con oráculo independiente, en ambos modos.
 - [x] Registrar el test y reconciliar el manifiesto CI (3.041 IDs, +59/−0).
+
+## Ronda 4 — sección 2b: contradicciones independientes
+- [x] Reproducir con RDKit real en ambos modos y confirmar la causa.
+- [x] Separar pregunta de origen y contradicción; preguntar por molécula.
+- [x] Tratar el fallo de RDKit como fallo: conservar pendientes y no sellar.
+- [x] Avisar también en «Exportar SMILES».
+- [x] Matriz de 15 casos (28 pruebas) y manifiesto CI (3.069 IDs, +28/−0).
+
+## Ronda 4 — sección 3: diálogo visual
+- [x] Diálogo con vistas del renderizador real, letras por centro y tabla comparativa.
+- [x] Enter, Escape y X aplazan; opciones no disponibles, con motivo.
+- [x] Aviso de edición bloqueada en el diálogo y en la vista 3D.
+- [x] Pantallas de 1024×768 a 1920×1080 al 100, 125 y 150 %.
+- [x] Capturas del diálogo real inspeccionadas y defectos corregidos.
+- [x] 55 pruebas y manifiesto CI (3.124 IDs, +55/−0).
+- [ ] Prueba manual en un escritorio real y con lector de pantalla.
+- [ ] Defectos del renderizador anotados en `design.md` (campaña de cuñas).
+- [ ] Suite completa y paquete frozen (cierre de campaña).

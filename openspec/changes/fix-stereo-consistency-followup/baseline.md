@@ -141,3 +141,22 @@
   copia de una molécula beta.4 pendiente cambiaba su CIP guardado (`S` → `R`).
 - `FC=CF` (`test_smiles_stereo_import`, directo) falla ya en `94d13645` y `4dc68b58`
   (comprobado en la sección 1c).
+
+## Ronda 4 — secciones 2b y 3
+- Base: `9639e181`, árbol limpio. Python 3.14.10, RDKit 2026.03.6 (`chem/`) y 2026.09.1 (`.venv/`).
+- 2b, reproducido con RDKit real, igual en directo y aislado, con
+  `cmsn_r4s2_branch_pending_b.cmsn` y el CIP de un centro de A cambiado a mano (A
+  resuelta y contradictoria, B pendiente):
+  - al abrir o recuperar sólo se preguntaba por el origen de B. La contradicción de A
+    se detectaba, pero el filtro por lista de pendientes la descartaba;
+  - si RDKit fallaba al revisar los pendientes, la lista quedaba vacía y el documento
+    se sellaba como resuelto; si fallaba al exportar, no había aviso;
+  - «Exportar SMILES» no avisaba (MOL, CML y «Copiar como» sí);
+  - una sola respuesta se aplicaba a todas las moléculas contradictorias.
+- Las 28 pruebas de 2b, antes de corregir: 20 fallaban y 8 pasaban, en ambos modos.
+- Sección 3: al aplicar «conservar» o «reflejar» se anotaba E/Z en dobles enlaces de
+  anillos pequeños y aromáticos (benceno, colesterol), donde no tiene significado.
+- Fallos anteriores a esta ronda:
+  - `FC=CF` (`test_smiles_stereo_import`, directo), ambas versiones; ya en `94d13645`.
+  - `test_artemisinin_smiles_does_not_invent_a_contradiction`, sólo con RDKit
+    2026.09.1, ambos modos; comprobado en una copia de `9639e181` con el mismo error.

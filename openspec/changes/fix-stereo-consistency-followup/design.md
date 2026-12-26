@@ -384,3 +384,59 @@ forma del dibujo y, ante la duda, no se fusiona:
 - Si dejaron una molécula pendiente unida a otra con estereoquímica, no se puede
   reflejar: hay que conservar el dibujo o separarla. Si sólo se le añadieron átomos
   sin estereoquímica, se refleja entera.
+
+## Ronda 4 — sección 2b: contradicciones independientes
+La causa era usar una lista para dos preguntas distintas. Ahora:
+
+| Situación | Cómo se trata |
+|---|---|
+| Configuración definida | R/S o E/Z derivado del dibujo |
+| Sin especificar | Se nombra; nunca se rellena |
+| Origen desconocido | Lista de pendientes: decide a qué moléculas se pregunta |
+| Dibujo distinto del descriptor guardado | Se busca siempre en todo el documento, esté o no en la lista |
+| RDKit no puede calcular | Se informa como fallo técnico; conserva los pendientes y no sella |
+
+- Cada molécula se pregunta por separado: resolver una no cambia las demás.
+- Reflejar sólo se ofrece si arregla todos los R/S guardados de la molécula. Si
+  estropearía otro centro, o sólo hay E/Z (que no cambia), no se ofrece.
+- Una contradicción puede venir de una edición con RDKit caído, de un archivo externo
+  o heredado, o de un cambio manual. El archivo no permite distinguirlas y el aviso no
+  lo afirma. Las pruebas usan casos sintéticos y el primer caso por la interfaz real.
+
+### Límites
+- El aviso de contradicción conserva los números internos de átomo.
+- Si RDKit falla al recalcular tras una edición, el descriptor antiguo queda guardado
+  sin aviso inmediato; se detecta al abrir o exportar.
+- Copiar como MOL con Ctrl+C no avisa. Ya era así.
+
+## Ronda 4 — sección 3: diálogo «Revisar estereoquímica»
+| Botón | Efecto en el documento |
+|---|---|
+| La dibujé a mano | `keep`: ni coordenadas ni cuñas cambian; se actualizan R/S y E/Z según el dibujo |
+| La importé | `reflect`: voltea en vertical esa molécula, con las mismas cuñas, y actualiza R/S y E/Z |
+| Decidir después, Escape, X o Enter sin elegir | `defer`: no cambia nada y sigue pendiente |
+
+- `stereo_review_dialog.py` sólo presenta y pregunta. Recibe la revisión calculada y
+  dibuja copias con un `ChemusonCanvas` oculto: es el renderizador del editor.
+- La vista de la derecha usa la misma función que la transformación real. Ambas vistas
+  comparten escala, centrado y márgenes. Cambiar el tamaño sólo repinta.
+- Los centros llevan letras, no números, para no confundirlos con localizadores. El
+  círculo relleno indica que cambia y el hueco que no; no depende del color.
+- El editor no rotula isótopos; la vista previa añade su masa (²H), porque puede
+  decidir si un centro es estereogénico.
+- «Mismo compuesto» (meso) exige que coincidan los SMILES canónicos de RDKit de ambos
+  dibujos. No se deduce de las etiquetas.
+- Estados: `Sin especificar` (RDKit lo ve estereogénico sin definir), `No determinado`
+  (definido, pero sin etiqueta) y `No calculado` (fallo). No hay filas «No aplicable»:
+  lo que no es estereogénico no se lista.
+- No se propone ningún origen: el archivo no lo registra.
+- E/Z no se deriva en anillos de menos de ocho miembros, dobles enlaces acumulados ni
+  extremos de azufre o con más de dos sustituyentes. Las anotaciones de ese tipo que
+  dejaron versiones intermedias no cuentan como contradicción.
+
+### Límites
+- El dibujo hereda los defectos del renderizador; quedan para la campaña de cuñas:
+  uniones de cuñas en anillos fusionados y enlaces N⁺–CH₃ de longitud visible desigual.
+- El tema del programa dibuja la casilla marcada sin símbolo, sólo rellena.
+- Si se importó la molécula y luego se editaron cuñas a mano, ninguna respuesta es
+  segura. Lo explica el desplegable «¿Por qué aparece este aviso?».

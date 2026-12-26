@@ -200,3 +200,49 @@
 - **GIVEN** una molécula pendiente copiada
 - **WHEN** se pega en un documento con marcador actual
 - **THEN** la copia queda pendiente y undo restaura el marcador.
+
+### Requirement: Una contradicción química se avisa con independencia de los pendientes
+- **SHALL:** Al abrir, recuperar o exportar, el sistema SHALL avisar de toda diferencia
+  entre dibujo y descriptor guardado, esté o no la molécula en la lista de pendientes.
+  Cada molécula SHALL resolverse por separado. Un fallo de cálculo SHALL NOT vaciar la
+  lista, sellar el documento ni presentarse como ausencia de contradicciones.
+
+#### Scenario: Molécula resuelta y contradictoria junto a otra pendiente
+- **GIVEN** A resuelta con un descriptor contrario a su dibujo y B pendiente
+- **WHEN** se abre el documento o se recupera la sesión
+- **THEN** se pregunta el origen sólo de B y se avisa de la contradicción de A
+- **AND** resolver una no modifica ni cierra la otra.
+
+#### Scenario: RDKit falla de forma temporal
+- **GIVEN** un documento con pendientes
+- **WHEN** falla la derivación al revisarlos
+- **THEN** los pendientes se conservan y el documento no se marca como resuelto.
+
+### Requirement: La revisión del origen es visual y no modifica nada por sí sola
+- **SHALL:** El diálogo SHALL mostrar el dibujo actual y el resultado exacto de
+  reflejarlo, a la misma escala y con su configuración. Sólo pulsar una opción SHALL
+  modificar el documento, de forma deshacible. Enter sin elegir, Escape y cerrar SHALL
+  aplazar. No SHALL atribuir un origen ni asignar configuración a un centro sin definir.
+
+#### Scenario: Elegir una alternativa
+- **GIVEN** una molécula pendiente con ambas alternativas calculadas
+- **WHEN** se elige una
+- **THEN** coordenadas y descriptores coinciden con los de su vista previa
+- **AND** deshacer restaura el documento y la decisión pendiente.
+
+#### Scenario: Compuesto meso
+- **GIVEN** un compuesto meso
+- **WHEN** se muestra el diálogo
+- **THEN** indica que las dos opciones son el mismo compuesto.
+
+#### Scenario: Alternativa no disponible
+- **WHEN** no se puede calcular o separar una alternativa
+- **THEN** su botón está desactivado con un motivo y siempre se puede aplazar.
+
+### Requirement: E/Z sólo se deriva donde tiene significado
+- **SHALL:** El sistema SHALL NOT asignar E/Z a dobles enlaces de anillos de menos de
+  ocho miembros, incluidos los aromáticos.
+
+#### Scenario: Resolver una molécula con anillo aromático
+- **WHEN** se conserva o refleja 1-feniletanol
+- **THEN** ningún enlace del anillo recibe E/Z.
