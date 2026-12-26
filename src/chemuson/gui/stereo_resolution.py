@@ -27,19 +27,15 @@ from chemuson.chemio import stereo_sync
 
 
 def unresolved_stereo_contradictions(canvas) -> List[Dict[str, Any]]:
-    """Contradicciones vigentes: las del dibujo y las pendientes sin su cuña."""
-    try:
-        detected = stereo_sync.contradictions_on_load(canvas.model)
-        pending = getattr(canvas, "stereo_pending_contradictions", None) or []
-        return detected + [
-            entry
-            for entry in stereo_sync.active_pending_contradictions(
-                canvas.model, pending, detected
-            )
-            if entry.get("wedge_removed")
-        ]
-    except Exception:
-        return []
+    """Contradicciones vigentes de todo el documento.
+
+    Un fallo al comprobar aparece como `derivation_error`: nunca se confunde
+    con un documento coherente.
+    """
+    # Se exporta `graph`, que en el lienzo es el mismo objeto que `model`.
+    return stereo_sync.current_contradictions(
+        canvas.graph, getattr(canvas, "stereo_pending_contradictions", None) or []
+    )
 
 
 def _wedge_removed_ids(entries) -> set[int]:
@@ -95,11 +91,13 @@ def _build_contradiction_box(parent, contradictions):
     box = QMessageBox(parent)
     box.setIcon(QMessageBox.Icon.Warning)
     box.setWindowTitle("Contradicción estereoquímica en el documento")
-    has_derivable_contradiction = any(
-        entry.get("kind") in {"cip", "ez"} and entry.get("drawn") is not None
-        for entry in contradictions
-    )
-    if has_derivable_contradiction:
+    derivable = _derivable_contradictions(contradictions)
+    if derivable and derivable[0].get("independent"):
+        introduction = (
+            "El dibujo de esta molécula y la configuración guardada en el archivo "
+            "no coinciden. No sabemos cuál de las dos es la correcta."
+        )
+    elif derivable:
         introduction = (
             "Este documento fue guardado con una versión anterior (beta.4 o previa): "
             "el dibujo y los descriptores estereoquímicos guardados pueden describir "
@@ -120,7 +118,7 @@ def _build_contradiction_box(parent, contradictions):
     )
     choice = {"value": None}
     reflect_btn = None
-    if has_derivable_contradiction:
+    if derivable and derivable[0].get("can_reflect", True):
         reflect_btn = box.addButton(
             "Conservar descriptor y reflejar dibujo", QMessageBox.ButtonRole.ActionRole
         )
@@ -173,11 +171,9 @@ def _refresh_pending(canvas) -> None:
     pending = getattr(canvas, "stereo_pending_contradictions", None) or []
     if not pending:
         return
-    try:
-        active = stereo_sync.active_pending_contradictions(canvas.model, pending)
-    except Exception:
-        return
-    canvas.stereo_pending_contradictions = active
+    canvas.stereo_pending_contradictions = stereo_sync.active_pending_contradictions(
+        canvas.model, pending
+    )
 
 
 def _derivable_contradictions(contradictions) -> List[Dict[str, Any]]:
@@ -251,6 +247,17 @@ def _reflectable_components(canvas, contradictions) -> List[frozenset]:
     ]
 
 
+def _reflection_is_an_answer(canvas, group) -> bool:
+    """¿Tiene sentido ofrecer la reflexión para esta molécula?
+
+    No, si estropearía otros centros o si sólo hay E/Z, que no cambia.
+    """
+    return any(entry["kind"] == "cip" for entry in _derivable_contradictions(group)) and any(
+        stereo_sync.reflection_fixes_cip(canvas.model, component)
+        for component in _reflectable_components(canvas, group)
+    )
+
+
 def _close_reviews_of(canvas, components) -> None:
     """Cierra la revisión de las moléculas cuya contradicción se resolvió.
 
@@ -320,14 +327,25 @@ def register_legacy_stereo_reviews(canvas) -> List[Dict[str, Any]]:
     return deepcopy(reviews)
 
 
-def _open_contradictions(canvas) -> List[Dict[str, Any]]:
-    """Contradicciones vigentes de las moléculas que siguen en la lista."""
-    pending = getattr(canvas, "stereo_pending_contradictions", None) or []
-    return stereo_sync.contradictions_in_atoms(
-        canvas.model,
-        unresolved_stereo_contradictions(canvas),
-        stereo_sync.pending_atoms(canvas.model, [], pending),
-    )
+def _ask_contradictions(parent, canvas, entries, present, *, origin_atoms=None, notice="") -> bool:
+    """Pregunta por cada molécula en contradicción y aplica su respuesta.
+
+    `origin_atoms`: átomos cuyo origen es dudoso; el resto son contradicciones
+    independientes del antiguo problema de orientación (None: todos dudosos).
+    """
+    resolved = False
+    for group in stereo_sync.contradictions_by_molecule(canvas.model, entries):
+        atoms = stereo_sync.pending_atoms(canvas.model, [], group)
+        extra = {
+            "can_reflect": _reflection_is_an_answer(canvas, group),
+            "independent": origin_atoms is not None and not atoms & origin_atoms,
+            "notice": notice,
+        }
+        choice = present(parent, canvas, [{**entry, **extra} for entry in group])
+        if choice == "reflect" and not extra["can_reflect"]:
+            choice = "defer"
+        resolved = apply_stereo_resolution(canvas, group, choice) or resolved
+    return resolved
 
 
 def resolve_opened_document(
@@ -339,18 +357,21 @@ def resolve_opened_document(
     modificado).
     """
     register_load_contradictions(canvas, contradictions)
+    scanned = getattr(canvas, "stereo_needs_legacy_scan", False)
     reviews = register_legacy_stereo_reviews(canvas)
+    origin_atoms = None if scanned else stereo_sync.pending_atoms(canvas.model, reviews, [])
     resolved = False
     if reviews:
         choices = present_reviews(parent, canvas, reviews)
         resolved = apply_stereo_convention_reviews(canvas, reviews, choices)
     # Decidir la convención puede eliminar una contradicción; se reevalúa el
     # estado actual antes de mostrar el otro diálogo.
-    remaining = _open_contradictions(canvas)
+    remaining = unresolved_stereo_contradictions(canvas)
     if remaining:
         register_load_contradictions(canvas, remaining)
-        choice = present_contradictions(parent, canvas, remaining)
-        resolved = apply_stereo_resolution(canvas, remaining, choice) or resolved
+        resolved = _ask_contradictions(
+            parent, canvas, remaining, present_contradictions, origin_atoms=origin_atoms
+        ) or resolved
     return resolved
 
 
@@ -372,20 +393,24 @@ def resolve_before_edit(parent, canvas, atom_ids) -> bool:
         for review in canvas.stereo_pending_reviews
         if atom_ids & set(review["component"])
     ]
+    reviewed = stereo_sync.pending_atoms(canvas.model, reviews, [])
     resolved = False
     if reviews:
         choices = present_stereo_convention_reviews(parent, canvas, reviews)
         resolved = apply_stereo_convention_reviews(canvas, reviews, choices)
     molecules = set().union(*stereo_sync.connected_components(canvas.model, atom_ids))
-    remaining = [
-        {**entry, "notice": _RESOLVE_FIRST}
-        for entry in stereo_sync.contradictions_in_atoms(
-            canvas.model, _open_contradictions(canvas), molecules
-        )
-    ]
+    remaining = stereo_sync.contradictions_in_atoms(
+        canvas.model, unresolved_stereo_contradictions(canvas), molecules
+    )
     if remaining:
-        choice = present_stereo_contradictions(parent, canvas, remaining)
-        resolved = apply_stereo_resolution(canvas, remaining, choice) or resolved
+        resolved = _ask_contradictions(
+            parent,
+            canvas,
+            remaining,
+            present_stereo_contradictions,
+            origin_atoms=reviewed,
+            notice=_RESOLVE_FIRST,
+        ) or resolved
     else:
         # Lo que el usuario ya corrigió a mano no debe bloquear más ediciones.
         _refresh_pending(canvas)
@@ -563,30 +588,11 @@ def apply_stereo_convention_reviews(canvas, reviews, choices) -> bool:
             item for item in before_document.get("pending_reviews", [])
             if not _same_review(item, review)
         ]
-        try:
-            # El estado actual es la fuente de verdad: se eliminan pendientes
-            # resueltos y se incorporan cualquier contradicción nueva detectada
-            # al aplicar la elección.
-            detected = stereo_sync.contradictions_in_atoms(
-                after_probe,
-                stereo_sync.contradictions_on_load(after_probe),
-                stereo_sync.pending_atoms(
-                    after_probe, before_document.get("pending_reviews", []), pending
-                ),
-            )
-            after_document["pending_contradictions"] = deepcopy(
-                detected
-                + [
-                    entry
-                    for entry in stereo_sync.active_pending_contradictions(
-                        after_probe, pending, detected
-                    )
-                    if entry.get("wedge_removed")
-                ]
-            )
-        except Exception:
-            # Si no se puede comprobar, se conserva el pendiente anterior.
-            pass
+        # El estado actual es la fuente de verdad: se quitan los pendientes
+        # resueltos y se conservan los de las demás moléculas.
+        after_document["pending_contradictions"] = deepcopy(
+            stereo_sync.current_contradictions(after_probe, pending)
+        )
         if not after_document["pending_reviews"] and not after_document["pending_contradictions"]:
             after_document["convention"] = stereo_sync.CURRENT_STEREO_CONVENTION
         else:

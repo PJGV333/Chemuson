@@ -271,10 +271,10 @@ def test_r4s2_resolving_a_beta4_contradiction_also_closes_its_review(
 def test_r4s2_beta4_document_still_reports_every_molecule(user, tmp_path) -> None:
     canvas = user.open(BETA4_TWO)
     assert len(user.asked) == 2
-    assert {entry["id"] for entry in user.contradictions[0]} == {4, 6, 12}
+    assert [{e["id"] for e in entries} for entries in user.contradictions] == [{4, 6}, {12}]
     reopened = user.open(_save(canvas, tmp_path / "beta4.cmsn"))
     assert len(user.asked) == 2
-    assert {entry["id"] for entry in user.contradictions[0]} == {4, 6, 12}
+    assert [{e["id"] for e in entries} for entries in user.contradictions] == [{4, 6}, {12}]
     assert _state(reopened)[:2] == _state(canvas)[:2]
 
 

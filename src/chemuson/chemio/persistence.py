@@ -336,40 +336,12 @@ class PersistenceManager:
 
         # 4. Verificación no destructiva de contradicciones CIP/E/Z heredadas
         # (documentos de beta.4 y anteriores: dibujo reflejado + CIP original).
-        detected = stereo_sync.contradictions_on_load(document.model)
-        if has_pending_list:
-            detected = stereo_sync.contradictions_in_atoms(
-                document.model,
-                detected,
-                stereo_sync.pending_atoms(
-                    document.model, pending_reviews, pending_contradictions
-                ),
-            )
-        if not pending_contradictions:
-            document.stereo_pending_contradictions = list(detected)
-            return detected
-        has_derivation_error = any(
-            entry.get("kind") == "derivation_error" for entry in detected
+        # Se comprueba el documento entero, también con lista de pendientes: esa
+        # lista sólo decide por qué moléculas se pregunta el origen.
+        document.stereo_pending_contradictions = stereo_sync.current_contradictions(
+            document.model, pending_contradictions
         )
-        merged = list(detected)
-        known = {(entry.get("kind"), entry.get("id")) for entry in detected}
-        # Si la derivación falla, no se puede afirmar que el pendiente se
-        # resolvió; se conserva. En caso contrario sólo se conserva lo que
-        # sigue vigente.
-        active = (
-            pending_contradictions
-            if has_derivation_error
-            else stereo_sync.active_pending_contradictions(
-                document.model, pending_contradictions, detected
-            )
-        )
-        for entry in active:
-            key = (entry.get("kind"), entry.get("id"))
-            if key not in known:
-                merged.append(entry)
-                known.add(key)
-        document.stereo_pending_contradictions = merged
-        return merged
+        return list(document.stereo_pending_contradictions)
 
     @staticmethod
     def save_to_file(filepath: str, document: PersistenceDocument) -> None:

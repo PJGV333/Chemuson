@@ -8,6 +8,7 @@ from PyQt6.QtCore import QObject, QThread, pyqtSignal, pyqtSlot
 from PyQt6.QtWidgets import QApplication, QFileDialog, QInputDialog, QMessageBox, QWidget
 
 from chemuson.core.model import MolGraph
+from chemuson.gui.stereo_resolution import warn_if_unresolved_stereo
 from chemuson.gui.template_library import DEFAULT_CATEGORY_USER, TemplateLibrary
 from chemuson.gui.templates import build_linear_chain_template
 
@@ -397,6 +398,7 @@ class TemplateController(QObject):
             if not target_graph.atoms:
                 QMessageBox.warning(context.parent, "Aviso", "No hay estructura para exportar.")
                 return
+            warn_if_unresolved_stereo(context.parent, context.canvas)
             self._start_smiles_export_job(context, target_graph)
         except Exception as exc:
             QMessageBox.critical(

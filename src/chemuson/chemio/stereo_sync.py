@@ -860,6 +860,9 @@ def active_pending_contradictions(
         return []
     if detected is None:
         detected = contradictions_on_load(graph)
+    if any(entry.get("kind") == "derivation_error" for entry in detected):
+        # No se pudo comprobar: un fallo técnico no resuelve nada.
+        return reconcile_contradictions(graph, pending)
     keys = {(entry.get("kind"), entry.get("id")) for entry in detected}
     owners = atoms_with_own_wedge(graph)
     active: List[Dict[str, Any]] = []
@@ -876,6 +879,52 @@ def active_pending_contradictions(
     return active
 
 
+def current_contradictions(
+    graph: MolGraph, pending: Iterable[Dict[str, Any]] = ()
+) -> List[Dict[str, Any]]:
+    """Todas las contradicciones vigentes: las del dibujo y las pendientes.
+
+    Mira el documento entero. La lista de revisiones históricas decide por qué
+    moléculas falta conocer el origen, no cuáles pueden ser contradictorias.
+    Si la derivación falla, el resultado incluye `derivation_error`; una lista
+    vacía significa siempre que se comprobó y no hay contradicciones.
+    """
+    detected = contradictions_on_load(graph)
+    known = {(entry.get("kind"), entry.get("id")) for entry in detected}
+    return detected + [
+        entry
+        for entry in active_pending_contradictions(graph, pending, detected)
+        if (entry.get("kind"), entry.get("id")) not in known
+    ]
+
+
+def contradictions_by_molecule(graph: MolGraph, entries) -> List[List[Dict[str, Any]]]:
+    """Agrupa las contradicciones por molécula; cada una se decide aparte."""
+    entries = list(entries)
+    groups = [[entry for entry in entries if entry.get("kind") == "derivation_error"]]
+    located = [entry for entry in entries if entry.get("kind") != "derivation_error"]
+    for component in affected_components(graph, located):
+        groups.append([entry for entry in located if _entry_atoms(graph, entry) <= component])
+    return [group for group in groups if group]
+
+
+def reflection_fixes_cip(graph: MolGraph, component) -> bool:
+    """¿Reflejar la molécula hace coincidir todos sus R/S guardados?
+
+    Si sólo algunos centros están en contradicción, reflejar arregla unos y
+    estropea otros. E/Z no cambia nunca al reflejar.
+    """
+    reflected = deepcopy(graph)
+    for atom_id, (_x, y) in reflected_component_positions(graph, component).items():
+        reflected.atoms[atom_id].y = y
+    return not any(
+        entry.get("kind") in {"cip", "derivation_error"}
+        for entry in contradictions_in_atoms(
+            reflected, contradictions_on_load(reflected), component
+        )
+    )
+
+
 def contradictions_on_load(graph: MolGraph) -> List[Dict[str, Any]]:
     """Compara los descriptores guardados con los derivados del dibujo al abrir.
 
@@ -886,7 +935,10 @@ def contradictions_on_load(graph: MolGraph) -> List[Dict[str, Any]]:
     contradictions: List[Dict[str, Any]] = []
     if not has_stereo_annotations(graph):
         return contradictions
-    cip, ez, error = derive_drawing_descriptors(graph)
+    try:
+        cip, ez, error = derive_drawing_descriptors(graph)
+    except Exception as exc:
+        cip, ez, error = {}, {}, f"drawing_derivation_failed:{exc}"
     if error:
         return [
             {
