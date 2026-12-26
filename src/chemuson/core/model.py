@@ -423,8 +423,22 @@ class Bond:
     flex_curve_2: Optional[float] = None
     # Orientación manual de la línea pi en dobles enlaces: None (auto), +1 o -1.
     pi_offset_sign: Optional[int] = None
+    # Doble enlace trazado por el usuario: su geometría declara E/Z. False en
+    # los importados o anteriores al campo, cuyas coordenadas no prueban nada.
+    ez_from_drawing: bool = False
     opacity: Optional[float] = None
     interaction_kind: Optional[str] = None
+
+
+def _settle_drawn_ez(bond: Bond) -> None:
+    """La marca sólo vale en un doble enlace liso; en otro caso no dice nada."""
+    if (
+        bond.order != 2
+        or bond.is_aromatic
+        or bond.style != BondStyle.PLAIN
+        or bond.stereo != BondStereo.NONE
+    ):
+        bond.ez_from_drawing = False
 
 
 @dataclass
@@ -657,6 +671,7 @@ class MolGraph:
         pi_offset_sign: Optional[int] = None,
         opacity: Optional[float] = None,
         interaction_kind: Optional[str] = None,
+        ez_from_drawing: bool = False,
     ) -> Bond:
         """Crea y registra un enlace entre dos átomos.
 
@@ -685,6 +700,8 @@ class MolGraph:
             opacity: Opacidad local del enlace o `None` para heredar del canvas.
             interaction_kind: Semántica opcional para enlaces de interacción
                 (`hydrogen_bond`, `pi_pi`, etc.).
+            ez_from_drawing: El usuario trazó el doble enlace: su geometría
+                declara E/Z.
 
         Returns:
             El enlace creado.
@@ -741,7 +758,9 @@ class MolGraph:
             pi_offset_sign=manual_pi,
             opacity=normalize_optional_opacity(opacity),
             interaction_kind=resolved_interaction_kind,
+            ez_from_drawing=bool(ez_from_drawing),
         )
+        _settle_drawn_ez(bond)
         self.bonds[bond_id] = bond
         return bond
 
@@ -929,6 +948,7 @@ class MolGraph:
         pi_offset_sign: Optional[int] | object = _PI_OFFSET_UNSET,
         opacity: Optional[float] | object = _OPACITY_UNSET,
         interaction_kind: Optional[str] | object = _INTERACTION_KIND_UNSET,
+        ez_from_drawing: Optional[bool] = None,
     ) -> Bond:
         """Actualiza propiedades de un enlace existente.
 
@@ -951,6 +971,7 @@ class MolGraph:
             pi_offset_sign: Orientación manual de línea pi (+1/-1), `None` limpia.
             opacity: Opacidad local del enlace; `None` hereda del canvas.
             interaction_kind: Semántica opcional para interacciones; `None` limpia.
+            ez_from_drawing: Nueva marca de doble enlace trazado por el usuario.
 
         Returns:
             El enlace actualizado.
@@ -1005,6 +1026,9 @@ class MolGraph:
             bond.flex_curve_2 = None
         if bond.style not in {BondStyle.INTERACTION, BondStyle.COORDINATION}:
             bond.interaction_kind = None
+        if ez_from_drawing is not None:
+            bond.ez_from_drawing = bool(ez_from_drawing)
+        _settle_drawn_ez(bond)
         return bond
 
     def update_bond_length(self, bond_id: int, length_px: Optional[float]) -> None:

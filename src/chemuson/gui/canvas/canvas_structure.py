@@ -1120,6 +1120,7 @@ class CanvasStructureMixin:
                     stereo_endo_exo=getattr(bond, "stereo_endo_exo", None),
                     stereo_helical=getattr(bond, "stereo_helical", None),
                     pi_offset_sign=getattr(bond, "pi_offset_sign", None),
+                    ez_from_drawing=bool(getattr(bond, "ez_from_drawing", False)),
                 )
                 self.undo_stack.push(cmd)
         finally:
@@ -1263,6 +1264,7 @@ class CanvasStructureMixin:
                     stereo_endo_exo=getattr(bond, "stereo_endo_exo", None),
                     stereo_helical=getattr(bond, "stereo_helical", None),
                     pi_offset_sign=getattr(bond, "pi_offset_sign", None),
+                    ez_from_drawing=bool(getattr(bond, "ez_from_drawing", False)),
                 )
                 self.undo_stack.push(cmd)
             if attach_to_atom_id is not None and attach_template_id is not None:

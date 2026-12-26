@@ -14,6 +14,12 @@ from copy import deepcopy
 from dataclasses import dataclass
 from typing import Dict, Iterable, Optional, Tuple
 
+from chemuson.chemio._rdkit_worker import (
+    apply_double_bond_stereo,
+    depict_with_wedges,
+    double_bond_labels,
+    mark_undefined_double_bonds,
+)
 from chemuson.core.model import ATOMIC_NUMBERS, Bond, BondStyle, BondStereo, MolGraph, bond_is_structural
 
 Chem = None
@@ -885,6 +891,7 @@ def _copy_bond_for_export(target: MolGraph, source_bond, a1_id: int, a2_id: int)
         flex_curve_1=getattr(source_bond, "flex_curve_1", None),
         flex_curve_2=getattr(source_bond, "flex_curve_2", None),
         pi_offset_sign=getattr(source_bond, "pi_offset_sign", None),
+        ez_from_drawing=bool(getattr(source_bond, "ez_from_drawing", False)),
         opacity=getattr(source_bond, "opacity", None),
     )
 
@@ -1061,69 +1068,25 @@ def _apply_graph_stereo_to_rdkit(Chem, mol, molgraph: MolGraph, id_map: Dict[int
         if not _select_saved_cip_tag(Chem, mol, rd_idx, expected):
             raise ValueError(f"Cannot preserve tetrahedral stereo descriptor {expected} for atom {atom.id}")
 
-    stereo_bonds = [
-        bond
-        for bond in molgraph.bonds.values()
-        if str(getattr(bond, "stereo_ez", None) or "").strip().upper()
-    ]
-    if stereo_bonds:
-        try:
-            from rdkit.Chem import rdCIPLabeler
-
-            # rdCIPLabeler exige valencias implícitas computadas. Un mol RWMol
-            # recién construido con cuñas y sin stereo_cip (p. ej. tras editar un
-            # centro adyacente a un doble enlace E/Z) llega aquí con
-            # d_implicitValence == -1 y AssignCIPLabels lanza una violación de
-            # pre-condición; refrescar la caché lo evita.
-            mol.UpdatePropertyCache(strict=False)
-            # Los grafos construidos con RWMol todavía no tienen estereo de
-            # doble enlace percibido; sin este paso los rangos CIP faltan y
-            # los sustituyentes parecen empatados artificialmente.
-            Chem.GetSymmSSSR(mol)
-            Chem.FindPotentialStereoBonds(mol)
-            rdCIPLabeler.AssignCIPLabels(mol)
-        except Exception as exc:
-            raise ValueError(f"Cannot rank E/Z substituents: {exc}") from exc
-
-    for source_bond in stereo_bonds:
-        expected = str(source_bond.stereo_ez).strip().upper()
-        if expected not in {"E", "Z"}:
+    targets: dict[int, str] = {}
+    drawn: set[int] = set()
+    for source_bond in molgraph.bonds.values():
+        expected = str(getattr(source_bond, "stereo_ez", None) or "").strip().upper()
+        from_drawing = bool(getattr(source_bond, "ez_from_drawing", False))
+        if not expected and not from_drawing:
+            continue
+        if expected and expected not in {"E", "Z"}:
             raise ValueError(f"Unsupported double-bond stereo descriptor: {expected}")
-        begin_idx = id_map[int(source_bond.a1_id)]
-        end_idx = id_map[int(source_bond.a2_id)]
-        rd_bond = mol.GetBondBetweenAtoms(begin_idx, end_idx)
+        rd_bond = mol.GetBondBetweenAtoms(id_map[int(source_bond.a1_id)], id_map[int(source_bond.a2_id)])
         if rd_bond is None or rd_bond.GetBondType() != Chem.BondType.DOUBLE:
+            if not expected:
+                continue
             raise ValueError(f"E/Z annotation does not identify a double bond: {source_bond.id}")
-
-        def _highest_priority_neighbor(atom_idx: int, other_idx: int) -> int:
-            candidates = [
-                neighbor
-                for neighbor in mol.GetAtomWithIdx(atom_idx).GetNeighbors()
-                if neighbor.GetIdx() != other_idx
-            ]
-            if not candidates:
-                raise ValueError(f"E/Z annotation has no explicit substituent at atom {atom_idx}")
-            ranked = sorted(
-                candidates,
-                key=lambda neighbor: int(neighbor.GetProp("_CIPRank"))
-                if neighbor.HasProp("_CIPRank")
-                else -1,
-                reverse=True,
-            )
-            if len(ranked) > 1 and (
-                not ranked[0].HasProp("_CIPRank")
-                or ranked[0].GetProp("_CIPRank") == ranked[1].GetProp("_CIPRank")
-            ):
-                raise ValueError(f"E/Z annotation has tied substituents at atom {atom_idx}")
-            return int(ranked[0].GetIdx())
-
-        first = _highest_priority_neighbor(begin_idx, end_idx)
-        second = _highest_priority_neighbor(end_idx, begin_idx)
-        rd_bond.SetStereoAtoms(first, second)
-        rd_bond.SetStereo(Chem.BondStereo.STEREOE if expected == "E" else Chem.BondStereo.STEREOZ)
-
-    if stereo_bonds:
-        Chem.SetDoubleBondNeighborDirections(mol)
+        if expected:
+            targets[rd_bond.GetIdx()] = expected
+        else:
+            drawn.add(rd_bond.GetIdx())
+    apply_double_bond_stereo(Chem, mol, targets, drawn)
     _assign_cip_labels(Chem, mol)
 
 
@@ -1226,6 +1189,13 @@ def molgraph_to_rdkit_with_map(molgraph: MolGraph):
             rw.GetAtomWithIdx(id_map[bond.a2_id]).SetIsAromatic(True)
         if rd_bond is not None:
             bond_dir = _rdkit_bond_dir_for_graph_bond(Chem, bond)
+            if bond_dir == Chem.BondDir.UNKNOWN:
+                rd_bond.SetProp("_ChemusonAmbiguousStereo", "ambiguous_bond_mark")
+                if bond_type != Chem.BondType.SINGLE:
+                    # UNKNOWN es la línea ondulada de un enlace sencillo. En uno
+                    # doble haría que el MOL saliera con el código «usar las
+                    # coordenadas» y el lector dedujera una E/Z inexistente.
+                    bond_dir = Chem.BondDir.NONE
             if bond_dir != Chem.BondDir.NONE:
                 rd_bond.SetBondDir(bond_dir)
             if getattr(bond, "stereo_axial", None):
@@ -1352,20 +1322,6 @@ def _graph_has_potential_double_bond_stereo(molgraph: MolGraph) -> bool:
     )
 
 
-def _mark_unassigned_double_bonds_unknown(Chem, mol) -> None:
-    """Evita que coordenadas de dibujo asignen E/Z a dobles no especificados."""
-    try:
-        potential = Chem.FindPotentialStereo(mol, flagPossible=True)
-    except Exception:
-        return
-    for stereo_info in potential:
-        if (
-            stereo_info.type == Chem.StereoType.Bond_Double
-            and stereo_info.specified == Chem.StereoSpecified.Unspecified
-        ):
-            mol.GetBondWithIdx(int(stereo_info.centeredOn)).SetStereo(Chem.BondStereo.STEREOANY)
-
-
 def molgraph_to_molfile(molgraph: MolGraph) -> str:
     """Genera un bloque MOL (V2000) desde una copia normalizada del grafo.
 
@@ -1382,7 +1338,7 @@ def molgraph_to_molfile(molgraph: MolGraph) -> str:
     if _rdkit_available():
         try:
             mol = molgraph_to_rdkit(export_graph)
-            _mark_unassigned_double_bonds_unknown(Chem, mol)
+            mark_undefined_double_bonds(Chem, mol)
             return Chem.MolToMolBlock(mol)
         except Exception as exc:
             if rdkit_only_stereo:
@@ -1620,6 +1576,9 @@ def _molfile_to_molgraph_fallback(molfile: str) -> MolGraph:
     counts_idx = _find_counts_line_index(lines)
     if counts_idx is None:
         raise ValueError("Mol inválido")
+    if "V3000" in lines[counts_idx]:
+        # Sus contadores V2000 son 0: leerlo como V2000 daría un dibujo vacío.
+        raise ValueError("El formato MOL V3000 no está soportado; guarde el archivo como V2000")
     counts = _parse_counts(lines[counts_idx])
     if counts is None:
         raise ValueError("Mol inválido")
@@ -1974,15 +1933,15 @@ def rdkit_to_molgraph(mol) -> MolGraph:
     mol = graph_mol
     generated_coordinates = mol.GetNumConformers() == 0
     if generated_coordinates:
-        AllChem.Compute2DCoords(mol)
+        # Una importación SMILES directa necesita cuñas para que el dibujo, y
+        # no una letra CIP antigua, determine la configuración.
+        depict_with_wedges(Chem, mol)
     conf = mol.GetConformer()
+    ez_labels: dict[int, str] = {}
     try:
-        if generated_coordinates:
-            # Una importación SMILES directa necesita cuñas para que el
-            # dibujo, y no una letra CIP antigua, determine la configuración.
-            Chem.WedgeMolBonds(mol, conf)
-            conf = mol.GetConformer()
         _assign_cip_labels(Chem, mol, from_bond_dirs=True)
+        ez_labels = double_bond_labels(Chem, mol)
+        mark_undefined_double_bonds(Chem, mol)
     except Exception:
         pass
 
@@ -2044,7 +2003,10 @@ def rdkit_to_molgraph(mol) -> MolGraph:
             elif bond_dir == Chem.BondDir.BEGINDASH:
                 style = BondStyle.HASHED
                 bond_stereo = BondStereo.DOWN
-            elif str(bond_dir).upper().endswith("UNKNOWN") or str(bond_dir).upper().endswith("EITHERDOUBLE"):
+            elif (
+                bond_dir in {Chem.BondDir.UNKNOWN, Chem.BondDir.EITHERDOUBLE}
+                or bond.GetStereo() == Chem.BondStereo.STEREOANY
+            ):
                 style = BondStyle.WAVY
                 bond_stereo = BondStereo.EITHER
         except Exception:
@@ -2058,17 +2020,7 @@ def rdkit_to_molgraph(mol) -> MolGraph:
             is_aromatic=bond.GetIsAromatic(),
             donor_atom_id=donor_atom_id,
         )
-        stereo = bond.GetStereo()
-        if stereo in {
-            Chem.BondStereo.STEREOE,
-            getattr(Chem.BondStereo, "STEREOTRANS", Chem.BondStereo.STEREOE),
-        }:
-            new_bond.stereo_ez = "E"
-        elif stereo in {
-            Chem.BondStereo.STEREOZ,
-            getattr(Chem.BondStereo, "STEREOCIS", Chem.BondStereo.STEREOZ),
-        }:
-            new_bond.stereo_ez = "Z"
+        new_bond.stereo_ez = ez_labels.get(bond.GetIdx())
         for prop_name, attr_name in (
             ("_ChemusonStereoAxial", "stereo_axial"),
             ("_ChemusonStereoEndoExo", "stereo_endo_exo"),
@@ -2458,22 +2410,28 @@ def _molgraph_to_molfile_fallback(molgraph: MolGraph) -> str:
 
     for bond in bonds:
         bond_type = 4 if bond.is_aromatic else max(1, min(3, bond.order))
-        stereo_code = {
-            BondStyle.WEDGE: 1,
-            BondStyle.HASHED: 6,
-            BondStyle.WAVY: 4,
-        }.get(bond.style, {
-            BondStereo.UP: 1,
-            BondStereo.DOWN: 6,
-            BondStereo.EITHER: 4,
-        }.get(
-            bond.stereo,
-            3
-            if bond.order == 2
+        potential_ez = (
+            bond.order == 2
             and degree.get(int(bond.a1_id), 0) >= 2
             and degree.get(int(bond.a2_id), 0) >= 2
-            else 0,
-        ))
+        )
+        if bond.order == 2 and (
+            bond.style == BondStyle.WAVY or bond.stereo == BondStereo.EITHER
+        ):
+            # El código 4 sólo existe para enlaces sencillos.
+            stereo_code = 3
+        elif potential_ez and bond.style == BondStyle.PLAIN and bond.stereo == BondStereo.NONE:
+            # 0: el lector usa las coordenadas, que son lo que se dibujó a mano.
+            stereo_code = 0 if bond.ez_from_drawing else 3
+        else:
+            stereo_code = {
+                BondStyle.WEDGE: 1,
+                BondStyle.HASHED: 6,
+                BondStyle.WAVY: 4,
+            }.get(
+                bond.style,
+                {BondStereo.UP: 1, BondStereo.DOWN: 6, BondStereo.EITHER: 4}.get(bond.stereo, 0),
+            )
         lines.append(
             f"{atom_index[bond.a1_id]:>3}{atom_index[bond.a2_id]:>3}{bond_type:>3}{stereo_code:>3}  0  0  0"
         )

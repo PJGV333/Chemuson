@@ -174,7 +174,7 @@ def drawing_stereo_metadata_isolated(
     return {
         "chiral_centers": response.get("chiral_centers", []),
         "double_bond_descriptors": response.get("double_bond_descriptors", []),
-        "cip_ranks": response.get("cip_ranks", []),
+        "double_bonds": response.get("double_bonds", []),
         "details": response.get("details", {}),
     }, None
 
@@ -649,6 +649,7 @@ def _graph_request_payload(
                 "stereo": str(getattr(getattr(bond, "stereo", None), "value", getattr(bond, "stereo", ""))),
                 "donor_atom_id": getattr(bond, "donor_atom_id", None),
                 "stereo_ez": getattr(bond, "stereo_ez", None),
+                "ez_from_drawing": bool(getattr(bond, "ez_from_drawing", False)),
                 "stereo_axial": getattr(bond, "stereo_axial", None),
                 "stereo_endo_exo": getattr(bond, "stereo_endo_exo", None),
                 "stereo_helical": getattr(bond, "stereo_helical", None),

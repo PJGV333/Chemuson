@@ -219,6 +219,7 @@ class CanvasBondDragMixin:
                     new_atom_pos=(p1.x(), p1.y()),
                     flex_curve_1=curve_1,
                     flex_curve_2=curve_2,
+                    ez_from_drawing=True,
                 )
                 self.undo_stack.push(cmd)
                 final_p1 = QPointF(p1)
@@ -254,6 +255,7 @@ class CanvasBondDragMixin:
                 new_atom_pos=(p1.x(), p1.y()),
                 flex_curve_1=curve_1,
                 flex_curve_2=curve_2,
+                ez_from_drawing=True,
             )
             self.undo_stack.push(cmd)
             final_p1 = QPointF(p1)
@@ -352,6 +354,7 @@ class CanvasBondDragMixin:
                     is_aromatic=is_aromatic,
                     new_atom_element=self.state.default_element,
                     new_atom_pos=(p1.x(), p1.y()),
+                    ez_from_drawing=True,
                 )
                 self.undo_stack.push(cmd)
                 if is_aromatic:
@@ -380,6 +383,7 @@ class CanvasBondDragMixin:
                     is_aromatic=is_aromatic,
                     new_atom_element=self.state.default_element,
                     new_atom_pos=(p1.x(), p1.y()),
+                    ez_from_drawing=True,
                 )
                 self.undo_stack.push(cmd)
                 if is_aromatic:

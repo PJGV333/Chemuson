@@ -103,6 +103,7 @@ class CanvasBondModelOpsMixin:
                 new_donor_atom_id=new_donor_atom_id,
                 new_flex_curve_1=new_flex_curve_1,
                 new_flex_curve_2=new_flex_curve_2,
+                ez_from_drawing=True,
             )
             self.undo_stack.push(cmd)
             if new_is_aromatic:
@@ -124,6 +125,7 @@ class CanvasBondModelOpsMixin:
             donor_atom_id=donor_atom_id,
             flex_curve_1=flex_curve_1,
             flex_curve_2=flex_curve_2,
+            ez_from_drawing=True,
         )
         self.undo_stack.push(cmd)
         if is_aromatic:
@@ -160,6 +162,7 @@ class CanvasBondModelOpsMixin:
             bond_id,
             new_order=new_order,
             new_is_aromatic=False,
+            ez_from_drawing=True,
         )
         self.undo_stack.push(cmd)
 
@@ -196,6 +199,7 @@ class CanvasBondModelOpsMixin:
             new_stereo=stereo,
             new_is_aromatic=is_aromatic,
             new_donor_atom_id=donor_atom_id,
+            ez_from_drawing=True,
         )
         self.undo_stack.push(cmd)
         if is_aromatic:
@@ -282,5 +286,6 @@ class CanvasBondModelOpsMixin:
             new_style=BondStyle.PLAIN,
             new_stereo=BondStereo.NONE,
             new_is_aromatic=False,
+            ez_from_drawing=True,
         )
         self.undo_stack.push(cmd)

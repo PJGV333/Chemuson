@@ -48,6 +48,7 @@ class AddBondCommand(QUndoCommand):
         stereo_endo_exo: Optional[str] = None,
         stereo_helical: Optional[str] = None,
         pi_offset_sign: Optional[int] = None,
+        ez_from_drawing: bool = False,
     ) -> None:
         """Inicializa el comando de adición de enlace.
 
@@ -71,6 +72,8 @@ class AddBondCommand(QUndoCommand):
             opacity: Opacidad local del enlace o `None` para heredar del canvas.
             new_atom_element: Elemento del átomo a crear si `a2_id` es `None`.
             new_atom_pos: Posición del átomo a crear.
+            ez_from_drawing: El usuario traza el enlace en el lienzo; si es
+                doble, su geometría declara E/Z.
         """
         super().__init__("Add bond")
         self._model = model
@@ -95,6 +98,7 @@ class AddBondCommand(QUndoCommand):
         self._stereo_endo_exo = stereo_endo_exo
         self._stereo_helical = stereo_helical
         self._pi_offset_sign = pi_offset_sign
+        self._ez_from_drawing = ez_from_drawing
         self._bond_id: Optional[int] = None
         resolved_new_atom = (
             _resolve_atom_label_spec(view, new_atom_element)
@@ -209,6 +213,7 @@ class AddBondCommand(QUndoCommand):
                 stereo_endo_exo=self._stereo_endo_exo,
                 stereo_helical=self._stereo_helical,
                 pi_offset_sign=self._pi_offset_sign,
+                ez_from_drawing=self._ez_from_drawing,
             )
             self._bond_id = bond.id
         else:
@@ -234,6 +239,7 @@ class AddBondCommand(QUndoCommand):
                 stereo_endo_exo=self._stereo_endo_exo,
                 stereo_helical=self._stereo_helical,
                 pi_offset_sign=self._pi_offset_sign,
+                ez_from_drawing=self._ez_from_drawing,
             )
         self._view.add_bond_item(bond)
         if self._demoted_explicit_atoms is None:
@@ -286,6 +292,7 @@ class ChangeBondCommand(QUndoCommand):
         new_donor_atom_id: Optional[int] | object = _DONOR_UNSET,
         new_flex_curve_1: Optional[float] | object = _FLEX_CURVE_UNSET,
         new_flex_curve_2: Optional[float] | object = _FLEX_CURVE_UNSET,
+        ez_from_drawing: bool = False,
     ) -> None:
         """Inicializa el comando de cambio de enlace.
 
@@ -300,6 +307,8 @@ class ChangeBondCommand(QUndoCommand):
             new_donor_atom_id: Nuevo átomo donador (si aplica).
             new_flex_curve_1: Curvatura normalizada de control 1 (estilo FLEX).
             new_flex_curve_2: Curvatura normalizada de control 2 (estilo FLEX).
+            ez_from_drawing: El usuario aplica el enlace en el lienzo; si queda
+                doble, su geometría declara E/Z.
         """
         super().__init__("Change bond")
         self._model = model
@@ -313,6 +322,8 @@ class ChangeBondCommand(QUndoCommand):
         self._old_donor_atom_id = getattr(bond, "donor_atom_id", None)
         self._old_flex_curve_1 = getattr(bond, "flex_curve_1", None)
         self._old_flex_curve_2 = getattr(bond, "flex_curve_2", None)
+        self._old_ez_from_drawing = bond.ez_from_drawing
+        self._new_ez_from_drawing = ez_from_drawing or bond.ez_from_drawing
         self._new_order = new_order if new_order is not None else bond.order
         self._new_style = new_style if new_style is not None else bond.style
         self._new_stereo = new_stereo if new_stereo is not None else bond.stereo
@@ -346,6 +357,7 @@ class ChangeBondCommand(QUndoCommand):
             donor_atom_id=self._new_donor_atom_id,
             flex_curve_1=self._new_flex_curve_1,
             flex_curve_2=self._new_flex_curve_2,
+            ez_from_drawing=self._new_ez_from_drawing,
         )
         self._view.update_bond_item(self._bond_id)
         refresher = getattr(self._view, "refresh_aromatic_circles", None)
@@ -364,6 +376,7 @@ class ChangeBondCommand(QUndoCommand):
             donor_atom_id=self._old_donor_atom_id,
             flex_curve_1=self._old_flex_curve_1,
             flex_curve_2=self._old_flex_curve_2,
+            ez_from_drawing=self._old_ez_from_drawing,
         )
         self._view.update_bond_item(self._bond_id)
         refresher = getattr(self._view, "refresh_aromatic_circles", None)

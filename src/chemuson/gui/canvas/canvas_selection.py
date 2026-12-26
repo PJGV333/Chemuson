@@ -499,6 +499,7 @@ class CanvasSelectionMixin:
                 flex_curve_1=getattr(bond, "flex_curve_1", None),
                 flex_curve_2=getattr(bond, "flex_curve_2", None),
                 pi_offset_sign=getattr(bond, "pi_offset_sign", None),
+                ez_from_drawing=bool(getattr(bond, "ez_from_drawing", False)),
                 opacity=self.effective_bond_opacity(bond),
             )
         return graph
@@ -596,6 +597,7 @@ class CanvasSelectionMixin:
                         "stereo_endo_exo": getattr(bond, "stereo_endo_exo", None),
                         "stereo_helical": getattr(bond, "stereo_helical", None),
                         "pi_offset_sign": getattr(bond, "pi_offset_sign", None),
+                        "ez_from_drawing": bool(getattr(bond, "ez_from_drawing", False)),
                         "is_aromatic": bond.is_aromatic,
                         "display_order": bond.display_order,
                         "is_query": bond.is_query,
@@ -929,6 +931,7 @@ class CanvasSelectionMixin:
                     stereo_endo_exo=bond_d.get("stereo_endo_exo"),
                     stereo_helical=bond_d.get("stereo_helical"),
                     pi_offset_sign=bond_d.get("pi_offset_sign"),
+                    ez_from_drawing=bond_d.get("ez_from_drawing") is True,
                 )
                 if has_undo_items:
                     self.undo_stack.push(cmd)

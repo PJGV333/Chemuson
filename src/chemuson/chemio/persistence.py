@@ -157,6 +157,8 @@ class PersistenceManager:
                 "flex_curve_2": getattr(bond, "flex_curve_2", None),
                 "pi_offset_sign": getattr(bond, "pi_offset_sign", None),
                 "opacity": getattr(bond, "opacity", None),
+                # Clave opcional: ausente equivale a no declarado.
+                **({"ez_from_drawing": True} if getattr(bond, "ez_from_drawing", False) else {}),
             })
             
         # 2. Serializar elementos del canvas (flechas, brackets, texto)
@@ -310,6 +312,7 @@ class PersistenceManager:
                 flex_curve_1=bond_d.get("flex_curve_1"),
                 flex_curve_2=bond_d.get("flex_curve_2"),
                 pi_offset_sign=PersistenceManager._parse_pi_offset_sign(bond_d),
+                ez_from_drawing=bond_d.get("ez_from_drawing") is True,
                 opacity=bond_d.get("opacity"),
             )
             

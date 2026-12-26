@@ -154,6 +154,8 @@ def _build_mol_from_graph_payload(Chem, request: dict[str, Any]):
             stereo = str(bond_data.get("stereo", "") or "").lower()
             if style == "wavy" or stereo == "either":
                 rd_bond.SetProp("_ChemusonAmbiguousStereo", "ambiguous_bond_mark")
+                if bond_type == Chem.BondType.SINGLE:
+                    rd_bond.SetBondDir(Chem.BondDir.UNKNOWN)
             elif stereo == "up" or (stereo in {"", "none"} and style == "wedge"):
                 rd_bond.SetBondDir(Chem.BondDir.BEGINWEDGE)
             elif stereo == "down" or (stereo in {"", "none"} and style == "hashed"):
@@ -235,6 +237,230 @@ def _select_saved_cip_tag(Chem, mol, rd_idx: int, expected: str) -> bool:
     return False
 
 
+# Umbral para considerar que un sustituyente está sobre el eje del doble enlace.
+_COLLINEAR_SINE = 0.035
+# Criterio operativo de RDKit: por debajo no percibe E/Z en dobles de anillo.
+MIN_EZ_RING = 8
+
+
+def _double_bond_ends(Chem, mol, bond):
+    """Sustituyentes dibujados de cada extremo, o `None` si no admite E/Z.
+
+    Sólo mira la constitución: orden, anillos, enlaces acumulados y número de
+    sustituyentes. Que los dos de un extremo sean distintos lo decide el CIP.
+    """
+    if bond.GetBondType() != Chem.BondType.DOUBLE or bond.GetIsAromatic():
+        return None
+    if any(len(ring) < MIN_EZ_RING for ring in _rings_through(mol, bond.GetIdx())):
+        return None
+    ends = []
+    for atom, other in (
+        (bond.GetBeginAtom(), bond.GetEndAtom()),
+        (bond.GetEndAtom(), bond.GetBeginAtom()),
+    ):
+        if atom.GetAtomicNum() not in {6, 7, 15, 33}:
+            return None
+        around = [item for item in atom.GetBonds() if item.GetIdx() != bond.GetIdx()]
+        if not 1 <= len(around) <= 2 or any(
+            item.GetBondType() in {Chem.BondType.DOUBLE, Chem.BondType.TRIPLE} for item in around
+        ):
+            return None
+        ends.append(sorted(item.GetOtherAtomIdx(atom.GetIdx()) for item in around))
+    return ends
+
+
+def _rings_through(mol, bond_idx: int):
+    return [ring for ring in mol.GetRingInfo().BondRings() if bond_idx in ring]
+
+
+def _cip_double_bond_labels(Chem, mol, configured: dict[int, tuple[int, int, bool]]) -> dict[int, str]:
+    """E/Z según `rdCIPLabeler` para `{enlace: (ref1, ref2, cis)}`.
+
+    La ausencia de etiqueta significa que los dos sustituyentes de un extremo
+    son equivalentes: no hay E/Z aunque el dibujo tenga geometría. Isótopos,
+    H explícitos y ramas que dependen de otros centros los resuelve el propio
+    algoritmo CIP; no se comparan IDs, órdenes ni rangos canónicos.
+    """
+    from rdkit.Chem import rdCIPLabeler
+
+    probe = Chem.Mol(mol)
+    for bond in probe.GetBonds():
+        if bond.GetBondType() != Chem.BondType.DOUBLE:
+            continue
+        bond.ClearProp("_CIPCode")
+        config = configured.get(bond.GetIdx())
+        if config is None:
+            bond.SetStereo(Chem.BondStereo.STEREONONE)
+            continue
+        bond.SetStereoAtoms(config[0], config[1])
+        bond.SetStereo(Chem.BondStereo.STEREOCIS if config[2] else Chem.BondStereo.STEREOTRANS)
+    rdCIPLabeler.AssignCIPLabels(probe)
+    labels = {}
+    for index in configured:
+        bond = probe.GetBondWithIdx(index)
+        label = bond.GetProp("_CIPCode").upper() if bond.HasProp("_CIPCode") else ""
+        if label in {"E", "Z"}:
+            labels[index] = label
+    return labels
+
+
+def _configurations_for_labels(
+    Chem, mol, targets: dict[int, str], fixed: dict[int, tuple[int, int, bool]]
+) -> tuple[dict[int, tuple[int, int, bool]], dict[int, str]]:
+    """Busca la geometría cis/trans que da cada etiqueta pedida.
+
+    Se repite porque la prioridad de un enlace puede depender de otro. Los
+    enlaces sin etiqueta posible quedan fuera del resultado.
+    """
+    configs = dict(fixed)
+    for index in targets:
+        ends = _double_bond_ends(Chem, mol, mol.GetBondWithIdx(index))
+        if ends is not None:
+            configs[index] = (ends[0][0], ends[1][0], True)
+    labels: dict[int, str] = {}
+    for _attempt in range(4):
+        labels = _cip_double_bond_labels(Chem, mol, configs)
+        wrong = [index for index, label in labels.items() if targets.get(index, label) != label]
+        if not wrong:
+            break
+        for index in wrong:
+            first, second, cis = configs[index]
+            configs[index] = (first, second, not cis)
+    return {index: configs[index] for index in labels}, labels
+
+
+def _drawn_configuration(mol, bond, ends) -> tuple[int, int, bool] | None:
+    """Lado de los sustituyentes en las coordenadas; `None` si es ambiguo."""
+    conformer = mol.GetConformer()
+    begin = conformer.GetAtomPosition(bond.GetBeginAtomIdx())
+    end = conformer.GetAtomPosition(bond.GetEndAtomIdx())
+    axis = (end.x - begin.x, end.y - begin.y)
+    axis_length = math.hypot(*axis)
+    if axis_length < 1e-9:
+        return None
+    sides = []
+    for origin, neighbors in zip((begin, end), ends):
+        signs = []
+        for index in neighbors:
+            point = conformer.GetAtomPosition(index)
+            vector = (point.x - origin.x, point.y - origin.y)
+            length = math.hypot(*vector)
+            if length < 1e-9:
+                return None
+            sine = (axis[0] * vector[1] - axis[1] * vector[0]) / (axis_length * length)
+            if abs(sine) < _COLLINEAR_SINE:
+                return None
+            signs.append(sine > 0)
+        if len(signs) == 2 and signs[0] == signs[1]:
+            return None
+        sides.append(signs[0])
+    return ends[0][0], ends[1][0], sides[0] == sides[1]
+
+
+def _marked_unspecified(Chem, bond) -> bool:
+    """¿Declara el dibujo que no se conoce la geometría de este doble enlace?"""
+    if bond.HasProp("_ChemusonAmbiguousStereo"):
+        return True
+    return any(
+        item.HasProp("_ChemusonAmbiguousStereo")
+        for atom in (bond.GetBeginAtom(), bond.GetEndAtom())
+        for item in atom.GetBonds()
+        if item.GetIdx() != bond.GetIdx()
+    )
+
+
+def _drawn_double_bonds(Chem, mol, only=None) -> dict[int, tuple[int, int, bool]]:
+    """Configuraciones que muestran las coordenadas, sin las marcadas como «?»."""
+    configured = {}
+    if mol.GetNumConformers() == 0:
+        return configured
+    for bond in mol.GetBonds():
+        if only is not None and bond.GetIdx() not in only:
+            continue
+        ends = _double_bond_ends(Chem, mol, bond)
+        if ends is None or _marked_unspecified(Chem, bond):
+            continue
+        config = _drawn_configuration(mol, bond, ends)
+        if config is not None:
+            configured[bond.GetIdx()] = config
+    return configured
+
+
+def _perceived_double_bonds(Chem, mol) -> dict[int, tuple[int, int, bool]]:
+    """Configuraciones que RDKit ya tiene asignadas en `mol`."""
+    cis = {Chem.BondStereo.STEREOZ, Chem.BondStereo.STEREOCIS}
+    trans = {Chem.BondStereo.STEREOE, Chem.BondStereo.STEREOTRANS}
+    configured = {}
+    for bond in mol.GetBonds():
+        stereo = bond.GetStereo()
+        references = list(bond.GetStereoAtoms())
+        if stereo not in cis | trans or len(references) != 2:
+            continue
+        if _double_bond_ends(Chem, mol, bond) is not None:
+            configured[bond.GetIdx()] = (references[0], references[1], stereo in cis)
+    return configured
+
+
+def _undefined_double_bonds(Chem, mol, configured) -> set[int]:
+    """Dobles enlaces que admiten E/Z y no la tienen definida en `mol`."""
+    candidates = {}
+    for bond in mol.GetBonds():
+        if bond.GetIdx() in configured:
+            continue
+        ends = _double_bond_ends(Chem, mol, bond)
+        if ends is not None:
+            candidates[bond.GetIdx()] = "Z"
+    if not candidates:
+        return set()
+    # Todos con la misma etiqueta: si se dejaran al azar, dos ramas iguales sin
+    # especificar parecerían distintas entre sí.
+    _configs, labels = _configurations_for_labels(Chem, mol, candidates, configured)
+    return set(labels) & set(candidates)
+
+
+def double_bond_labels(Chem, mol) -> dict[int, str]:
+    """E/Z CIP de los dobles enlaces que `mol` tiene configurados."""
+    configured = _perceived_double_bonds(Chem, mol)
+    return _cip_double_bond_labels(Chem, mol, configured) if configured else {}
+
+
+def mark_undefined_double_bonds(Chem, mol) -> None:
+    """Marca como «cualquiera» lo que admite E/Z y no está definido.
+
+    Sin la marca, un MOL deja que el lector deduzca E/Z de las coordenadas.
+    """
+    for index in _undefined_double_bonds(Chem, mol, _perceived_double_bonds(Chem, mol)):
+        bond = mol.GetBondWithIdx(index)
+        bond.SetStereo(Chem.BondStereo.STEREOANY)
+        bond.SetBondDir(Chem.BondDir.EITHERDOUBLE)
+
+
+def apply_double_bond_stereo(Chem, mol, targets: dict[int, str], drawn: set[int]) -> None:
+    """Fija E/Z desde las etiquetas guardadas y los enlaces dibujados a mano.
+
+    Una etiqueta en un doble enlace sin E/Z posible (extremos equivalentes,
+    anillo pequeño) no significa nada y se ignora.
+    """
+    for bond in mol.GetBonds():
+        if bond.GetBondType() == Chem.BondType.DOUBLE:
+            bond.SetStereo(Chem.BondStereo.STEREONONE)
+    if not targets and not drawn:
+        return
+    Chem.GetSymmSSSR(mol)
+    fixed = _drawn_double_bonds(Chem, mol, only=drawn - set(targets))
+    configs, labels = _configurations_for_labels(Chem, mol, targets, fixed)
+    failed = [index for index, label in targets.items() if labels.get(index, label) != label]
+    if failed:
+        raise ValueError(f"cannot_preserve_double_bond_descriptor:{failed}")
+    for index, (first, second, cis) in configs.items():
+        bond = mol.GetBondWithIdx(index)
+        bond.SetStereoAtoms(first, second)
+        bond.SetStereo(Chem.BondStereo.STEREOCIS if cis else Chem.BondStereo.STEREOTRANS)
+        bond.SetProp("_ChemusonStereoEZ", labels[index])
+    if configs:
+        Chem.SetDoubleBondNeighborDirections(mol)
+
+
 def _apply_graph_stereo(Chem, mol, request: dict[str, Any], id_map: dict[int, int]) -> None:
     """Conserva el dibujo y usa el CIP guardado sólo para centros sin cuña."""
     try:
@@ -260,65 +486,27 @@ def _apply_graph_stereo(Chem, mol, request: dict[str, Any], id_map: dict[int, in
         if not _select_saved_cip_tag(Chem, mol, rd_idx, expected):
             raise ValueError(f"cannot_preserve_tetrahedral_descriptor:{atom_id}:{expected}")
 
-    stereo_bonds = [
-        bond_data
-        for bond_data in request.get("bonds", [])
-        if str(bond_data.get("stereo_ez", "") or "").strip()
-    ]
-    if stereo_bonds:
-        from rdkit.Chem import rdCIPLabeler
-
-        # rdCIPLabeler exige valencias implícitas computadas; el mol RWMol
-        # recién construido con cuñas y sin stereo_cip (p. ej. tras editar un
-        # centro adyacente a un doble enlace E/Z) llega aquí con
-        # d_implicitValence == -1 y AssignCIPLabels lanza una violación de
-        # pre-condición. Misma corrección que la ruta directa de rdkit_io.py.
-        mol.UpdatePropertyCache(strict=False)
-        Chem.GetSymmSSSR(mol)
-        Chem.FindPotentialStereoBonds(mol)
-        rdCIPLabeler.AssignCIPLabels(mol)
-
-    for bond_data in stereo_bonds:
+    targets: dict[int, str] = {}
+    drawn: set[int] = set()
+    for bond_data in request.get("bonds", []):
         expected = str(bond_data.get("stereo_ez", "") or "").strip().upper()
-        if expected not in {"E", "Z"}:
+        from_drawing = bool(bond_data.get("ez_from_drawing"))
+        if not expected and not from_drawing:
+            continue
+        if expected and expected not in {"E", "Z"}:
             raise ValueError(f"unsupported_double_bond_descriptor:{expected}")
         a1_id = int(bond_data.get("a1_id"))
         a2_id = int(bond_data.get("a2_id"))
-        begin_idx = id_map[a1_id]
-        end_idx = id_map[a2_id]
-        rd_bond = mol.GetBondBetweenAtoms(begin_idx, end_idx)
+        rd_bond = mol.GetBondBetweenAtoms(id_map[a1_id], id_map[a2_id])
         if rd_bond is None or rd_bond.GetBondType() != Chem.BondType.DOUBLE:
+            if not expected:
+                continue
             raise ValueError(f"ez_annotation_not_double_bond:{a1_id}:{a2_id}")
-
-        def _highest_priority_neighbor(atom_idx: int, other_idx: int) -> int:
-            candidates = [
-                neighbor
-                for neighbor in mol.GetAtomWithIdx(atom_idx).GetNeighbors()
-                if neighbor.GetIdx() != other_idx
-            ]
-            if not candidates:
-                raise ValueError(f"ez_annotation_has_no_substituent:{atom_idx}")
-            ranked = sorted(
-                candidates,
-                key=lambda neighbor: int(neighbor.GetProp("_CIPRank"))
-                if neighbor.HasProp("_CIPRank")
-                else -1,
-                reverse=True,
-            )
-            if len(ranked) > 1 and (
-                not ranked[0].HasProp("_CIPRank")
-                or ranked[0].GetProp("_CIPRank") == ranked[1].GetProp("_CIPRank")
-            ):
-                raise ValueError(f"ez_annotation_has_tied_substituents:{atom_idx}")
-            return int(ranked[0].GetIdx())
-
-        first = _highest_priority_neighbor(begin_idx, end_idx)
-        second = _highest_priority_neighbor(end_idx, begin_idx)
-        rd_bond.SetStereoAtoms(first, second)
-        rd_bond.SetStereo(Chem.BondStereo.STEREOE if expected == "E" else Chem.BondStereo.STEREOZ)
-
-    if stereo_bonds:
-        Chem.SetDoubleBondNeighborDirections(mol)
+        if expected:
+            targets[rd_bond.GetIdx()] = expected
+        else:
+            drawn.add(rd_bond.GetIdx())
+    apply_double_bond_stereo(Chem, mol, targets, drawn)
     _assign_cip_labels(Chem, mol)
 
 
@@ -451,12 +639,9 @@ def _apply_documented_double_bond_stereo(
     Chem,
     mol,
 ) -> tuple[dict[str, str], str | None]:
-    """Installs E/Z tags with RDKit's high-priority substituent references."""
+    """Comprueba las E/Z que `_apply_graph_stereo` ya fijó en `mol`."""
     expected: dict[str, str] = {}
-    try:
-        potential_stereo = list(Chem.FindPotentialStereo(mol))
-    except Exception as exc:
-        return {}, f"unsupported_stereochemistry:double_bond_analysis:{exc}"
+    labels = double_bond_labels(Chem, mol)
     for bond in mol.GetBonds():
         if bond.HasProp("_ChemusonAmbiguousStereo"):
             bond_id = bond.GetProp("_ChemusonBondId") if bond.HasProp("_ChemusonBondId") else str(bond.GetIdx())
@@ -469,29 +654,11 @@ def _apply_documented_double_bond_stereo(
             return {}, f"unsupported_stereochemistry:invalid_double_bond_label:{bond_id or bond.GetIdx()}"
         if bond.GetBondType() != Chem.BondType.DOUBLE:
             return {}, f"unsupported_stereochemistry:ez_on_non_double_bond:{bond_id}"
-        stereo_info = next(
-            (
-                info
-                for info in potential_stereo
-                if int(info.centeredOn) == int(bond.GetIdx())
-                and info.type == Chem.StereoType.Bond_Double
-            ),
-            None,
-        )
-        controlling = list(stereo_info.controllingAtoms) if stereo_info is not None else []
-        if len(controlling) < 4:
-            return {}, f"unsupported_stereochemistry:ez_references_unavailable:{bond_id}"
-        first_ref, second_ref = int(controlling[0]), int(controlling[2])
-        atom_count = int(mol.GetNumAtoms())
-        if not (0 <= first_ref < atom_count and 0 <= second_ref < atom_count):
-            return {}, f"unsupported_stereochemistry:ez_references_unavailable:{bond_id}"
-        try:
-            bond.SetStereoAtoms(first_ref, second_ref)
-            bond.SetStereo(
-                Chem.BondStereo.STEREOE if target == "E" else Chem.BondStereo.STEREOZ
-            )
-        except Exception as exc:
-            return {}, f"unsupported_stereochemistry:ez_assignment:{bond_id}:{exc}"
+        if labels.get(bond.GetIdx(), target) != target:
+            return {}, f"unsupported_stereochemistry:ez_assignment:{bond_id}:{labels[bond.GetIdx()]}"
+        if bond.GetIdx() not in labels:
+            # La etiqueta guardada no corresponde a un doble enlace con E/Z.
+            continue
         expected[bond_id] = target
     return expected, None
 
@@ -705,8 +872,11 @@ def _validate_geometry_stereochemistry(
             )
             if magnitude <= 1e-12 or abs(dot) <= magnitude * 1e-6:
                 return f"stereochemistry_unverifiable:bond:{bond_id}"
-            actual = "Z" if dot > 0 else "E"
-            if actual != target:
+            # Las referencias no son siempre las de mayor prioridad CIP: se
+            # compara la geometría con la configuración cis/trans asignada.
+            cis = bond.GetStereo() in {Chem.BondStereo.STEREOZ, Chem.BondStereo.STEREOCIS}
+            if (dot > 0) != cis:
+                actual = "E" if target == "Z" else "Z"
                 return f"stereochemistry_inversion:bond:{bond_id}:{target}:{actual}"
     return None
 
@@ -733,20 +903,16 @@ def _stereo_descriptors_for_chain(Chem, mol, id_map: dict[int, int], chain: list
         loc = locant_by_atom[atom_id]
         descriptors.append((loc, f"{loc}{label}"))
 
+    ez_labels = double_bond_labels(Chem, mol)
     for bond in mol.GetBonds():
-        if bond.GetBondType() != Chem.BondType.DOUBLE:
-            continue
-        stereo = bond.GetStereo()
-        e_stereo = {Chem.BondStereo.STEREOE, getattr(Chem.BondStereo, "STEREOTRANS", Chem.BondStereo.STEREOE)}
-        z_stereo = {Chem.BondStereo.STEREOZ, getattr(Chem.BondStereo, "STEREOCIS", Chem.BondStereo.STEREOZ)}
-        if stereo not in e_stereo | z_stereo:
+        label = ez_labels.get(bond.GetIdx())
+        if label is None:
             continue
         a_atom = idx_to_atom.get(int(bond.GetBeginAtomIdx()))
         b_atom = idx_to_atom.get(int(bond.GetEndAtomIdx()))
         if a_atom not in locant_by_atom or b_atom not in locant_by_atom:
             continue
         loc = min(locant_by_atom[a_atom], locant_by_atom[b_atom])
-        label = "E" if stereo in e_stereo else "Z"
         descriptors.append((loc, f"{loc}{label}"))
 
     descriptors.sort(key=lambda item: (item[0], item[1]))
@@ -845,22 +1011,8 @@ def _collect_visual_stereo(Chem, mol) -> dict[str, Any]:
     centers = Chem.FindMolChiralCenters(mol, includeUnassigned=False, useLegacyImplementation=False)
     bonds: list[str] = []
     double_bond_descriptors: list[dict[str, Any]] = []
-    for bond in mol.GetBonds():
-        if bond.GetBondType() != Chem.BondType.DOUBLE:
-            continue
-        stereo = bond.GetStereo()
-        if stereo in {
-            Chem.BondStereo.STEREOE,
-            getattr(Chem.BondStereo, "STEREOTRANS", Chem.BondStereo.STEREOE),
-        }:
-            label = "E"
-        elif stereo in {
-            Chem.BondStereo.STEREOZ,
-            getattr(Chem.BondStereo, "STEREOCIS", Chem.BondStereo.STEREOZ),
-        }:
-            label = "Z"
-        else:
-            continue
+    for index, label in sorted(double_bond_labels(Chem, mol).items()):
+        bond = mol.GetBondWithIdx(index)
         bonds.append(label)
         double_bond_descriptors.append(
             {
@@ -899,7 +1051,7 @@ def _handle_text_mode(Chem, request: dict[str, Any]) -> dict[str, Any]:
 def drawing_details(Chem, mol) -> dict[str, Any]:
     """Lo que R/S y E/Z no cuentan del dibujo; sin modificar `mol`.
 
-    - `unspecified_centers`/`unspecified_bonds`: estereogénicos sin definir.
+    - `unspecified_centers`: centros estereogénicos sin definir.
     - `unlabeled_centers`: definidos por el dibujo, pero sin etiqueta R/S.
     - `fragments`: SMILES canónico de cada molécula, para saber si dos dibujos
       son el mismo compuesto. Se relee para que no dependa del orden atómico.
@@ -907,7 +1059,6 @@ def drawing_details(Chem, mol) -> dict[str, Any]:
     probe = Chem.Mol(mol)
     unspecified: list[int] = []
     unlabeled: list[int] = []
-    bonds: list[list[int]] = []
     for info in Chem.FindPotentialStereo(probe):
         missing = info.specified == Chem.StereoSpecified.Unspecified
         if info.type == Chem.StereoType.Atom_Tetrahedral:
@@ -915,9 +1066,6 @@ def drawing_details(Chem, mol) -> dict[str, Any]:
                 unspecified.append(int(info.centeredOn))
             elif not probe.GetAtomWithIdx(info.centeredOn).HasProp("_CIPCode"):
                 unlabeled.append(int(info.centeredOn))
-        elif info.type == Chem.StereoType.Bond_Double:
-            bond = probe.GetBondWithIdx(info.centeredOn)
-            bonds.append([int(bond.GetBeginAtomIdx()), int(bond.GetEndAtomIdx())])
     fragments = []
     indices = Chem.GetMolFrags(probe)
     for atoms, fragment in zip(indices, Chem.GetMolFrags(probe, asMols=True, sanitizeFrags=False)):
@@ -927,7 +1075,6 @@ def drawing_details(Chem, mol) -> dict[str, Any]:
     return {
         "unspecified_centers": unspecified,
         "unlabeled_centers": unlabeled,
-        "unspecified_bonds": bonds,
         "fragments": fragments,
     }
 
@@ -952,22 +1099,32 @@ def _handle_graph_stereo_extract_mode(Chem, request: dict[str, Any]) -> dict[str
     except Exception:
         # Complemento informativo: sin él, R/S y E/Z siguen siendo válidos.
         details = {}
-    # Rangos CIP para que stereo_sync derive E/Z geométricamente con la misma
-    # semántica que la ruta directa (prioridad de sustituyentes).
-    ranks: list[list[int]] = []
     try:
-        mol.UpdatePropertyCache(strict=False)
-        from rdkit.Chem import rdCIPLabeler
+        double_bonds = drawn_double_bond_descriptors(Chem, mol)
+    except Exception as exc:
+        return {"ok": False, "error": "double_bond_stereo_failed", "detail": str(exc)}
+    return {"ok": True, **collected, "double_bonds": double_bonds, "details": details}
 
-        Chem.GetSymmSSSR(mol)
-        Chem.FindPotentialStereoBonds(mol)
-        rdCIPLabeler.AssignCIPLabels(mol)
-        for atom in mol.GetAtoms():
-            if atom.HasProp("_CIPRank"):
-                ranks.append([int(atom.GetIdx()), int(atom.GetProp("_CIPRank"))])
-    except Exception:
-        ranks = []
-    return {"ok": True, **collected, "cip_ranks": ranks, "details": details}
+
+def drawn_double_bond_descriptors(Chem, mol) -> list[list[Any]]:
+    """`[átomo, átomo, "E"|"Z"|""]` de cada doble enlace que admite E/Z.
+
+    La etiqueta sale de las coordenadas; vacía si el dibujo no la determina o
+    declara que no se conoce. Un enlace ausente no es estereogénico.
+    """
+    configured = _drawn_double_bonds(Chem, mol)
+    labels = _cip_double_bond_labels(Chem, mol, configured) if configured else {}
+    configured = {index: configured[index] for index in labels}
+    for index in _undefined_double_bonds(Chem, mol, configured):
+        labels[index] = ""
+    return [
+        [
+            int(mol.GetBondWithIdx(index).GetBeginAtomIdx()),
+            int(mol.GetBondWithIdx(index).GetEndAtomIdx()),
+            label,
+        ]
+        for index, label in sorted(labels.items())
+    ]
 
 
 def _handle_to_molblock_mode(Chem, request: dict[str, Any]) -> dict[str, Any]:
@@ -984,11 +1141,9 @@ def _handle_to_molblock_mode(Chem, request: dict[str, Any]) -> dict[str, Any]:
         return {"ok": False, "error": "invalid_input"}
     try:
         if fmt != "molblock" and mol.GetNumConformers() == 0:
-            from rdkit.Chem import AllChem
-
-            AllChem.Compute2DCoords(mol)
+            depict_with_wedges(Chem, mol)
         if fmt != "molblock":
-            _assign_visual_stereo(Chem, mol)
+            mark_undefined_double_bonds(Chem, mol)
         molblock = Chem.MolToMolBlock(mol)
     except Exception as exc:
         return {"ok": False, "error": "molblock_failed", "detail": str(exc)}
@@ -1071,8 +1226,18 @@ def _assign_visual_stereo(Chem, mol) -> None:
     try:
         if mol.GetNumConformers() > 0:
             Chem.WedgeMolBonds(mol, mol.GetConformer())
+        mark_undefined_double_bonds(Chem, mol)
     except Exception:
         pass
+
+
+def depict_with_wedges(Chem, mol) -> None:
+    """Genera coordenadas y cuñas para la configuración de `mol`."""
+    from rdkit.Chem import AllChem
+
+    _assign_cip_labels(Chem, mol)
+    AllChem.Compute2DCoords(mol)
+    Chem.WedgeMolBonds(mol, mol.GetConformer())
 
 
 def _visual_stereo_metadata(Chem, mol) -> dict[str, Any]:
@@ -1091,32 +1256,22 @@ def _visual_stereo_metadata(Chem, mol) -> dict[str, Any]:
         for atom_idx, label in centers
         if str(label).strip()
     ]
-    stereo_bonds: list[dict[str, Any]] = []
-    double_bond_stereo: list[dict[str, Any]] = []
     try:
-        for bond in mol.GetBonds():
-            stereo = bond.GetStereo()
-            if stereo in {
-                Chem.BondStereo.STEREOE,
-                getattr(Chem.BondStereo, "STEREOTRANS", Chem.BondStereo.STEREOE),
-            }:
-                label = "E"
-            elif stereo in {
-                Chem.BondStereo.STEREOZ,
-                getattr(Chem.BondStereo, "STEREOCIS", Chem.BondStereo.STEREOZ),
-            }:
-                label = "Z"
-            else:
-                continue
-            double_bond_stereo.append(
-                {
-                    "begin_atom_index": int(bond.GetBeginAtomIdx()),
-                    "end_atom_index": int(bond.GetEndAtomIdx()),
-                    "stereo": label,
-                }
-            )
+        ez_labels = sorted(double_bond_labels(Chem, mol).items())
     except Exception:
-        double_bond_stereo = []
+        ez_labels = []
+    ends = [
+        (mol.GetBondWithIdx(index).GetBeginAtomIdx(), mol.GetBondWithIdx(index).GetEndAtomIdx(), label)
+        for index, label in ez_labels
+    ]
+    double_bond_stereo = [
+        {"begin_atom_index": int(begin), "end_atom_index": int(end), "stereo": label}
+        for begin, end, label in ends
+    ]
+    stereo_bonds = [
+        {"begin_atom_idx": int(begin), "end_atom_idx": int(end), "stereo": label}
+        for begin, end, label in ends
+    ]
     wedge_dirs = set()
     try:
         wedge_dirs = {Chem.BondDir.BEGINWEDGE, Chem.BondDir.BEGINDASH}
@@ -1127,28 +1282,6 @@ def _visual_stereo_metadata(Chem, mol) -> dict[str, Any]:
         try:
             if bond.GetBondDir() in wedge_dirs:
                 wedge_count += 1
-        except Exception:
-            pass
-        try:
-            stereo = bond.GetStereo()
-            if bond.GetBondType() == Chem.BondType.DOUBLE and stereo in {
-                Chem.BondStereo.STEREOE,
-                Chem.BondStereo.STEREOZ,
-                getattr(Chem.BondStereo, "STEREOTRANS", Chem.BondStereo.STEREOE),
-                getattr(Chem.BondStereo, "STEREOCIS", Chem.BondStereo.STEREOZ),
-            }:
-                stereo_bonds.append(
-                    {
-                        "begin_atom_idx": int(bond.GetBeginAtomIdx()),
-                        "end_atom_idx": int(bond.GetEndAtomIdx()),
-                        "stereo": "E"
-                        if stereo in {
-                            Chem.BondStereo.STEREOE,
-                            getattr(Chem.BondStereo, "STEREOTRANS", Chem.BondStereo.STEREOE),
-                        }
-                        else "Z",
-                    }
-                )
         except Exception:
             pass
     return {
@@ -1241,12 +1374,7 @@ def _handle_graph_to_molblock_mode(Chem, request: dict[str, Any]) -> dict[str, A
     if mol is None:
         return {"ok": False, "error": error or "invalid_graph"}
     try:
-        for stereo_info in Chem.FindPotentialStereo(mol, flagPossible=True):
-            if (
-                stereo_info.type == Chem.StereoType.Bond_Double
-                and stereo_info.specified == Chem.StereoSpecified.Unspecified
-            ):
-                mol.GetBondWithIdx(int(stereo_info.centeredOn)).SetStereo(Chem.BondStereo.STEREOANY)
+        mark_undefined_double_bonds(Chem, mol)
         return {"ok": True, "molblock": Chem.MolToMolBlock(mol)}
     except Exception as exc:
         return {"ok": False, "error": "molblock_failed", "detail": str(exc)}
@@ -1286,12 +1414,24 @@ def _handle_graph_to_inchi_mode(Chem, request: dict[str, Any]) -> dict[str, Any]
     if mol is None:
         return {"ok": False, "error": error or "invalid_graph"}
     try:
-        from rdkit.Chem.inchi import MolToInchi
-
-        inchi = MolToInchi(mol)
+        inchi = inchi_from_configuration(mol)
     except Exception as exc:
         return {"ok": False, "error": "inchi_failed", "detail": str(exc)}
     return {"ok": True, "inchi": inchi}
+
+
+def inchi_from_configuration(mol) -> str:
+    """InChI de la configuración ya percibida, sin reinterpretar el dibujo.
+
+    Con coordenadas, InChI vuelve a leer las cuñas con sus propios criterios y
+    puede declarar indefinido un centro que RDKit sí reconoce.
+    """
+    from rdkit import Chem
+    from rdkit.Chem.inchi import MolToInchi
+
+    configured = Chem.Mol(mol)
+    configured.RemoveAllConformers()
+    return MolToInchi(configured)
 
 
 def _handle_graph_descriptors_mode(Chem, request: dict[str, Any]) -> dict[str, Any]:

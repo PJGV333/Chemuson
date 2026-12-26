@@ -282,10 +282,32 @@ def chemical_graph_hash(graph: MolGraph) -> str:
             "B"
             f"{a1}-{a2}:{int(getattr(bond, 'order', 1) or 1)}:"
             f"{int(bool(getattr(bond, 'is_aromatic', False)))}:{style}:{stereo}:"
-            f"{getattr(bond, 'stereo_ez', None) or ''}:{getattr(bond, 'stereo_axial', None) or ''}:"
+            f"{getattr(bond, 'stereo_ez', None) or _drawn_sides(graph, bond)}:{getattr(bond, 'stereo_axial', None) or ''}:"
             f"{getattr(bond, 'stereo_endo_exo', None) or ''}:{getattr(bond, 'stereo_helical', None) or ''}"
         )
     return hashlib.sha256("|".join(parts).encode("utf-8")).hexdigest()
+
+
+def _drawn_sides(graph: MolGraph, bond) -> str:
+    """Lados dibujados de un doble enlace trazado a mano, para la caché.
+
+    Su E/Z no se guarda como etiqueta: depende de las coordenadas, que el resto
+    de la clave no incluye. Rotar o reflejar el dibujo no cambia el resultado.
+    """
+    if not getattr(bond, "ez_from_drawing", False):
+        return ""
+    begin, end = graph.atoms[bond.a1_id], graph.atoms[bond.a2_id]
+    sides: list[tuple[int, bool]] = []
+    for origin in (begin, end):
+        for item in sorted(graph.bonds.values(), key=lambda entry: entry.id):
+            if item.id == bond.id or origin.id not in (item.a1_id, item.a2_id):
+                continue
+            neighbor = graph.atoms[item.a2_id if item.a1_id == origin.id else item.a1_id]
+            cross = (end.x - begin.x) * (neighbor.y - origin.y) - (end.y - begin.y) * (
+                neighbor.x - origin.x
+            )
+            sides.append((int(neighbor.id), cross > 0))
+    return ",".join(f"{atom_id}{'=' if side == sides[0][1] else '!'}" for atom_id, side in sides)
 
 
 def _store_cache(cache_key: str, result: Conformer3DResult) -> None:

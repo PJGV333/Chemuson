@@ -500,6 +500,7 @@ class DeleteSelectionCommand(QUndoCommand):
                 flex_curve_1=getattr(bond, "flex_curve_1", None),
                 flex_curve_2=getattr(bond, "flex_curve_2", None),
                 pi_offset_sign=getattr(bond, "pi_offset_sign", None),
+                ez_from_drawing=bool(getattr(bond, "ez_from_drawing", False)),
                 opacity=getattr(bond, "opacity", None),
                 interaction_kind=getattr(bond, "interaction_kind", None),
             )

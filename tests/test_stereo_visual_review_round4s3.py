@@ -243,7 +243,10 @@ def test_r4s3_ring_size_limit_for_ez(size, expected) -> None:
     bonds = [
         graph.add_bond(ids[i], ids[(i + 1) % size], order=2 if i == 0 else 1) for i in range(size)
     ]
-    assert stereo_sync.double_bond_can_have_ez(graph, bonds[0]) is expected
+    details: dict = {}
+    _cip, _ez, error = stereo_sync.derive_drawing_descriptors(graph, details)
+    assert error == ""
+    assert (bonds[0].id in details["ez_applicable"]) is expected
 
 
 # --- Elegir ------------------------------------------------------------------
