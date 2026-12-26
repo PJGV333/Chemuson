@@ -160,3 +160,38 @@
   - `FC=CF` (`test_smiles_stereo_import`, directo), ambas versiones; ya en `94d13645`.
   - `test_artemisinin_smiles_does_not_invent_a_contradiction`, sólo con RDKit
     2026.09.1, ambos modos; comprobado en una copia de `9639e181` con el mismo error.
+
+## Ronda 4 — secciones 4a a 4e
+- Base: `6fd00776894ae8242048e676e84ac5b48eb2a34f`, árbol limpio. Python 3.14.10; RDKit
+  2026.03.6 (`chem/`), 2026.09.1 (`.venv/`) y 2026.09.3 (entorno temporal).
+- Suite completa (2026.03.6, aislado, un proceso por archivo): sólo fallan
+  `test_pyinstaller_spec_requires_and_collects_all_nine_templates` y
+  `test_duration_profile_is_pinned_to_the_timeout_baseline`.
+- Suites científicas, fallos previos: `FC=CF` (directo, las tres versiones);
+  artemisinina (2026.09.1 y 2026.09.3, ambos modos); morfina (2026.09.3, ambas rutas).
+- **4a**, fluoroeteno con un solo H explícito en el CH₂, igual en ambos modos:
+
+| Vía | ¿Aparece el E/Z falso? |
+|---|---|
+| Función geométrica y derivación del grafo | sí, `Z` |
+| Leer un MOL con H explícitos | no se anota al leer, pero la derivación da `Z` |
+| Exportar sin haber resuelto | no |
+| Resolver un documento antiguo | sí: guarda `Z` y exporta `[H]/C=C\F` |
+| InChI | no: InChI lo descarta |
+
+- **4b**, `FC=CF` en modo directo, etapa a etapa: SMILES, percepción, importación,
+  coordenadas, grafo, `.cmsn` y copia correctos; al reconstruir la molécula para exportar
+  se le ponía `BondDir.UNKNOWN`; el MOL salía con código 0; al releerlo daba E. SMILES
+  directo y la ruta aislada no fallaban.
+- **4e**: con RDKit fallando, invertir una cuña dejaba el descriptor anterior, sin aviso y
+  con el documento sellado como coherente.
+- Las pruebas nuevas sobre una copia de `6fd00776`:
+
+| Archivo | Directo | Aislado |
+|---|---|---|
+| `test_stereo_ez_eligibility_round4s4.py` (43 al medirlo) | 42 fallan | 42 fallan |
+| `test_stereo_transfer_and_recovery_round4s4.py` (55) | 28 fallan | 28 fallan |
+| `test_stereo_identity_matrix_round4s4.py` (77) | 25 fallan | 11 fallan |
+
+  En el primer archivo muchas fallan sólo porque usan datos que antes no existían; el
+  defecto se demuestra con la tabla de 4a.

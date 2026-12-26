@@ -116,3 +116,14 @@
 - [ ] Prueba manual en un escritorio real y con lector de pantalla.
 - [ ] Defectos del renderizador anotados en `design.md` (campaña de cuñas).
 - [ ] Suite completa y paquete frozen (cierre de campaña).
+
+## Ronda 4 — secciones 4a a 4e
+- [x] 4a: reproducir el E/Z falso y sus vías; decidir con `rdCIPLabeler`.
+- [x] 4b: causa de `FC=CF`, marca `ez_from_drawing`, códigos V2000/V3000 y cinco ciclos.
+- [x] 4c: artemisinina y morfina en tres versiones, con referencias independientes.
+- [x] 4d: avisos en todas las salidas químicas, limitados a lo transferido.
+- [x] 4e: molécula sin comprobar, reintento, deshacer/rehacer y reapertura.
+- [x] Matriz de conservación, rendimiento, suites y manifiesto CI (3.300 IDs, +176/−0).
+- [ ] Línea ondulada única en dobles enlaces sin especificar (campaña de cuñas).
+- [ ] Escritorio real, paquete frozen y lectura desde otros programas.
+- [ ] Bloqueo intermitente al destruir el `QThread` del asistente (ver `validation.md`).

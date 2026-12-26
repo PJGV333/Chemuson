@@ -405,9 +405,8 @@ La causa era usar una lista para dos preguntas distintas. Ahora:
 
 ### Límites
 - El aviso de contradicción conserva los números internos de átomo.
-- Si RDKit falla al recalcular tras una edición, el descriptor antiguo queda guardado
-  sin aviso inmediato; se detecta al abrir o exportar.
-- Copiar como MOL con Ctrl+C no avisa. Ya era así.
+- El fallo de RDKit tras una edición y el aviso de Ctrl+C se resuelven en las secciones
+  4d y 4e.
 
 ## Ronda 4 — sección 3: diálogo «Revisar estereoquímica»
 | Botón | Efecto en el documento |
@@ -430,8 +429,9 @@ La causa era usar una lista para dos preguntas distintas. Ahora:
   (definido, pero sin etiqueta) y `No calculado` (fallo). No hay filas «No aplicable»:
   lo que no es estereogénico no se lista.
 - No se propone ningún origen: el archivo no lo registra.
-- E/Z no se deriva en anillos de menos de ocho miembros, dobles enlaces acumulados ni
-  extremos de azufre o con más de dos sustituyentes. Las anotaciones de ese tipo que
+- E/Z no se deriva en anillos de menos de ocho miembros (criterio operativo de RDKit,
+  no una imposibilidad química: ver 4a), dobles enlaces acumulados ni extremos de
+  azufre o con más de dos sustituyentes. Las anotaciones de ese tipo que
   dejaron versiones intermedias no cuentan como contradicción.
 
 ### Límites
@@ -440,3 +440,104 @@ La causa era usar una lista para dos preguntas distintas. Ahora:
 - El tema del programa dibuja la casilla marcada sin símbolo, sólo rellena.
 - Si se importó la molécula y luego se editaron cuñas a mano, ninguna respuesta es
   segura. Lo explica el desplegable «¿Por qué aparece este aviso?».
+
+## Ronda 4 — sección 4a: qué dobles enlaces admiten E/Z
+- Decide `rdCIPLabeler`: se da al enlace una configuración de prueba y se etiqueta la
+  molécula entera. Si no hay etiqueta, los sustituyentes de un extremo son equivalentes y
+  E/Z no existe. Los isótopos (H/D, H/T, CH₃/CD₃) y los sustituyentes que sólo difieren
+  en R/S o E/Z salen bien en las tres versiones de RDKit comprobadas.
+- Antes hay un filtro estructural: doble enlace no aromático ni acumulado, extremos C, N, P
+  o As con uno o dos sustituyentes y anillos de ocho miembros o más.
+- **Ocho miembros es el criterio de RDKit**, que adoptamos para coincidir con él. El
+  *trans*-ciclohepteno existe como especie inestable: no representarlo es una limitación.
+- Casi colineal (seno menor que 0,035, unos 2°) es «sin geometría», no E ni Z.
+- `rdCIPLabeler` ordena los sustituyentes; el dibujo dice de qué lado está cada uno. Los
+  rangos canónicos (`_CIPRank`) ya no se usan para E/Z.
+
+## Ronda 4 — sección 4b: sin especificar sigue sin especificar
+Un doble enlace que admite E/Z está en uno de estos estados:
+
+| Estado | Cómo se guarda | Al exportar |
+|---|---|---|
+| Declarado por el origen | `stereo_ez` = E o Z | esa geometría |
+| Trazado por el usuario | `ez_from_drawing` | la que muestran las coordenadas |
+| Sin especificar | ninguno de los dos | sin especificar |
+| Contradictorio | `stereo_ez` distinto del dibujo | aviso |
+
+- `Bond.ez_from_drawing` es el metadato mínimo: las coordenadas de `FC=CF` siempre parecen
+  E o Z, y nada más permite saber si alguien lo quiso así. Sólo lo ponen las herramientas
+  manuales de enlace. Mover, girar, Clean 2D, importar o pegar no lo ponen; copiar, insertar
+  y deshacer lo conservan. Desaparece si el enlace deja de ser doble.
+- En `.cmsn` es una clave opcional que sólo se escribe si es cierta. La versión del formato
+  no cambia y las versiones anteriores la ignoran.
+- Documentos anteriores a la marca: sus alquenos trazados a mano se exportan sin
+  especificar. No se puede saber si se dibujaron o se importaron.
+- **Declarar la geometría de un alqueno importado:** aplicar de nuevo el doble enlace con
+  la herramienta o su atajo. Mover átomos no basta.
+
+### Códigos de los formatos
+| | Sin especificar | Geometría según coordenadas |
+|---|---|---|
+| MOL/SDF V2000, enlace doble | `sss` = 3 | `sss` = 0 |
+| MOL V3000, enlace doble | `CFG=2` | sin `CFG` |
+| SMILES | sin `/` ni `\` | con `/` y `\` |
+
+- En V2000, `sss` = 4 es «cualquiera» sólo para enlaces **simples**. Fuente: BIOVIA,
+  *CTFile Formats* 2026, tablas de enlace V2000 y V3000. La tabla V3000 dice «2 = either»
+  sin detallar enlaces dobles; que RDKit lo escriba así se comprobó ejecutándolo.
+- ChemUSON escribe V2000. V3000 se lee con RDKit; el lector interno, que lo convertía en un
+  dibujo vacío, ahora lo rechaza con un mensaje.
+- Un enlace simple ondulado junto al doble también significa «sin especificar».
+
+### Causa de `FC=CF`
+SMILES, percepción, grafo, `.cmsn` y copia eran correctos. La exportación directa marcaba el
+doble enlace con `BondDir.UNKNOWN`, que sólo vale para enlaces simples: RDKit escribía el
+código 0 y el lector deducía E de las coordenadas. Ahora usa `STEREOANY` y `EITHERDOUBLE`.
+
+## Ronda 4 — sección 4c: versiones de RDKit
+- **Artemisinina** (problema de representación). La configuración nunca cambió. En el
+  dibujo automático dos vecinos de un centro casi se superponen y la cuña puede resultar
+  ilegible, según la versión y el orden de los átomos. También ocurría en 2026.03.6 con el
+  SMILES de PubChem: el MOL perdía un centro. Ahora se relee cada dibujo generado y, si
+  falta un centro, se prueba CoordGen.
+- **Morfina** (lectura del dibujo por InChI). SMILES y MOL son correctos en las tres
+  versiones. Con 2026.09.3, InChI relee las cuñas por su cuenta y declara un centro
+  indefinido. ChemUSON calcula el InChI desde la configuración ya percibida, sin
+  coordenadas.
+- No hay código condicionado a la versión. Las referencias son de PubChem y ChEMBL.
+
+## Ronda 4 — sección 4d: transferencias químicas
+| Salida | Aviso |
+|---|---|
+| Exportar MOL, SMILES o CML; «Copiar como» | diálogo, uno por operación |
+| Ctrl+C | barra de estado, nunca un diálogo |
+| Nombre y análisis | barra de estado |
+| Imagen, SVG, PDF y copia interna | ninguno |
+| Vista 3D | la suya (secciones 2b y 3) |
+
+- `stereo_transfer_problems` reúne pendientes, contradicciones y fallos técnicos, y sólo
+  mira los átomos que salen del documento.
+- Ctrl+C conserva todos los formatos y la copia interna mantiene sus pendientes. Si no se
+  puede generar MOL, se dice que sólo sirve para ChemUSON y como imagen.
+
+## Ronda 4 — sección 4e: RDKit falla tras una edición
+- La molécula queda anotada como *editada sin comprobar*. El descriptor anterior se
+  conserva, pero no sella el documento ni aparece en el nombre, y las exportaciones avisan.
+- Se reintenta con la edición siguiente, en la misma derivación, y antes de exportar o
+  copiar. No hay temporizadores ni procesos adicionales.
+- No bloquea la edición: no es una decisión del usuario. Deshacer y rehacer restauran
+  también esta anotación.
+- Al reabrir un documento guardado en ese estado, una diferencia entre descriptor y dibujo
+  **se pregunta**; no se corrige sola, porque el archivo no demuestra su causa.
+
+### Límites de 4a a 4e
+- No se asigna E/Z con extremos de Si, Ge, B o S, ni a alquilidenos cuya geometría sólo
+  distingue un centro del anillo (4-metilciclohexilideno).
+- Un doble enlace sin especificar se dibuja como **una** línea ondulada y parece simple.
+  Es un defecto del renderizador, para la campaña de cuñas.
+- CML no transporta E/Z ni la marca. Sin RDKit, o con pseudoátomos, el SMILES interno no
+  incluye la geometría trazada.
+- La vista 3D rechaza alquenos sin especificar en lugar de elegir un isómero.
+- Otro programa que calcule InChI desde nuestro MOL de morfina puede obtener un centro
+  indefinido: depende de cómo lea las cuñas.
+- Los alquenos de plantillas quedan sin especificar salvo que se tracen a mano.

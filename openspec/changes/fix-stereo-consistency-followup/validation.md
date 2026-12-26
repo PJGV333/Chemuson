@@ -325,3 +325,83 @@ ilegibles; no se reexporta desde un `.cmsn` antiguo antes de resolver el origen.
   botón con foco, etiquetas ambiguas en anillos fusionados e isótopos sin rotular.
 - No ejecutado: suite completa `pytest -q` (política), paquete frozen, escritorio real,
   lector de pantalla y equipo de referencia i3-3220.
+
+## Ronda 4 — secciones 4a a 4e
+- SHA del código y las pruebas: `ec02633100de853dc9553f823f172c337b84d081`. Resultados locales, no de CI, con
+  `QT_QPA_PLATFORM=offscreen` y `XDG_CONFIG_HOME` temporal.
+
+| Suites científicas (55 archivos) | Directo | Aislado |
+|---|---|---|
+| RDKit 2026.03.6 | 878 pasan | 808 pasan, 70 omitidas |
+| RDKit 2026.09.1 | 878 pasan | 808 pasan, 70 omitidas |
+| RDKit 2026.09.3 | 878 pasan | 808 pasan, 70 omitidas |
+
+- Las 70 omitidas son casos exclusivos de la ruta directa. Ya no falla `FC=CF`, ni
+  artemisinina ni morfina.
+- Suite completa (2026.03.6, aislado, un proceso por archivo): 3.192 pasan, 84
+  omitidas y 2 fallan. Los dos fallos son los del baseline; ninguno nuevo. No es una única ejecución de `pytest -q`: no
+  detectaría interferencias entre archivos.
+- **Bloqueo intermitente, anterior a esta ronda:** `test_molecular_assistant_ui.py` (22
+  pruebas) se quedó bloqueado en esa ejecución y hubo que abortarlo. Al repetirlo aparte
+  pasó 18 de 18 veces. Tres de sus pruebas, repetidas con carga alta, se bloquean 4 de 100
+  veces con este código y 7 de 100 con `6fd00776`. Según la traza, el recolector de basura
+  destruye el `QThread` del asistente en el hilo principal y este espera a un hilo que
+  sigue activo; probablemente ese hilo necesita el GIL. Queda fuera de alcance.
+- `tests/architecture`, compileall, Ruff focal, `git diff --check` y
+  `openspec validate --strict`: PASS.
+- Manifiesto CI: 3.300 IDs (**+176/−0**), igual que el recolector.
+- Pruebas existentes cambiadas:
+  - `test_stereo_visual_review_round4s3.py`: la prueba del tamaño de anillo consulta el
+    nuevo resultado porque la función anterior ya no existe; mismos casos;
+  - `test_stereo_cip_round4.py`: su cálculo directo de InChI usa la función del producto.
+    Con RDKit 2026.09.3, el InChI leído del dibujo de morfina sigue dando un centro
+    indefinido (ver `design.md`).
+
+### Matriz de conservación
+Cada molécula se importa, se guarda y reabre, se copia y pega, y pasa por MOL, SDF y SMILES;
+el InChI resultante se compara con el esperado. Todas pasan en las tres versiones y en
+ambos modos (`test_stereo_identity_matrix_round4s4.py`).
+
+| Molécula | Configuración | Referencia |
+|---|---|---|
+| Ácido L-láctico, (R)-2-butanol | un centro | PubChem 107689, 84682 |
+| Ácidos meso- y D-tartárico | meso / quiral | PubChem 447315, 439655 |
+| L-mentol, colesterol | 3 y 8 centros | PubChem 16666, 5997 |
+| Esomeprazol | S estereogénico | PubChem 9568614 |
+| Morfina, artemisinina (dos escrituras) | 5 y 7 centros | PubChem 5288826, 68827; ChEMBL |
+| Fluoroeteno | no aplicable | PubChem 6339 |
+| 1,2-difluoroeteno sin especificar, E y Z | se conserva cada una | PubChem 14841, 5365501, 5462921 |
+| Ácidos maleico y fumárico | Z / E | PubChem 444266, 444972 |
+| 2-Buteno y estilbeno, E y Z | E / Z | PubChem 62695, 5287573, 638088, 5356785 |
+| 2-Buteno y estilbeno sin especificar | sin especificar | SMILES de partida |
+| Propeno, isobuteno | no aplicable | SMILES de partida |
+| 2,3-Diclorobutano (R,R) y meso | dos centros | SMILES de partida |
+| Fosfina quiral | P estereogénico | SMILES de partida |
+| R/S con E, y con E/Z sin especificar | mixta | SMILES de partida |
+| Dos alquenos: ambos E, uno o ninguno definido | mixta | SMILES de partida |
+| E definido y centro sin especificar | mixta | SMILES de partida |
+| Alquenos con D y T | E, Z o sin especificar | SMILES de partida |
+| Cicloocteno | sin especificar | SMILES de partida |
+
+- Ocho casos críticos dan cinco vueltas SMILES → CMSN → copia → MOL.
+- Invariantes comprobadas: traslación, giro, renumeración, orden de escritura, doble
+  reflexión, deshacer y rehacer, e H explícito ordinario.
+- «SMILES de partida» significa que no hay fuente externa: ambos lados usan RDKit y un error
+  propio de RDKit no se detectaría.
+
+### Rendimiento
+Mediana en ms de derivar la estereoquímica de una molécula, antes → después:
+
+| Molécula | Directo | Aislado |
+|---|---|---|
+| Ácido láctico | 0,3 → 0,3 | 81 → 80 |
+| Colesterol | 1,1 → 1,2 | 81 → 81 |
+| Polieno de cuatro alquenos | 0,4 → 0,6 | 78 → 82 |
+| Morfina | 0,9 → 1,0 | 80 → 83 |
+
+Hay una sola derivación por edición, también mientras se reintenta un fallo, y ninguna en
+las exportaciones de imagen comprobadas (PNG y SVG).
+
+### No comprobado
+- Escritorio real, paquete frozen, lector de pantalla y otros programas leyendo el
+  portapapeles o los MOL exportados.

@@ -60,3 +60,20 @@ mismo compuesto, lo indica.
 
 ChemUSON avisa además de cualquier molécula cuyo dibujo no coincida con la configuración
 guardada, aunque ya se hubiera revisado, y también al exportar SMILES.
+
+## Dobles enlaces: E, Z o sin especificar
+
+- Un alqueno importado sin geometría, como `FC=CF`, ya no se convierte en E o Z al
+  exportarlo a MOL o SDF.
+- Un alqueno que dibujas a mano conserva la geometría que trazaste. Para declarar la de uno
+  importado, vuelve a aplicarle el doble enlace.
+- Los alquenos dibujados a mano en documentos anteriores se exportan sin especificar hasta
+  que hagas lo mismo.
+- ChemUSON ya no asigna E/Z a dobles enlaces que no lo admiten, como el fluoroeteno con
+  hidrógenos explícitos.
+
+## Avisos al copiar y exportar
+
+Ctrl+C avisa en la barra de estado si la estereoquímica copiada no está comprobada, y CML
+avisa igual que los demás formatos. Los avisos se refieren sólo a lo que copias o exportas.
+Si ChemUSON no puede recalcular R/S o E/Z tras una edición, lo dice y lo vuelve a intentar.

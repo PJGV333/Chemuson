@@ -46,7 +46,8 @@ contradictorio.
 - Out of scope:
   - Revertir o duplicar la inversión de Y de `4dc68b58` (confirmada correcta)
   - Heurísticas de Clean2D, reglas de nomenclatura ChemName, formato `.cmsn` existente, CML
-  - E/Z en alquenos dibujados a mano sin anotación (se reporta, no se corrige)
+  - E/Z en alquenos dibujados a mano sin anotación: fuera de las rondas 1 a 3; la
+    sección 4b los trata con una marca de intención, sin anotar E/Z en el grafo
 
 ## Orden de implementación
 3 → 1 → 2 → 4, con prueba que falle antes de cada corrección y un commit local por punto.
@@ -97,3 +98,13 @@ contradictorio.
   de RDKit se confundía con «no hay problemas».
 - La pregunta sobre el origen usaba lenguaje técnico y vistas poco legibles. Se rediseña
   para que químicos y estudiantes comparen ambas estructuras antes de decidir.
+
+## Ronda 4 — secciones 4a a 4e
+- `H–CH=CH–F` (fluoroeteno) recibía E o Z si sus hidrógenos eran explícitos: el desempate
+  usaba rangos canónicos, que no son prioridades CIP.
+- `FC=CF`, sin geometría especificada, volvía de MOL o SDF como el isómero E.
+- El dibujo automático de artemisinina podía perder un centro al releerlo; con RDKit
+  2026.09.3, InChI hacía lo mismo con morfina.
+- Ctrl+C, CML y las exportaciones de una selección no avisaban, o avisaban de moléculas
+  que no se transferían.
+- Si RDKit fallaba tras una edición, el descriptor anterior pasaba por válido.

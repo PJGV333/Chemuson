@@ -12,6 +12,8 @@
   conservar su descriptor guardado (no pérdida silenciosa).
 - **SHALL:** Un dibujo hecho a mano sin CIP guardado y sin revisión de convención SHALL permanecer
   sin descriptores añadidos; después de una decisión explícita `keep` sí puede derivarse el CIP.
+  La geometría de un doble enlace trazado a mano SHALL conservarse como intención, sin
+  escribir `stereo_ez`.
 - **SHALL:** Trasladar o rotar toda la molécula SHALL preservar los descriptores.
 - **SHALL:** Undo y redo SHALL restaurar exactamente los descriptores previos.
 - **SHALL:** El mecanismo central SHALL NO lanzar el worker RDKit por cada movimiento de ratón.
@@ -241,8 +243,60 @@
 
 ### Requirement: E/Z sólo se deriva donde tiene significado
 - **SHALL:** El sistema SHALL NOT asignar E/Z a dobles enlaces de anillos de menos de
-  ocho miembros, incluidos los aromáticos.
+  ocho miembros, incluidos los aromáticos. Es el criterio operativo de RDKit, no una
+  imposibilidad química.
+- **SHALL:** El sistema SHALL NOT asignar E/Z si los dos sustituyentes de un extremo son
+  equivalentes según CIP. SHALL distinguir isótopos y SHALL NOT desempatar por
+  identificadores, orden ni rangos canónicos.
 
 #### Scenario: Resolver una molécula con anillo aromático
 - **WHEN** se conserva o refleja 1-feniletanol
 - **THEN** ningún enlace del anillo recibe E/Z.
+
+#### Scenario: Hidrógenos explícitos
+- **GIVEN** fluoroeteno con uno o más hidrógenos dibujados
+- **WHEN** se importa, resuelve, guarda o exporta
+- **THEN** no recibe E ni Z
+- **AND** con deuterio en lugar de uno de los hidrógenos del CH₂ sí puede recibirlo.
+
+### Requirement: Lo no especificado se conserva
+- **SHALL:** Un doble enlace sin geometría declarada SHALL seguir sin especificar tras
+  importar, exportar, guardar, copiar, mover, girar, limpiar o resolver el documento.
+- **SHALL:** Un doble enlace trazado por el usuario SHALL exportarse con la geometría dibujada.
+
+#### Scenario: Ida y vuelta de un alqueno sin especificar
+- **GIVEN** `FC=CF`
+- **WHEN** pasa cinco veces por SMILES, CMSN, copia y MOL
+- **THEN** su InChI es el del compuesto sin especificar.
+
+#### Scenario: Alqueno trazado
+- **WHEN** el usuario traza F–C=C–F en Z y exporta
+- **THEN** MOL, SDF, SMILES e InChI describen el isómero Z.
+
+### Requirement: El dibujo generado conserva los centros
+- **SHALL:** Un dibujo generado al importar SHALL releerse; si pierde un centro, SHALL
+  probarse otro método de dibujo.
+- **SHALL:** El InChI SHALL calcularse desde la configuración percibida.
+
+#### Scenario: Polianillos con puentes
+- **WHEN** se importan artemisinina o morfina y se exportan
+- **THEN** el InChI de cada ruta coincide con la referencia de PubChem.
+
+### Requirement: Los avisos corresponden a lo transferido
+- **SHALL:** Toda salida química SHALL avisar una vez si lo transferido tiene pendientes,
+  contradicciones o un fallo de comprobación, y SHALL NOT avisar por otras moléculas.
+- **SHALL:** Ctrl+C SHALL avisar sin abrir un diálogo.
+
+#### Scenario: Selección resuelta junto a otra pendiente
+- **WHEN** se copia o exporta sólo la molécula resuelta
+- **THEN** no hay aviso.
+
+### Requirement: Un fallo tras editar no valida el descriptor anterior
+- **SHALL:** Si el recálculo falla, el sistema SHALL conservar el descriptor, señalar la
+  molécula como no comprobada, no sellar el documento y reintentar después.
+- **SHALL:** Este estado SHALL NOT bloquear la edición y SHALL seguir a deshacer y rehacer.
+
+#### Scenario: Recuperación
+- **GIVEN** una cuña invertida mientras RDKit fallaba
+- **WHEN** RDKit responde y se edita o exporta
+- **THEN** el descriptor coincide con el dibujo y desaparece la señal.
