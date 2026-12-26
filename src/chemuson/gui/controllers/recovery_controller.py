@@ -24,13 +24,9 @@ from chemuson.chemio.persistence import PersistenceManager
 import chemuson.resilience.recovery as recovery_policy
 from chemuson.resilience.autosave import AutosaveManager
 from chemuson.gui.stereo_resolution import (
-    apply_stereo_convention_reviews,
-    apply_stereo_resolution,
-    present_stereo_convention_reviews,
     present_stereo_contradictions,
-    register_load_contradictions,
-    register_legacy_stereo_reviews,
-    unresolved_stereo_contradictions,
+    present_stereo_convention_reviews,
+    resolve_opened_document,
 )
 
 
@@ -52,17 +48,13 @@ class RecoveryController:
         window._apply_toolbar_defaults_to_canvas(canvas)
         try:
             contradictions = PersistenceManager.load_from_file(autosave_path, canvas)
-            register_load_contradictions(canvas, contradictions)
-            resolved = False
-            reviews = register_legacy_stereo_reviews(canvas)
-            if reviews:
-                choices = present_stereo_convention_reviews(window, canvas, reviews)
-                resolved = apply_stereo_convention_reviews(canvas, reviews, choices)
-            contradictions = unresolved_stereo_contradictions(canvas)
-            if contradictions:
-                register_load_contradictions(canvas, contradictions)
-                choice = present_stereo_contradictions(window, canvas, contradictions)
-                resolved = apply_stereo_resolution(canvas, contradictions, choice) or resolved
+            resolved = resolve_opened_document(
+                window,
+                canvas,
+                contradictions,
+                present_reviews=present_stereo_convention_reviews,
+                present_contradictions=present_stereo_contradictions,
+            )
             if not resolved:
                 # Con resolución el documento queda modificado (hay un comando
                 # deshacible pendiente).

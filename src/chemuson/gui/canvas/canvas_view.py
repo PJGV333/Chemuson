@@ -119,6 +119,9 @@ class ChemusonCanvas(
         self.stereo_pending_contradictions: list = []
         self.stereo_pending_reviews: list = []
         self.stereo_convention = stereo_sync.CURRENT_STEREO_CONVENTION
+        # Sólo al abrir un archivo sin marcador ni lista de pendientes.
+        self.stereo_needs_legacy_scan = False
+        self._stereo_join_request: set[int] = set()
         self._stereo_journal = StereoSyncJournal(
             self.model,
             protected_provider=self._protected_stereo_components,
@@ -129,6 +132,7 @@ class ChemusonCanvas(
             self._stereo_journal,
             document_state_provider=self._capture_stereo_document_state,
             document_state_restorer=self._restore_stereo_document_state,
+            pending_guard=self,
         )
         self.drawing_style: DrawingStyle = CHEMDOODLE_LIKE
         self._ring_centers: dict[int, QPointF] = {}
@@ -328,6 +332,7 @@ class ChemusonCanvas(
             affected_components,
             annotated_components,
             connected_components,
+            pending_atoms,
         )
 
         protected: set = set()
@@ -338,7 +343,10 @@ class ChemusonCanvas(
                 protected.update(affected_components(self.model, active))
                 if any(entry.get("kind") == "derivation_error" for entry in active):
                     # Nunca se pudo comparar el dibujo con lo guardado.
-                    protected.update(annotated_components(self.model))
+                    scope = pending_atoms(self.model, [], active)
+                    protected.update(
+                        item for item in annotated_components(self.model) if item & scope
+                    )
             except Exception:
                 pass
 
@@ -379,6 +387,109 @@ class ChemusonCanvas(
             if int(atom_id) not in known
         ]
         self.stereo_convention = None
+
+    # --- Decisiones pendientes por molécula ---------------------------------
+    # El historial llama a estos tres métodos alrededor de cada comando o macro.
+
+    def stereo_pending_state(self):
+        """Moléculas pendientes antes de editar; None si no hay ninguna."""
+        reviews = self.stereo_pending_reviews
+        atoms = stereo_sync.pending_atoms(
+            self.model, reviews, self.stereo_pending_contradictions
+        )
+        if not atoms:
+            return None
+        reviewed = stereo_sync.pending_atoms(self.model, reviews, [])
+        return (
+            stereo_sync.connected_components(self.model, atoms),
+            reviewed,
+            stereo_sync.drawn_wedges(self.model, reviewed),
+        )
+
+    def stereo_edit_conflict(self, state, *, keeps_configuration: bool = False) -> set:
+        """Átomos pendientes que la edición mezcló con dibujo de hoy.
+
+        Reflejar después la molécula estropearía lo que ya estaba bien: los
+        átomos ajenos que se le unieron o las cuñas dibujadas con la convención
+        actual. Voltear 180° conserva la configuración y no mezcla nada.
+        """
+        if state is None:
+            return set()
+        molecules, reviewed, wedges = state
+        conflict: set[int] = set()
+        for molecule in molecules:
+            kept = molecule & set(self.model.atoms)
+            if any(item - molecule for item in stereo_sync.connected_components(self.model, kept)):
+                conflict |= kept
+        if not keeps_configuration:
+            for a1, a2, *_look in stereo_sync.drawn_wedges(self.model, reviewed) - wedges:
+                conflict |= {a1, a2}
+        return conflict
+
+    def settle_stereo_pending(self) -> None:
+        """Adapta los pendientes a lo borrado, dividido o pegado."""
+        if not self.stereo_pending_reviews and not self.stereo_pending_contradictions:
+            return
+        self.stereo_pending_reviews = stereo_sync.reconcile_convention_reviews(
+            self.model, self.stereo_pending_reviews
+        )
+        self.stereo_pending_contradictions = stereo_sync.reconcile_contradictions(
+            self.model, self.stereo_pending_contradictions
+        )
+        pending = self.stereo_pending_reviews or self.stereo_pending_contradictions
+        self.stereo_convention = None if pending else stereo_sync.CURRENT_STEREO_CONVENTION
+
+    def request_stereo_decision(self, atom_ids) -> None:
+        """Pide resolver las moléculas cuya edición se acaba de revertir.
+
+        Se aplaza al bucle de eventos: el historial llama en mitad de un gesto
+        del ratón, antes de que la herramienta limpie su estado.
+        """
+        if not self._stereo_join_request:
+            QTimer.singleShot(0, self._ask_stereo_decision)
+        self._stereo_join_request |= set(atom_ids)
+
+    def _ask_stereo_decision(self) -> None:
+        from chemuson.gui.stereo_resolution import resolve_before_edit
+
+        atom_ids, self._stereo_join_request = self._stereo_join_request, set()
+        if self.bond_anchor_id is not None and self.bond_anchor_id not in self.model.atoms:
+            self._clear_bond_anchor()
+        resolve_before_edit(self.window(), self, atom_ids)
+
+    def has_pending_stereo(self, atom_ids) -> bool:
+        """¿Alguno de estos átomos pertenece a una molécula sin decidir?"""
+        return bool(
+            set(atom_ids)
+            & stereo_sync.pending_atoms(
+                self.model, self.stereo_pending_reviews, self.stereo_pending_contradictions
+            )
+        )
+
+    def _selection_stereo_pending(self, atom_ids, bonds) -> dict:
+        """Pendientes de la selección, para que la copia también lo esté."""
+        return stereo_sync.pending_for_copy(
+            self.model,
+            self.stereo_pending_reviews,
+            self.stereo_pending_contradictions,
+            atom_ids,
+            bonds,
+        )
+
+    def _register_pasted_stereo_pending(self, copied, id_map) -> None:
+        """Marca como pendiente la copia de una molécula pendiente."""
+        if not isinstance(copied, dict):
+            return
+        try:
+            reviews, entries = stereo_sync.pending_from_copy(self.model, copied, id_map)
+        except (KeyError, TypeError, ValueError):
+            return
+        if reviews or entries:
+            self.stereo_pending_reviews = [*self.stereo_pending_reviews, *reviews]
+            self.stereo_pending_contradictions = [
+                *self.stereo_pending_contradictions, *entries
+            ]
+            self.stereo_convention = None
 
     def _sync_stereo_descriptors(self) -> None:
         """Compatibilidad: el recálculo lo orquesta StereoSyncJournal.sync."""

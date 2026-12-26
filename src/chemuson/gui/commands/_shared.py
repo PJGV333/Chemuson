@@ -343,6 +343,9 @@ class StereoSyncUndoStack(QUndoStack):
       (restauración exacta, NO recálculo). `setIndex` requiere override
       explícito porque Qt lo resuelve en C++ sin pasar por los overrides
       Python de `undo`/`redo`.
+    - `pending_guard` (el lienzo): si la edición mezcla una molécula pendiente
+      de decisión con dibujo actual, se revierte y se retira del historial;
+      si no, los pendientes se ajustan antes de capturar el snapshot.
     - `clear`: reinicia el journal.
 
     Los comandos con `skip_stereo_sync` (p. ej.
@@ -358,8 +361,11 @@ class StereoSyncUndoStack(QUndoStack):
         *,
         document_state_provider: Optional[Callable[[], object]] = None,
         document_state_restorer: Optional[Callable[[object], None]] = None,
+        pending_guard=None,
     ) -> None:
         super().__init__(parent)
+        self._pending_guard = pending_guard
+        self._pending_before = None
         self._journal = journal
         self._document_state_provider = document_state_provider
         self._document_state_restorer = document_state_restorer
@@ -381,11 +387,8 @@ class StereoSyncUndoStack(QUndoStack):
         super().endMacro()
         self._macro_depth -= 1
         if self._macro_depth == 0 and self._journal is not None:
-            try:
-                self._journal.sync()
-            except Exception:
-                # La sincronización estereoquímica nunca rompe la edición.
-                pass
+            if not self._finish_edit():
+                return
             while len(self._snapshots) < self.index() + 1:
                 self._snapshots.append(self._capture())
 
@@ -397,14 +400,39 @@ class StereoSyncUndoStack(QUndoStack):
             super().push(command)
             return
         self._begin_edit(track=not skip)
+        keeps_configuration = getattr(command, "keeps_stereo_configuration", False)
         super().push(command)
         if self._journal is not None and not skip:
-            try:
-                self._journal.sync()
-            except Exception:
-                # La sincronización estereoquímica nunca rompe la edición.
-                pass
+            if not self._finish_edit(keeps_configuration=keeps_configuration):
+                return
         self._append_snapshot()
+
+    def _finish_edit(self, *, keeps_configuration: bool = False) -> bool:
+        """Sincroniza la estereoquímica tras editar; False si se revirtió."""
+        guard, before = self._pending_guard, self._pending_before
+        self._pending_before = None
+        if guard is not None and before is not None:
+            conflict = guard.stereo_edit_conflict(
+                before, keeps_configuration=keeps_configuration
+            )
+            if conflict:
+                self._journal.clear()
+                super().undo()
+                # Qt no ejecuta un comando obsoleto: sólo lo retira de la pila,
+                # así que no se podrá rehacer.
+                self.command(self.index()).setObsolete(True)
+                super().redo()
+                self._restore_at(self.index())
+                guard.request_stereo_decision(conflict)
+                return False
+        try:
+            self._journal.sync()
+        except Exception:
+            # La sincronización estereoquímica nunca rompe la edición.
+            pass
+        if guard is not None:
+            guard.settle_stereo_pending()
+        return True
 
     def _begin_edit(self, *, track: bool = True) -> None:
         """Trunca la rama rehacible y fija el estado previo a la edición."""
@@ -415,6 +443,8 @@ class StereoSyncUndoStack(QUndoStack):
                 self._journal.begin()
             except Exception:
                 self._journal.clear()
+            if self._pending_guard is not None:
+                self._pending_before = self._pending_guard.stereo_pending_state()
 
     def undo(self) -> None:
         self.capture_current()

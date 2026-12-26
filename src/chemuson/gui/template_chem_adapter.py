@@ -24,7 +24,15 @@ class TemplateChemAdapter:
         self._molfile_to_molgraph_fn = molfile_to_molgraph_fn
         self._smiles_to_molgraph_fn = smiles_to_molgraph_fn
 
-    def add_template_from_graph(self, repository, name: str, category: str, graph: MolGraph) -> dict:
+    def add_template_from_graph(
+        self,
+        repository,
+        name: str,
+        category: str,
+        graph: MolGraph,
+        *,
+        stereo_pending: bool = False,
+    ) -> dict:
         if not graph.atoms:
             raise ValueError("La plantilla está vacía")
         molblock = self._molgraph_to_molfile_fn(graph)
@@ -33,8 +41,10 @@ class TemplateChemAdapter:
             category,
             molblock,
             smiles=self._safe_smiles_fn(graph),
-            stereo_clean=True,
-            stereo_inherited=False,
+            # Copiar una molécula pendiente no resuelve su convención: la
+            # plantilla queda heredada y pasará por su propia revisión.
+            stereo_clean=not stereo_pending,
+            stereo_inherited=stereo_pending,
         )
 
     def graph_from_template(self, template: dict) -> MolGraph:

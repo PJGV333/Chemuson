@@ -196,9 +196,13 @@ class TemplateLibrary:
             stereo_inherited=stereo_inherited,
         )
 
-    def add_template_from_graph(self, name: str, category: str, graph: MolGraph) -> dict[str, Any]:
+    def add_template_from_graph(
+        self, name: str, category: str, graph: MolGraph, *, stereo_pending: bool = False
+    ) -> dict[str, Any]:
         """Agrega una plantilla a partir de un `MolGraph`."""
-        return self._chem_adapter.add_template_from_graph(self._repository, name, category, graph)
+        return self._chem_adapter.add_template_from_graph(
+            self._repository, name, category, graph, stereo_pending=stereo_pending
+        )
 
     def rename_template(self, template_id: str, new_name: str) -> str:
         """Renombra una plantilla existente."""

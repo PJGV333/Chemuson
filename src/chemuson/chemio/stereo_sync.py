@@ -338,6 +338,45 @@ def _filter_derived_for_component(graph, component, cip, ez, error):
     }
 
 
+def _with_review_options(graph: MolGraph, reviews: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Completa cada revisión con lo que indican el dibujo actual y el reflejado."""
+    if not reviews:
+        return []
+    current_cip, current_ez, current_error = derive_drawing_descriptors(graph)
+    result: List[Dict[str, Any]] = []
+    for review in reviews:
+        component = review["component"]
+        if review_is_inseparable(graph, component):
+            reflected_option = {"cip": {}, "ez": {}, "error": INSEPARABLE_REVIEW_ERROR}
+        else:
+            reflected = deepcopy(graph)
+            for atom_id, (_x, y) in reflected_component_positions(graph, component).items():
+                reflected.atoms[atom_id].y = y
+            reflected_option = _filter_derived_for_component(
+                reflected, component, *derive_drawing_descriptors(reflected)
+            )
+        result.append({
+            **review,
+            "current": _filter_derived_for_component(
+                graph, component, current_cip, current_ez, current_error
+            ),
+            "reflected": reflected_option,
+        })
+    return result
+
+
+def _convention_review(graph: MolGraph, component, wedge_atoms) -> Dict[str, Any]:
+    atom_ids = sorted(int(item) for item in component)
+    return {
+        "kind": "legacy_convention",
+        "id": f"component:{atom_ids[0]}",
+        "component": atom_ids,
+        "reason": "missing_stereo_convention",
+        # Centros con cuña heredada: si la pierden, la decisión sigue abierta.
+        "wedge_atoms": sorted(int(item) for item in wedge_atoms),
+    }
+
+
 def legacy_convention_reviews(graph: MolGraph) -> List[Dict[str, Any]]:
     """Revisiones necesarias cuando falta la convención de coordenadas.
 
@@ -345,26 +384,208 @@ def legacy_convention_reviews(graph: MolGraph) -> List[Dict[str, Any]]:
     opciones calculables (dibujo actual y Y reflejada) y el usuario decide.
     Los datos serializables guardan identificadores y resúmenes R/S/E/Z; las
     coordenadas reflejadas se recalculan al aplicar la elección.
+
+    Sólo sirve para archivos sin marcador ni lista de pendientes; con lista se
+    usa :func:`refresh_convention_reviews`.
     """
-    reviews: List[Dict[str, Any]] = []
-    for component in directional_stereo_components(graph):
-        atom_ids = sorted(int(item) for item in component)
-        current_cip, current_ez, current_error = derive_drawing_descriptors(graph)
-        reflected = deepcopy(graph)
-        if atom_ids:
-            centroid_y = sum(float(reflected.atoms[item].y) for item in atom_ids) / len(atom_ids)
-            for item in atom_ids:
-                reflected.atoms[item].y = 2.0 * centroid_y - float(reflected.atoms[item].y)
-        reflected_cip, reflected_ez, reflected_error = derive_drawing_descriptors(reflected)
-        reviews.append({
-            "kind": "legacy_convention",
-            "id": f"component:{atom_ids[0] if atom_ids else 0}",
-            "component": atom_ids,
-            "reason": "missing_stereo_convention",
-            "current": _filter_derived_for_component(graph, component, current_cip, current_ez, current_error),
-            "reflected": _filter_derived_for_component(reflected, component, reflected_cip, reflected_ez, reflected_error),
-        })
-    return reviews
+    owners = atoms_with_own_wedge(graph)
+    return _with_review_options(graph, [
+        _convention_review(graph, component, owners & component)
+        for component in directional_stereo_components(graph)
+    ])
+
+
+def refresh_convention_reviews(graph: MolGraph, reviews) -> List[Dict[str, Any]]:
+    """Revisiones pendientes al día, listas para mostrarse al usuario."""
+    return _with_review_options(graph, reconcile_convention_reviews(graph, reviews))
+
+
+INSEPARABLE_REVIEW_ERROR = (
+    "la molécula está unida a átomos con estereoquímica ya definida; "
+    "sepárala antes de reflejarla"
+)
+
+
+def review_is_inseparable(graph: MolGraph, component) -> bool:
+    """¿Reflejar `component` deformaría átomos enlazados que no están pendientes?"""
+    atom_ids = {int(item) for item in component}
+    return any(item - atom_ids for item in connected_components(graph, atom_ids))
+
+
+def _has_defined_stereo(graph: MolGraph, atom_ids) -> bool:
+    return any(
+        _bond_is_directional(bond) and (bond.a1_id in atom_ids or bond.a2_id in atom_ids)
+        for bond in graph.bonds.values()
+    ) or any(getattr(graph.atoms[item], "stereo_cip", None) for item in atom_ids)
+
+
+def reconcile_convention_reviews(graph: MolGraph, reviews) -> List[Dict[str, Any]]:
+    """Ajusta las revisiones pendientes a las moléculas que existen ahora.
+
+    - Átomos borrados: salen de la revisión; si no queda nada, desaparece.
+    - Molécula dividida: sigue pendiente cada fragmento con cuñas o con un
+      centro que las tenía; el resto no es ambiguo.
+    - Molécula ampliada por una versión intermedia: los átomos añadidos sin
+      estereoquímica se reflejan con ella; si la tienen, quedan fuera y la
+      revisión no es separable (:func:`review_is_inseparable`).
+    """
+    owners = atoms_with_own_wedge(graph)
+    listed_everywhere = {
+        int(item) for review in reviews for item in review.get("component", []) or []
+    }
+    assigned: set[int] = set()
+    result: List[Dict[str, Any]] = []
+    for review in reviews:
+        listed = {
+            int(item) for item in review.get("component", []) or []
+            if int(item) in graph.atoms
+        } - assigned
+        if not listed:
+            continue
+        saved_centers = review.get("wedge_atoms")
+        if saved_centers is None:
+            # Archivo de una versión que no guardaba los centros. Sin cuñas no
+            # se puede saber cuáles fueron: la decisión se conserva entera.
+            centers = (owners & listed) or listed
+        else:
+            centers = {int(item) for item in saved_centers} & listed
+        for connected in connected_components(graph, listed):
+            part = set(connected & listed)
+            outside = connected - listed
+            if (
+                outside
+                and not outside & listed_everywhere
+                and not _has_defined_stereo(graph, outside)
+            ):
+                part |= outside
+            part_centers = (centers | owners) & part
+            if not part_centers:
+                continue
+            assigned |= part
+            updated = _convention_review(graph, part, part_centers)
+            if updated["component"] == sorted(review.get("component", [])):
+                updated = {**review, **updated}
+            result.append(updated)
+    result.sort(key=lambda item: item["component"][0])
+    return result
+
+
+def _entry_atoms(graph: MolGraph, entry: Dict[str, Any]) -> set[int]:
+    """Átomos a los que se refiere una contradicción pendiente."""
+    if entry.get("kind") == "derivation_error":
+        atoms = entry.get("atoms")
+        if atoms is None:
+            # Versiones intermedias: el error se refería a todo el documento.
+            atoms = graph.atoms
+        return {int(item) for item in atoms if int(item) in graph.atoms}
+    if entry.get("id") is None:
+        return set()
+    if entry.get("kind") == "ez":
+        bond = graph.bonds.get(int(entry["id"]))
+        return set() if bond is None else {int(bond.a1_id), int(bond.a2_id)}
+    return {int(entry["id"])} & set(graph.atoms)
+
+
+def pending_atoms(graph: MolGraph, reviews, contradictions) -> set[int]:
+    """Átomos de todas las moléculas con alguna decisión estereoquímica abierta."""
+    atoms = {
+        int(item) for review in reviews for item in review.get("component", []) or []
+        if int(item) in graph.atoms
+    }
+    entries: set[int] = set()
+    for entry in contradictions:
+        entries |= _entry_atoms(graph, entry)
+    for component in connected_components(graph, entries):
+        atoms |= component
+    return atoms
+
+
+def contradictions_in_atoms(graph: MolGraph, entries, atom_ids) -> List[Dict[str, Any]]:
+    """Contradicciones que afectan a `atom_ids`; las demás no son de la lista."""
+    atom_ids = set(atom_ids)
+    result: List[Dict[str, Any]] = []
+    for entry in entries:
+        touched = _entry_atoms(graph, entry) & atom_ids
+        if not touched:
+            continue
+        if entry.get("kind") == "derivation_error":
+            entry = {**entry, "atoms": sorted(touched)}
+        result.append(entry)
+    return result
+
+
+def reconcile_contradictions(graph: MolGraph, entries) -> List[Dict[str, Any]]:
+    """Quita las contradicciones de átomos o enlaces que ya no existen."""
+    return [entry for entry in entries if _entry_atoms(graph, entry)]
+
+
+def drawn_wedges(graph: MolGraph, atom_ids) -> set[tuple]:
+    """Cuñas y rayados dibujados dentro de `atom_ids`, con su dirección."""
+    return {
+        (int(bond.a1_id), int(bond.a2_id),
+         getattr(bond.style, "value", bond.style), getattr(bond.stereo, "value", bond.stereo))
+        for bond in graph.bonds.values()
+        if _bond_is_directional(bond) and bond.a1_id in atom_ids and bond.a2_id in atom_ids
+    }
+
+
+def pending_for_copy(graph: MolGraph, reviews, contradictions, atom_ids, bonds) -> Dict[str, Any]:
+    """Decisiones pendientes que viajan con una copia de `atom_ids` y `bonds`."""
+    atom_ids = {int(item) for item in atom_ids}
+    pairs = {frozenset((int(bond.a1_id), int(bond.a2_id))) for bond in bonds}
+    copied_owners = {int(bond.a1_id) for bond in bonds if _bond_is_directional(bond)}
+    # Un centro que deja su cuña fuera de la copia no tiene nada que decidir.
+    without_wedge = atoms_with_own_wedge(graph) - copied_owners
+    copied_reviews = []
+    for review in reviews:
+        component = {int(item) for item in review.get("component", [])} & atom_ids
+        centers = {int(item) for item in review.get("wedge_atoms", [])} & component
+        centers = (centers - without_wedge) | (copied_owners & component)
+        if centers:
+            copied_reviews.append(
+                {"component": sorted(component), "wedge_atoms": sorted(centers)}
+            )
+    copied_entries = []
+    for entry in contradictions:
+        atoms = _entry_atoms(graph, entry)
+        if entry.get("kind") == "derivation_error":
+            atoms &= atom_ids
+        elif entry.get("kind") == "ez" and frozenset(atoms) not in pairs:
+            continue
+        if atoms and atoms <= atom_ids:
+            copied_entries.append({**entry, "atoms": sorted(atoms)})
+    return {"reviews": copied_reviews, "contradictions": copied_entries}
+
+
+def pending_from_copy(
+    graph: MolGraph, copied: Dict[str, Any], id_map: Dict[int, int]
+) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
+    """Traduce :func:`pending_for_copy` a los IDs de la copia pegada."""
+    reviews = []
+    for review in copied.get("reviews", []) or []:
+        component = [id_map[int(a)] for a in review["component"] if int(a) in id_map]
+        centers = [id_map[int(a)] for a in review["wedge_atoms"] if int(a) in id_map]
+        if component and centers:
+            reviews.append(_convention_review(graph, component, centers))
+    entries = []
+    for entry in copied.get("contradictions", []) or []:
+        atoms = [id_map[int(a)] for a in entry["atoms"] if int(a) in id_map]
+        if len(atoms) != len(entry["atoms"]):
+            continue
+        entry = {key: value for key, value in entry.items() if key != "atoms"}
+        if entry.get("kind") == "cip":
+            entry["id"] = atoms[0]
+        elif entry.get("kind") == "ez":
+            bond = graph.find_bond_between(*atoms)
+            if bond is None:
+                continue
+            entry["id"] = int(bond.id)
+        elif entry.get("kind") == "derivation_error":
+            entry["atoms"] = sorted(atoms)
+        else:
+            continue
+        entries.append(entry)
+    return reviews, entries
 
 
 def reflected_component_positions(graph: MolGraph, component) -> Dict[int, tuple[float, float]]:
@@ -674,6 +895,12 @@ def contradictions_on_load(graph: MolGraph) -> List[Dict[str, Any]]:
                 "saved": None,
                 "drawn": None,
                 "error": error,
+                # El fallo sólo deja pendientes las moléculas que tenía delante.
+                "atoms": sorted(
+                    atom_id
+                    for component in annotated_components(graph)
+                    for atom_id in component
+                ),
             }
         ]
     for atom in sorted(graph.atoms.values(), key=lambda item: item.id):

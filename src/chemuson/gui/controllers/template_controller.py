@@ -142,7 +142,10 @@ class TemplateController(QObject):
             if target is None:
                 return
             name, category = target
-            context.template_library.add_template_from_graph(name, category, graph_to_save)
+            pending = context.canvas.has_pending_stereo(graph_to_save.atoms)
+            context.template_library.add_template_from_graph(
+                name, category, graph_to_save, **({"stereo_pending": True} if pending else {})
+            )
             context.refresh_template_views()
             context.show_status(f"Plantilla guardada: {name} ({category})")
         except Exception as exc:

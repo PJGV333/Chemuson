@@ -753,6 +753,7 @@ class CanvasSelectionMixin:
             "images": images_payload,
             "wavy_items": wavy_payload,
             "plates": plates_payload,
+            "stereo_pending": self._selection_stereo_pending(atom_ids, bonds),
         }
 
     def _paste_selection_payload(self, payload: dict) -> None:
@@ -933,6 +934,9 @@ class CanvasSelectionMixin:
                     self.undo_stack.push(cmd)
                 else:
                     cmd.redo()
+
+            # Antes de cerrar el macro: así no se recalcula el CIP pendiente.
+            self._register_pasted_stereo_pending(payload.get("stereo_pending"), id_map)
 
             for arrow_d in arrows:
                 start = arrow_d.get("start", [0.0, 0.0])

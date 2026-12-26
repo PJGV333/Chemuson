@@ -737,6 +737,8 @@ class FlipSelectionCommand(QUndoCommand):
     `(QPointF, rotation)`.
     """
 
+    keeps_stereo_configuration = True
+
     def __init__(
         self,
         model: MolGraph,

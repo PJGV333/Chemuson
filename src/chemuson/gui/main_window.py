@@ -1998,7 +1998,11 @@ class ChemusonWindow(QMainWindow):
                 new_order=bond_order,
                 new_is_aromatic=is_aromatic,
             )
+        previous_index = canvas.undo_stack.index()
         canvas.undo_stack.push(command)
+        if canvas.undo_stack.index() == previous_index:
+            self.viewport3d_dock.set_status(self._PENDING_STEREO_STATUS)
+            return
         action = "añadido" if existing_bond is None else "actualizado"
         self.viewport3d_dock.set_status(
             f"Enlace {first_id}–{second_id} {action}; actualizando geometría 3D."
@@ -2006,6 +2010,10 @@ class ChemusonWindow(QMainWindow):
         if self.viewport3d_dock.live_mm_checkbox.isChecked():
             self._live_mm_fixed_atom_ids = ()
             self._live_mm_timer.start(100)
+
+    _PENDING_STEREO_STATUS = (
+        "Edición no aplicada: decide antes la estereoquímica pendiente de la molécula."
+    )
 
     def _on_viewport_derived_hydrogen_edit_requested(self, request: object) -> None:
         if not isinstance(request, (tuple, list)) or len(request) != 3:
@@ -2128,6 +2136,9 @@ class ChemusonWindow(QMainWindow):
             self.viewport3d_dock.set_status(f"No se pudo promover el H derivado: {exc}")
             return
         stack.endMacro()
+        if stack.index() == previous_index:
+            self.viewport3d_dock.set_status(self._PENDING_STEREO_STATUS)
+            return
         self._compchem_preview_coordset = None
         self._compchem_coordset = coordinates
         self._pending_3d_build_anchor_id = None
@@ -2324,6 +2335,9 @@ class ChemusonWindow(QMainWindow):
             self.viewport3d_dock.set_status(f"No se pudo construir el átomo: {exc}")
             return
         undo_stack.endMacro()
+        if undo_stack.index() == previous_index:
+            self.viewport3d_dock.set_status(self._PENDING_STEREO_STATUS)
+            return
         self._pending_3d_build_anchor_id = new_atom_id
         self.viewport3d_dock.set_status(f"Átomo {element} {new_atom_id} añadido en 3D.")
         if self.viewport3d_dock.live_mm_checkbox.isChecked():

@@ -199,7 +199,7 @@ class CanvasBondStateMixin:
             return
         step = (
             self._bond_environment_step(anchor_id)
-            if anchor_id is not None
+            if anchor_id is not None and anchor_id in self.model.atoms
             else math.radians(self._sp3_skeletal_angle_deg())
         )
         if step < math.pi:

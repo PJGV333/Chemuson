@@ -218,9 +218,14 @@ class PersistenceManager:
         if data.get("application") != "Chemuson":
             raise ValueError("Not a valid Chemuson file")
 
-        # La ausencia del marcador es ambigua, incluso si el documento fue
-        # guardado por una compilación intermedia de esta rama. Los pendientes
-        # serializados se restauran antes de detectar nuevas revisiones.
+        # La decisión es por molécula. Si el archivo trae una lista de
+        # pendientes, esa lista manda: lo que no está en ella ya se resolvió o
+        # se dibujó con la convención actual. Sólo un archivo sin marcador y
+        # sin lista es ambiguo entero.
+        has_pending_list = (
+            stereo_sync.STEREO_PENDING_KEY in data
+            or stereo_sync.STEREO_PENDING_CONTRADICTIONS_KEY in data
+        )
         pending_reviews = deepcopy(data.get(stereo_sync.STEREO_PENDING_KEY, []) or [])
         pending_contradictions = deepcopy(
             data.get(stereo_sync.STEREO_PENDING_CONTRADICTIONS_KEY, []) or []
@@ -322,6 +327,9 @@ class PersistenceManager:
         )
         document.stereo_pending_reviews = pending_reviews
         document.stereo_pending_contradictions = pending_contradictions
+        document.stereo_needs_legacy_scan = not has_pending_list and (
+            convention != stereo_sync.CURRENT_STEREO_CONVENTION
+        )
         
         # 3. Reconstrucción visual de moléculas en el lienzo
         document.rebuild_persistence_view()
@@ -329,6 +337,14 @@ class PersistenceManager:
         # 4. Verificación no destructiva de contradicciones CIP/E/Z heredadas
         # (documentos de beta.4 y anteriores: dibujo reflejado + CIP original).
         detected = stereo_sync.contradictions_on_load(document.model)
+        if has_pending_list:
+            detected = stereo_sync.contradictions_in_atoms(
+                document.model,
+                detected,
+                stereo_sync.pending_atoms(
+                    document.model, pending_reviews, pending_contradictions
+                ),
+            )
         if not pending_contradictions:
             document.stereo_pending_contradictions = list(detected)
             return detected
