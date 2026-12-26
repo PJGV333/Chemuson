@@ -185,12 +185,65 @@ def _build_mol_from_graph_payload(Chem, request: dict[str, Any]):
     return mol, id_map, ""
 
 
+def _assign_cip_labels(Chem, mol, *, from_bond_dirs: bool = False) -> None:
+    """Percibe la estereoquímica y etiqueta R/S con el algoritmo CIP actual."""
+    if from_bond_dirs:
+        try:
+            Chem.AssignChiralTypesFromBondDirs(mol, replaceExistingTags=True)
+        except Exception:
+            pass
+    mol.UpdatePropertyCache(strict=False)
+    Chem.GetSymmSSSR(mol)
+    Chem.AssignStereochemistry(mol, cleanIt=True, force=True)
+    Chem.FindPotentialStereoBonds(mol)
+    from rdkit.Chem import rdCIPLabeler
+
+    rdCIPLabeler.AssignCIPLabels(mol)
+
+
+def _directional_atom_indices(Chem, mol) -> set[int]:
+    """Índices tocados por cuñas o rayados visibles."""
+    directional: set[int] = set()
+    for bond in mol.GetBonds():
+        if bond.GetBondDir() in {Chem.BondDir.BEGINWEDGE, Chem.BondDir.BEGINDASH}:
+            directional.add(int(bond.GetBeginAtomIdx()))
+            directional.add(int(bond.GetEndAtomIdx()))
+    return directional
+
+
+def _cip_label_for_tag(Chem, mol, rd_idx: int, tag):
+    """Evalúa una etiqueta con el mismo algoritmo que genera `_CIPCode`."""
+    candidate = Chem.Mol(mol)
+    candidate.GetAtomWithIdx(int(rd_idx)).SetChiralTag(tag)
+    _assign_cip_labels(Chem, candidate)
+    atom = candidate.GetAtomWithIdx(int(rd_idx))
+    if not atom.HasProp("_CIPCode"):
+        return ""
+    return str(atom.GetProp("_CIPCode")).strip().upper()
+
+
+def _select_saved_cip_tag(Chem, mol, rd_idx: int, expected: str) -> bool:
+    """Usa un CIP guardado sólo cuando no hay una cuña que mande el dibujo."""
+    atom = mol.GetAtomWithIdx(int(rd_idx))
+    current = str(atom.GetProp("_CIPCode")).strip().upper() if atom.HasProp("_CIPCode") else ""
+    if current == expected:
+        return True
+    for tag in (Chem.ChiralType.CHI_TETRAHEDRAL_CW, Chem.ChiralType.CHI_TETRAHEDRAL_CCW):
+        if _cip_label_for_tag(Chem, mol, rd_idx, tag) == expected:
+            atom.SetChiralTag(tag)
+            _assign_cip_labels(Chem, mol)
+            return True
+    return False
+
+
 def _apply_graph_stereo(Chem, mol, request: dict[str, Any], id_map: dict[int, int]) -> None:
-    """Reconstruye sólo las asignaciones estéreo declaradas en el payload."""
+    """Conserva el dibujo y usa el CIP guardado sólo para centros sin cuña."""
     try:
         Chem.AssignChiralTypesFromBondDirs(mol, replaceExistingTags=True)
     except Exception:
         pass
+    _assign_cip_labels(Chem, mol)
+    directional = _directional_atom_indices(Chem, mol)
 
     for atom_data in request.get("atoms", []):
         expected = str(atom_data.get("stereo_cip", "") or "").strip().upper()
@@ -199,16 +252,12 @@ def _apply_graph_stereo(Chem, mol, request: dict[str, Any], id_map: dict[int, in
         if expected not in {"R", "S"}:
             raise ValueError(f"unsupported_tetrahedral_descriptor:{expected}")
         atom_id = int(atom_data.get("id"))
-        rd_atom = mol.GetAtomWithIdx(id_map[atom_id])
-        matched = False
-        for tag in (Chem.ChiralType.CHI_TETRAHEDRAL_CW, Chem.ChiralType.CHI_TETRAHEDRAL_CCW):
-            rd_atom.SetChiralTag(tag)
-            Chem.AssignStereochemistry(mol, cleanIt=True, force=True)
-            actual = rd_atom.GetProp("_CIPCode") if rd_atom.HasProp("_CIPCode") else ""
-            if actual == expected:
-                matched = True
-                break
-        if not matched:
+        rd_idx = id_map[atom_id]
+        if rd_idx in directional:
+            # AssignChiralTypesFromBondDirs ya fijó la quiralidad del dibujo;
+            # el CIP guardado no debe reemplazarla.
+            continue
+        if not _select_saved_cip_tag(Chem, mol, rd_idx, expected):
             raise ValueError(f"cannot_preserve_tetrahedral_descriptor:{atom_id}:{expected}")
 
     stereo_bonds = [
@@ -270,7 +319,7 @@ def _apply_graph_stereo(Chem, mol, request: dict[str, Any], id_map: dict[int, in
 
     if stereo_bonds:
         Chem.SetDoubleBondNeighborDirections(mol)
-    Chem.AssignStereochemistry(mol, cleanIt=True, force=True)
+    _assign_cip_labels(Chem, mol)
 
 
 def _infer_wedge_tags_from_2d(Chem, mol, wedge_participants: list[tuple[int, int]]) -> None:
@@ -299,7 +348,7 @@ def _infer_wedge_tags_from_2d(Chem, mol, wedge_participants: list[tuple[int, int
         parsed = Chem.MolFromMolBlock(molblock, sanitize=False, removeHs=False)
         if parsed is None:
             return
-        Chem.AssignStereochemistry(parsed, cleanIt=True, force=True)
+        _assign_cip_labels(Chem, parsed)
         participants = {idx for pair in wedge_participants for idx in pair}
         for rd_idx in participants:
             parsed_atom = parsed.GetAtomWithIdx(int(rd_idx))
@@ -309,7 +358,7 @@ def _infer_wedge_tags_from_2d(Chem, mol, wedge_participants: list[tuple[int, int
             if original_atom.HasProp("_ChemusonStereoCIP"):
                 continue
             original_atom.SetChiralTag(parsed_atom.GetChiralTag())
-        Chem.AssignStereochemistry(mol, cleanIt=True, force=True)
+        _assign_cip_labels(Chem, mol)
     except Exception:
         return
 
@@ -332,10 +381,10 @@ def _apply_documented_tetrahedral_stereo(
 
     _infer_wedge_tags_from_2d(Chem, mol, wedge_participants)
     try:
-        Chem.AssignChiralTypesFromBondDirs(mol, replaceExistingTags=True)
-        Chem.AssignStereochemistry(mol, cleanIt=True, force=True)
+        _assign_cip_labels(Chem, mol, from_bond_dirs=True)
     except Exception as exc:
         return {}, f"unsupported_stereochemistry:wedge_assignment:{exc}"
+    directional = _directional_atom_indices(Chem, mol)
 
     wedge_centers: set[int] = set()
     for first_idx, second_idx in wedge_participants:
@@ -372,7 +421,7 @@ def _apply_documented_tetrahedral_stereo(
         if requested and requested not in {"R", "S"}:
             return {}, f"unsupported_stereochemistry:cip:{atom_id}:{requested}"
         if requested:
-            if atom.GetChiralTag() == Chem.ChiralType.CHI_UNSPECIFIED:
+            if int(rd_idx) not in directional and atom.GetChiralTag() == Chem.ChiralType.CHI_UNSPECIFIED:
                 selected_tag = None
                 for tag in (
                     Chem.ChiralType.CHI_TETRAHEDRAL_CW,
@@ -380,7 +429,7 @@ def _apply_documented_tetrahedral_stereo(
                 ):
                     candidate = Chem.Mol(mol)
                     candidate.GetAtomWithIdx(int(rd_idx)).SetChiralTag(tag)
-                    Chem.AssignStereochemistry(candidate, cleanIt=True, force=True)
+                    _assign_cip_labels(Chem, candidate)
                     candidate_atom = candidate.GetAtomWithIdx(int(rd_idx))
                     if candidate_atom.HasProp("_CIPCode") and candidate_atom.GetProp("_CIPCode") == requested:
                         selected_tag = tag
@@ -388,7 +437,7 @@ def _apply_documented_tetrahedral_stereo(
                 if selected_tag is None:
                     return {}, f"unsupported_stereochemistry:unresolvable_cip:{atom_id}:{requested}"
                 atom.SetChiralTag(selected_tag)
-                Chem.AssignStereochemistry(mol, cleanIt=True, force=True)
+                _assign_cip_labels(Chem, mol)
             observed = atom.GetProp("_CIPCode") if atom.HasProp("_CIPCode") else ""
             if observed != requested:
                 return {}, f"stereochemistry_conflict:atom:{atom_id}:{requested}:{observed or 'unknown'}"
@@ -467,6 +516,7 @@ def _conformer_stereochemistry_diagnostics(
     bond_targets: dict[str, str],
 ) -> dict[str, Any]:
     """Records specified and unspecified potential stereo without assigning new identity."""
+    _assign_cip_labels(Chem, mol)
     id_by_index = {int(index): int(atom_id) for atom_id, index in id_map.items()}
     labels = {
         int(index): str(label)
@@ -552,6 +602,51 @@ def _rdkit_graph_state(Chem, mol, id_map: dict[int, int]) -> dict[str, Any]:
     }
 
 
+def _cip_from_3d_with_three_neighbors(Chem, mol, rd_idx: int) -> str:
+    """Percibe centros de tres vecinos cuyo par libre RDKit no puede etiquetar.
+
+    RDKit percibe S desde 3D, pero puede borrar el tag de P. El signo del
+    volumen con el orden de vecinos de RDKit conserva la convención CW/CCW;
+    si está invertido, se invierte el tag en una copia antes de etiquetar CIP.
+    """
+    atom = mol.GetAtomWithIdx(int(rd_idx))
+    tag = atom.GetChiralTag()
+    if tag not in {Chem.ChiralType.CHI_TETRAHEDRAL_CW, Chem.ChiralType.CHI_TETRAHEDRAL_CCW}:
+        return ""
+    neighbors = list(atom.GetNeighbors())
+    if len(neighbors) != 3 or mol.GetNumConformers() == 0:
+        return ""
+    conformer = mol.GetConformer()
+    center = conformer.GetAtomPosition(int(rd_idx))
+
+    def vector(atom_idx: int) -> tuple[float, float, float]:
+        point = conformer.GetAtomPosition(int(atom_idx))
+        return (float(point.x - center.x), float(point.y - center.y), float(point.z - center.z))
+
+    first, second, third = (vector(neighbor.GetIdx()) for neighbor in neighbors)
+    cross = (
+        second[1] * third[2] - second[2] * third[1],
+        second[2] * third[0] - second[0] * third[2],
+        second[0] * third[1] - second[1] * third[0],
+    )
+    volume = sum(first[index] * cross[index] for index in range(3))
+    if abs(volume) <= 1e-12:
+        return ""
+    expected_sign = -1.0 if tag == Chem.ChiralType.CHI_TETRAHEDRAL_CW else 1.0
+    candidate = Chem.Mol(mol)
+    if volume * expected_sign < 0:
+        candidate.GetAtomWithIdx(int(rd_idx)).SetChiralTag(
+            Chem.ChiralType.CHI_TETRAHEDRAL_CCW
+            if tag == Chem.ChiralType.CHI_TETRAHEDRAL_CW
+            else Chem.ChiralType.CHI_TETRAHEDRAL_CW
+        )
+    _assign_cip_labels(Chem, candidate, from_bond_dirs=False)
+    labeled = candidate.GetAtomWithIdx(int(rd_idx))
+    if not labeled.HasProp("_CIPCode"):
+        return ""
+    return str(labeled.GetProp("_CIPCode")).strip().upper()
+
+
 def _validate_geometry_stereochemistry(
     Chem,
     mol,
@@ -566,7 +661,7 @@ def _validate_geometry_stereochemistry(
     try:
         observed = Chem.Mol(mol)
         Chem.AssignStereochemistryFrom3D(observed, replaceExistingTags=True)
-        Chem.AssignStereochemistry(observed, cleanIt=True, force=True)
+        _assign_cip_labels(Chem, observed, from_bond_dirs=False)
     except Exception as exc:
         return f"stereochemistry_unverifiable:{exc}"
 
@@ -577,6 +672,8 @@ def _validate_geometry_stereochemistry(
             return f"stereochemistry_unverifiable:atom:{atom_id}"
         atom = observed.GetAtomWithIdx(int(rd_idx))
         actual = atom.GetProp("_CIPCode") if atom.HasProp("_CIPCode") else ""
+        if not actual:
+            actual = _cip_from_3d_with_three_neighbors(Chem, mol, int(rd_idx))
         if actual != target:
             return f"stereochemistry_inversion:atom:{atom_id}:{target}:{actual or 'unknown'}"
 
@@ -625,8 +722,7 @@ def _stereo_descriptors_for_chain(Chem, mol, id_map: dict[int, int], chain: list
     idx_to_atom = {rd_idx: atom_id for atom_id, rd_idx in id_map.items()}
     descriptors: list[tuple[int, str]] = []
 
-    Chem.AssignStereochemistry(mol, cleanIt=True, force=True)
-    Chem.FindPotentialStereoBonds(mol)
+    _assign_cip_labels(Chem, mol)
 
     centers = Chem.FindMolChiralCenters(
         mol,
@@ -750,8 +846,7 @@ def _advanced_stereo_descriptors_for_chain(
 
 def _collect_visual_stereo(Chem, mol) -> dict[str, Any]:
     """Recolecta centros CIP y descriptores E/Z derivados del mol recibido."""
-    Chem.AssignStereochemistry(mol, cleanIt=True, force=True)
-    Chem.FindPotentialStereoBonds(mol)
+    _assign_cip_labels(Chem, mol)
     centers = Chem.FindMolChiralCenters(mol, includeUnassigned=False, useLegacyImplementation=False)
     bonds: list[str] = []
     double_bond_descriptors: list[dict[str, Any]] = []
@@ -934,7 +1029,7 @@ def _depict_with_compute2d(Chem, mol) -> dict[str, Any]:
 
 def _assign_visual_stereo(Chem, mol) -> None:
     try:
-        Chem.AssignStereochemistry(mol, cleanIt=True, force=True)
+        _assign_cip_labels(Chem, mol)
     except Exception:
         pass
     try:
@@ -946,7 +1041,7 @@ def _assign_visual_stereo(Chem, mol) -> None:
 
 def _visual_stereo_metadata(Chem, mol) -> dict[str, Any]:
     try:
-        Chem.AssignStereochemistry(mol, cleanIt=True, force=True)
+        _assign_cip_labels(Chem, mol)
         centers = Chem.FindMolChiralCenters(mol, includeUnassigned=False, useLegacyImplementation=False)
     except Exception:
         centers = []

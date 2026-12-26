@@ -1830,8 +1830,9 @@ def _stereo_descriptors_for_linear(
         descriptors: list[tuple[int, str]] = []
         try:
             mol, id_map = molgraph_to_rdkit_with_map(view.graph)
-            Chem.AssignStereochemistry(mol, cleanIt=True, force=True)
-            Chem.FindPotentialStereoBonds(mol)
+            from chemuson.chemio import rdkit_io
+
+            rdkit_io._assign_cip_labels(Chem, mol)
             idx_to_atom = {rd_idx: atom_id for atom_id, rd_idx in id_map.items()}
 
             centers = Chem.FindMolChiralCenters(

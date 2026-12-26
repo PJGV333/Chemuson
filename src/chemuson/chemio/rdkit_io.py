@@ -788,12 +788,65 @@ def _rdkit_bond_dir_for_graph_bond(Chem, bond):
     return Chem.BondDir.NONE
 
 
+def _assign_cip_labels(Chem, mol, *, from_bond_dirs: bool = False) -> None:
+    """Percibe la estereoquímica y etiqueta R/S con el algoritmo CIP actual."""
+    if from_bond_dirs:
+        try:
+            Chem.AssignChiralTypesFromBondDirs(mol, replaceExistingTags=True)
+        except Exception:
+            pass
+    mol.UpdatePropertyCache(strict=False)
+    Chem.GetSymmSSSR(mol)
+    Chem.AssignStereochemistry(mol, cleanIt=True, force=True)
+    Chem.FindPotentialStereoBonds(mol)
+    from rdkit.Chem import rdCIPLabeler
+
+    rdCIPLabeler.AssignCIPLabels(mol)
+
+
+def _directional_atom_indices(Chem, mol) -> set[int]:
+    """Índices tocados por cuñas o rayados visibles."""
+    directional: set[int] = set()
+    for bond in mol.GetBonds():
+        if bond.GetBondDir() in {Chem.BondDir.BEGINWEDGE, Chem.BondDir.BEGINDASH}:
+            directional.add(int(bond.GetBeginAtomIdx()))
+            directional.add(int(bond.GetEndAtomIdx()))
+    return directional
+
+
+def _cip_label_for_tag(Chem, mol, rd_idx: int, tag):
+    """Evalúa una etiqueta con el mismo algoritmo que genera `_CIPCode`."""
+    candidate = Chem.Mol(mol)
+    candidate.GetAtomWithIdx(int(rd_idx)).SetChiralTag(tag)
+    _assign_cip_labels(Chem, candidate)
+    atom = candidate.GetAtomWithIdx(int(rd_idx))
+    if not atom.HasProp("_CIPCode"):
+        return ""
+    return str(atom.GetProp("_CIPCode")).strip().upper()
+
+
+def _select_saved_cip_tag(Chem, mol, rd_idx: int, expected: str) -> bool:
+    """Usa un CIP guardado sólo cuando no hay una cuña que mande el dibujo."""
+    atom = mol.GetAtomWithIdx(int(rd_idx))
+    current = str(atom.GetProp("_CIPCode")).strip().upper() if atom.HasProp("_CIPCode") else ""
+    if current == expected:
+        return True
+    for tag in (Chem.ChiralType.CHI_TETRAHEDRAL_CW, Chem.ChiralType.CHI_TETRAHEDRAL_CCW):
+        if _cip_label_for_tag(Chem, mol, rd_idx, tag) == expected:
+            atom.SetChiralTag(tag)
+            _assign_cip_labels(Chem, mol)
+            return True
+    return False
+
+
 def _apply_graph_stereo_to_rdkit(Chem, mol, molgraph: MolGraph, id_map: Dict[int, int]) -> None:
-    """Aplica únicamente anotaciones estereoquímicas explícitas del grafo."""
+    """Aplica el dibujo y, sólo sin cuña, el CIP guardado."""
     try:
         Chem.AssignChiralTypesFromBondDirs(mol, replaceExistingTags=True)
     except Exception:
         pass
+    _assign_cip_labels(Chem, mol)
+    directional = _directional_atom_indices(Chem, mol)
 
     for atom in sorted(molgraph.atoms.values(), key=lambda item: item.id):
         expected = str(getattr(atom, "stereo_cip", None) or "").strip().upper()
@@ -801,16 +854,12 @@ def _apply_graph_stereo_to_rdkit(Chem, mol, molgraph: MolGraph, id_map: Dict[int
             continue
         if expected not in {"R", "S"}:
             raise ValueError(f"Unsupported tetrahedral stereo descriptor: {expected}")
-        rd_atom = mol.GetAtomWithIdx(id_map[int(atom.id)])
-        matched = False
-        for tag in (Chem.ChiralType.CHI_TETRAHEDRAL_CW, Chem.ChiralType.CHI_TETRAHEDRAL_CCW):
-            rd_atom.SetChiralTag(tag)
-            Chem.AssignStereochemistry(mol, cleanIt=True, force=True)
-            actual = rd_atom.GetProp("_CIPCode") if rd_atom.HasProp("_CIPCode") else ""
-            if actual == expected:
-                matched = True
-                break
-        if not matched:
+        rd_idx = id_map[int(atom.id)]
+        if rd_idx in directional:
+            # Las cuñas y coordenadas ya determinaron la etiqueta. No la
+            # sobrescribir para hacerla coincidir con una letra CIP antigua.
+            continue
+        if not _select_saved_cip_tag(Chem, mol, rd_idx, expected):
             raise ValueError(f"Cannot preserve tetrahedral stereo descriptor {expected} for atom {atom.id}")
 
     stereo_bonds = [
@@ -876,7 +925,7 @@ def _apply_graph_stereo_to_rdkit(Chem, mol, molgraph: MolGraph, id_map: Dict[int
 
     if stereo_bonds:
         Chem.SetDoubleBondNeighborDirections(mol)
-    Chem.AssignStereochemistry(mol, cleanIt=True, force=True)
+    _assign_cip_labels(Chem, mol)
 
 
 def molgraph_to_rdkit_with_map(molgraph: MolGraph):
@@ -1699,14 +1748,29 @@ def rdkit_to_molgraph(mol) -> MolGraph:
     _require_rdkit()
     if mol is None:
         raise ValueError("Mol inválido")
+    # El parser MOL aislado exporta los sistemas aromáticos kekulizados. Hacer
+    # lo mismo en una copia evita que la conversión directa genere enlaces
+    # AROMATIC con orden 1 y pierda la representación de [nH].
+    graph_mol = Chem.Mol(mol)
     try:
-        Chem.AssignStereochemistry(mol, cleanIt=True, force=True)
-        Chem.FindPotentialStereoBonds(mol)
+        if any(bond.GetIsAromatic() for bond in graph_mol.GetBonds()):
+            Chem.Kekulize(graph_mol, clearAromaticFlags=True)
     except Exception:
-        pass
-    if mol.GetNumConformers() == 0:
+        graph_mol = Chem.Mol(mol)
+    mol = graph_mol
+    generated_coordinates = mol.GetNumConformers() == 0
+    if generated_coordinates:
         AllChem.Compute2DCoords(mol)
     conf = mol.GetConformer()
+    try:
+        if generated_coordinates:
+            # Una importación SMILES directa necesita cuñas para que el
+            # dibujo, y no una letra CIP antigua, determine la configuración.
+            Chem.WedgeMolBonds(mol, conf)
+            conf = mol.GetConformer()
+        _assign_cip_labels(Chem, mol, from_bond_dirs=True)
+    except Exception:
+        pass
 
     graph = MolGraph()
     idx_map: Dict[int, int] = {}

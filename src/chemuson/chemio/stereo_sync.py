@@ -85,19 +85,11 @@ def _derive_in_process(probe: MolGraph) -> Tuple[Dict[int, str], Dict[int, int],
         return {}, {}, "rdkit_unavailable_in_process"
     try:
         mol, id_map = rdkit_io.molgraph_to_rdkit_with_map(probe)
-        # rdCIPLabeler exige valencias implícitas computadas (misma lección que
-        # la trampa getNumImplicitHs de fix-mol-export-stereo-y-axis).
-        mol.UpdatePropertyCache(strict=False)
-        rdkit_io.Chem.AssignStereochemistry(mol, cleanIt=True, force=True)
+        # El helper calcula valencias, rangos y R/S con rdCIPLabeler; si no
+        # hay rangos, los demás descriptores siguen siendo derivables.
         try:
-            from rdkit.Chem import rdCIPLabeler
-
-            rdkit_io.Chem.GetSymmSSSR(mol)
-            rdkit_io.Chem.FindPotentialStereoBonds(mol)
-            rdCIPLabeler.AssignCIPLabels(mol)
+            rdkit_io._assign_cip_labels(rdkit_io.Chem, mol)
         except Exception:
-            # Sin rangos no se deriva E/Z en extremos con dos sustituyentes
-            # pesados; los demás casos siguen siendo derivables.
             pass
     except Exception as exc:
         return {}, {}, f"drawing_derivation_failed:{exc}"
