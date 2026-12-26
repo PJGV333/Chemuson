@@ -560,12 +560,22 @@ def apply_stereo_convention_reviews(canvas, reviews, choices) -> bool:
     return applied_any
 
 
-def warn_if_unresolved_stereo(parent, canvas) -> bool:
-    """Avisa (sin bloquear) antes de exportar datos químicos contradictorios."""
+def stereo_transfer_problems(canvas, atom_ids=None) -> List[str]:
+    """Motivos por los que no se garantiza la identidad de lo que se transfiere.
+
+    `atom_ids` son los átomos que salen del documento (None: todos). Lo que le
+    pase a otra molécula no es asunto de esta transferencia. No modifica nada
+    salvo reintentar una comprobación que había fallado.
+    """
     contradictions = unresolved_stereo_contradictions(canvas)
     reviews = list(getattr(canvas, "stereo_pending_reviews", []) or [])
-    if not contradictions and not reviews:
-        return False
+    if atom_ids is not None:
+        atom_ids = {int(item) for item in atom_ids}
+        contradictions = stereo_sync.contradictions_in_atoms(canvas.graph, contradictions, atom_ids)
+        reviews = [
+            review for review in reviews
+            if atom_ids & {int(item) for item in review.get("component", [])}
+        ]
     details = []
     if reviews:
         details.append(
@@ -574,9 +584,36 @@ def warn_if_unresolved_stereo(parent, canvas) -> bool:
         )
     if contradictions:
         details.append(_describe(contradictions))
+    return details
+
+
+def warn_if_unresolved_stereo(parent, canvas, atom_ids=None) -> bool:
+    """Avisa (sin bloquear) antes de exportar datos químicos contradictorios."""
+    details = stereo_transfer_problems(canvas, atom_ids)
+    if not details:
+        return False
     QMessageBox.warning(
         parent,
         "Estereoquímica sin resolver",
         "\n\n".join(details),
     )
     return True
+
+
+def stereo_copy_notice(canvas, atom_ids, *, included: bool) -> str:
+    """Mensaje no modal para Ctrl+C; vacío si no hay nada que advertir.
+
+    La copia interna conserva los pendientes y no necesita aviso; el problema
+    son los formatos que leerán otros programas.
+    """
+    if not included:
+        return (
+            "Copiado para ChemUSON y como imagen. No se pudo generar una estructura "
+            "química fiable para otros programas."
+        )
+    if stereo_transfer_problems(canvas, atom_ids):
+        return (
+            "Copiado. La estereoquímica de la selección no está comprobada: otros "
+            "programas pueden recibir un isómero distinto."
+        )
+    return ""

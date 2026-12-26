@@ -1307,6 +1307,7 @@ class CanvasSelectionMixin:
             and self._is_large_clipboard_structure(graph)
         )
         smiles = ""
+        notice = ""
         if graph is not None and graph.atoms and not large_structure_selection:
             try:
                 from chemuson.gui import canvas as canvas_api
@@ -1315,7 +1316,12 @@ class CanvasSelectionMixin:
                 smiles = canvas_api.molgraph_to_smiles(graph)
                 mime.setData(MIME_MDL_MOLFILE, molfile.encode("utf-8"))
             except Exception:
-                pass
+                smiles = ""
+            from chemuson.gui.stereo_resolution import stereo_copy_notice
+
+            notice = stereo_copy_notice(
+                self, graph.atoms, included=mime.hasFormat(MIME_MDL_MOLFILE)
+            )
         if only_text_selection:
             data = {
                 "text_items": [
@@ -1367,6 +1373,7 @@ class CanvasSelectionMixin:
                 mime.setData(MIME_SVG, svg_data)
 
         QApplication.clipboard().setMimeData(mime)
+        self._show_status_message(notice)
 
     def paste_from_clipboard(self) -> None:
         """Método auxiliar para paste from clipboard.

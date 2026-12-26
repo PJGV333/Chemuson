@@ -20,6 +20,9 @@ class ExportController:
                 filepath += ".cml"
             graph, _bbox = canvas._analysis_graph_and_bbox()
             target_graph = graph if graph is not None else canvas.graph
+            from chemuson.gui.stereo_resolution import warn_if_unresolved_stereo
+
+            warn_if_unresolved_stereo(window, canvas, target_graph.atoms)
             with open(filepath, "w", encoding="utf-8") as f:
                 f.write(molgraph_to_cml(target_graph))
             window.statusBar().showMessage(f"Exportado: {filepath}")

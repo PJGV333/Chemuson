@@ -398,7 +398,7 @@ class TemplateController(QObject):
             if not target_graph.atoms:
                 QMessageBox.warning(context.parent, "Aviso", "No hay estructura para exportar.")
                 return
-            warn_if_unresolved_stereo(context.parent, context.canvas)
+            warn_if_unresolved_stereo(context.parent, context.canvas, target_graph.atoms)
             self._start_smiles_export_job(context, target_graph)
         except Exception as exc:
             QMessageBox.critical(

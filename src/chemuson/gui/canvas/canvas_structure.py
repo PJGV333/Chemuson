@@ -3611,7 +3611,15 @@ class CanvasStructureMixin:
         worker.finished.connect(thread.quit)
         worker.finished.connect(worker.deleteLater)
         thread.finished.connect(thread.deleteLater)
-        self._show_status_message("Calculando análisis...")
+        from chemuson.gui.stereo_resolution import stereo_transfer_problems
+
+        if mode in {"name", "all", "iupac"} and stereo_transfer_problems(self, graph.atoms):
+            self._show_status_message(
+                "Calculando análisis... La estereoquímica no está comprobada: el nombre "
+                "y el SMILES pueden no corresponder al dibujo."
+            )
+        else:
+            self._show_status_message("Calculando análisis...")
         thread.start()
 
     @pyqtSlot(int, str, str)

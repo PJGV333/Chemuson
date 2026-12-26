@@ -136,6 +136,7 @@ modules:
   - tests/test_stereo_independent_contradictions_round4s2b.py
   - tests/test_stereo_visual_review_round4s3.py
   - tests/test_stereo_ez_eligibility_round4s4.py
+  - tests/test_stereo_transfer_and_recovery_round4s4.py
   - tests/test_stereo_persistence_contradictions.py
   - tests/test_cml_io.py
   - tests/test_smiles_import_isolated.py

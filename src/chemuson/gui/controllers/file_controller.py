@@ -201,11 +201,11 @@ class FileController:
 
     def copy_as(self, context: FileWorkflowContext, format_name: str) -> None:
         """Copia la estructura actual en el formato textual solicitado."""
-        warn_if_unresolved_stereo(context.parent, context.canvas)
         try:
             clipboard = QApplication.clipboard()
             graph, _bbox = context.canvas._analysis_graph_and_bbox()
             target_graph = graph if graph is not None else context.canvas.graph
+            warn_if_unresolved_stereo(context.parent, context.canvas, target_graph.atoms)
 
             if format_name == "smiles":
                 if target_graph.atoms:
