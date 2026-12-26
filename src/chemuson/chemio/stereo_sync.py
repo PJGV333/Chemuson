@@ -90,7 +90,24 @@ def _probe_without_descriptors(graph: MolGraph) -> MolGraph:
     return probe
 
 
-def _derive_in_process(probe: MolGraph) -> Tuple[Dict[int, str], Dict[int, int], str]:
+def _store_details(details: Dict[str, Any], raw: Dict[str, Any], atom_of: Dict[int, int]) -> None:
+    """Traduce `drawing_details` de índices RDKit a IDs del grafo."""
+    if not raw:
+        return
+    for key in ("unspecified_centers", "unlabeled_centers"):
+        details[key] = {atom_of[index] for index in raw[key] if index in atom_of}
+    details["unspecified_bonds"] = [
+        tuple(atom_of[index] for index in pair)
+        for pair in raw["unspecified_bonds"]
+        if all(index in atom_of for index in pair)
+    ]
+    details["fragments"] = [
+        ({atom_of[index] for index in indices if index in atom_of}, smiles)
+        for indices, smiles in raw["fragments"]
+    ]
+
+
+def _derive_in_process(probe: MolGraph, details: Dict[str, Any]) -> Tuple[Dict[int, str], Dict[int, int], str]:
     """Deriva CIP y rangos CIP desde el dibujo con RDKit en el proceso principal."""
     from chemuson.chemio import rdkit_io
 
@@ -107,6 +124,12 @@ def _derive_in_process(probe: MolGraph) -> Tuple[Dict[int, str], Dict[int, int],
     except Exception as exc:
         return {}, {}, f"drawing_derivation_failed:{exc}"
     reverse = {rd_idx: atom_id for atom_id, rd_idx in id_map.items()}
+    try:
+        from chemuson.chemio._rdkit_worker import drawing_details
+
+        _store_details(details, drawing_details(rdkit_io.Chem, mol), reverse)
+    except Exception:
+        pass
     cip: Dict[int, str] = {}
     ranks: Dict[int, int] = {}
     for rd_atom in mol.GetAtoms():
@@ -125,7 +148,7 @@ def _derive_in_process(probe: MolGraph) -> Tuple[Dict[int, str], Dict[int, int],
     return cip, ranks, ""
 
 
-def _derive_isolated(probe: MolGraph) -> Tuple[Dict[int, str], Dict[int, int], str]:
+def _derive_isolated(probe: MolGraph, details: Dict[str, Any]) -> Tuple[Dict[int, str], Dict[int, int], str]:
     """Deriva CIP y rangos CIP desde el dibujo mediante el worker RDKit aislado."""
     from chemuson.chemio.rdkit_safe import drawing_stereo_metadata_isolated
 
@@ -136,6 +159,7 @@ def _derive_isolated(probe: MolGraph) -> Tuple[Dict[int, str], Dict[int, int], s
     if not metadata:
         return {}, {}, f"drawing_stereo_extract_failed:{error or 'empty_response'}"
     atom_ids = sorted(probe.atoms)
+    _store_details(details, metadata.get("details") or {}, dict(enumerate(atom_ids)))
     cip: Dict[int, str] = {}
     for entry in metadata.get("chiral_centers", []) or []:
         if not isinstance(entry, (list, tuple)) or len(entry) < 2:
@@ -181,6 +205,55 @@ def _side_sign(axis: Tuple[float, float], vec: Tuple[float, float]) -> int:
     return 0
 
 
+# En anillos menores la geometría está obligada y E/Z no se especifica.
+_MIN_EZ_RING = 8
+
+
+def _smallest_ring_through(adjacency: Dict[int, list[int]], bond) -> int:
+    """Tamaño del menor anillo que contiene el enlace; 0 si no es de anillo."""
+    distance = {bond.a1_id: 0}
+    frontier = [bond.a1_id]
+    while frontier:
+        following = []
+        for node in frontier:
+            for neighbor in adjacency.get(node, []):
+                if {node, neighbor} == {bond.a1_id, bond.a2_id} or neighbor in distance:
+                    continue
+                distance[neighbor] = distance[node] + 1
+                if neighbor == bond.a2_id:
+                    return distance[neighbor] + 1
+                following.append(neighbor)
+        frontier = following
+    return 0
+
+
+def double_bond_can_have_ez(
+    graph: MolGraph, bond, adjacency: Dict[int, list[int]] | None = None
+) -> bool:
+    """¿Puede este doble enlace tener configuración E/Z?
+
+    Excluye anillos de menos de ocho miembros (también los aromáticos en forma
+    de Kekulé), enlaces acumulados y extremos no trigonales (S, o más de dos
+    sustituyentes): ahí la geometría dibujada no es una configuración.
+    """
+    adjacency = _adjacency(graph) if adjacency is None else adjacency
+    for end_id, other_id in ((bond.a1_id, bond.a2_id), (bond.a2_id, bond.a1_id)):
+        end = graph.atoms.get(end_id)
+        if end is None or end.element == "S":
+            return False
+        if len([item for item in adjacency[end_id] if item != other_id]) > 2:
+            return False
+        if any(
+            other.id != bond.id
+            and end_id in (other.a1_id, other.a2_id)
+            and int(getattr(other, "order", 1) or 1) > 1
+            for other in graph.bonds.values()
+        ):
+            return False
+    ring = _smallest_ring_through(adjacency, bond)
+    return ring == 0 or ring >= _MIN_EZ_RING
+
+
 def derive_ez_from_geometry(
     graph: MolGraph, ranks: Dict[int, int]
 ) -> Dict[int, str]:
@@ -202,6 +275,8 @@ def derive_ez_from_geometry(
         a1 = graph.atoms.get(bond.a1_id)
         a2 = graph.atoms.get(bond.a2_id)
         if a1 is None or a2 is None:
+            continue
+        if not double_bond_can_have_ez(graph, bond, adjacency):
             continue
         p1 = (float(a1.x), -float(a1.y))
         p2 = (float(a2.x), -float(a2.y))
@@ -261,6 +336,7 @@ def derive_ez_from_geometry(
 
 def derive_drawing_descriptors(
     graph: MolGraph,
+    details: Dict[str, Any] | None = None,
 ) -> Tuple[Dict[int, str], Dict[int, str], str]:
     """Deriva `(cip_por_atomo, ez_por_enlace, error)` desde el dibujo del grafo.
 
@@ -268,15 +344,18 @@ def derive_drawing_descriptors(
     geométricamente (lados del eje + prioridad CIP) para que la semántica sea
     idéntica en la ruta directa y en el worker aislado. No modifica el grafo.
     Devuelve diccionarios vacíos con `error` cuando la derivación falla; el
-    llamador NO debe aplicar nada en ese caso.
+    llamador NO debe aplicar nada en ese caso. `details`, si se pasa, recibe lo
+    que devuelve `_rdkit_worker.drawing_details` con los IDs del grafo.
     """
     probe = _probe_without_descriptors(graph)
     from chemuson.chemio import rdkit_io
 
-    if rdkit_io._rdkit_available():
-        cip, ranks, error = _derive_in_process(probe)
-    else:
-        cip, ranks, error = _derive_isolated(probe)
+    derive = _derive_in_process if rdkit_io._rdkit_available() else _derive_isolated
+    try:
+        cip, ranks, error = derive(probe, {} if details is None else details)
+    except Exception as exc:
+        # Un fallo técnico se informa como tal; no debe impedir abrir el archivo.
+        return {}, {}, f"drawing_stereo_extract_failed:{type(exc).__name__}"
     if error:
         return {}, {}, error
     return cip, derive_ez_from_geometry(graph, ranks), ""
@@ -324,7 +403,22 @@ def directional_stereo_components(graph: MolGraph) -> List[frozenset]:
     return connected_components(graph, seeds)
 
 
-def _filter_derived_for_component(graph, component, cip, ez, error):
+def _same_compound(component, *alternatives) -> bool:
+    """¿Son ambos dibujos el mismo compuesto? Sólo si se pudo comprobar."""
+    atom_ids = {int(item) for item in component}
+    smiles = {
+        text
+        for details in alternatives
+        for atoms, text in details.get("fragments", [])
+        if atoms == atom_ids
+    }
+    compared = sum(
+        atoms == atom_ids for details in alternatives for atoms, _text in details.get("fragments", [])
+    )
+    return compared == len(alternatives) and len(smiles) == 1 and "" not in smiles
+
+
+def _filter_derived_for_component(graph, component, cip, ez, error, details=None):
     atom_ids = {int(item) for item in component}
     bond_ids = {
         int(bond.id)
@@ -335,6 +429,19 @@ def _filter_derived_for_component(graph, component, cip, ez, error):
         "cip": {str(key): value for key, value in sorted(cip.items()) if int(key) in atom_ids},
         "ez": {str(key): value for key, value in sorted(ez.items()) if int(key) in bond_ids},
         "error": error or None,
+        "unspecified": sorted((details or {}).get("unspecified_centers", set()) & atom_ids),
+        "unlabeled": sorted((details or {}).get("unlabeled_centers", set()) & atom_ids),
+        "unspecified_ez": sorted(
+            int(bond.id)
+            for bond in (
+                graph.find_bond_between(*pair)
+                for pair in (details or {}).get("unspecified_bonds", [])
+            )
+            if bond is not None
+            and int(bond.id) in bond_ids
+            and int(bond.id) not in ez
+            and double_bond_can_have_ez(graph, bond)
+        ),
     }
 
 
@@ -342,25 +449,32 @@ def _with_review_options(graph: MolGraph, reviews: List[Dict[str, Any]]) -> List
     """Completa cada revisión con lo que indican el dibujo actual y el reflejado."""
     if not reviews:
         return []
-    current_cip, current_ez, current_error = derive_drawing_descriptors(graph)
+    current_details: Dict[str, Any] = {}
+    current = derive_drawing_descriptors(graph, details=current_details)
     result: List[Dict[str, Any]] = []
     for review in reviews:
         component = review["component"]
         if review_is_inseparable(graph, component):
             reflected_option = {"cip": {}, "ez": {}, "error": INSEPARABLE_REVIEW_ERROR}
+            reflected_details: Dict[str, Any] = {}
         else:
             reflected = deepcopy(graph)
             for atom_id, (_x, y) in reflected_component_positions(graph, component).items():
                 reflected.atoms[atom_id].y = y
+            reflected_details = {}
             reflected_option = _filter_derived_for_component(
-                reflected, component, *derive_drawing_descriptors(reflected)
+                reflected,
+                component,
+                *derive_drawing_descriptors(reflected, details=reflected_details),
+                reflected_details,
             )
         result.append({
             **review,
             "current": _filter_derived_for_component(
-                graph, component, current_cip, current_ez, current_error
+                graph, component, *current, current_details
             ),
             "reflected": reflected_option,
+            "same_compound": _same_compound(component, current_details, reflected_details),
         })
     return result
 
@@ -974,6 +1088,10 @@ def contradictions_on_load(graph: MolGraph) -> List[Dict[str, Any]]:
             continue
         derived = ez.get(int(bond.id))
         if derived == saved:
+            continue
+        if derived is None and not double_bond_can_have_ez(graph, bond):
+            # Versiones intermedias anotaban E/Z en dobles enlaces de anillo:
+            # no significa nada y no puede contradecir al dibujo.
             continue
         contradictions.append(
             {"kind": "ez", "id": int(bond.id), "saved": saved, "drawn": derived}

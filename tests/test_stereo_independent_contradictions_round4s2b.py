@@ -116,7 +116,7 @@ def _flip_cip(*atom_ids):
 def _derivation_fails(monkeypatch, how="error"):
     """Fallo técnico de RDKit: devuelve error o lanza una excepción."""
 
-    def failing(_graph):
+    def failing(_graph, details=None):
         if how == "excepción":
             raise RuntimeError("worker_crashed")
         return {}, {}, "drawing_stereo_extract_failed:timeout"

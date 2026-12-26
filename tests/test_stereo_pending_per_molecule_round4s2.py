@@ -705,12 +705,13 @@ def test_r4s2_real_dialog_explains_why_the_edit_was_not_applied(monkeypatch) -> 
         next(b for b in dialog.findChildren(QPushButton) if b.text().startswith(label)).click()
         return 0
 
-    answers = iter(["Reflejar", "Decidir", "Reflejar"])
+    answers = iter(["La importé", "Decidir", "La importé"])
     monkeypatch.setattr(QDialog, "exec", lambda self: press(self, next(answers)))
     canvas = ChemusonCanvas()
     file_module.FileController().load_file_into_canvas(str(LEGACY), canvas)
     assert _names(canvas, canvas.stereo_pending_reviews) == ["B"]
     assert not any("no se ha aplicado" in text for text in texts)
+    assert "¿Cómo se creó esta molécula?" in texts[0]
     _join(canvas, "enlace", "B", "A")
     QApplication.processEvents()
     assert "no se ha aplicado" in texts[-1]

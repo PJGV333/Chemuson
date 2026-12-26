@@ -896,6 +896,42 @@ def _handle_text_mode(Chem, request: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def drawing_details(Chem, mol) -> dict[str, Any]:
+    """Lo que R/S y E/Z no cuentan del dibujo; sin modificar `mol`.
+
+    - `unspecified_centers`/`unspecified_bonds`: estereogénicos sin definir.
+    - `unlabeled_centers`: definidos por el dibujo, pero sin etiqueta R/S.
+    - `fragments`: SMILES canónico de cada molécula, para saber si dos dibujos
+      son el mismo compuesto. Se relee para que no dependa del orden atómico.
+    """
+    probe = Chem.Mol(mol)
+    unspecified: list[int] = []
+    unlabeled: list[int] = []
+    bonds: list[list[int]] = []
+    for info in Chem.FindPotentialStereo(probe):
+        missing = info.specified == Chem.StereoSpecified.Unspecified
+        if info.type == Chem.StereoType.Atom_Tetrahedral:
+            if missing:
+                unspecified.append(int(info.centeredOn))
+            elif not probe.GetAtomWithIdx(info.centeredOn).HasProp("_CIPCode"):
+                unlabeled.append(int(info.centeredOn))
+        elif info.type == Chem.StereoType.Bond_Double:
+            bond = probe.GetBondWithIdx(info.centeredOn)
+            bonds.append([int(bond.GetBeginAtomIdx()), int(bond.GetEndAtomIdx())])
+    fragments = []
+    indices = Chem.GetMolFrags(probe)
+    for atoms, fragment in zip(indices, Chem.GetMolFrags(probe, asMols=True, sanitizeFrags=False)):
+        parsed = Chem.MolFromSmiles(Chem.MolToSmiles(fragment))
+        smiles = "" if parsed is None else Chem.MolToSmiles(parsed)
+        fragments.append([[int(index) for index in atoms], smiles])
+    return {
+        "unspecified_centers": unspecified,
+        "unlabeled_centers": unlabeled,
+        "unspecified_bonds": bonds,
+        "fragments": fragments,
+    }
+
+
 def _handle_graph_stereo_extract_mode(Chem, request: dict[str, Any]) -> dict[str, Any]:
     """Deriva la estereoquímica visual de un payload de grafo en una sola llamada.
 
@@ -911,6 +947,11 @@ def _handle_graph_stereo_extract_mode(Chem, request: dict[str, Any]) -> dict[str
         collected = _collect_visual_stereo(Chem, mol)
     except Exception as exc:
         return {"ok": False, "error": "visual_stereo_failed", "detail": str(exc)}
+    try:
+        details = drawing_details(Chem, mol)
+    except Exception:
+        # Complemento informativo: sin él, R/S y E/Z siguen siendo válidos.
+        details = {}
     # Rangos CIP para que stereo_sync derive E/Z geométricamente con la misma
     # semántica que la ruta directa (prioridad de sustituyentes).
     ranks: list[list[int]] = []
@@ -926,7 +967,7 @@ def _handle_graph_stereo_extract_mode(Chem, request: dict[str, Any]) -> dict[str
                 ranks.append([int(atom.GetIdx()), int(atom.GetProp("_CIPRank"))])
     except Exception:
         ranks = []
-    return {"ok": True, **collected, "cip_ranks": ranks}
+    return {"ok": True, **collected, "cip_ranks": ranks, "details": details}
 
 
 def _handle_to_molblock_mode(Chem, request: dict[str, Any]) -> dict[str, Any]:

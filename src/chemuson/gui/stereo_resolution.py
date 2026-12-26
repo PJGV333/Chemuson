@@ -18,7 +18,6 @@ Opciones (OpenSpec fix-stereo-consistency-followup, punto 1):
 from __future__ import annotations
 
 from copy import deepcopy
-from types import SimpleNamespace
 from typing import Any, Dict, List, Optional
 
 from PyQt6.QtWidgets import QMessageBox
@@ -376,9 +375,8 @@ def resolve_opened_document(
 
 
 _RESOLVE_FIRST = (
-    "La edición no se ha aplicado: esta molécula tiene una decisión "
-    "estereoquímica pendiente y mezclarla con dibujo nuevo impediría reflejarla "
-    "sin estropear lo que ya está bien. Decide ahora y repite la edición."
+    "La edición todavía no se ha aplicado. Primero indica cuál es la "
+    "estereoquímica correcta de esta molécula; después, repite la edición."
 )
 
 
@@ -418,92 +416,25 @@ def resolve_before_edit(parent, canvas, atom_ids) -> bool:
     return resolved
 
 
-def _component_graph(graph, component):
-    """Copia sólo una componente para la vista previa, conservando IDs."""
-    probe = deepcopy(graph)
-    component = {int(item) for item in component}
-    for atom_id in list(probe.atoms):
-        if int(atom_id) not in component:
-            probe.remove_atom(atom_id)
-    return probe
+def _build_legacy_convention_dialog(parent, canvas, review: dict, position=(1, 1)):
+    """Construye el diálogo de una molécula sin ejecutar `exec()`."""
+    from chemuson.gui.stereo_review_dialog import StereoReviewDialog
 
-
-def _option_description(option: dict, caption: str) -> str:
-    if option.get("error"):
-        return f"{caption}: no se pudo derivar R/S o E/Z ({option['error']})"
-    cip = option.get("cip", {}) or {}
-    ez = option.get("ez", {}) or {}
-    labels = [f"átomo {atom_id}: {value}" for atom_id, value in cip.items()]
-    labels += [f"enlace {bond_id}: {value}" for bond_id, value in ez.items()]
-    if not labels:
-        labels.append("R/S o E/Z no derivables")
-    return f"{caption}\nR/S y E/Z: " + "; ".join(labels)
-
-
-def _build_legacy_convention_dialog(parent, canvas, review: dict):
-    """Construye el diálogo de una componente sin ejecutar `exec()`."""
-    from PyQt6.QtWidgets import (
-        QDialog,
-        QDialogButtonBox,
-        QHBoxLayout,
-        QLabel,
-        QVBoxLayout,
-    )
-    from chemuson.gui.template_browser_service import TemplateBrowserService
-
-    component = [int(item) for item in review.get("component", [])]
-    current_graph = _component_graph(canvas.model, component)
-    reflected_graph = deepcopy(current_graph)
-    for atom_id, (_x, y) in stereo_sync.reflected_component_positions(
-        reflected_graph, component
-    ).items():
-        reflected_graph.atoms[atom_id].y = y
-    dialog = QDialog(parent)
-    dialog.setWindowTitle("Convención estereoquímica heredada")
-    layout = QVBoxLayout(dialog)
-    layout.addWidget(QLabel(
-        _notice([review])
-        + "Falta el marcador de convención estereoquímica. No se infiere si la "
-        "componente fue dibujada a mano o importada de SMILES/MOL. Compara "
-        "ambas opciones; las cuñas y rayados no cambian al reflejar Y."
-    ))
-    previews = QHBoxLayout()
-    renderer = TemplateBrowserService()
-    context = SimpleNamespace(parent=parent, preview_cache={})
-    for caption, graph, option in (
-        ("Conservar dibujo", current_graph, review.get("current", {})),
-        ("Reflejar Y", reflected_graph, review.get("reflected", {})),
-    ):
-        column = QVBoxLayout()
-        column.addWidget(QLabel(caption))
-        column.addWidget(QLabel(_option_description(option, caption)))
-        if graph.atoms:
-            preview = QLabel()
-            preview.setPixmap(renderer._render_template_pixmap(context, graph))
-            column.addWidget(preview)
-        previews.addLayout(column)
-    layout.addLayout(previews)
-    choice = {"value": "defer"}
-    buttons = QDialogButtonBox(dialog)
-    keep_btn = buttons.addButton("Conservar dibujo", QDialogButtonBox.ButtonRole.AcceptRole)
-    reflect_btn = buttons.addButton("Reflejar Y (cuñas intactas)", QDialogButtonBox.ButtonRole.ActionRole)
-    defer_btn = buttons.addButton("Decidir después", QDialogButtonBox.ButtonRole.RejectRole)
-    keep_btn.setEnabled(not bool(review.get("current", {}).get("error")))
-    reflect_btn.setEnabled(not bool(review.get("reflected", {}).get("error")))
-    keep_btn.clicked.connect(lambda: (choice.update(value="keep"), dialog.accept()))
-    reflect_btn.clicked.connect(lambda: (choice.update(value="reflect"), dialog.accept()))
-    defer_btn.clicked.connect(lambda: (choice.update(value="defer"), dialog.reject()))
-    layout.addWidget(buttons)
-    return dialog, choice
+    dialog = StereoReviewDialog(parent, canvas, review, position)
+    return dialog, dialog.choice
 
 
 def present_stereo_convention_reviews(parent, canvas, reviews) -> List[Optional[str]]:
-    """Pregunta una vez por componente y devuelve una elección por revisión."""
+    """Pregunta una vez por molécula y devuelve una elección por revisión."""
     choices: List[Optional[str]] = []
-    for review in reviews:
-        dialog, choice = _build_legacy_convention_dialog(parent, canvas, review)
+    for index, review in enumerate(reviews, start=1):
+        dialog, choice = _build_legacy_convention_dialog(
+            parent, canvas, review, (index, len(reviews))
+        )
         dialog.exec()
-        choices.append(choice.get("value"))
+        choices.append(choice["value"])
+        # Libera ya los lienzos de las vistas previas.
+        dialog.deleteLater()
     return choices
 
 

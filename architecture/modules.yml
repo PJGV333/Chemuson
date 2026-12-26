@@ -134,6 +134,7 @@ modules:
   - tests/test_stereo_wedge_removal_round4c.py
   - tests/test_stereo_pending_per_molecule_round4s2.py
   - tests/test_stereo_independent_contradictions_round4s2b.py
+  - tests/test_stereo_visual_review_round4s3.py
   - tests/test_stereo_persistence_contradictions.py
   - tests/test_cml_io.py
   - tests/test_smiles_import_isolated.py
@@ -606,6 +607,7 @@ modules:
   - src/chemuson/gui/docks.py
   - src/chemuson/gui/side_panel.py
   - src/chemuson/gui/stereo_resolution.py
+  - src/chemuson/gui/stereo_review_dialog.py
   - src/chemuson/gui/elemental_analysis_dialog.py
   - src/chemuson/gui/energy_diagrams.py
   - src/chemuson/gui/geom.py

@@ -175,6 +175,7 @@ def drawing_stereo_metadata_isolated(
         "chiral_centers": response.get("chiral_centers", []),
         "double_bond_descriptors": response.get("double_bond_descriptors", []),
         "cip_ranks": response.get("cip_ranks", []),
+        "details": response.get("details", {}),
     }, None
 
 

@@ -313,10 +313,17 @@ def test_legacy_dialog_shows_two_previews_and_rs_for_both_options() -> None:
     assert len(reviews) == 1
     parent = QWidget()
     dialog, _choice = _build_legacy_convention_dialog(parent, canvas, reviews[0])
-    labels = [label.text() for label in dialog.findChildren(QLabel)]
-    assert sum("R/S y E/Z" in text for text in labels) == 2
-    assert any("R" in text and "S" in text for text in labels)
-    assert sum(not label.pixmap().isNull() for label in dialog.findChildren(QLabel) if label.pixmap()) == 2
+    # Ronda 4: las vistas son `MoleculePreview` y los centros llevan letra; se
+    # sigue exigiendo una estructura y un R/S calculado por cada opción.
+    assert set(dialog.previews) == {"keep", "reflect"}
+    shown = {
+        key: dialog.findChild(QLabel, f"configuration_{key}").text()
+        for key in ("keep", "reflect")
+    }
+    for key, side in (("keep", "current"), ("reflect", "reflected")):
+        values = list(reviews[0][side]["cip"].values())
+        assert values and all(f"(C) {value}" in shown[key] for value in values)
+    assert shown["keep"] != shown["reflect"]
     dialog.close()
     parent.close()
     canvas.close()
