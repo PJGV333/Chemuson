@@ -128,3 +128,16 @@
 - Las 33 pruebas nuevas fallaban antes de corregir en modo directo. Dos de ellas
   (cuña restante) se replantearon después, porque su diseño inicial era incorrecto,
   y las del sulfóxido se ajustaron a que ChemName no nombra R/S en azufre.
+
+## Ronda 4 — sección 2: pendientes por molécula
+- Base: `ff971d72`, árbol limpio. Python 3.14.10, RDKit 2026.03.6 (`chem/`) y 2026.09.1 (`.venv/`).
+- Fixtures: `cmsn_r4s2_base_two_smiles.cmsn`, creada con `94d13645` por «Importar
+  SMILES» (dos moléculas); `cmsn_r4s2_branch_pending_b.cmsn`, guardada por `ff971d72`
+  tras reflejar A y aplazar B.
+- Antes de corregir fallaban en modo directo 52 de las 57 pruebas iniciales; una de
+  ellas por un nombre de método mal escrito en la prueba, ya corregido. Las dos
+  pruebas de arrastre y diálogos auténticos se añadieron después de la corrección.
+- Reproducido: al reabrir se preguntaba también por A y por moléculas nuevas; la
+  copia de una molécula beta.4 pendiente cambiaba su CIP guardado (`S` → `R`).
+- `FC=CF` (`test_smiles_stereo_import`, directo) falla ya en `94d13645` y `4dc68b58`
+  (comprobado en la sección 1c).

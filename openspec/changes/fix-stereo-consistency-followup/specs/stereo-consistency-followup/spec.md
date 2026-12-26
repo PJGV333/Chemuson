@@ -166,3 +166,37 @@
 - **GIVEN** un `stereo_cip` asignado directamente en el modelo
 - **WHEN** se ejecuta un comando o macro y se deshace
 - **THEN** el descriptor vuelve con el valor asignado y redo recupera el estado posterior.
+
+### Requirement: La decisión estereoquímica pendiente es por molécula
+- **SHALL:** Si el archivo contiene una lista de pendientes, el sistema SHALL preguntar
+  sólo por las moléculas de esa lista. La detección completa SHALL usarse únicamente si
+  el archivo no tiene marcador de convención ni lista. La recuperación de sesión SHALL
+  aplicar las mismas reglas. El marcador SHALL escribirse sólo sin pendientes.
+
+#### Scenario: Reabrir tras resolver una molécula y aplazar otra
+- **GIVEN** un documento antiguo con A reflejada o conservada y B aplazada
+- **WHEN** se guarda y se reabre
+- **THEN** se pregunta sólo por B
+- **AND** al reflejar B, A no cambia y B coincide con su SMILES original.
+
+#### Scenario: Molécula nueva en un documento pendiente
+- **GIVEN** un documento pendiente al que se importa una molécula
+- **WHEN** se guarda y se reabre
+- **THEN** no se pregunta por la molécula nueva.
+
+### Requirement: Las ediciones conservan la decisión pendiente de cada molécula
+- **SHALL:** Una edición que una una molécula pendiente a otros átomos, o le dibuje una
+  cuña, SHALL revertirse y pedir la decisión antes. Nunca SHALL reflejarse un átomo ya
+  resuelto. Al dividirla, cada fragmento con cuñas SHALL seguir pendiente; al borrarla,
+  SHALL salir de la lista; sus copias SHALL quedar pendientes.
+
+#### Scenario: Unir una molécula pendiente
+- **GIVEN** B pendiente y A resuelta
+- **WHEN** se dibuja un enlace entre ellas
+- **THEN** el documento no cambia y se pide decidir sobre B
+- **AND** tras decidir, la unión se puede repetir sin mover los átomos de A.
+
+#### Scenario: Pegar en otro documento
+- **GIVEN** una molécula pendiente copiada
+- **WHEN** se pega en un documento con marcador actual
+- **THEN** la copia queda pendiente y undo restaura el marcador.

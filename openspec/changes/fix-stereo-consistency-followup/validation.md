@@ -266,3 +266,19 @@ ilegibles; no se reexporta desde un `.cmsn` antiguo antes de resolver el origen.
   regresión de esta rama.
 - No ejecutado: suite completa `pytest -q` (política), paquete frozen y revisión
   visual manual de los diálogos.
+
+## Ronda 4 — sección 2: pendientes por molécula
+- SHA de código y tests comprobado: `6f2f7a7be9e7e8c90072c734da45bd340d1d3d3d`. Resultados
+  locales, no de CI. Suites ejecutadas sobre ese contenido antes del commit;
+  `QT_QPA_PLATFORM=offscreen` y `XDG_CONFIG_HOME` temporal.
+- `test_stereo_pending_per_molecule_round4s2.py`, igual con RDKit 2026.03.6 y
+  2026.09.1: directo **59 passed**; aislado **45 passed, 14 skipped** (casos de ruta
+  directa).
+- Suites relacionadas con RDKit 2026.03.6, ambos modos, incluidas
+  `test_molecular_assistant*.py` (**156 passed** por modo), persistencia, recuperación,
+  autosave y portapapeles: único fallo, `FC=CF` en directo, que ya falla en
+  `94d13645` y `4dc68b58`.
+- `tests/architecture`: 283 passed. compileall, Ruff focal y `git diff --check`: PASS.
+- Manifiesto CI: 3.041 IDs (**+59/−0**).
+- No ejecutado: suite completa `pytest -q` (política), paquete frozen y revisión visual
+  manual. Los avisos de la vista 3D al revertir una edición no tienen prueba propia.

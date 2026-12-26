@@ -340,3 +340,47 @@ forma del dibujo y, ante la duda, no se fusiona:
   anterior y no reflejaba cambios posteriores fuera de un comando.
 - Se actualiza antes de abandonar un índice: `push`, `beginMacro`, `undo`, `redo` y
   `setIndex`. Así también redo recupera esos cambios.
+
+## Ronda 4 — sección 2: pendientes por molécula
+### Qué se pregunta al abrir
+| Archivo | Se pregunta por |
+|---|---|
+| Con `stereo_pending` o `stereo_pending_contradictions` | Sólo esas moléculas |
+| Con marcador y sin lista | Ninguna revisión de convención |
+| Sin marcador ni lista (beta.4 y anteriores) | Todas las que tengan cuñas |
+
+- Las listas existen desde `8113c3d4`, que ya revisaba por molécula: por eso son
+  fiables. `VERSION` no cambia; cada revisión añade `wedge_atoms` (centros con cuña
+  heredada), que es opcional al leer.
+- `resolve_opened_document` es el único camino para abrir y recuperar sesión.
+- Resolver una contradicción CIP cierra también la revisión de esa molécula: tratan
+  del mismo dibujo y dejarla abierta permitía reflejarlo dos veces.
+
+### Qué pasa al editar una molécula pendiente
+| Edición | Resultado |
+|---|---|
+| Unirla a otra, o añadirle átomos, cadenas o anillos | Se revierte y se pide decidir; después se repite |
+| Dibujarle una cuña o rayado, o cambiar uno existente por otro | Igual: reflejar invertiría la cuña nueva |
+| Quitar cuñas (sección 1c) | Sigue pendiente, aunque pierda todas |
+| Dividirla | Sigue pendiente cada fragmento con cuñas o con un centro que las tenía |
+| Borrarla | Sale de la lista; undo la recupera |
+| Mover, voltear 180°, cambiar elementos | Sigue pendiente |
+| Copiarla, en este u otro documento | La copia queda pendiente, con su CIP guardado |
+| Copiar sólo una parte sin su cuña | La copia no queda pendiente |
+| Guardarla como plantilla | Plantilla heredada, sin sello; pasa por su revisión |
+
+- El control está en `StereoSyncUndoStack`, no en cada herramienta: compara las
+  moléculas antes y después del comando o macro. Si hay mezcla, lo deshace y lo
+  retira del historial (no se puede rehacer). La pregunta espera al bucle de
+  eventos para no abrir un diálogo en mitad de un gesto del ratón.
+- Se descartó reflejar sólo la parte antigua: deformaría la unión y podría cambiar
+  centros vecinos.
+- La lista se ajusta antes del snapshot, así que undo/redo la restauran exactamente.
+- El marcador se escribe sólo cuando no queda nada pendiente.
+
+### Límites con archivos de versiones intermedias
+- Si ya guardaron una lista con moléculas resueltas o nuevas, se preguntará por ellas
+  una vez más: el archivo no permite distinguirlas.
+- Si dejaron una molécula pendiente unida a otra con estereoquímica, no se puede
+  reflejar: hay que conservar el dibujo o separarla. Si sólo se le añadieron átomos
+  sin estereoquímica, se refleja entera.

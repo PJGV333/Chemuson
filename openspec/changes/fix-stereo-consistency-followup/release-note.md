@@ -44,3 +44,9 @@ Al borrar la última cuña de un centro, o cambiarla por un enlace simple u ondu
 el centro deja de tener R/S en todas las exportaciones. Deshacer lo restaura. En
 documentos antiguos con una decisión pendiente, el descriptor se conserva y
 ChemUSON sigue avisando hasta que se resuelva.
+
+## Las decisiones pendientes son por molécula
+
+Al reabrir un documento antiguo, ChemUSON pregunta sólo por las moléculas que
+dejaste para después. Las copias de una molécula pendiente también quedan
+pendientes. Para unirla a otra, ampliarla o dibujarle cuñas, antes hay que decidir.

@@ -90,3 +90,11 @@
       y nombre en ambos modos; `test_molecular_assistant*.py` entre las relacionadas.
 - [x] Corregir la clasificación errónea del fallo del asistente en la sección 1b.
 - [x] Registrar el test y reconciliar el manifiesto CI (2.982 IDs, +33/−0).
+
+## Ronda 4 — sección 2: pendientes por molécula
+- [x] La lista guardada manda; detección completa sólo sin marcador ni lista.
+- [x] Unir, dividir, borrar, copiar, pegar y quitar cuñas, con undo/redo exacto.
+- [x] Mismas reglas al recuperar una sesión.
+- [x] Compatibilidad con beta.4 y versiones intermedias.
+- [x] Pruebas por la interfaz real con oráculo independiente, en ambos modos.
+- [x] Registrar el test y reconciliar el manifiesto CI (3.041 IDs, +59/−0).

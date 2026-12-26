@@ -87,3 +87,7 @@ contradictorio.
   exportando una configuración que el dibujo ya no mostraba.
 - Undo devolvía descriptores antiguos si habían cambiado fuera de un comando
   (regresión de la ronda 2).
+
+## Ronda 4 — sección 2
+- Reabrir un documento con decisiones aplazadas volvía a preguntar por moléculas ya
+  resueltas o nuevas; aceptar «Reflejar» de nuevo dejaba el enantiómero equivocado.
