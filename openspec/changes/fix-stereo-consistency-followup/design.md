@@ -315,3 +315,28 @@ forma del dibujo y, ante la duda, no se fusiona:
   se valida con el modo `validate_smiles`. Si no es legible se lanza
   `invalid_smiles: RDKit no puede leer…`. Si RDKit no está disponible, el
   escritor interno sigue funcionando y su salida no puede validarse.
+
+## Ronda 4 — sección 1c
+### Quitar la última cuña propia borra el CIP
+- `StereoSyncJournal.begin()` anota qué centros con CIP tienen cuña propia antes
+  del comando o macro. Si al terminar un centro ya no la tiene, su CIP se borra.
+  Cubre enlace simple, ondulada, borrar el enlace o el sustituyente e invertir la
+  dirección (borrar y dibujar al revés). No necesita RDKit.
+- Si conserva otra cuña propia, se recalcula desde el dibujo. Un centro que ya
+  estaba sin cuña propia, o en el extremo ancho, conserva su CIP.
+- `beginMacro` también anota el estado previo; antes, cerrar un macro recalculaba
+  todas las componentes en lugar de solo las cambiadas.
+
+### Documentos con decisiones pendientes
+- La protección se evalúa antes y después de editar: quitar la cuña hacía
+  indetectable la contradicción y habría desprotegido la componente.
+- El centro conserva su CIP y la entrada pendiente sigue activa con `drawn=None` y
+  `wedge_removed=True`: se avisa al exportar y se mantiene al guardar y reabrir.
+- Solo una decisión explícita la cierra: «Conservar dibujo y recalcular» o
+  «conservar» en una revisión de convención borran el CIP sin cuña.
+
+### Snapshots de undo
+- Causa confirmada: el snapshot del índice actual se tomaba al terminar el comando
+  anterior y no reflejaba cambios posteriores fuera de un comando.
+- Se actualiza antes de abandonar un índice: `push`, `beginMacro`, `undo`, `redo` y
+  `setIndex`. Así también redo recupera esos cambios.

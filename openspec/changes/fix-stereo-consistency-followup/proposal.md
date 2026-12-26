@@ -81,3 +81,9 @@ contradictorio.
 - La exportación SMILES fusionaba átomos distintos próximos en la proyección 2D
   de moléculas puenteadas. Se limita a superposiciones dibujadas y el SMILES se
   valida con RDKit antes de devolverlo.
+
+## Ronda 4 — sección 1c
+- Al quitar la última cuña de un centro, MOL, SMILES, InChI y nombre seguían
+  exportando una configuración que el dibujo ya no mostraba.
+- Undo devolvía descriptores antiguos si habían cambiado fuera de un comando
+  (regresión de la ronda 2).

@@ -81,3 +81,12 @@
       naloxona con `molgraph_to_smiles` y `molgraph_to_smiles_isolated_or_error`.
 - [x] Registrar los tests en `architecture/modules.yml` y reconciliar el manifiesto
       CI (2.949 IDs, +80/−0).
+
+## Ronda 4 — sección 1c: quitar cuñas y undo
+- [x] C. Borrar el CIP al perder la última cuña propia; recalcular si queda otra;
+      respetar pendientes de documentos antiguos.
+- [x] D. Actualizar el snapshot del índice actual antes de abandonarlo.
+- [x] Pruebas de comandos, macros, undo/redo, guardar/reabrir y MOL, SMILES, InChI
+      y nombre en ambos modos; `test_molecular_assistant*.py` entre las relacionadas.
+- [x] Corregir la clasificación errónea del fallo del asistente en la sección 1b.
+- [x] Registrar el test y reconciliar el manifiesto CI (2.982 IDs, +33/−0).

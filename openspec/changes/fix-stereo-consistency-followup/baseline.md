@@ -116,3 +116,15 @@
   B 26 failed, 34 passed. Mostraron además que se mezclaban dos moléculas
   importadas en el centro de la página y que cambiaba la fórmula de Boc/Ts ya
   expandidos.
+
+## Ronda 4 — sección 1c: quitar cuñas y undo
+- Base: `3ad8f125`, árbol limpio. Python 3.14.10, RDKit 2026.03.6.
+- **Corrección a la sección 1b:** allí se llamó «previo» al fallo de
+  `test_transform_reviews_source_and_proposal_then_replaces_in_one_undo_step`.
+  Es falso: solo se había comparado con `0d63f77e`. Es una regresión de esta rama.
+- Comprobación en copias de `94d13645` y `4dc68b58`, en ambos modos: los seis
+  `test_molecular_assistant*.py` pasan en los dos commits. `FC=CF`
+  (`test_smiles_stereo_import`, solo directo) falla en los dos: sí es preexistente.
+- Las 33 pruebas nuevas fallaban antes de corregir en modo directo. Dos de ellas
+  (cuña restante) se replantearon después, porque su diseño inicial era incorrecto,
+  y las del sulfóxido se ajustaron a que ChemName no nombra R/S en azufre.

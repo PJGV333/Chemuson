@@ -140,3 +140,29 @@
 - **GIVEN** un dibujo con una valencia imposible
 - **WHEN** se exporta a SMILES
 - **THEN** se devuelve un error `invalid_smiles` y no el texto ilegible.
+
+### Requirement: Quitar la última cuña propia elimina la configuración
+- **SHALL:** Cuando una edición quita la última cuña o rayado propio de un centro, su
+  `stereo_cip` SHALL borrarse. Si queda otra cuña propia, SHALL recalcularse desde el
+  dibujo. Los centros que ya estaban sin cuña propia SHALL conservar su CIP.
+
+#### Scenario: Cuña cambiada a enlace simple u ondulado
+- **GIVEN** `C[C@H](N)C(=O)O` importado
+- **WHEN** su cuña se cambia a simple u ondulada, o se borra
+- **THEN** MOL, SMILES, InChI y nombre no contienen R/S, también tras reabrir
+- **AND** undo y redo restauran exactamente dibujo y descriptor.
+
+#### Scenario: Documento con una decisión pendiente
+- **GIVEN** un documento antiguo con contradicción o revisión sin resolver
+- **WHEN** se quita la cuña de uno de sus centros
+- **THEN** el CIP guardado se conserva y la decisión sigue pendiente, también tras
+  guardar y reabrir, hasta que el usuario la resuelva.
+
+### Requirement: Undo y redo incluyen cambios hechos fuera de un comando
+- **SHALL:** El historial SHALL actualizar el estado estereoquímico del índice actual
+  antes de abandonarlo.
+
+#### Scenario: Descriptor asignado antes de un comando o macro
+- **GIVEN** un `stereo_cip` asignado directamente en el modelo
+- **WHEN** se ejecuta un comando o macro y se deshace
+- **THEN** el descriptor vuelve con el valor asignado y redo recupera el estado posterior.

@@ -37,3 +37,10 @@ Una cuña define solo el centro de su extremo estrecho; el centro vecino conserv
 su configuración guardada. Al exportar SMILES ya no se fusionan átomos que solo
 quedan próximos en el dibujo de moléculas puenteadas, como la morfina. Si el
 SMILES generado no es legible, ChemUSON muestra un error en lugar de copiarlo.
+
+## Quitar una cuña quita la configuración
+
+Al borrar la última cuña de un centro, o cambiarla por un enlace simple u ondulado,
+el centro deja de tener R/S en todas las exportaciones. Deshacer lo restaura. En
+documentos antiguos con una decisión pendiente, el descriptor se conserva y
+ChemUSON sigue avisando hasta que se resuelva.

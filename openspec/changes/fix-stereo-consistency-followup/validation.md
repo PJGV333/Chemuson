@@ -247,3 +247,22 @@ ilegibles; no se reexporta desde un `.cmsn` antiguo antes de resolver el origen.
 - Manifiesto CI: 2.949 IDs (**+80/−0**).
 - No ejecutado: suite completa `pytest -q` (política), paquete frozen y revisión
   visual manual. No se probó el portapapeles real del escritorio.
+
+## Ronda 4 — sección 1c: quitar cuñas y undo
+- SHA de código y tests comprobado: `19ad5c995162bec7ea631ea74fa1d5c4a4eb3f0f`.
+  Resultados locales, no de CI. Suites ejecutadas sobre ese mismo contenido justo
+  antes del commit. Python 3.14.10, `QT_QPA_PLATFORM=offscreen`, `XDG_CONFIG_HOME`
+  temporal.
+- `test_stereo_wedge_removal_round4c.py`, igual con RDKit 2026.03.6 (`chem/`) y
+  2026.09.1 (`.venv/`): directo **33 passed**; aislado **25 passed, 8 skipped** (los
+  casos de ruta directa).
+- `test_molecular_assistant*.py` (6 archivos), con RDKit 2026.03.6: **156 passed** en
+  cada modo, sin modificar pruebas existentes.
+- Resto de suites relacionadas, ambos modos, RDKit 2026.03.6: único fallo, `FC=CF`
+  en directo, comprobado también en `94d13645` y `4dc68b58`.
+- `tests/architecture`: 283 passed. compileall, Ruff focal y `git diff --check`: PASS.
+- Manifiesto CI: 2.982 IDs (**+33/−0**).
+- Corrige la sección 1b: el fallo del asistente que allí figura como previo era una
+  regresión de esta rama.
+- No ejecutado: suite completa `pytest -q` (política), paquete frozen y revisión
+  visual manual de los diálogos.
