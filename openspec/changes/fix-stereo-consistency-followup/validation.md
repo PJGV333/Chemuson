@@ -222,3 +222,28 @@ ilegibles; no se reexporta desde un `.cmsn` antiguo antes de resolver el origen.
 - Suite completa `pytest -q`: NO ejecutada, conforme a la política. No se probó
   el paquete frozen; las pruebas GUI fueron offscreen y no sustituyen una
   auditoría visual manual de Haworth/silla o de diálogos interactivos.
+
+## Ronda 4 — sección 1b: extremo de la cuña y fusión en SMILES
+- SHA de código y tests comprobado: `e5dd09a19f755acf8d283c7f0ca8bb2dd8f44145`.
+  Resultados locales, no de CI. Python 3.14.10, `QT_QPA_PLATFORM=offscreen`,
+  `XDG_CONFIG_HOME` temporal. Las suites se ejecutaron sobre el mismo contenido
+  de `src/` y `tests/*.py` justo antes del commit.
+- Pruebas nuevas, idénticas con RDKit 2026.03.6 (`chem/`) y 2026.09.1 (`.venv/`):
+
+| Archivo | Directo | Aislado |
+|---|---|---|
+| `test_stereo_wedge_narrow_end_round4b.py` | 18 passed | 12 passed, 6 skipped |
+| `test_smiles_export_merge_round4b.py` | 62 passed | 62 passed |
+
+  Los 6 omitidos son los casos de ruta directa.
+- `test_stereo_cip_round4.py` (S/P, sección 1): directo 71 passed; aislado
+  41 passed, 30 skipped.
+- Resto de suites relacionadas (estereo, plantillas, ChemIO, RDKit, 3D,
+  portapapeles, ventana, asistente y ChemName), con RDKit 2026.03.6: solo los dos
+  fallos previos del baseline. Ninguna aserción existente se modificó.
+- Barrido de 12 moléculas (opioides, estricnina, quinina, adamantano, triptíceno…)
+  con 120 escrituras aleatorias cada una: 0 fusiones en 1.440 grafos por versión.
+- `tests/architecture`: 283 passed. compileall, Ruff focal y `git diff --check`: PASS.
+- Manifiesto CI: 2.949 IDs (**+80/−0**).
+- No ejecutado: suite completa `pytest -q` (política), paquete frozen y revisión
+  visual manual. No se probó el portapapeles real del escritorio.

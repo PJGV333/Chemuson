@@ -103,3 +103,40 @@
   worker y ruta directa
 - **THEN** dibujo, MOL, SMILES e InChI representan el mismo estereoisómero; una
   inversión 3D de P se rechaza y no se exporta en silencio.
+
+
+### Requirement: Una cuña define solo el centro de su extremo estrecho
+- **SHALL:** Solo el átomo inicial de una cuña o rayado SHALL considerarse definido
+  por el dibujo. Un centro con CIP guardado que el dibujo no define SHALL
+  conservarlo en MOL, SMILES, InChI y 3D, o la exportación SHALL fallar con error.
+
+#### Scenario: Cuña dirigida a otro estereocentro
+- **GIVEN** una cuña C1→C2 y `stereo_cip` R o S en C2, sin cuña propia
+- **WHEN** se exporta a MOL, SMILES o InChI en worker o ruta directa
+- **THEN** C1 sigue el dibujo y C2 conserva el CIP guardado.
+
+#### Scenario: CIP imposible de conservar
+- **GIVEN** un CIP guardado en un átomo con dos sustituyentes iguales
+- **WHEN** se exporta
+- **THEN** se devuelve un error y no un resultado sin estereoquímica.
+
+### Requirement: La exportación SMILES conserva la identidad molecular
+- **SHALL:** La fusión de átomos superpuestos SHALL limitarse a cierres de anillo y
+  uniones de fragmentos dibujados; SHALL NOT aplicarse a átomos próximos por la
+  proyección 2D de una molécula puenteada ni producir valencias imposibles. Con
+  RDKit disponible, el SMILES SHALL poder leerse antes de devolverse.
+
+#### Scenario: Opioides importados
+- **GIVEN** morfina, codeína o naloxona importadas, con o sin estereoquímica
+- **WHEN** se exportan con `molgraph_to_smiles` o `molgraph_to_smiles_isolated_or_error`
+- **THEN** fórmula, número de átomos y SMILES canónico coinciden con el original.
+
+#### Scenario: Anillo cerrado por superposición
+- **GIVEN** una cadena cuyo extremo se dibujó sobre otro átomo de la cadena
+- **WHEN** se exporta a SMILES
+- **THEN** ambos átomos se unen y el anillo queda cerrado.
+
+#### Scenario: SMILES ilegible
+- **GIVEN** un dibujo con una valencia imposible
+- **WHEN** se exporta a SMILES
+- **THEN** se devuelve un error `invalid_smiles` y no el texto ilegible.

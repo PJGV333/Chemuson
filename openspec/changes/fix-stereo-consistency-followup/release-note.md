@@ -30,3 +30,10 @@ algoritmo CIP legado. El dibujo con cuñas manda; el CIP guardado sólo se usa c
 respaldo sin cuñas y con el mismo algoritmo. Las rutas worker/directa, MOL,
 SMILES, InChI, nombres y 3D conservan el mismo estereoisómero, y una inversión
 3D detectada se rechaza.
+
+## Cuñas entre estereocentros y SMILES de moléculas puenteadas
+
+Una cuña define solo el centro de su extremo estrecho; el centro vecino conserva
+su configuración guardada. Al exportar SMILES ya no se fusionan átomos que solo
+quedan próximos en el dibujo de moléculas puenteadas, como la morfina. Si el
+SMILES generado no es legible, ChemUSON muestra un error en lugar de copiarlo.

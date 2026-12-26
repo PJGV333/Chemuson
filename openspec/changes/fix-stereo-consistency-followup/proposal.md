@@ -74,3 +74,10 @@ contradictorio.
   estereoisómero en worker y ruta directa, incluidos enantiómeros, guardado/
   reapertura, copiar/pegar y edición de cuñas. Los pendientes y contradicciones
   existentes se conservan.
+
+## Ronda 4 — sección 1b
+- Un centro tocado solo por el extremo ancho de una cuña vecina perdía su CIP
+  guardado sin error. Ahora se conserva o la exportación falla.
+- La exportación SMILES fusionaba átomos distintos próximos en la proyección 2D
+  de moléculas puenteadas. Se limita a superposiciones dibujadas y el SMILES se
+  valida con RDKit antes de devolverlo.

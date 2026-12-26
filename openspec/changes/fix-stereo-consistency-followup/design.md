@@ -284,3 +284,34 @@ sin cuña visible) **no se pierde en silencio**.
   con tres vecinos y par libre, RDKit puede borrar el tag; un respaldo de
   volumen con el orden de vecinos verifica el signo e invierte una copia si la
   geometría está invertida. Una inversión se rechaza, no se exporta en silencio.
+
+## Ronda 4 — sección 1b
+### Una cuña define solo su extremo estrecho
+- El extremo estrecho es `a1_id` (átomo inicial en RDKit). El extremo ancho,
+  aunque sea estereocentro, no queda definido por esa cuña.
+- Al exportar, un centro con cuña propia que produce etiqueta CIP sigue el
+  dibujo. En los demás casos se aplica el CIP guardado; si no es posible, la
+  exportación falla con `cannot_preserve_tetrahedral_descriptor`.
+- En 3D, cada cuña se asigna a su extremo estrecho: una cuña entre dos
+  estereocentros ya no se rechaza por ambigua.
+
+### Fusión de átomos superpuestos (solo SMILES)
+El grafo no guarda si un átomo se importó o se dibujó, así que se decide por la
+forma del dibujo y, ante la duda, no se fusiona:
+- Umbral: 15 % de la longitud mediana de enlace, máximo 6 px. Se retira el mínimo
+  de 1,5, que en grafos a escala Å equivalía a un enlace completo.
+- Dentro de una molécula: uno de los átomos es extremo de cadena, el camino entre
+  ambos tiene al menos 3 enlaces y el dibujo no tiene enlaces cruzados ni anillos
+  que compartan dos o más enlaces (esqueleto puenteado).
+- Entre fragmentos: todos los contactos se aceptan o rechazan juntos. Se rechazan
+  si hay enlaces cruzados o si un fragmento es copia superpuesta del otro.
+- Nunca se supera la valencia, no se tocan abreviaturas expandidas (átomos
+  apilados) ni centros con CIP guardado sin cuña propia.
+- Límite conocido: un anillo cerrado por superposición sobre un esqueleto
+  puenteado se exporta abierto; hay que unir los átomos con un enlace real.
+
+### Validación del SMILES
+- El worker relee con RDKit todo SMILES que genera. El texto del escritor interno
+  se valida con el modo `validate_smiles`. Si no es legible se lanza
+  `invalid_smiles: RDKit no puede leer…`. Si RDKit no está disponible, el
+  escritor interno sigue funcionando y su salida no puede validarse.

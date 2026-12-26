@@ -99,3 +99,20 @@
   `PYTHONPATH=/tmp/chemuson-r4-base/src`: **1 failed, 136 passed**. El único
   fallo era el caso preexistente `FC=CF`; no se usó como baseline la importación
   editable de la rama actual.
+
+## Ronda 4 — sección 1b: extremo de la cuña y fusión al exportar SMILES
+- Base: `0d63f77e83738d8b1c59a531eb8f67cd25afd24a`, árbol limpio. Python 3.14.10,
+  RDKit 2026.03.6 (`chem/`); reproducción repetida con RDKit 2026.09.1 (`.venv/`).
+- Fallos previos en las suites relacionadas: `FC=CF` en
+  `test_smiles_stereo_import` (solo directo) y
+  `test_molecular_assistant_transform::test_transform_reviews_source_and_proposal_then_replaces_in_one_undo_step`
+  (ambos modos). `tests/architecture`: 283 passed; compileall: PASS.
+- A reproducido: con `stereo_cip` R o S en C2 se exportaba `CC(Br)[C@@H](C)Cl`.
+- B: con la escritura de morfina de la sección 1, los átomos 3 y 20 quedan a
+  7,96 px en ambas versiones de RDKit y no se fusionan. Otras escrituras del
+  mismo compuesto los dejan a 5,48 px y sí perdían un átomo (31 de 250 en
+  2026.03.6; 27 de 250 en 2026.09.1), también en codeína y naloxona.
+- Las pruebas nuevas, antes de corregir (modo directo): A 14 failed, 4 passed;
+  B 26 failed, 34 passed. Mostraron además que se mezclaban dos moléculas
+  importadas en el centro de la página y que cambiaba la fórmula de Boc/Ts ya
+  expandidos.

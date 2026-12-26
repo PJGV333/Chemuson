@@ -72,3 +72,12 @@
       copiar/pegar, edición de cuña y rechazo de inversión 3D de P.
 - [x] Registrar el test en `architecture/modules.yml` y reconciliar el manifiesto
       CI (2.869 IDs, +71/−0); ejecutar controles focales y commit local.
+
+## Ronda 4 — sección 1b: cuñas y fusión en SMILES
+- [x] A. Limitar la cuña a su extremo estrecho en worker, ruta directa, 3D y
+      `stereo_sync`; conservar el CIP guardado o fallar.
+- [x] B. Restringir la fusión de átomos superpuestos y validar el SMILES con RDKit.
+- [x] Pruebas R/S en ambos modos (MOL, SMILES, InChI) y de morfina, codeína y
+      naloxona con `molgraph_to_smiles` y `molgraph_to_smiles_isolated_or_error`.
+- [x] Registrar los tests en `architecture/modules.yml` y reconciliar el manifiesto
+      CI (2.949 IDs, +80/−0).
