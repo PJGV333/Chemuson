@@ -108,3 +108,12 @@ contradictorio.
 - Ctrl+C, CML y las exportaciones de una selección no avisaban, o avisaban de moléculas
   que no se transferían.
 - Si RDKit fallaba tras una edición, el descriptor anterior pasaba por válido.
+
+## Ronda 4 — secciones 4f a 4i
+- **4f.** CML conserva la configuración para otros programas y, además, para ChemUSON, su origen.
+- **4g.** Los documentos antiguos permiten confirmar la geometría E/Z sin volver a dibujar.
+- **4h.** Un doble enlace de geometría desconocida se ve como doble.
+- **4i.** Cada exportación avisa de lo que pierde y puede cancelarse.
+
+Fuera de alcance: selector R/S, inversión de centros, generación de isómeros, V3000 completo,
+rediseño de cuñas, Clean 2D y arquitectura del asistente.

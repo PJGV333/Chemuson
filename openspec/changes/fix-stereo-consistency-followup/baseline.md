@@ -195,3 +195,19 @@
 
   En el primer archivo muchas fallan sólo porque usan datos que antes no existían; el
   defecto se demuestra con la tabla de 4a.
+
+## Ronda 4 — secciones 4f a 4i
+Partida: `d44e6cf3388c7172d4ded36869f12877d195f207`, árbol limpio, sincronizada con `origin`.
+Entorno: Python 3.14.10, PyQt6 6.11.0, RDKit 2026.03.6 (principal), 2026.09.1 y 2026.09.3.
+
+| Defecto | Comprobación en `d44e6cf3` |
+|---|---|
+| CML pierde E/Z guardado y `ez_from_drawing` | lectura del código y archivos `cml_chemuson_legacy_*` |
+| CML escribe la Y de pantalla sin indicarlo | ídem: otro programa ve el dibujo reflejado |
+| Un doble enlace desconocido se dibuja con una sola onda | captura `07-doble-desconocido-antes.png` |
+| Un documento antiguo no permite confirmar su E/Z sin redibujar | documentos guardados con `94d13645` |
+| Los avisos de exportación no se pueden cancelar | `warn_if_unresolved_stereo` sólo tenía «Aceptar» |
+| Un recorte sin su cuña exporta el R/S de la molécula entera | `C[C@](F)(Cl)CC=O` sin el metilo exportaba un centro S |
+
+Suite previa (cierre de 4e): 3.300 pruebas; 3.192 pasan, 84 omitidas, 2 fallos históricos y 22
+de `test_molecular_assistant_ui.py` evaluadas aparte.

@@ -77,3 +77,18 @@ guardada, aunque ya se hubiera revisado, y también al exportar SMILES.
 Ctrl+C avisa en la barra de estado si la estereoquímica copiada no está comprobada, y CML
 avisa igual que los demás formatos. Los avisos se refieren sólo a lo que copias o exportas.
 Si ChemUSON no puede recalcular R/S o E/Z tras una edición, lo dice y lo vuelve a intentar.
+
+## CML conserva la estereoquímica
+Los CML guardan ahora R/S y E/Z de forma que otros programas puedan leerlos. Un doble enlace sin
+especificar no se puede indicar en CML estándar: otro programa puede leerlo según el dibujo.
+
+## Geometría de dobles enlaces en documentos antiguos
+Las versiones anteriores no guardaban si la geometría de un doble enlace era intencionada. Si tu
+documento tiene alguno, la barra de estado lo indica. En **Estructura › Revisar geometría de
+dobles enlaces** puedes conservar la que ves, sin redibujar, o dejarla sin especificar.
+
+## Dobles enlaces de geometría desconocida
+Se dibujan con dos trazos cruzados. Antes parecían un enlace sencillo ondulado.
+
+## Avisos al exportar
+Si el formato elegido pierde estereoquímica, ChemUSON lo dice antes de escribir y permite cancelar.

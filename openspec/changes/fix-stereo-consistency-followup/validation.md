@@ -405,3 +405,57 @@ las exportaciones de imagen comprobadas (PNG y SVG).
 ### No comprobado
 - Escritorio real, paquete frozen, lector de pantalla y otros programas leyendo el
   portapapeles o los MOL exportados.
+
+## Ronda 4 — secciones 4f a 4i
+Resultados locales, no de CI, sobre `8c45aae8` (los cambios posteriores son sólo documentación).
+Python 3.14.10, PyQt6 6.11.0, plataforma Qt `offscreen`.
+
+### Suites
+| Comprobación | Resultado |
+|---|---|
+| 59 suites científicas, RDKit 2026.03.6, 2026.09.1 y 2026.09.3, directo | 1.139 pasan en cada una (1) |
+| Las mismas, aislado | 1.069 pasan y 70 omitidas en cada una (1) |
+| Suite completa, un proceso por archivo, aislado, 2026.03.6 | 3.475 pasan, 84 omitidas, 2 fallos históricos |
+| Arquitectura, `compileall`, Ruff focal, `git diff --check`, OpenSpec estricto | sin errores |
+| Manifiesto CI | 3.561 IDs, idéntico a la colección (+261/−0) |
+
+(1) Esa pasada se hizo sobre `6f6b8dae` y encontró dos fallos con 2026.09.3, al leer CML escritos
+por RDKit. Tras corregirlos en `8c45aae8` se repitieron los archivos de CML y de avisos en las
+seis combinaciones, no las 59 suites: todo pasa.
+
+Los fallos históricos son `test_pyinstaller_spec_requires_and_collects_all_nine_templates` y
+`test_duration_profile_is_pinned_to_the_timeout_baseline`; no se han tocado. El segundo compara
+una lista fija de archivos, así que seguirá fallando con cualquier archivo nuevo. La suite no
+está en verde. `test_molecular_assistant_ui.py` se ejecutó aparte y pasó (22); su bloqueo
+intermitente no se reprodujo en esta ronda y sigue pendiente.
+
+### Interoperabilidad de CML
+- **Escritura.** Open Babel 3.1.0 leyó los 38 casos sin cuñas, coordenadas ni extensiones y
+  recuperó 34. Los otros cuatro (P tricoordinado y E/Z por deuterio) también los pierde con CML
+  escritos por él mismo. Con el signo de `MolToCMLBlock` sólo recuperaba 22: los demás salían
+  como el enantiómero.
+- **Con coordenadas**, Open Babel deduce E o Z en los seis casos con algún alqueno sin especificar.
+- **Lectura.** Láctico, fumárico, maleico y artemisinina escritos por Open Babel coinciden con PubChem.
+- **MOL.** Open Babel recuperó 34 de los 38, con las mismas cuatro excepciones; morfina incluida.
+- Open Babel se instaló sólo para esta comprobación; no es una dependencia.
+- Sólo garantizan conservación interna: `stereoCip`, `stereoEz`, `ezFromDrawing`, `style` y los
+  descriptores axiales, helicoidales, endo/exo y si/re.
+
+### Rendimiento
+Mediana en ms, en la máquina de desarrollo; no se midió en el i3-3220 de referencia.
+
+| Operación | Directo | Aislado |
+|---|---|---|
+| Comprobar la exportación de colesterol | 2 | 161 |
+| Escribir / leer su CML | 1 / 2 | 159 / 163 |
+| Ctrl+C de colesterol, antes → después | 649 → 733 | 862 → 1.164 |
+| Repasar los dobles enlaces de un trieno | 0,4 | 160 |
+| Redibujar 1.000 aspas | 10 | 10 |
+| 200 pasos de arrastre | 69 | 75 |
+
+Arrastrar no llama a RDKit. Ctrl+C aislado tarda unos 300 ms más con centros o geometría
+declarados; sin estereoquímica no hay lectura adicional.
+
+### No comprobado
+- Escritorio real, lector de pantalla, paquete frozen y equipo de referencia.
+- Otros lectores de CML distintos de Open Babel.

@@ -127,3 +127,14 @@
 - [ ] Línea ondulada única en dobles enlaces sin especificar (campaña de cuñas).
 - [ ] Escritorio real, paquete frozen y lectura desde otros programas.
 - [ ] Bloqueo intermitente al destruir el `QThread` del asistente (ver `validation.md`).
+
+## Ronda 4 — secciones 4f a 4i
+- [x] 4f: dos capas, signo de `atomParity` según la norma, archivos antiguos y ajenos.
+- [x] 4g: marca propia, detección, diálogo, persistencia, copia y recuperación.
+- [x] 4h: aspa para el doble enlace desconocido, en todas las orientaciones.
+- [x] 4i: relectura del texto exportado, aviso cancelable único y recortes.
+- [x] Capturas reales inspeccionadas, dos hojas de contacto y defectos corregidos.
+- [x] Matriz con CML, tres versiones de RDKit y manifiesto CI.
+- [ ] Escritorio real, lector de pantalla y paquete frozen.
+- [ ] E/Z con extremos de Si, Ge, B o S.
+- [ ] Bloqueo intermitente al destruir el `QThread` del asistente.

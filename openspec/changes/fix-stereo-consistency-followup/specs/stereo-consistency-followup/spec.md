@@ -300,3 +300,44 @@
 - **GIVEN** una cuña invertida mientras RDKit fallaba
 - **WHEN** RDKit responde y se edita o exporta
 - **THEN** el descriptor coincide con el dibujo y desaparece la señal.
+
+### Requirement: CML transporta la configuración
+- **SHALL:** Un CML SHALL describir R/S y E/Z declarados con `atomParity` y `bondStereo` según la
+  norma, sin depender de las extensiones de ChemUSON.
+- **SHALL:** Una discrepancia entre capas SHALL preguntarse; SHALL NOT resolverse en silencio.
+- **SHALL:** Un CML anterior SHALL abrirse sin asignarle geometría.
+
+#### Scenario: Lector ajeno
+- **GIVEN** un CML sin cuñas, coordenadas ni extensiones
+- **WHEN** lo lee otro programa conforme a la norma
+- **THEN** obtiene el mismo enantiómero.
+
+#### Scenario: Capas contradictorias
+- **WHEN** `atomParity` y el dibujo indican configuraciones opuestas
+- **THEN** al abrir se muestra la pregunta habitual de contradicciones.
+
+### Requirement: La geometría ambigua antigua se puede confirmar
+- **SHALL:** Sólo SHALL preguntarse por dobles enlaces de documentos sin la marca, que admitan
+  E/Z, la muestren y no la declaren.
+- **SHALL:** Aceptarla SHALL NOT mover átomos, y aplazarla SHALL NOT aceptarla.
+
+#### Scenario: Ácido fumárico antiguo
+- **GIVEN** un `.cmsn` dibujado a mano con beta.4
+- **WHEN** el usuario conserva la geometría observada
+- **THEN** el InChI es el del ácido fumárico, también tras cinco guardados.
+
+### Requirement: Un doble enlace desconocido se ve como doble
+- **SHALL:** Un enlace de orden 2 y geometría desconocida SHALL dibujarse con dos trazos.
+
+#### Scenario: Comparación con un sencillo ondulado
+- **WHEN** ambos aparecen en el lienzo
+- **THEN** se distinguen por el número de trazos.
+
+### Requirement: Exportar informa de lo que se pierde
+- **SHALL:** Una exportación química SHALL comprobar el texto generado y, si pierde o no puede
+  verificar estereoquímica, SHALL preguntar una sola vez antes de escribir.
+- **SHALL:** Cancelar SHALL dejar intactos el archivo, el portapapeles, el documento y el historial.
+
+#### Scenario: Selección que deja fuera la cuña
+- **WHEN** se exporta un centro sin el sustituyente que lleva su cuña
+- **THEN** el recorte no recibe configuración y se avisa.

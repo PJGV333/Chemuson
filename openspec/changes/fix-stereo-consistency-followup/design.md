@@ -541,3 +541,104 @@ código 0 y el lector deducía E de las coordenadas. Ahora usa `STEREOANY` y `EI
 - Otro programa que calcule InChI desde nuestro MOL de morfina puede obtener un centro
   indefinido: depende de cómo lea las cuñas.
 - Los alquenos de plantillas quedan sin especificar salvo que se tracen a mano.
+
+## Ronda 4 — sección 4f: CML
+Cada archivo lleva dos capas:
+
+| Dato | CML estándar | Extensión `https://chemuson.org/schema` |
+|---|---|---|
+| Átomos, isótopos, cargas, enlaces | sí | — |
+| Centro R/S | `atomParity` con `atomRefs4` | `stereoCip` |
+| E/Z declarado | `bondStereo` C/T con `atomRefs4` | `stereoEz` |
+| Cuña sólida o discontinua | `bondStereo` W/H; extremo estrecho en el primer átomo | `style`, `stereo` |
+| Geometría trazada por el usuario | sólo la geometría | `ezFromDrawing` |
+| Sin especificar o desconocido | **no existe un valor estándar**: se omite | `style="wavy"` |
+| Axial, helicoidal, endo/exo, si/re, estado de oxidación, H explícitos | no | sí |
+
+Lo de la última columna **sólo garantiza la conservación dentro de ChemUSON**.
+
+- **Signo de `atomParity`.** La norma lo define como el signo del determinante `|1; x; y; z|`.
+  `Chem.MolToCMLBlock` de RDKit escribe el contrario: se comprobó con coordenadas 3D y con
+  Open Babel. ChemUSON lo calcula por su cuenta.
+- **Archivos escritos por RDKit.** Contradicen sus propias cuñas, que además pueden empezar en el
+  átomo equivocado. ChemUSON pregunta por cada centro; los que no tienen cuña con que
+  contrastar quedan sin especificar y se avisa. Si el archivo no trae cuñas no hay con
+  qué contrastar y se lee según la norma, es decir, como el enantiómero.
+- **Coordenadas.** Ahora +Y hacia arriba, como en CML. `chemuson:cmlVersion="2"` distingue los
+  archivos nuevos. Los anteriores conservan su orientación y reciben las mismas preguntas que un
+  `.cmsn` antiguo.
+- **Sin coordenadas** (Open Babel, por defecto): se genera el dibujo con sus cuñas y lo que el
+  archivo no especifica se dibuja como desconocido.
+
+| Estándar y extensión | Resultado |
+|---|---|
+| Coinciden, o sólo hay una | se usa |
+| Ninguna | sin especificar |
+| Se contradicen | se guarda la que contradice al dibujo y se pregunta al abrir |
+| Incompleta o no reconocida | no se aplica y se avisa |
+
+Fuentes: esquema CML (`atomParity`, `bondStereo`) y convención molecular de xml-cml.org.
+
+## Ronda 4 — sección 4g: geometría ambigua de documentos antiguos
+- **Marca.** `stereo_ez_convention` en la raíz del `.cmsn`, independiente de la de orientación.
+  `stereo_pending_ez` guarda los IDs por decidir. `VERSION` no cambia y las versiones anteriores
+  ignoran ambas claves.
+- **Candidatos.** Dobles enlaces lisos, no aromáticos y sin declarar, de un documento sin la
+  marca, que admiten E/Z y muestran una geometría definida. Una importación antigua sin
+  especificar ya se guardaba con trazo ondulado, así que no se confunde.
+- **Sin diálogo al abrir.** Muchos documentos tienen alquenos y casi nunca es urgente decidir. Se
+  avisa en la barra de estado, hay una acción en el menú Estructura y se ofrece revisar antes de
+  exportar, que es cuando cambia el resultado. Por eso tampoco se encadena con la pregunta R/S.
+- **Decisiones.** Conservar marca `ez_from_drawing` sin mover nada; dejar sin especificar no
+  cambia el dibujo; decidir después no es una respuesta. Es una sola acción deshacible.
+- **Fallo técnico.** Los candidatos siguen pendientes y sin geometría que conservar. Una molécula
+  que RDKit no admite no impide comprobar las demás.
+- Redibujar el enlace responde a la pregunta; borrarlo la elimina; pegar una copia la duplica.
+
+## Ronda 4 — sección 4h: doble enlace desconocido
+- Un enlace de orden 2 con trazo `wavy` se dibuja como **dos trazos cruzados**, con el grosor y la
+  separación del doble normal. El modelo no cambia y ningún doble liso se convierte.
+- **Convenciones.** IUPAC 2006 (ST-4.4) prefiere un enlace *sencillo* ondulado contiguo y no
+  recomienda el aspa para uso general, aunque admite que algunos programas la necesitan. CTfile
+  la prevé (`sss` = 3, `CFG=2`) y RDKit la usa. Se eligió porque el dato pertenece al doble
+  enlace, conserva el orden visible y no altera enlaces vecinos ni riesgos con otros centros. El
+  sencillo ondulado contiguo sigue disponible y se lee igual.
+- Desconocido explícito e importado sin especificar comparten el aspa: ningún formato de
+  intercambio admitido los distingue. Un doble liso sin declarar sigue liso.
+
+## Ronda 4 — sección 4i: avisos por formato
+Antes de escribir se **relee el texto generado** y se compara con el dibujo: centros, dobles
+enlaces e InChI (`chemio/stereo_losses.py`). No hay una lista teórica de capacidades.
+
+| Salida | R/S | E/Z | Sin especificar | Origen y pendientes |
+|---|---|---|---|---|
+| CMSN | sí | sí | sí | sí |
+| CML en ChemUSON | sí | sí | sí | origen sí; pendientes no |
+| CML en otros programas | sí | sí | no: pueden leerlo del dibujo | no |
+| MOL/SDF V2000 | sí | sí | sí | no |
+| MOL interno, sin RDKit | se niega a exportar | sin verificar: avisa | sí | no |
+| MOL V3000 (sólo lectura) | sí | sí | sí | no |
+| SMILES con RDKit | sí | sí | sí | no |
+| SMILES interno, sin RDKit | se niega a exportar | **se pierde: avisa** | sí | no |
+| InChI | sí | sí, salvo H móvil | sí | no |
+| Ctrl+C, entre ChemUSON | sí | sí | sí | sí |
+| Ctrl+C, otros programas | como MOL | como MOL | sí | no |
+| Vista 3D | sí | sí | se niega a elegir | no |
+| Nombre | sí | sí | sin descriptor | «N/D» si no se comprobó |
+
+- **Un diálogo por operación**, con Cancelar por defecto, y sólo sobre lo que sale. Cancelar no
+  escribe, no toca el portapapeles ni el historial. La escritura es atómica.
+- **SMILES** se genera en segundo plano: lo pendiente se pregunta antes y la pérdida, al terminar.
+- **Ctrl+C** usa la barra de estado. Imagen, SVG y PDF no comprueban nada.
+- **Recortes.** Un R/S guardado describe la molécula entera. Si la cuña queda fuera, el recorte
+  se exporta sin configuración y se avisa; si no, manda el dibujo. Igual con E/Z.
+- El aviso no muestra IDs ni excepciones; «Mostrar detalles» conserva la descripción técnica.
+
+### Límites de 4f a 4i
+- E/Z con extremos distintos de C, N, P o As no se comprueba: se avisa.
+- Otros programas pueden leer como E o Z un doble enlace sin especificar de un CML. Se indica en
+  la barra de estado, no con un diálogo.
+- Open Babel 3.1.0 no recupera P tricoordinado ni E/Z definido por deuterio, tampoco desde sus
+  propios CML.
+- La comprobación de Ctrl+C añade una lectura (ver `validation.md`).
+- El paso por CML no conserva preguntas pendientes de R/S ni de E/Z.
