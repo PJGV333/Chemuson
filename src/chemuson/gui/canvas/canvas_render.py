@@ -839,6 +839,8 @@ class CanvasRenderMixin:
             buffer = QBuffer()
             buffer.open(QBuffer.OpenModeFlag.WriteOnly)
             generator = QSvgGenerator()
+            # Qt supone 72 ppp: el texto saldría un 25 % menor que en pantalla y en PNG.
+            generator.setResolution(round(self.logicalDpiX() or 96.0))
             generator.setOutputDevice(buffer)
             generator.setSize(QSize(width, height))
             generator.setViewBox(QRect(0, 0, width, height))

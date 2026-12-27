@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import random
+import re
 
 import pytest
 from PyQt6.QtGui import QColor, QImage
@@ -91,6 +92,18 @@ def test_pasting_announces_the_selection_once() -> None:
     # Después de la operación, cada cambio vuelve a comunicarse.
     canvas.scene.clearSelection()
     assert announced[-1] == 0
+
+
+def test_svg_labels_and_size_match_the_screen() -> None:
+    canvas = _canvas(MOLECULES["guanosina"])
+    svg = canvas._render_scene_svg().decode("utf-8")
+    dpi = canvas.logicalDpiX()
+    points = {item.label.font().pointSizeF() for item in canvas.atom_items.values()}
+    sizes = {float(size) for size in re.findall(r'font-size="([\d.]+)"', svg)}
+    for size in points:
+        assert any(abs(size * dpi / 72.0 - written) < 0.01 for written in sizes), sizes
+    millimeters, pixels = re.search(r'width="([\d.]+)mm".*?viewBox="0 0 (\d+)', svg, re.S).groups()
+    assert float(millimeters) == pytest.approx(float(pixels) * 25.4 / dpi, rel=1e-3)
 
 
 @pytest.mark.parametrize("mode", ["python", "rust"])
