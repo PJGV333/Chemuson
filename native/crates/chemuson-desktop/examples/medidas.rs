@@ -138,6 +138,39 @@ impl Bench {
         self.h.frame();
     }
 
+    /// Estira el dibujo siempre de la misma forma, para que Clean 2D tenga
+    /// algo que arreglar y todas las repeticiones midan lo mismo: limpiar un
+    /// dibujo ya limpio no mide la limpieza. Es un estirado, no un desorden
+    /// al azar, porque no debe cambiar ninguna configuración: conserva el
+    /// sentido de giro, y así Clean 2D no se niega a redibujar por no poder
+    /// conservar la estereoquímica.
+    fn scatter(&mut self, from: &[(f64, f64)]) {
+        let n = from.len().max(1) as f64;
+        let cx = from.iter().map(|(x, _)| x).sum::<f64>() / n;
+        let cy = from.iter().map(|(_, y)| y).sum::<f64>() / n;
+        let places: Vec<(chemuson_document::AtomId, f64, f64)> = self
+            .h
+            .app
+            .tab()
+            .expect("hay documento")
+            .editor
+            .document
+            .graph()
+            .atoms()
+            .zip(from)
+            .map(|(a, (x, y))| (a.id, cx + (x - cx) * 1.25, cy + (y - cy) * 0.8))
+            .collect();
+        self.h.app.tab_mut().expect("hay documento").editor.document.amend(|document| {
+            for (id, x, y) in &places {
+                document.move_atom(*id, *x, *y);
+            }
+        });
+        // Mover átomos hace que se vuelva a derivar la estereoquímica, y ese
+        // trabajo, si llega tarde, descarta la limpieza por haber cambiado el
+        // dibujo mientras se limpiaba. Se deja terminar antes de cronometrar.
+        self.settle();
+    }
+
     fn deselect(&mut self) {
         self.h.app.editor(|e| e.select(Default::default()));
         self.h.frame();
@@ -238,6 +271,35 @@ fn gauge_command(
     )
 }
 
+/// Como `gauge_command`, pero cronometrando también la espera del cálculo en
+/// segundo plano y el fotograma que lo muestra.
+fn gauge_until(
+    b: &mut Bench,
+    id: &'static str,
+    budget: Duration,
+    most: usize,
+    prepare: impl FnMut(&mut Bench),
+    check: impl FnMut(&mut Bench) -> Result<(), String>,
+    restore: impl FnMut(&mut Bench),
+) -> Value {
+    let need = chemuson_desktop::commands::find(id).need;
+    gauge(
+        b,
+        id,
+        budget,
+        most,
+        prepare,
+        move |b| {
+            assert!(b.h.app.can(need), "la orden {id} estaba deshabilitada");
+            b.run(id);
+            b.h.app.wait_for_jobs();
+            b.h.frame();
+        },
+        check,
+        restore,
+    )
+}
+
 fn kb(path: &str, field: &str) -> f64 {
     std::fs::read_to_string(path)
         .unwrap_or_default()
@@ -298,7 +360,10 @@ fn startup() -> Value {
         window.push(begin.elapsed().as_secs_f64() * 1000.0);
         assert!(b.h.app.can(Need::Sheet), "no había hoja donde dibujar");
         editable.push(start.elapsed().as_secs_f64() * 1000.0);
-        empty = rss_mib();
+        // La primera, cuando todavía no se ha creado nada más en el proceso.
+        if empty == 0.0 {
+            empty = rss_mib();
+        }
         // Primera petición química: incluye arrancar el proceso auxiliar.
         let begin = Instant::now();
         b.insert("C");
@@ -396,6 +461,7 @@ fn case(name: &str, smiles: &str) -> Value {
     .map(|(x, y)| b.h.at(*x, *y))
     .collect();
     b.tool(Tool::Lasso);
+    let frames = Cell::new(0usize);
     out.insert(
         "seleccionar con el lazo".into(),
         gauge(
@@ -403,15 +469,22 @@ fn case(name: &str, smiles: &str) -> Value {
             "lazo",
             quick,
             20,
-            |b| b.deselect(),
+            |b| {
+                b.deselect();
+                painted.set(b.h.times.len());
+            },
             |b| b.h.drag(&corners),
-            |b| match b.chosen() == size {
+            |b| match {
+                frames.set(b.h.times.len() - painted.get());
+                b.chosen() == size
+            } {
                 true => Ok(()),
                 false => Err(format!("el lazo cogió {} de {size} átomos", b.chosen())),
             },
             |b| b.deselect(),
         ),
     );
+    out.insert("fotogramas del gesto del lazo".into(), json!(frames.get()));
     b.tool(Tool::Select);
 
     // Copiar: sólo dentro de ChemUSON, sin tocar el portapapeles del sistema.
@@ -493,9 +566,13 @@ fn case(name: &str, smiles: &str) -> Value {
             |b| {
                 b.run("edit.select_all");
                 *was.borrow_mut() = b.places();
+                painted.set(b.h.times.len());
             },
             |b| b.h.drag(&path),
-            |b| match b.places() != *was.borrow() {
+            |b| match {
+                frames.set(b.h.times.len() - painted.get());
+                b.places() != *was.borrow()
+            } {
                 true => Ok(()),
                 false => Err("nada se movió".into()),
             },
@@ -506,6 +583,7 @@ fn case(name: &str, smiles: &str) -> Value {
         ),
     );
 
+    out.insert("fotogramas del gesto de arrastre".into(), json!(frames.get()));
     out.insert(
         "rotar 90°".into(),
         gauge_command(
@@ -529,6 +607,7 @@ fn case(name: &str, smiles: &str) -> Value {
     );
 
     // Clean 2D calcula fuera de la ventana: se mide responder y terminar.
+    let tidy = b.places();
     out.insert(
         "Clean 2D (responder)".into(),
         gauge_command(
@@ -537,6 +616,7 @@ fn case(name: &str, smiles: &str) -> Value {
             slow,
             5,
             |b| {
+                b.scatter(&tidy);
                 b.run("edit.select_all");
                 *was.borrow_mut() = b.places();
             },
@@ -547,35 +627,27 @@ fn case(name: &str, smiles: &str) -> Value {
             |b| {
                 b.h.app.wait_for_jobs();
                 b.settle();
-                assert_ne!(b.places(), *was.borrow(), "Clean 2D no movió nada");
-                b.finish("edit.undo");
-                b.settle();
+                assert!(b.places() != *was.borrow(), "Clean 2D no movió nada; dijo {:?}", b.says());
             },
         ),
     );
     out.insert(
         "Clean 2D (terminar)".into(),
-        gauge_command(
+        gauge_until(
             &mut b,
             "structure.clean",
             slow,
             5,
             |b| {
+                b.scatter(&tidy);
                 b.run("edit.select_all");
                 *was.borrow_mut() = b.places();
             },
-            |b| {
-                b.h.app.wait_for_jobs();
-                b.h.frame();
-                match b.places() != *was.borrow() {
-                    true => Ok(()),
-                    false => Err(format!("no cambió el dibujo; dijo {:?}", b.says())),
-                }
+            |b| match b.places() != *was.borrow() {
+                true => Ok(()),
+                false => Err(format!("no cambió el dibujo; dijo {:?}", b.says())),
             },
-            |b| {
-                b.finish("edit.undo");
-                b.settle();
-            },
+            |b| b.settle(),
         ),
     );
 
@@ -648,6 +720,9 @@ fn case(name: &str, smiles: &str) -> Value {
         ),
     );
 
+    // Se abre una copia: el mismo archivo ya abierto sólo cambiaría de pestaña.
+    let other = b.folder.join("copia.cmsn");
+    std::fs::copy(&file, &other).expect("copiar el documento");
     let tabs = Cell::new(0usize);
     out.insert(
         "abrir".into(),
@@ -657,7 +732,7 @@ fn case(name: &str, smiles: &str) -> Value {
             slow,
             7,
             |b| tabs.set(b.h.app.tabs.len()),
-            |b| b.h.app.open_path(&file),
+            |b| b.h.app.open_path(&other),
             |b| match b.h.app.tabs.len() == tabs.get() + 1 && b.atoms() == size {
                 true => Ok(()),
                 false => Err(format!("se abrió con {} átomos de {size}", b.atoms())),
@@ -671,7 +746,7 @@ fn case(name: &str, smiles: &str) -> Value {
     );
 
     // Con dos documentos abiertos: pasar de uno a otro y cerrar.
-    b.h.app.open_path(&file);
+    b.h.app.open_path(&other);
     b.settle();
     let which = Cell::new(0usize);
     out.insert(
@@ -700,7 +775,7 @@ fn case(name: &str, smiles: &str) -> Value {
             12,
             |b| {
                 while b.h.app.tabs.len() < 2 {
-                    b.h.app.open_path(&file);
+                    b.h.app.open_path(&other);
                     b.h.app.wait_for_jobs();
                     b.settle();
                 }
@@ -716,7 +791,7 @@ fn case(name: &str, smiles: &str) -> Value {
 
     // Memoria con ese dibujo delante, en dos documentos abiertos.
     while b.h.app.tabs.len() < 2 {
-        b.h.app.open_path(&file);
+        b.h.app.open_path(&other);
         b.h.app.wait_for_jobs();
         b.settle();
     }
@@ -778,23 +853,36 @@ fn main() {
     let mut arguments = std::env::args().skip(1);
     let output = arguments.next();
     let wanted: Vec<String> = arguments.collect();
+    let asked = |name: &str| wanted.is_empty() || wanted.iter().any(|w| w == name);
 
+    // La memoria no vuelve atrás al cerrar un documento, así que medir varias
+    // cosas en el mismo proceso contaminaría todas menos la primera: cada
+    // medida se pide por su nombre y se lanza en su propio proceso.
+    let mut all = Map::new();
+    all.insert("programa del servicio".into(), json!(service_program().to_string_lossy()));
+    if asked("arranque") {
+        all.insert("arranque".into(), startup());
+    }
+    if asked("aperturas") {
+        all.insert(
+            "aperturas y cierres".into(),
+            repeated_opening(
+                "C[C@H](CCCC(C)C)[C@H]1CC[C@@H]2[C@@]1(CC[C@H]3[C@H]2CC=C4[C@@]3(CC[C@@H](C4)O)C)C",
+            ),
+        );
+    }
     let mut cases_out = Map::new();
     for (name, smiles) in cases() {
-        if wanted.is_empty() || wanted.contains(&name) {
+        if asked(&name) {
             cases_out.insert(name.clone(), case(&name, &smiles));
         }
     }
-    let all = json!({
-        "programa del servicio": service_program().to_string_lossy(),
-        "arranque": startup(),
-        "aperturas y cierres": repeated_opening(
-            "C[C@H](CCCC(C)C)[C@H]1CC[C@@H]2[C@@]1(CC[C@H]3[C@H]2CC=C4[C@@]3(CC[C@@H](C4)O)C)C",
-        ),
-        "casos": cases_out,
-        "procesos auxiliares sueltos al terminar": children().len(),
-        "duración_s": round(start.elapsed().as_secs_f64()),
-    });
+    if !cases_out.is_empty() {
+        all.insert("casos".into(), Value::Object(cases_out));
+    }
+    all.insert("procesos auxiliares sueltos al terminar".into(), json!(children().len()));
+    all.insert("duración_s".into(), json!(round(start.elapsed().as_secs_f64())));
+    let all = Value::Object(all);
     let text = serde_json::to_string_pretty(&all).unwrap_or_default();
     match output {
         Some(path) => {
