@@ -823,6 +823,77 @@ fn case(name: &str, smiles: &str) -> Value {
     Value::Object(out)
 }
 
+/// Lo que cuesta cada formato del portapapeles, de verdad: la oferta se
+/// calcula a petición y se guarda, así que cada repetición parte de una
+/// oferta nueva. Son los mismos formatos que recibe otra aplicación.
+fn clipboard() -> Value {
+    let mut b = Bench::new();
+    let mut out = Map::new();
+    for (name, smiles) in cases().into_iter().filter(|(name, _)| name != "900 átomos") {
+        b.h.app.new_tab();
+        b.insert(&smiles);
+        b.run("edit.select_all");
+        b.settle();
+        let (atoms, bonds) = (b.atoms(), b.bonds());
+        let tab = b.h.app.tab().expect("hay documento");
+        let fragment = std::sync::Arc::new(
+            chemuson_document::Fragment::capture(&tab.editor.document, &tab.editor.selection)
+                .expect("se pudo copiar"),
+        );
+        let service = b.h.app.jobs.service.clone();
+        let make = || chemuson_desktop::clipboard::offer(fragment.clone(), Some(service.clone()));
+        let mimes: Vec<&'static str> = make().formats.iter().map(|format| format.mime).collect();
+        let mut one = Map::new();
+        one.insert("átomos".into(), json!(atoms));
+        one.insert("enlaces".into(), json!(bonds));
+        one.insert("formatos ofrecidos, en orden".into(), json!(mimes));
+        for mime in &mimes {
+            let (mut times, mut size) = (Vec::new(), 0);
+            let begin = Instant::now();
+            while times.len() < 3 || (begin.elapsed() < Duration::from_secs(3) && times.len() < 12) {
+                let offer = make();
+                let format = offer.formats.iter().find(|format| format.mime == *mime).expect("el formato");
+                let start = Instant::now();
+                let data = format.data().map(<[u8]>::len);
+                times.push(start.elapsed().as_secs_f64() * 1000.0);
+                size = data.unwrap_or(0);
+                assert!(size > 0, "{mime} salió vacío");
+            }
+            let mut entry = stat(times);
+            entry["bytes"] = json!(size);
+            one.insert((*mime).to_owned(), entry);
+        }
+        // Pegar de un documento a otro, sin pasar por el portapapeles del
+        // sistema: lo que hace ChemUSON consigo mismo.
+        b.run("edit.copy");
+        b.h.app.new_tab();
+        b.settle();
+        let before = b.atoms();
+        one.insert(
+            "pegar en otro documento".into(),
+            gauge_command(
+                &mut b,
+                "edit.paste",
+                Duration::from_millis(600),
+                12,
+                |_| {},
+                |b| match b.atoms() > before {
+                    true => Ok(()),
+                    false => Err("no llegó nada".into()),
+                },
+                |b| {
+                    b.finish("edit.undo");
+                    b.settle();
+                },
+            ),
+        );
+        b.h.app.tab_mut().expect("hay documento").editor.document.mark_saved();
+        b.finish("tab.close");
+        out.insert(name, Value::Object(one));
+    }
+    Value::Object(out)
+}
+
 /// Abrir y cerrar documentos muchas veces, mirando si la memoria crece.
 fn repeated_opening(smiles: &str) -> Value {
     let mut b = Bench::new();
@@ -870,6 +941,9 @@ fn main() {
                 "C[C@H](CCCC(C)C)[C@H]1CC[C@@H]2[C@@]1(CC[C@H]3[C@H]2CC=C4[C@@]3(CC[C@@H](C4)O)C)C",
             ),
         );
+    }
+    if asked("portapapeles") {
+        all.insert("portapapeles".into(), clipboard());
     }
     let mut cases_out = Map::new();
     for (name, smiles) in cases() {
