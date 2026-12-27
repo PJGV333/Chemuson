@@ -84,5 +84,33 @@ clave no se guarda, y sólo viaja por https o a un servidor local. El cifrado va
 dentro del programa (rustls con ring en Linux); no depende de OpenSSL. Probado
 con un servidor simulado en esta misma máquina, nunca contra un servicio real.
 
+## Transformar la selección
+«Estructura > Transformar la selección» envía al modelo configurado el SMILES de
+lo seleccionado junto con el cambio pedido, y lo que proponga sustituye la
+selección en un solo paso de deshacer. No se ofrece aquí la comprobación con
+PubChem, porque no hay nombre que buscar. Probado contra un servidor levantado
+en la propia prueba.
+
+## Validación
+`NATIVE_VALIDATION.md` recoge qué se ha comprobado y qué no: las 137 pruebas
+nativas por archivo, las comparaciones con Python, la cobertura real frente a
+las 3.818 pruebas históricas, los contratos que siguen sin equivalente, la
+prueba de ausencia de Python, la sesión gráfica real y el consumo en reposo.
+
+Lo más reciente:
+- Los 38 casos de identidad química coinciden con sus InChI de PubChem y
+  aguantan copiar, pegar, guardar, reabrir, MOL, CML, girar y reflejar.
+- Los documentos históricos de estereoquímica se abren igual que en Python, sin
+  reescribir el archivo y sin inventar descriptores.
+- Un receptor supramolecular completo recorre todo el ciclo de edición sin que
+  ningún fotograma pase de 80 ms.
+- Sesión gráfica real en Wayland y en X11: mediana de 4 ms por fotograma, máximo
+  de 8 ms, ninguna congelación.
+- En reposo, con la ventana abierta y un documento cargado, el consumo de CPU en
+  quince segundos no llega a medirse: el ritmo de 8 ms no gasta por su cuenta.
+- La barra de estado y el título de la hoja en blanco se ven correctos en
+  1280×800 y en 1024×600; el defecto de recorte anotado en la ronda 8 ya no se
+  reproduce.
+
 ## Siguiente paso
-Polímeros, grupos R, asistente y empaquetado.
+Espectroscopia, actualizaciones, EMF y SVG para ofimática, evidencias gráficas.
