@@ -237,7 +237,7 @@ impl Annotation {
                 text.pos = map(text.pos);
                 text.rotation += turn;
             }
-            AnnotationKind::Wavy(wavy) => wavy.angle += turn.to_radians(),
+            AnnotationKind::Wavy(wavy) => wavy.angle += turn,
             AnnotationKind::Diagram(value) | AnnotationKind::Plate(value) => {
                 if let Some(mut rect) = payload_rect(value) {
                     place(&mut rect);

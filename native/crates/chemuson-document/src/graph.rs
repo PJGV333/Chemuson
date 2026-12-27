@@ -695,7 +695,10 @@ impl MolGraph {
         {
             return 0;
         }
-        let occupied = self.bond_order_sum(atom.id) + f64::from(self.assigned_hydrogens(atom.id));
+        // Un electrón desapareado ocupa el lugar de un hidrógeno: CH₃•, no CH₄•.
+        let occupied = self.bond_order_sum(atom.id)
+            + f64::from(self.assigned_hydrogens(atom.id))
+            + f64::from(atom.radical_electrons.max(0));
         Self::missing_to_preferred(allowed, occupied)
     }
 
@@ -716,7 +719,8 @@ impl MolGraph {
         let assigned_h = self.assigned_hydrogens(atom.id);
         let implicit_h = self.implicit_for(atom, allowed);
         let observed = bond_sum + f64::from(assigned_h + implicit_h);
-        if allowed.iter().any(|v| (observed - f64::from(*v)).abs() <= 1e-6) {
+        let filled = observed + f64::from(atom.radical_electrons.max(0));
+        if allowed.iter().any(|v| (filled - f64::from(*v)).abs() <= 1e-6) {
             return None;
         }
         let problem = if observed > f64::from(allowed[0]) {

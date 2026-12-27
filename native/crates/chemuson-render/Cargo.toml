@@ -1,0 +1,25 @@
+[package]
+name = "chemuson-render"
+description = "Geometría editorial, lista de dibujo y exportadores de ChemUSON"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+base64 = "0.22"
+chemuson-core = { path = "../chemuson-core" }
+chemuson-document = { path = "../chemuson-document" }
+chemuson-io = { path = "../chemuson-io" }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "bmp", "webp", "tiff"] }
+kurbo = "0.13"
+miniz_oxide = "0.8"
+resvg = { version = "0.50", default-features = false, features = ["text", "raster-images"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tiny-skia = { version = "0.12", default-features = false, features = ["std", "simd"] }
+ttf-parser = "0.25"
+
+[lints]
+workspace = true

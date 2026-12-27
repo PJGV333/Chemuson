@@ -317,6 +317,11 @@ fn valence_rules_match_the_python_model() {
     assert_eq!(hydrogens(ring[0]), 1, "pirrol");
     assert_eq!(hydrogens(ring[1]), 1);
     assert_eq!((hydrogens(ammonium), hydrogens(oxide), hydrogens(iron), hydrogens(sulfur)), (4, 1, 0, 2));
+    let mut radical = Document::new();
+    let methyl = radical.add_atom(Atom::new("C", 0.0, 0.0));
+    radical.edit_atom(methyl, |a| a.radical_electrons = 1);
+    assert_eq!(radical.graph().implicit_hydrogens(methyl), 3);
+    assert!(radical.graph().valence_issues().is_empty());
     assert_eq!(graph.ring_bonds().len(), 5);
     assert_eq!(graph.components().len(), 5);
 }
