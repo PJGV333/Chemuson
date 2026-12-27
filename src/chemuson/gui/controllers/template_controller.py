@@ -17,6 +17,7 @@ from chemuson.gui.stereo_export import (
 )
 from chemuson.gui.template_library import DEFAULT_CATEGORY_USER, TemplateLibrary
 from chemuson.gui.templates import build_linear_chain_template
+from chemuson.gui.worker_threads import retain_until_stopped
 
 
 @dataclass(slots=True)
@@ -439,6 +440,7 @@ class TemplateController(QObject):
         thread = QThread(context.parent)
         worker = _SmilesExportWorker(job_id, copy.deepcopy(graph))
         worker.moveToThread(thread)
+        retain_until_stopped(thread, context.parent)
 
         self._smiles_export_jobs[job_id] = _SmilesExportJob(
             thread=thread,

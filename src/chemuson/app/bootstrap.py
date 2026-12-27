@@ -5,6 +5,7 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
+from PyQt6 import sip
 from PyQt6.QtGui import QIcon
 from PyQt6.QtWidgets import QApplication, QMessageBox
 
@@ -43,6 +44,8 @@ def run_app() -> None:
         ChemusonWindow.check_autosaves(window)
         window.show()
         exit_code = app.exec()
+        # Al salir, Python destruiría antes ``app``: PyQt falla si quedan ventanas.
+        sip.delete(window)
     except Exception as exc:
         log_path = crash_reporter.write_crash_log(exc)
         if QApplication.instance() is not None:

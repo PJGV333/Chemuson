@@ -93,7 +93,7 @@ from chemuson.gui.clean2d_geometry import (
     rescale_coords_to_bond_length,
 )
 from chemuson.gui.shell import assemble_application_shell
-from chemuson.gui.worker_threads import ownerless_threads
+from chemuson.gui.worker_threads import ownerless_threads, retain_until_stopped
 from chemuson.platform.settings import (
     AIProviderPreferences,
     MolecularAssistantPreferences,
@@ -1261,6 +1261,7 @@ class ChemusonWindow(QMainWindow):
         thread = QThread(self)
         worker = _DescriptorWorker(job_id, graph)
         worker.moveToThread(thread)
+        retain_until_stopped(thread, self)
         thread.started.connect(worker.run)
         worker.finished.connect(self._on_descriptor_job_finished)
         worker.finished.connect(thread.quit)
@@ -4756,6 +4757,7 @@ class ChemusonWindow(QMainWindow):
         thread = QThread(self)
         worker = _NameToStructureWorker(job_id, query)
         worker.moveToThread(thread)
+        retain_until_stopped(thread, self)
         progress = QProgressDialog(f"Resolviendo '{query}'...", "Cancelar", 0, 0, self)
         progress.setWindowTitle("Nombre a estructura")
         progress.setWindowModality(Qt.WindowModality.NonModal)

@@ -54,9 +54,10 @@ def _linger(thread: QThread) -> None:
 
 def finishing_then_destroyed() -> None:
     controller = MolecularAssistantController(generator=lambda *_a: _result())
-    done = []
-    controller.job_finished.connect(lambda *_a: done.append(thread.wait(0)))
+    done, threads = [], []
+    controller.job_finished.connect(lambda *_a: done.append(threads.pop().wait(0)))
     thread = _start(controller)
+    threads.append(thread)
     _linger(thread)
     _pump(lambda: done)
     assert done == [True], "se anunció el resultado con el hilo aún vivo"
@@ -153,6 +154,90 @@ def closing_the_window_while_a_thread_ends() -> None:
     sip.delete(window)
 
 
+def destroying_a_window_with_every_worker_running() -> None:
+    """Los seis tipos de hilo sobreviven a una ventana destruida sin cerrarse."""
+    from chemuson.geometry3d import OptimizationSettings
+    from chemuson.gui import main_window
+    from chemuson.gui.controllers import compchem3d_controller, template_controller
+    from chemuson.gui.controllers.compchem3d_controller import CompChemJobSpec
+    from chemuson.gui.controllers.template_controller import TemplateControllerContext
+
+    class Held(QObject):
+        finished = pyqtSignal()
+        frame_ready = pyqtSignal(int, object)
+        progress_ready = pyqtSignal(int, object)
+
+        def __init__(self, *_args) -> None:
+            super().__init__()
+
+        @pyqtSlot()
+        def run(self) -> None:
+            release.wait(10.0)
+            self.finished.emit()
+
+    def held(*signature):
+        return type("Held", (Held,), {"finished": pyqtSignal(*signature)})
+
+    window = _held_analysis_window()
+    main_window._DescriptorWorker = held()
+    main_window._NameToStructureWorker = held()
+    compchem3d_controller.CompChem3DWorker = held()
+    template_controller._SmilesExportWorker = held()
+    window._on_descriptor_job_finished = window._on_name_to_structure_result = lambda *_a: None
+    window._template_controller._on_smiles_export_finished = lambda *_a: None
+    window._compchem3d_controller._record_worker_finished = lambda *_a: None
+    graph = window.canvas.model
+    window._start_descriptor_job(graph, [])
+    window._start_name_to_structure_job("consulta")
+    window._molecular_assistant_controller._generator = _held
+    _start(window._molecular_assistant_controller)
+    window._compchem3d_controller.start_job(
+        graph, CompChemJobSpec("optimize", "rdkit", OptimizationSettings(timeout_s=1.0))
+    )
+    window._template_controller._start_smiles_export_job(
+        TemplateControllerContext(
+            parent=window, canvas=window.canvas, template_library=None,
+            show_status=lambda _text: None, refresh_template_views=lambda: None,
+            insert_template=lambda *_a: None,
+        ),
+        graph,
+    )
+    _pump(lambda: sum(t.isRunning() for t in window.findChildren(QThread)) == 6)
+    sip.delete(window)
+    assert len(ownerless_threads()) == 6
+    release.set()
+    _pump(lambda: not ownerless_threads())
+
+
+def leaving_the_application() -> None:
+    """``run_app`` destruye la ventana antes de devolver el control a Python."""
+    from chemuson.app import bootstrap
+
+    windows: list = []
+
+    class Window(bootstrap.ChemusonWindow):
+        def __init__(self) -> None:
+            super().__init__()
+            windows.append(self)
+            self._confirm_discard_changes = lambda _canvas: True
+            self._maybe_show_onboarding = lambda: None
+            graph = MolGraph()
+            graph.add_atom("C", 0.0, 0.0)
+            self._start_descriptor_job(graph, [])
+            QTimer.singleShot(50, self.close)
+
+        def check_autosaves(self) -> None:
+            pass
+
+    bootstrap.ChemusonWindow = Window
+    try:
+        bootstrap.run_app()
+    except SystemExit as finished:
+        # La excepción aún retiene ``app``; al soltarla se destruye.
+        assert finished.code == 0
+        assert sip.isdeleted(windows[0]) and QApplication.instance() is not None
+
+
 def repeated_jobs() -> None:
     for _ in range(60):
         controller = MolecularAssistantController(generator=lambda *_a: _result())
@@ -171,6 +256,8 @@ SCENARIOS = {
     "controller_collected_while_running": lambda: _destroy_while_running("gc"),
     "closing_a_tab_during_analysis": closing_a_tab_during_analysis,
     "closing_the_window_while_a_thread_ends": closing_the_window_while_a_thread_ends,
+    "destroying_a_window_with_every_worker_running": destroying_a_window_with_every_worker_running,
+    "leaving_the_application": leaving_the_application,
     "repeated_jobs": repeated_jobs,
 }
 
@@ -178,7 +265,8 @@ SCENARIOS = {
 if __name__ == "__main__":
     # Un interbloqueo no puede ejecutar Python: el volcado lo hace otro hilo nativo.
     faulthandler.dump_traceback_later(25, exit=True)
-    app = QApplication([])
+    if sys.argv[1] != "leaving_the_application":  # Ésta crea la suya.
+        app = QApplication([])
     SCENARIOS[sys.argv[1]]()
     print("OK", flush=True)
     os._exit(0)

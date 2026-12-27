@@ -25,6 +25,8 @@ ROOT = Path(__file__).resolve().parents[1]
         "controller_collected_while_running",
         "closing_a_tab_during_analysis",
         "closing_the_window_while_a_thread_ends",
+        "destroying_a_window_with_every_worker_running",
+        "leaving_the_application",
         "repeated_jobs",
     ],
 )
