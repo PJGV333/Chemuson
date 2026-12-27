@@ -1038,6 +1038,19 @@ class CanvasStructureMixin:
             return
         if ring_pairs is None:
             ring_pairs = self._compute_ring_bond_pairs()
+        if self._validation_batch_depth > 0:
+            # En una inserción basta con los enlaces que cambian; el repaso completo,
+            # con el dibujo de las cuñas, se hace al terminar.
+            for pair in ring_pairs ^ self._ring_pairs_applied:
+                bond = self.model.find_bond_between(*pair)
+                item = self.bond_items.get(bond.id) if bond is not None else None
+                if item is not None:
+                    item.set_bond_in_ring(self._bond_in_ring_for_pairs(bond, ring_pairs))
+            self._ring_pairs_applied = ring_pairs
+            self._ring_refresh_pending = True
+            return
+        self._ring_pairs_applied = ring_pairs
+        self._ring_refresh_pending = False
         for bond in self.model.bonds.values():
             item = self.bond_items.get(bond.id)
             if item is None:
@@ -2079,6 +2092,15 @@ class CanvasStructureMixin:
             self._bracket_preview = None
         self._bracket_drag_start = None
 
+    def _request_atom_label(self, atom_id: int) -> None:
+        """Rehace la etiqueta ahora o, al mover muchos enlaces, una sola vez al final."""
+        if self._pending_labels is None:
+            self._refresh_atom_label(atom_id)
+            return
+        # Al final se conserva el orden de la última petición de cada átomo.
+        self._pending_labels.pop(atom_id, None)
+        self._pending_labels[atom_id] = None
+
     def update_bond_item(self, bond_id: int) -> None:
         """Actualiza bond item.
 
@@ -2115,12 +2137,12 @@ class CanvasStructureMixin:
             item.set_style(self.drawing_style, atom1, atom2)
             item.setOpacity(self.effective_bond_opacity(bond))
         self._refresh_bond_ring_flags(ring_pairs if item is not None else None)
-        self._refresh_atom_label(bond.a1_id)
-        self._refresh_atom_label(bond.a2_id)
-        for nitrogen_id in self._nitrogen_context_dependent_refresh_ids(
-            bond.a1_id, bond.a2_id
+        for atom_id in (
+            bond.a1_id,
+            bond.a2_id,
+            *self._nitrogen_context_dependent_refresh_ids(bond.a1_id, bond.a2_id),
         ):
-            self._refresh_atom_label(nitrogen_id)
+            self._request_atom_label(atom_id)
 
     def _bond_render_width(self, bond: Bond) -> float:
         """Método auxiliar para  bond render width.
@@ -2425,12 +2447,18 @@ class CanvasStructureMixin:
         self._clear_trackball_reference_if_desynced(atom_ids)
         # Las marcas de anillo se refrescan una vez, con todos los enlaces ya movidos.
         self._ring_flags_deferred = True
+        # Las etiquetas sólo dependen de posiciones que ya son las definitivas. En una
+        # inserción no es así: allí cada enlace nuevo las rehace.
+        self._pending_labels = {}
         try:
             for bond in self.model.bonds.values():
                 if bond.a1_id in atom_ids or bond.a2_id in atom_ids:
                     self.update_bond_item(bond.id)
         finally:
+            labels, self._pending_labels = self._pending_labels, None
             self._ring_flags_deferred = False
+        for atom_id in labels:
+            self._refresh_atom_label(atom_id)
         self._refresh_bond_ring_flags()
         self._refresh_implicit_h_overlays(atom_ids)
         self._update_aromatic_circles_for_atoms(atom_ids)

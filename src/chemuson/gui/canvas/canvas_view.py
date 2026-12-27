@@ -147,6 +147,10 @@ class ChemusonCanvas(
         self._ring_pairs: set[frozenset[int]] = set()
         self._ring_pairs_connectivity: Optional[list[tuple[int, int]]] = None
         self._ring_flags_deferred = False
+        self._pending_labels: Optional[dict[int, None]] = None
+        self._ring_pairs_applied: set[frozenset[int]] = set()
+        self._ring_refresh_pending = False
+        self._selection_sync_deferred = False
         self._iupac_name_key: Optional[tuple] = None
         self._iupac_name = ""
         self.atom_items: dict[int, AtomItem] = {}
@@ -1163,7 +1167,7 @@ class ChemusonCanvas(
         self.viewport().update()
 
     def begin_validation_batch(self) -> None:
-        """Agrupa validaciones sucesivas para ejecutarlas una sola vez al final."""
+        """Agrupa validaciones y marcas de anillo para hacerlas una sola vez al final."""
         self._validation_batch_depth += 1
 
     def end_validation_batch(self) -> None:
@@ -1172,6 +1176,8 @@ class ChemusonCanvas(
             self._validation_batch_depth = 0
             return
         self._validation_batch_depth -= 1
+        if self._validation_batch_depth == 0 and self._ring_refresh_pending:
+            self._refresh_bond_ring_flags()
         if self._validation_batch_depth == 0 and self._validation_dirty:
             self._validation_dirty = False
             self.validate_structure()

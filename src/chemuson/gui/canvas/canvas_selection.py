@@ -5,7 +5,7 @@ import json
 import math
 from typing import Dict, Iterable, Optional, Tuple
 
-from PyQt6.QtCore import QBuffer, QMimeData, QPointF, QRectF, Qt
+from PyQt6.QtCore import QMimeData, QPointF, QRectF, Qt
 from PyQt6.QtGui import QBrush, QColor, QFont, QPainterPath, QPen, QTextCharFormat
 from PyQt6.QtWidgets import (
     QApplication,
@@ -1237,10 +1237,7 @@ class CanvasSelectionMixin:
             target_items.append(item)
         if not target_items:
             return
-        self.scene.clearSelection()
-        for item in target_items:
-            item.setSelected(True)
-        self._sync_selection_from_scene()
+        self._select_items(target_items)
 
     def has_copyable_selection(self) -> bool:
         """Indica si hay una selección que puede copiarse/cortarse."""
@@ -1347,13 +1344,11 @@ class CanvasSelectionMixin:
             background=Qt.GlobalColor.white,
         )
         if image is not None:
-            buffer = QBuffer()
-            buffer.open(QBuffer.OpenModeFlag.WriteOnly)
-            image.save(buffer, "PNG")
-            mime.setData(MIME_PNG, buffer.data())
+            png = self._encode_qimage_png(image)
+            mime.setData(MIME_PNG, png)
             mime.setImageData(image)
             try:
-                png_b64 = base64.b64encode(bytes(buffer.data())).decode("ascii")
+                png_b64 = base64.b64encode(png).decode("ascii")
                 html = f'<img src="data:image/png;base64,{png_b64}" alt="{smiles}">'
                 mime.setHtml(html)
             except Exception:
@@ -1494,9 +1489,18 @@ class CanvasSelectionMixin:
         for item in created:
             item.setPos(item.pos() + QPointF(dx, dy))
 
-        self.scene.clearSelection()
-        for item in created:
-            item.setSelected(True)
+        self._select_items(created)
+
+    def _select_items(self, items: Iterable[QGraphicsItem], *, additive: bool = False) -> None:
+        """Selecciona varios elementos y sincroniza el estado una sola vez."""
+        self._selection_sync_deferred = True
+        try:
+            if not additive:
+                self.scene.clearSelection()
+            for item in items:
+                item.setSelected(True)
+        finally:
+            self._selection_sync_deferred = False
         self._sync_selection_from_scene()
 
     def _sync_selection_from_scene(self) -> None:
@@ -1508,6 +1512,8 @@ class CanvasSelectionMixin:
         Side Effects:
             Puede modificar el estado interno o la escena.
         """
+        if self._selection_sync_deferred:
+            return
         try:
             selected_items = list(self.scene.selectedItems())
         except RuntimeError:
@@ -1724,11 +1730,7 @@ class CanvasSelectionMixin:
                 if rect.contains(item.sceneBoundingRect().center())
             ]
 
-        if not self._select_additive:
-            self.scene.clearSelection()
-        for item in items:
-            item.setSelected(True)
-        self._sync_selection_from_scene()
+        self._select_items(items, additive=self._select_additive)
         self._clear_selection_drag()
 
     def _clear_selection_drag(self) -> None:

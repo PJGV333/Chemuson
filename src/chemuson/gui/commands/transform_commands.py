@@ -549,6 +549,11 @@ class DeleteSelectionCommand(QUndoCommand):
                         band.lane_ref = lane
             self._view.readd_plate_item(item)
         self._refresh_view_after_structure_change()
+        # Dentro de un lote la validación espera al final: se adelanta para que no
+        # sustituya los campos exactos que se restauran a continuación.
+        flush_validation = getattr(self._view, "current_validation_issues", None)
+        if callable(flush_validation):
+            flush_validation()
         for atom in self._removed_atoms:
             restored_atom = self._model.atoms.get(atom.id)
             if restored_atom is not None:
