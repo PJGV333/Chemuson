@@ -94,6 +94,22 @@ fn unknown_fields_are_kept_and_simple_labels_are_normalized() {
     assert_eq!(saved["model"]["_next_atom_id"], 12);
 }
 
+/// La versión anterior cuenta las líneas de la cuadrícula con `range()`, que no
+/// admite decimales: el tamaño de la hoja se guarda entero.
+#[test]
+fn the_paper_size_is_written_without_a_decimal_point() {
+    let mut document = from_value(sample()).unwrap();
+    let saved = to_value(&document);
+    assert!(saved["canvas"]["settings"]["paper_width"].is_i64(), "ancho con decimales");
+    assert!(saved["canvas"]["settings"]["paper_height"].is_i64(), "alto con decimales");
+    assert_eq!(saved["canvas"]["settings"]["paper_width"], 800);
+
+    // Una hoja a medias conserva su medida exacta.
+    document.edit_settings(|settings| settings.paper_width = 816.5);
+    let saved = to_value(&document);
+    assert_eq!(saved["canvas"]["settings"]["paper_width"], 816.5);
+}
+
 #[test]
 fn rich_text_is_read_from_qt_html() {
     let document = from_value(sample()).unwrap();

@@ -5,10 +5,23 @@ use serde_json::{Map, Value};
 
 use crate::numbering::Numbering;
 
+/// Escribe un número entero cuando no tiene parte decimal.
+fn whole<S: serde::Serializer>(value: &f64, out: S) -> Result<S::Ok, S::Error> {
+    if value.fract() == 0.0 && value.is_finite() && value.abs() < 1e15 {
+        out.serialize_i64(*value as i64)
+    } else {
+        out.serialize_f64(*value)
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
+    /// El tamaño de la hoja se guarda entero: la versión anterior lo usa para
+    /// contar las líneas de la cuadrícula y no admite decimales.
+    #[serde(serialize_with = "whole")]
     pub paper_width: f64,
+    #[serde(serialize_with = "whole")]
     pub paper_height: f64,
     pub show_grid: bool,
     pub show_rulers: bool,

@@ -161,6 +161,13 @@ fn receptor(b: &mut Bench) {
 fn a_supramolecular_receptor_survives_the_whole_journey() {
     let mut b = bench();
     receptor(&mut b);
+    // Para mirarlo con los ojos: CHEMUSON_RECEPTOR=ruta.cmsn deja aquí el
+    // documento recién armado, sin tocar nada de la prueba.
+    if let Ok(path) = std::env::var("CHEMUSON_RECEPTOR") {
+        let document = &b.h.app.tab().expect("hay documento").editor.document;
+        chemuson_document::persistence::save_file(std::path::Path::new(&path), document)
+            .expect("guardar el receptor");
+    }
     let whole = b.atoms().len();
     let objects = b.objects();
     assert!(objects >= 5, "faltan objetos: {objects}");
