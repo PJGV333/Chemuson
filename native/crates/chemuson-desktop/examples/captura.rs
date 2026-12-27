@@ -51,6 +51,10 @@ fn main() {
                 let text = value.replace("\\n", "\n").into_bytes();
                 h.app.insert_structure(text, |_, error| panic!("{error}"));
             }
+            "guarda" => {
+                let document = &h.app.tab().expect("hay documento").editor.document;
+                chemuson_document::persistence::save_file(Path::new(value), document).expect("guardar");
+            }
             "foto" => {
                 h.settle();
                 std::fs::write(value, h.png()).expect("escribir");
