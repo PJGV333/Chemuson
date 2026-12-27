@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/chemuson-core", "crates/chemuson-chemistry", "crates/chemuson-clipboard", "crates/chemuson-desktop", "crates/chemuson-document", "crates/chemuson-editor", "crates/chemuson-geometry", "crates/chemuson-io", "crates/chemuson-render", "crates/chemuson-py"]
+members = ["crates/chemuson-assistant", "crates/chemuson-core", "crates/chemuson-chemistry", "crates/chemuson-clipboard", "crates/chemuson-desktop", "crates/chemuson-document", "crates/chemuson-editor", "crates/chemuson-geometry", "crates/chemuson-io", "crates/chemuson-render", "crates/chemuson-py"]
 
 [workspace.package]
 version = "0.1.0"

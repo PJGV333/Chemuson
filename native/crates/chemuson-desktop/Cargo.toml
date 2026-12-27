@@ -16,6 +16,7 @@ name = "chemuson_desktop"
 path = "src/lib.rs"
 
 [dependencies]
+chemuson-assistant = { path = "../chemuson-assistant" }
 chemuson-chemistry = { path = "../chemuson-chemistry", default-features = false }
 chemuson-clipboard = { path = "../chemuson-clipboard" }
 chemuson-document = { path = "../chemuson-document" }

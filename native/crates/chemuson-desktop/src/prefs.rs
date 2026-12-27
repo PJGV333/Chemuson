@@ -52,6 +52,9 @@ pub struct Prefs {
     /// Ajustes con los que nacen los documentos.
     pub sheet: SheetDefaults,
     pub print: crate::print::Setup,
+    /// Permitir que «Nombre a estructura» consulte PubChem.
+    pub online_names: bool,
+    pub assistant: chemuson_assistant::model::Setup,
     /// Atajos cambiados por el usuario, por orden.
     pub shortcuts: BTreeMap<String, String>,
 }
@@ -109,6 +112,8 @@ impl Default for Prefs {
             welcome_seen: false,
             sheet: SheetDefaults::default(),
             print: crate::print::Setup::default(),
+            online_names: false,
+            assistant: Default::default(),
             shortcuts: BTreeMap::new(),
         }
     }

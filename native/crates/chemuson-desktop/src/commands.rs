@@ -602,6 +602,24 @@ pub static COMMANDS: &[Command] = &[
         a.step_issue(-1)
     }),
     command(
+        "structure.name",
+        "Nombre a estructura…",
+        "Dibuja un compuesto a partir de su nombre.",
+        "name",
+        "",
+        Sheet,
+        App::ask_name,
+    ),
+    command(
+        "structure.assistant",
+        "Asistente molecular…",
+        "Pide una estructura a un modelo de lenguaje que tú configures.",
+        "spark",
+        "",
+        Sheet,
+        App::ask_assistant,
+    ),
+    command(
         "insert.diagram",
         "Insertar diagrama…",
         "Configuración electrónica, orbitales moleculares, campo ligando, placas CCF y geles.",
@@ -790,6 +808,8 @@ pub static MENUS: &[(&str, &[Entry])] = &[
             Run("structure.another"),
             Line,
             Run("structure.import"),
+            Run("structure.name"),
+            Run("structure.assistant"),
             Run("insert.diagram"),
             Run("panel.analysis"),
             Line,

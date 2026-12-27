@@ -308,7 +308,7 @@ impl App {
     }
 
     /// Coloca lo leído en la hoja actual, a la vista y seleccionado.
-    fn insert_import(&mut self, import: &Import) {
+    pub(crate) fn insert_import(&mut self, import: &Import) {
         self.editor(|editor| {
             let s = editor.document.settings();
             let content = arrange(import, s.paper_width * 0.8, s.bond_length);

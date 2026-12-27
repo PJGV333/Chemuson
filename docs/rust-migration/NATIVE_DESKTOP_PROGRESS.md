@@ -73,5 +73,16 @@ páginas y entrega un PDF vectorial al diálogo de impresión del escritorio. Py
 no imprimía. Comprobado con un portal simulado en una sesión aislada, aceptando y
 cancelando; falta probarlo con una impresora. En Windows abre el lector de PDF.
 
+## Nombre a estructura y asistente molecular
+«Estructura > Nombre a estructura» resuelve unos ochenta nombres habituales sin
+red; con permiso explícito consulta PubChem y guarda la respuesta para no
+repetir la consulta. «Estructura > Asistente molecular» pide la estructura a un
+servidor compatible con OpenAI que configure el usuario (incluidos LM Studio y
+llama.cpp en la propia máquina): sólo acepta el objeto JSON pactado, dibuja la
+propuesta antes de insertarla y puede compararla con PubChem por su InChIKey. La
+clave no se guarda, y sólo viaja por https o a un servidor local. El cifrado va
+dentro del programa (rustls con ring en Linux); no depende de OpenSSL. Probado
+con un servidor simulado en esta misma máquina, nunca contra un servicio real.
+
 ## Siguiente paso
-Nombre a estructura, asistente y empaquetado.
+Polímeros, grupos R, asistente y empaquetado.

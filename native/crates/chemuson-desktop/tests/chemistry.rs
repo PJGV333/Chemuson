@@ -362,3 +362,28 @@ fn cleaning_keeps_the_molecule_and_undoes_in_one_step() {
         seen.push(shape);
     }
 }
+
+/// Nombre a estructura: con un nombre de la lista interna no sale a la red.
+#[test]
+fn a_name_becomes_a_structure_and_is_inserted() {
+    let mut b = bench();
+    b.run("structure.name");
+    b.h.app.dialog = match b.h.app.dialog.take() {
+        Some(chemuson_desktop::dialogs::Dialog::Name(mut search)) => {
+            search.text = "cafeína".into();
+            Some(chemuson_desktop::dialogs::Dialog::Name(search))
+        }
+        other => panic!("no se abrió el diálogo: {}", other.is_some()),
+    };
+    b.h.settle();
+    assert!(b.h.press_button("Buscar"));
+    b.settle();
+    assert!(b.h.press_button("Insertar"));
+    b.settle();
+    assert_eq!(b.document().graph().atoms().count(), 14);
+    assert_eq!(b.copied("copy.smi").replace('\n', ""), "CN1C=NC2=C1C(=O)N(C)C(=O)N2C");
+    // La estructura entra en un solo paso de deshacer.
+    b.h.key("Ctrl+Z");
+    b.settle();
+    assert_eq!(b.document().graph().atoms().count(), 0);
+}

@@ -2,6 +2,7 @@
 
 pub mod analysis;
 pub mod app;
+pub mod assistant;
 pub mod ballstick;
 pub mod canvas;
 pub mod chemistry;

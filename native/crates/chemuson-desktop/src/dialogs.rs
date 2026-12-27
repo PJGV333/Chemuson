@@ -36,6 +36,8 @@ pub enum Dialog {
     },
     Diagram(Box<crate::diagrams::Builder>),
     Print(Box<crate::print::Job>),
+    Name(Box<crate::assistant::Search>),
+    Assistant(Box<crate::assistant::Assistant>),
     BondLength {
         bond: BondId,
         length: f64,
@@ -66,6 +68,7 @@ pub fn show(app: &mut App, ctx: &Context) {
     let width: f32 = match &dialog {
         Dialog::PeriodicTable => 700.0,
         Dialog::Diagram(_) | Dialog::Print(_) => 640.0,
+        Dialog::Assistant(_) => 580.0,
         Dialog::Guide | Dialog::Preferences | Dialog::Import { .. } => 560.0,
         _ => 420.0,
     };
@@ -90,6 +93,8 @@ pub fn show(app: &mut App, ctx: &Context) {
                 }
                 Dialog::Diagram(builder) => crate::diagrams::dialog(app, ui, builder),
                 Dialog::Print(job) => crate::print::dialog(app, ui, job),
+                Dialog::Name(search) => crate::assistant::name_dialog(app, ui, search),
+                Dialog::Assistant(ask) => crate::assistant::assistant_dialog(app, ui, ask),
                 Dialog::BondLength { bond, length } => bond_length(app, ui, *bond, length),
                 Dialog::Scale { percent, styles } => scale(app, ui, percent, styles),
                 Dialog::Guide => guide(app, ui, &p),
