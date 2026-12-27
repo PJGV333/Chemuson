@@ -156,6 +156,27 @@ def _load_duration_profile(path: Path) -> tuple[dict[str, Any], str]:
     return profile, hashlib.sha256(payload).hexdigest()
 
 
+def _files_without_history(
+    nodeids: Sequence[str], duration_profile: dict[str, Any]
+) -> list[str]:
+    """Return current test files the profile has no measurement for.
+
+    The profile records measurements of past CI runs, so it does not follow the
+    test inventory: a file added later has no history and is planned with
+    ``fallback_seconds_per_test`` until a new CI run is imported. The opposite is
+    an error, because a renamed or deleted file would silently lose its weight.
+    """
+    current = {nodeid.split("::", 1)[0] for nodeid in nodeids}
+    measured = set(duration_profile["files"])
+    stale = sorted(measured - current)
+    if stale:
+        raise ValueError(
+            f"duration profile lists {len(stale)} test file(s) that no longer exist: "
+            f"{stale[:10]}. Rename or remove those entries explicitly."
+        )
+    return sorted(current - measured)
+
+
 def _validate_plan_duration_profile(plan: dict[str, Any], path: Path) -> None:
     _profile, digest = _load_duration_profile(path)
     expected = plan.get("duration_profile", {}).get("sha256")
@@ -286,6 +307,7 @@ def create_plan(args: argparse.Namespace) -> int:
     duration_profile, duration_profile_sha256 = _load_duration_profile(
         duration_profile_path
     )
+    without_history = _files_without_history(nodeids, duration_profile)
     assignments, estimated_seconds = _partition_by_file(
         nodeids, args.shards, duration_profile
     )
@@ -300,6 +322,7 @@ def create_plan(args: argparse.Namespace) -> int:
         "duration_profile": {
             "path": duration_profile_display,
             "sha256": duration_profile_sha256,
+            "files_without_history": without_history,
         },
         "shard_count": args.shards,
         "distribution": [len(shard) for shard in assignments],
@@ -323,6 +346,10 @@ def create_plan(args: argparse.Namespace) -> int:
         f"{args.shards} shards; distribution={plan['distribution']}; "
         f"estimated_seconds={estimated_seconds}; "
         f"sha256={plan['expected_nodeids_sha256']}"
+    )
+    print(
+        f"duration profile: {len(without_history)} test files without CI history use "
+        f"{duration_profile['fallback_seconds_per_test']} s/test"
     )
     print(f"plan: {output_path}")
     if args.github_output:

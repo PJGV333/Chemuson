@@ -626,6 +626,11 @@
       "observations": 10,
       "seconds_per_test": 0.07043
     },
+    "tests/test_cml_stereo_round4s5.py": {
+      "measurement": "local_mean",
+      "observations": 95,
+      "seconds_per_test": 0.837263
+    },
     "tests/test_command_palette.py": {
       "measurement": "max_ci_mean",
       "observations": 54,
@@ -726,6 +731,21 @@
       "observations": 6,
       "seconds_per_test": 0.04145
     },
+    "tests/test_export_stereo_losses_round4s5.py": {
+      "measurement": "local_mean",
+      "observations": 77,
+      "seconds_per_test": 0.843636
+    },
+    "tests/test_flatpak_toolchain_preparation.py": {
+      "measurement": "local_mean",
+      "observations": 20,
+      "seconds_per_test": 0.123
+    },
+    "tests/test_flip_stereo_preservation.py": {
+      "measurement": "local_mean",
+      "observations": 16,
+      "seconds_per_test": 0.514375
+    },
     "tests/test_fragment_pivot_rotation.py": {
       "measurement": "max_ci_mean",
       "observations": 8,
@@ -820,6 +840,11 @@
       "measurement": "max_ci_mean",
       "observations": 6,
       "seconds_per_test": 0.56966
+    },
+    "tests/test_legacy_double_bond_review_round4s5.py": {
+      "measurement": "local_mean",
+      "observations": 33,
+      "seconds_per_test": 0.667879
     },
     "tests/test_ligand_field_builder.py": {
       "measurement": "max_ci_mean",
@@ -1076,6 +1101,11 @@
       "observations": 20,
       "seconds_per_test": 0.23882
     },
+    "tests/test_smiles_export_merge_round4b.py": {
+      "measurement": "local_mean",
+      "observations": 62,
+      "seconds_per_test": 0.658065
+    },
     "tests/test_smiles_import_isolated.py": {
       "measurement": "max_ci_mean",
       "observations": 10,
@@ -1111,6 +1141,86 @@
       "observations": 14,
       "seconds_per_test": 0.02014
     },
+    "tests/test_stereo_artemisinin_round3.py": {
+      "measurement": "local_mean",
+      "observations": 3,
+      "seconds_per_test": 0.4
+    },
+    "tests/test_stereo_cip_round4.py": {
+      "measurement": "local_mean",
+      "observations": 71,
+      "seconds_per_test": 0.690563
+    },
+    "tests/test_stereo_edit_sync.py": {
+      "measurement": "local_mean",
+      "observations": 23,
+      "seconds_per_test": 0.471739
+    },
+    "tests/test_stereo_ez_eligibility_round4s4.py": {
+      "measurement": "local_mean",
+      "observations": 44,
+      "seconds_per_test": 0.267045
+    },
+    "tests/test_stereo_identity_matrix_round4s4.py": {
+      "measurement": "local_mean",
+      "observations": 115,
+      "seconds_per_test": 1.236783
+    },
+    "tests/test_stereo_independent_contradictions_round4s2b.py": {
+      "measurement": "local_mean",
+      "observations": 28,
+      "seconds_per_test": 1.502143
+    },
+    "tests/test_stereo_insert_descriptors_round3.py": {
+      "measurement": "local_mean",
+      "observations": 14,
+      "seconds_per_test": 0.784286
+    },
+    "tests/test_stereo_legacy_convention_round3.py": {
+      "measurement": "local_mean",
+      "observations": 11,
+      "seconds_per_test": 0.548182
+    },
+    "tests/test_stereo_origin_matrix_round3.py": {
+      "measurement": "local_mean",
+      "observations": 6,
+      "seconds_per_test": 0.941667
+    },
+    "tests/test_stereo_pending_per_molecule_round4s2.py": {
+      "measurement": "local_mean",
+      "observations": 59,
+      "seconds_per_test": 1.406102
+    },
+    "tests/test_stereo_persistence_contradictions.py": {
+      "measurement": "local_mean",
+      "observations": 14,
+      "seconds_per_test": 0.473571
+    },
+    "tests/test_stereo_transfer_and_recovery_round4s4.py": {
+      "measurement": "local_mean",
+      "observations": 55,
+      "seconds_per_test": 0.695636
+    },
+    "tests/test_stereo_undo_journal.py": {
+      "measurement": "local_mean",
+      "observations": 11,
+      "seconds_per_test": 0.419091
+    },
+    "tests/test_stereo_visual_review_round4s3.py": {
+      "measurement": "local_mean",
+      "observations": 55,
+      "seconds_per_test": 0.852364
+    },
+    "tests/test_stereo_wedge_narrow_end_round4b.py": {
+      "measurement": "local_mean",
+      "observations": 18,
+      "seconds_per_test": 0.241667
+    },
+    "tests/test_stereo_wedge_removal_round4c.py": {
+      "measurement": "local_mean",
+      "observations": 33,
+      "seconds_per_test": 1.000606
+    },
     "tests/test_superatoms_abbreviations.py": {
       "measurement": "max_ci_mean",
       "observations": 12,
@@ -1140,6 +1250,16 @@
       "measurement": "max_ci_mean",
       "observations": 38,
       "seconds_per_test": 0.57097
+    },
+    "tests/test_template_stereo_convention_round3.py": {
+      "measurement": "local_mean",
+      "observations": 4,
+      "seconds_per_test": 0.89
+    },
+    "tests/test_template_stereo_migration.py": {
+      "measurement": "local_mean",
+      "observations": 19,
+      "seconds_per_test": 0.506842
     },
     "tests/test_test_workflow_contract.py": {
       "measurement": "max_ci_mean",
@@ -1180,6 +1300,11 @@
       "measurement": "max_ci_mean",
       "observations": 128,
       "seconds_per_test": 1.59077
+    },
+    "tests/test_unknown_double_bond_rendering_round4s5.py": {
+      "measurement": "local_mean",
+      "observations": 18,
+      "seconds_per_test": 0.037778
     },
     "tests/test_update_core.py": {
       "measurement": "max_ci_mean",
@@ -1276,6 +1401,12 @@
   "source": {
     "commit": "8c28d47c0518f4ca40619839ae3504df8cf87096",
     "kind": "github-actions",
+    "local_supplement": {
+      "commit": "8c45aae8",
+      "kind": "local",
+      "method": "Files recorded as local_mean were never timed in GitHub Actions. Their rate is the wall time of one local run, one process per file and 20 at once with the isolated RDKit worker, divided by its tests. They only weight the plan until an Actions run replaces them; for the files measured in both places, Actions took about twice as long.",
+      "platform": "CachyOS / Python 3.14 / AMD Ryzen 9 7950X"
+    },
     "method": "Per file, seconds_per_test is the maximum per-run mean from timing JSONL in Actions runs 39679607676 (complete assignments) and 39697199469 (all completed cases; shards 5/6 partial), retaining any higher rate from the prior pinned profile 38996089270. observations counts recorded test timings in the two recent Actions runs; unobserved current-suite files use the unchanged 0.2-second fallback. Partial samples are explicitly not a complete validation result.",
     "platform": "ubuntu-24.04 / Python 3.11",
     "run_id": "39697199469",
