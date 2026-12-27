@@ -8,26 +8,36 @@ Rama `migration/rust-core`. Nada publicado.
 
 ## 1. Pruebas automáticas nativas
 
-136 pruebas en 33 binarios, todas en verde con `cargo test` desde `native/`. Por archivo:
+**142 pruebas en 26 binarios de prueba**, todas en verde con `cargo test --workspace` desde
+`native/`, el 27 de diciembre de 2026 sobre `eaef1fff`. Por archivo:
 
 | Dónde | Pruebas | Qué cubre |
 |---|---:|---|
 | `chemuson-desktop/tests/identidad.rs` | 4 | Los 38 casos de la campaña estereoquímica contra sus InChI de PubChem: insertar, copiar y pegar, guardar y reabrir, MOL, CML, girar y reflejar. |
-| `chemuson-desktop/tests/historicos.rs` | 6 | Los documentos históricos de la campaña: contradicciones avisadas, convención preguntada, nada inventado, archivo intacto al abrirlo. |
+| `chemuson-desktop/tests/historicos.rs` | 7 | Los documentos históricos de la campaña: contradicciones avisadas, convención preguntada, nada inventado, archivo intacto al abrirlo. |
 | `chemuson-desktop/tests/supramolecular.rs` | 1 | Un receptor con macrociclo, tiourea, urea, grupos R, etiquetas propias, resina, corchetes de repetición, flecha y nota, por todo el recorrido de edición. |
 | `chemuson-desktop/tests/interaction.rs` | 9 | Herramientas, selección, diagramas, placas, portapapeles y recorridos de la ventana. |
 | `chemuson-desktop/tests/chemistry.rs` | 10 | Órdenes químicas con el proceso auxiliar: formatos, descriptores, estereoquímica, Clean 2D. |
 | `chemuson-desktop/tests/entrega.rs` | 8 | Controles negativos del validador «sin Python»: ejecutable que falta, sin permiso, que no es un programa, servicio que muere, que no contesta, que dice que sí a todo o que llama a Python. |
 | `chemuson-desktop/tests/catalogue.rs` | 3 | Catálogo de órdenes y atajos. |
+| `chemuson-desktop/tests/servicio.rs` | 1 | El banco de pruebas atiende la química en vez de volver a medirse: contesta en modo servicio, no deja hijos, no escribe nada y se cierra solo. |
+| `chemuson-desktop/tests/transformacion.rs` | 1 | «Transformar la selección» contra un servidor simulado. |
 | `chemuson-editor/tests/gestures.rs` | 19 | Gestos de dibujo y edición. |
-| `chemuson-document/tests/documents.rs` | 14 | `.cmsn`: los documentos de `tests/fixtures` se leen y se vuelven a escribir igual. |
+| `chemuson-document/tests/documents.rs` | 16 | `.cmsn`: los documentos de `tests/fixtures` se leen y se vuelven a escribir igual. |
 | `chemuson-chemistry/tests/service.rs` | 12 | El proceso químico: protocolo, concurrencia, muerte del hilo que lo arrancó. |
 | `chemuson-render/tests/drawing.rs` | 8 | Dibujo, PNG, SVG y PDF. |
 | `chemuson-assistant/tests/servidor.rs` | 4 | Asistente contra un servidor local simulado; ninguna llamada real. |
-| Pruebas unitarias en `src` | 38 | Geometría, núcleo, entrada y salida, portapapeles, asistente, editor, química. |
+| Pruebas unitarias en `src` | 39 | Geometría, núcleo, entrada y salida, portapapeles, asistente, editor, química. |
 
 Ninguna prueba usa el portapapeles personal ni la red: el asistente habla con un servidor
 simulado dentro de la propia prueba y los nombres conocidos se resuelven sin salir.
+
+**De dónde sale el desajuste entre 136, 137 y 142.** Las 136 son las de este mismo documento
+cuando se escribió; las 137 del informe de la ronda siguiente añaden `transformacion.rs`, que
+entonces no estaba en la tabla. Desde ahí se sumaron cinco: `servicio.rs` (1), el benceno
+dibujado con cuñas (1) y el tamaño de papel (1) en `documents.rs`, la cuña sin centro en
+`historicos.rs` (1) y la fórmula con subíndices entre las unitarias (1). 137 + 5 = **142**, que
+es lo que cuenta `cargo test` hoy. No se ha retirado ninguna prueba.
 
 ## 2. Comparación con la implementación en Python
 
@@ -43,6 +53,8 @@ Lo comparado hasta ahora, con su resultado real:
 | Documentos históricos de estereoquímica | 17 archivos de `tests/fixtures` | Mismas contradicciones, misma convención preguntada, archivo intacto. |
 | Clean 2D | Campaña de regresión | 2–35 ms habituales; 323 ms en un péptido de 276 átomos. |
 | Lectura de un `.cdx` real del usuario | Copia privada | 7 fragmentos, leídos sin Python. |
+| Valencia del benceno dibujado con cuñas | `cuñas_enlaces_dobles.cmsn` | **Divergencia deliberada**: Python da cuatro carbonos con valencia 2,5 y C12H14; la nativa cuenta las líneas dibujadas, da C12H18 y coincide con el InChI del propio documento. |
+| Preguntas de convención estereoquímica | 14 documentos del propietario | La nativa ya no pregunta por moléculas sin ningún centro; las tres que siguen preguntando tienen centros R/S de verdad. |
 
 Las diferencias deliberadas con Python están listadas en `NATIVE_ARCHITECTURE.md`; no son fallos,
 pero tampoco se esconden.
@@ -140,3 +152,47 @@ que de verdad hay que dibujar.
 
 Los documentos del usuario (`test_cuña.cmsn` y la ruta sintética en `.cdx`) se usaron siempre en
 copia, fuera del repositorio, y no se han modificado ni publicado. No hay ninguno en los commits.
+
+## 8. Controles pasados el 27 de diciembre de 2026
+
+Sobre `eaef1fff`, en el equipo del propietario (Ryzen 9 7950X, CachyOS, Wayland):
+
+| Control | Orden | Resultado |
+|---|---|---|
+| Pruebas nativas | `cargo test --workspace` | **142 pasan, 0 fallan** |
+| Formato | `cargo fmt --all --check` | sin diferencias |
+| Análisis estático | `cargo clippy --workspace --all-targets` | 5 avisos, todos anteriores y en `chemuson-chemistry/src/naming/` (tres tipos largos, un `map` identidad, un `if` con ramas iguales). Los tres que trajo esta tanda se corrigieron. |
+| Ausencia de Python | `packaging/comprobaciones/sin-python.sh` | **19 comprobaciones, todas bien** |
+| Arquitectura del paquete Python | `pytest tests/architecture/ -q` | **283 pasan** |
+| Compilación cruzada a Windows | `cargo check --target x86_64-pc-windows-gnu --no-default-features` | **No se puede comprobar hoy**: el objetivo no está instalado en esta máquina (`rustup target list --installed` sólo da `x86_64-unknown-linux-gnu` e `i686-unknown-linux-gnu`), y no se instala por su cuenta porque eso toca la configuración del propietario. |
+
+**Corrección de un dato anterior.** Donde se dijo que la comprobación cruzada a Windows pasaba
+«sin errores», el código de salida venía de una tubería (`cargo … | tail`), que devuelve el de
+`tail` y no el de `cargo`. Hoy, pedido en limpio, `cargo check` falla con `can't find crate for
+core`: falta el objetivo. De Windows, por tanto, **no hay nada comprobado**; sólo existe el
+código y el guion de empaquetado, que apunta además a `x86_64-pc-windows-msvc`.
+
+## 9. Qué está comprobado y de qué manera
+
+Las categorías que pidió el auditor, aplicadas a los subsistemas. El detalle función por función
+está en `NATIVE_FEATURE_MATRIX.md`.
+
+| Categoría | Qué significa aquí | Subsistemas |
+|---|---|---|
+| Probado en escritorio real | Se usó con ventana, ratón y teclado, en una sesión gráfica | Arranque, edición, selección, Clean 2D, análisis elemental, portapapeles a LibreOffice y ONLYOFFICE, visor 3D, plantillas, pestañas |
+| Probado automáticamente | Hay pruebas que fallan si se rompe | Documento y `.cmsn`, gestos, química y formatos, estereoquímica, documentos históricos, identidad química, asistente con servidor simulado, dibujo, servicio químico, entrega sin Python |
+| Implementado y medido | Funciona y hay cifras propias | Rendimiento (`NATIVE_PERFORMANCE.md`), memoria, CPU, portapapeles A–H |
+| Parcialmente implementado | Funciona, falta parte | Nomenclatura en modo corregido, plantillas de azúcares y proyecciones, espectroscopia |
+| Comprobado sólo por compilación | Compila, nadie lo ha ejecutado | Nada en Linux; en Windows, **ni eso** (ver sección 8) |
+| Pendiente | No está hecho | Barras de desplazamiento, validación sistemática del visor 3D, comparación de Clean 2D grande |
+| No disponible | No se puede comprobar aquí | Windows y macOS reales, el i3-3220 del aula, minimizar la ventana en la sesión virtual |
+
+## 10. Rendimiento, portapapeles y consumo
+
+Están medidos aparte, con su método y sus salvedades, en **`NATIVE_PERFORMANCE.md`**: arranque,
+memoria con PSS y pico, operación por operación contra las dos versiones de Python medidas hoy,
+los ocho apartados del portapapeles, el consumo de CPU y los procesos auxiliares. Los datos en
+bruto son `native-results.json`, `python-puro-results.json` y `python-hibrido-results.json`.
+
+Las observaciones del propietario al usar la aplicación están en **`NATIVE_MANUAL_FEEDBACK.md`**,
+con su gravedad, su causa y la prueba que las cerraría.
