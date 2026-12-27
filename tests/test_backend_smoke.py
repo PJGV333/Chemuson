@@ -8,7 +8,8 @@ import sys
 import pytest
 
 import chemuson.__main__ as entry
-from chemuson.core import backend, backend_smoke
+from chemuson.clean2d import backend_smoke
+from chemuson.core import backend
 
 
 @pytest.mark.parametrize("mode", ["python", "auto"])

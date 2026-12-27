@@ -84,7 +84,7 @@ def main() -> int:
     parser = _build_parser()
     args = parser.parse_args()
     if args.backend_diagnostics is not None:
-        from chemuson.core.backend_smoke import run_smoke as run_backend_smoke
+        from chemuson.clean2d.backend_smoke import run_smoke as run_backend_smoke
 
         report = run_backend_smoke()
         args.backend_diagnostics.write_text(

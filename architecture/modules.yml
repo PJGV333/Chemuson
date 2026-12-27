@@ -185,6 +185,7 @@ modules:
   - local_graph_cleaner
   - length_only
   - v2
+  - backend_smoke
   - debug_snapshots
   name: clean2d
   notes: Clean2D es owner de scoring, ranking y orquestación de imported depiction;
@@ -1270,6 +1271,7 @@ modules:
   - M01
   - M04
   - M05
+  - M02
   entry_points:
   - chemuson
   - python -m chemuson
@@ -1294,8 +1296,10 @@ modules:
   - M01
   - M04
   - M05
+  - M02
   notes: La dependencia M04 se usa sólo en el modo privado de smoke de empaquetado;
     M05 se usa sólo en el modo privado de verificación de flujo geométrico empaquetado;
+    M02 se usa sólo en --backend-diagnostics;
     el arranque normal continúa sin importar ChemName ni la verificación de flujo
     desde el entry point.
   temporary_exceptions: []

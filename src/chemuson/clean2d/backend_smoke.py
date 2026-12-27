@@ -5,7 +5,9 @@ from __future__ import annotations
 import math
 from typing import Any
 
+from chemuson.clean2d.v2 import Clean2DParameters, optimize_clean2d_positions
 from chemuson.core import backend, graph_kernels
+from chemuson.core.model import MolGraph
 
 
 def run_smoke() -> dict[str, Any]:
@@ -24,9 +26,6 @@ def run_smoke() -> dict[str, Any]:
 
 
 def _results() -> dict[str, Any]:
-    from chemuson.clean2d.v2 import Clean2DParameters, optimize_clean2d_positions
-    from chemuson.core.model import MolGraph
-
     # Decalina con un sustituyente y un hexágono deformado que se cruza con ella.
     graph = MolGraph()
     ids = [

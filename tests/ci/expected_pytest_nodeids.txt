@@ -1608,6 +1608,7 @@ tests/test_document_controller.py::test_load_and_save_recent_files_roundtrip
 tests/test_document_controller.py::test_recent_context_rejects_non_list_recent_files
 tests/test_document_controller.py::test_set_canvas_file_path_updates_internal_state
 tests/test_document_controller.py::test_tabs_context_requires_canvas_tab_manager
+tests/test_document_release.py::test_a_calculation_finishing_after_the_window_closed_is_ignored
 tests/test_document_release.py::test_closed_documents_are_released[cambiando de pesta\xf1a]
 tests/test_document_release.py::test_closed_documents_are_released[con imagen]
 tests/test_document_release.py::test_closed_documents_are_released[durante un c\xe1lculo]
