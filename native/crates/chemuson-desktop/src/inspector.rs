@@ -471,7 +471,7 @@ pub fn set_bond_length(d: &mut Document, id: BondId, length: f64, key: &str) {
     d.commit_merging(&format!("{key}-{id}"));
 }
 
-fn note_edit(app: &mut App, id: u64, key: &str, change: impl FnOnce(&mut Annotation)) {
+pub(crate) fn note_edit(app: &mut App, id: u64, key: &str, change: impl FnOnce(&mut Annotation)) {
     app.change(|d, _| {
         d.begin("Cambiar objeto");
         d.edit_annotation(id, change);
@@ -623,6 +623,8 @@ fn one_annotation(app: &mut App, ui: &mut Ui, note: &Annotation) {
                 .color(p.faint),
             );
         }
+        AnnotationKind::Diagram(value) => crate::diagrams::edit_diagram(app, ui, id, value),
+        AnnotationKind::Plate(value) => crate::diagrams::edit_plate(app, ui, id, value),
         _ => {}
     }
     section(ui, &p, "ASPECTO");

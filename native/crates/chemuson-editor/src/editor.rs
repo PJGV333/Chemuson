@@ -360,7 +360,7 @@ impl Editor {
             ObjectRef::Atom(id) => self.selection.atoms.contains(&id),
             ObjectRef::Bond(id) => self.selection.bonds.contains(&id),
             ObjectRef::Annotation(id) => self.selection.annotations.contains(&id),
-            ObjectRef::Ring(_) => false,
+            ObjectRef::Ring(_) | ObjectRef::Number(_) => false,
         }
     }
 
@@ -376,7 +376,7 @@ impl Editor {
             ObjectRef::Atom(id) => put(&mut self.selection.atoms, id, on),
             ObjectRef::Bond(id) => put(&mut self.selection.bonds, id, on),
             ObjectRef::Annotation(id) => put(&mut self.selection.annotations, id, on),
-            ObjectRef::Ring(_) => {}
+            ObjectRef::Ring(_) | ObjectRef::Number(_) => {}
         }
     }
 
@@ -758,7 +758,7 @@ impl Editor {
                 }
                 _ => {}
             },
-            ObjectRef::Ring(_) => {}
+            ObjectRef::Ring(_) | ObjectRef::Number(_) => {}
         }
     }
 
@@ -989,7 +989,7 @@ impl Editor {
                 ObjectRef::Atom(id) => _ = one.atoms.insert(id),
                 ObjectRef::Bond(id) => _ = one.bonds.insert(id),
                 ObjectRef::Annotation(id) => _ = one.annotations.insert(id),
-                ObjectRef::Ring(_) => return,
+                ObjectRef::Ring(_) | ObjectRef::Number(_) => return,
             }
             self.document.remove_selection(&one);
             self.selection.retain_existing(&self.document);

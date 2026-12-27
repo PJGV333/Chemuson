@@ -3,6 +3,8 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
+use crate::numbering::Numbering;
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
@@ -21,6 +23,9 @@ pub struct Settings {
     pub font_italic: bool,
     pub font_underline: bool,
     pub canvas_opacity: f64,
+    /// Sólo se guarda si se usa: la versión anterior no conoce el campo.
+    #[serde(skip_serializing_if = "Numbering::is_off")]
+    pub numbering: Numbering,
     pub name_advanced_enabled: bool,
     pub name_rdkit_isolated: bool,
     #[serde(flatten)]
@@ -45,6 +50,7 @@ impl Default for Settings {
             font_italic: false,
             font_underline: false,
             canvas_opacity: 1.0,
+            numbering: Numbering::Off,
             name_advanced_enabled: true,
             name_rdkit_isolated: true,
             extra: Map::new(),

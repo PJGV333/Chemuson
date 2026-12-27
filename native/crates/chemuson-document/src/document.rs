@@ -7,6 +7,7 @@ use serde_json::{Map, Value};
 
 use crate::annotation::{Annotation, AnnotationId, AnnotationKind, Point};
 use crate::graph::{Atom, AtomId, Bond, BondId, MolGraph};
+use crate::numbering::Numbers;
 use crate::settings::Settings;
 
 /// Conjunto de objetos de un documento, por ejemplo una selección.
@@ -191,6 +192,8 @@ static NEXT_UID: AtomicU64 = AtomicU64::new(1);
 pub struct Document {
     uid: u64,
     graph: MolGraph,
+    /// Números traídos del documento del que se copió.
+    numbers: Option<Numbers>,
     annotations: BTreeMap<AnnotationId, Annotation>,
     next_annotation_id: AnnotationId,
     shared: Shared,
@@ -218,6 +221,7 @@ impl Document {
         Document {
             uid: NEXT_UID.fetch_add(1, Ordering::Relaxed),
             graph: MolGraph::new(),
+            numbers: None,
             annotations: BTreeMap::new(),
             next_annotation_id: 1,
             shared: Shared {
@@ -254,6 +258,15 @@ impl Document {
     pub fn annotation(&self, id: AnnotationId) -> Option<&Annotation> {
         self.annotations.get(&id)
     }
+    /// Números de átomos y estructuras.
+    pub fn numbers(&self) -> Numbers {
+        self.numbers.clone().unwrap_or_else(|| crate::numbering::numbers(&self.graph))
+    }
+
+    pub(crate) fn keep_numbers(&mut self, numbers: Numbers) {
+        self.numbers = Some(numbers);
+    }
+
     pub fn settings(&self) -> &Settings {
         &self.shared.settings
     }

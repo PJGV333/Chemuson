@@ -4,7 +4,7 @@
 //! `abrir:RUTA`, `tecla:Ctrl+A`, `clic:x,y`, `doble:x,y`, `arrastra:x,y,x,y…`
 //! (en puntos de la ventana), `hoja:x,y` (clic en el documento), `texto:…`,
 //! `inserta:SMILES`,
-//! `orden:id` y `foto:ruta.png`.
+//! `orden:id`, `pulsa:BOTÓN` y `foto:ruta.png`.
 
 use std::path::Path;
 
@@ -45,6 +45,7 @@ fn main() {
             "doble" => h.double_click(pos2(numbers[0], numbers[1])),
             "hoja" => h.click(h.at(numbers[0].into(), numbers[1].into())),
             "arrastra" => h.drag(&numbers.chunks(2).map(|p| pos2(p[0], p[1])).collect::<Vec<_>>()),
+            "pulsa" => assert!(h.press_button(value), "no hay botón {value}"),
             "orden" => h.app.run(chemuson_desktop::commands::find(value)),
             "inserta" => {
                 let text = value.replace("\\n", "\n").into_bytes();

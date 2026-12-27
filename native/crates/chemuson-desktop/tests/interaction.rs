@@ -346,3 +346,41 @@ fn the_model_panel_follows_the_molecule_and_leaves_the_drawing_alone() {
     }
     assert_eq!(b.atoms(), before);
 }
+
+/// Los diagramas se insertan ya elegidos, se corrigen en el panel y se deshacen.
+#[test]
+fn diagrams_are_inserted_edited_and_undone() {
+    use chemuson_document::AnnotationKind;
+    let mut b = bench();
+    b.open(Document::new());
+    let last = |b: &Bench| b.h.app.tab().unwrap().editor.document.annotations().last().unwrap().kind.clone();
+    for (kind, name) in [
+        ("Configuración electrónica", "atomic"),
+        ("Orbitales moleculares de una diatómica", "molecular_orbital"),
+        ("Desdoblamiento de los orbitales d", "ligand_field"),
+    ] {
+        b.h.app.run(chemuson_desktop::commands::find("insert.diagram"));
+        b.h.settle();
+        assert!(b.h.press_button(kind), "{kind}");
+        assert!(b.h.press_button("Insertar"));
+        b.h.settle();
+        let AnnotationKind::Diagram(value) = last(&b) else { panic!("{name}") };
+        assert_eq!(value["semantic_diagram"]["kind"], name);
+        assert_eq!(b.h.app.tab().unwrap().editor.selection.annotations.len(), 1);
+    }
+    b.h.app.run(chemuson_desktop::commands::find("insert.diagram"));
+    b.h.settle();
+    assert!(b.h.press_button("Cromatografía en capa fina") && b.h.press_button("Insertar"));
+    b.h.settle();
+    let spots = |kind: AnnotationKind| match kind {
+        AnnotationKind::Plate(value) => value["lanes_data"][0]["spots"].as_array().unwrap().len(),
+        _ => panic!("no es una placa"),
+    };
+    assert!(b.h.press_button("Añadir a esta calle"));
+    b.h.settle();
+    assert_eq!(spots(last(&b)), 2);
+    b.h.key("Ctrl+Z");
+    assert_eq!(spots(last(&b)), 1);
+    b.h.key("Ctrl+Z");
+    assert_eq!(b.objects(), 3);
+}

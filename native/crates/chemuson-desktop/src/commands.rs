@@ -9,6 +9,7 @@ use egui::{Key, KeyboardShortcut, Modifiers};
 use crate::app::App;
 use crate::dialogs::Dialog;
 use crate::prefs::Panel;
+use chemuson_document::numbering::Numbering;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Need {
@@ -428,6 +429,38 @@ pub static COMMANDS: &[Command] = &[
         |a| a.setting(|s| s.use_aromatic_circles),
     ),
     toggle(
+        "number.off",
+        "Sin números",
+        "",
+        "",
+        |a| a.set_numbering(Numbering::Off),
+        |a| a.setting(|s| s.numbering == Numbering::Off),
+    ),
+    toggle(
+        "number.atoms",
+        "Numerar átomos",
+        "Un número junto a cada átomo; se copian y exportan con el dibujo.",
+        "",
+        |a| a.set_numbering(Numbering::Atoms),
+        |a| a.setting(|s| s.numbering == Numbering::Atoms),
+    ),
+    toggle(
+        "number.structures",
+        "Numerar estructuras",
+        "Un número en negrita debajo de cada estructura.",
+        "",
+        |a| a.set_numbering(Numbering::Structures),
+        |a| a.setting(|s| s.numbering == Numbering::Structures),
+    ),
+    toggle(
+        "number.both",
+        "Numerar átomos y estructuras",
+        "",
+        "",
+        |a| a.set_numbering(Numbering::Both),
+        |a| a.setting(|s| s.numbering == Numbering::Both),
+    ),
+    toggle(
         "view.colors",
         "Colores por elemento",
         "",
@@ -560,6 +593,15 @@ pub static COMMANDS: &[Command] = &[
         a.step_issue(-1)
     }),
     command(
+        "insert.diagram",
+        "Insertar diagrama…",
+        "Configuración electrónica, orbitales moleculares, campo ligando, placas CCF y geles.",
+        "energy-levels",
+        "",
+        Sheet,
+        |a| a.dialog = Some(Dialog::Diagram(Default::default())),
+    ),
+    command(
         "template.save",
         "Guardar como plantilla…",
         "Guarda la selección para volver a usarla.",
@@ -673,6 +715,10 @@ pub static MENUS: &[(&str, &[Entry])] = &[
             Run("view.hydrogens"),
             Run("view.circles"),
             Run("view.colors"),
+            Sub(
+                "Numeración",
+                &[Run("number.off"), Run("number.atoms"), Run("number.structures"), Run("number.both")],
+            ),
             Run("view.issues"),
             Line,
             Run("view.grid"),
@@ -734,6 +780,7 @@ pub static MENUS: &[(&str, &[Entry])] = &[
             Run("structure.another"),
             Line,
             Run("structure.import"),
+            Run("insert.diagram"),
             Run("panel.analysis"),
             Line,
             Sub(

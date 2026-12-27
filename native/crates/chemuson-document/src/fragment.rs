@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use crate::annotation::{AnnotationKind, Point, Rect};
 use crate::document::{Document, Selection};
 use crate::graph::{AtomId, BondId, BondStereo, BondStyle, MolGraph};
+use crate::numbering::Numbers;
 use crate::persistence;
 use crate::stereo;
 
@@ -39,6 +40,17 @@ impl Fragment {
         copy_into(source, &selection, &mut document, 0.0, 0.0);
         document.commit();
         document.clear_history();
+        if !source.settings().numbering.is_off() {
+            // Lo copiado conserva los números que tenía a la vista. Los átomos
+            // se copian en orden, así que se corresponden uno a uno.
+            let all = source.numbers();
+            let pick = |from: &BTreeMap<AtomId, usize>| {
+                let old = selection.atoms.iter().map(|id| from[id]);
+                document.graph().atoms().map(|atom| atom.id).zip(old).collect()
+            };
+            let kept = Numbers { atoms: pick(&all.atoms), structures: pick(&all.structures) };
+            document.keep_numbers(kept);
+        }
         Some(Fragment { document })
     }
 

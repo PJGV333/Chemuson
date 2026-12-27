@@ -23,6 +23,10 @@ pub struct Layout<'a> {
 }
 
 impl<'a> Layout<'a> {
+    pub(crate) fn parts(&self) -> (&Document, &DrawingStyle, &HashMap<AtomId, Label>) {
+        (self.document, self.style, &self.labels)
+    }
+
     pub fn new(document: &'a Document, style: &'a DrawingStyle) -> Self {
         let graph = document.graph();
         let ring_bonds = graph.ring_bonds();

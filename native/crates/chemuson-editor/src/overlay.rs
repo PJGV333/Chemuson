@@ -196,7 +196,7 @@ impl Editor {
                 let points = points.into_iter().map(|p| view.to_screen(p)).collect();
                 marks.push(Mark::Outline { points, tint, dashed: false, filled: false });
             }
-            ObjectRef::Ring(_) => {}
+            ObjectRef::Ring(_) | ObjectRef::Number(_) => {}
         }
     }
 

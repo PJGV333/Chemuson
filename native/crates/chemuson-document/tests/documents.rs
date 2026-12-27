@@ -369,3 +369,34 @@ fn fused_and_heteroaromatic_atoms_are_not_valence_errors() {
     naphthalene.add_bond(Bond::new(ids[0], extra));
     assert_eq!(naphthalene.graph().valence_issues().len(), 1);
 }
+
+/// Los números van por molécula, no cambian al copiar una parte y sólo se
+/// escriben en el archivo si se usan.
+#[test]
+fn numbers_survive_copying_and_saving() {
+    use chemuson_document::numbering::Numbering;
+    let mut d = Document::new();
+    let mut ids = Vec::new();
+    for x in [300.0, 0.0] {
+        for step in 0..3 {
+            ids.push(d.add_atom(Atom::new("C", x + 30.0 * f64::from(step), 0.0)));
+        }
+        let n = ids.len();
+        d.add_bond(Bond::new(ids[n - 3], ids[n - 2]));
+        d.add_bond(Bond::new(ids[n - 2], ids[n - 1]));
+    }
+    let plain = chemuson_document::persistence::to_value(&d);
+    assert!(!plain.to_string().contains("numbering"));
+    d.edit_settings(|s| s.numbering = Numbering::Both);
+    let numbers = d.numbers();
+    assert_eq!(numbers.structures[&ids[0]], 2);
+    assert_eq!(numbers.structures[&ids[3]], 1);
+    assert_eq!((numbers.atoms[&ids[3]], numbers.atoms[&ids[5]]), (1, 3));
+
+    let part = Selection { atoms: [ids[1], ids[2]].into(), ..Selection::default() };
+    let copy = chemuson_document::Fragment::capture(&d, &part).unwrap();
+    let copied = copy.document().numbers();
+    assert_eq!(copied.atoms.values().copied().collect::<Vec<_>>(), [2, 3]);
+    assert!(copied.structures.values().all(|n| *n == 2));
+    assert!(chemuson_document::persistence::to_value(&d).to_string().contains("\"numbering\":\"both\""));
+}

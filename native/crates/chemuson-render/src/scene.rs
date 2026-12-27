@@ -221,6 +221,8 @@ pub enum ObjectRef {
     Annotation(AnnotationId),
     /// Círculo de un anillo aromático, identificado por un átomo.
     Ring(AtomId),
+    /// Número de un átomo o de una estructura.
+    Number(AtomId),
 }
 
 /// Dibujo de un objeto.

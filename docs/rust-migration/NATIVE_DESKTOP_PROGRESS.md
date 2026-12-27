@@ -57,5 +57,15 @@ una relajación que invierta un centro se rechaza.
 Falta respecto a Python: construir y mover átomos dentro del visor, y guardar el
 confórmero en el documento (el que ya traiga un archivo se conserva).
 
+## Numeración y diagramas
+«Ver > Numeración» numera átomos, estructuras o ambos con el orden de Python. Se
+guarda en el documento sólo si se usa, y lo copiado conserva sus números. Falta
+mover o reescribir un número suelto.
+
+«Estructura > Insertar diagrama» crea configuraciones electrónicas (todos los
+elementos, también iones), orbitales moleculares de diatómicas, campo ligando,
+placas CCF y geles; el panel lateral los corrige. Los cationes de metales de
+transición pierden antes los electrones *ns*; Python quitaba los *(n−1)d*.
+
 ## Siguiente paso
-Numeración, diagramas, impresión, asistente y empaquetado.
+Impresión, asistente y empaquetado.

@@ -654,6 +654,10 @@ impl App {
         });
     }
 
+    pub fn set_numbering(&mut self, mode: chemuson_document::numbering::Numbering) {
+        self.change(|d, _| d.edit_settings(|s| s.numbering = mode));
+    }
+
     pub(crate) fn context(&self) -> Context {
         self.ctx.clone().unwrap_or_default()
     }

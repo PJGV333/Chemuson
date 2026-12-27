@@ -271,7 +271,13 @@ fn axis(value: &Value, plate: &Plate, prims: &mut Vec<Prim>) {
         widest = widest.max(width);
         put(prims, font, &label, Affine::translate((-12.0 - width, y + font.cap_height() / 2.0)));
     }
-    let title = if plate.gel { scale.unit.as_str() } else { "Rf" };
+    let title = match scale.unit.as_str() {
+        _ if !plate.gel => "Rf",
+        "Distance" => "Distancia",
+        "Mass(kDa)" => "Masa (kDa)",
+        "log(Mass/kDa)" => "log(masa/kDa)",
+        other => other,
+    };
     let bold = Font { bold: true, ..font };
     let (top, bottom) = plate.run();
     let place = Affine::translate((-20.0 - widest, (top + bottom) / 2.0))

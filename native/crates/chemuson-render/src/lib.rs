@@ -11,6 +11,7 @@ pub mod font;
 pub mod image;
 pub mod label;
 pub mod molecule;
+pub mod numbering;
 pub mod orbital;
 pub mod pdf;
 pub mod plate;
@@ -35,6 +36,7 @@ pub fn build(document: &Document) -> Scene {
     scene.nodes.extend(graph.bonds().filter_map(|bond| layout.bond_node(bond)));
     scene.nodes.extend(layout.ring_nodes());
     scene.nodes.extend(graph.atoms().filter_map(|atom| layout.atom_node(atom)));
+    scene.nodes.extend(layout.number_nodes());
     scene.nodes.extend(document.annotations().filter_map(|a| annotations::node(document, a)));
     scene.sort();
     scene

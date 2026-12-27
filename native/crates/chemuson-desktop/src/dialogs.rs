@@ -34,6 +34,7 @@ pub enum Dialog {
         category: String,
         fragment: Option<std::sync::Arc<chemuson_document::Fragment>>,
     },
+    Diagram(Box<crate::diagrams::Builder>),
     BondLength {
         bond: BondId,
         length: f64,
@@ -63,6 +64,7 @@ pub fn show(app: &mut App, ctx: &Context) {
     let p = app.palette;
     let width: f32 = match &dialog {
         Dialog::PeriodicTable => 700.0,
+        Dialog::Diagram(_) => 640.0,
         Dialog::Guide | Dialog::Preferences | Dialog::Import { .. } => 560.0,
         _ => 420.0,
     };
@@ -85,6 +87,7 @@ pub fn show(app: &mut App, ctx: &Context) {
                     }
                     done.is_none()
                 }
+                Dialog::Diagram(builder) => crate::diagrams::dialog(app, ui, builder),
                 Dialog::BondLength { bond, length } => bond_length(app, ui, *bond, length),
                 Dialog::Scale { percent, styles } => scale(app, ui, percent, styles),
                 Dialog::Guide => guide(app, ui, &p),
@@ -104,13 +107,13 @@ pub fn show(app: &mut App, ctx: &Context) {
     }
 }
 
-fn heading(ui: &mut Ui, p: &Palette, text: &str) {
+pub(crate) fn heading(ui: &mut Ui, p: &Palette, text: &str) {
     ui.label(egui::RichText::new(text).font(semibold(17.0)).color(p.text));
     ui.add_space(6.0);
 }
 
 /// Botones al pie, con el principal a la derecha.
-fn buttons<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
+pub(crate) fn buttons<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
     ui.add_space(14.0);
     ui.allocate_ui_with_layout(
         Vec2::new(ui.available_width(), 30.0),

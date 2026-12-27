@@ -3,6 +3,7 @@
 
 pub mod angles;
 pub mod configuration;
+pub mod diagrams;
 pub mod drawing;
 pub mod editor;
 pub mod insert;

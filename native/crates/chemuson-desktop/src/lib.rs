@@ -8,6 +8,7 @@ pub mod chemistry;
 pub mod clean;
 pub mod clipboard;
 pub mod commands;
+pub mod diagrams;
 pub mod dialogs;
 pub mod elements;
 pub mod files;
