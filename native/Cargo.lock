@@ -91,6 +91,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "chemuson-editor"
+version = "0.1.0"
+dependencies = [
+ "chemuson-document",
+ "chemuson-render",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "chemuson-geometry"
 version = "0.1.0"
 

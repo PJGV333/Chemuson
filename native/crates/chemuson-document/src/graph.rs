@@ -720,8 +720,20 @@ impl MolGraph {
         let implicit_h = self.implicit_for(atom, allowed);
         let observed = bond_sum + f64::from(assigned_h + implicit_h);
         let filled = observed + f64::from(atom.radical_electrons.max(0));
-        if allowed.iter().any(|v| (filled - f64::from(*v)).abs() <= 1e-6) {
+        let fits = |sum: f64| allowed.iter().any(|v| (sum - f64::from(*v)).abs() <= 1e-6);
+        if fits(filled) {
             return None;
+        }
+        // Contar 1,5 por enlace aromático no sirve para el O del furano, un N
+        // sustituido o un carbono de fusión: se cuentan las líneas dibujadas.
+        let aromatic = self.aromatic_neighbors(atom.id).count();
+        if aromatic > 0 {
+            let lines: i32 =
+                self.bonds_of(atom.id).filter(|b| b.is_aromatic).map(|b| b.shown_order().clamp(1, 2)).sum();
+            let rest = filled - 1.5 * aromatic as f64;
+            if fits(rest + f64::from(lines)) || (aromatic == 3 && fits(rest + 4.0)) {
+                return None;
+            }
         }
         let problem = if observed > f64::from(allowed[0]) {
             ValenceProblem::Exceeded

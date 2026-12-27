@@ -208,6 +208,11 @@ pub fn polygon(points: &[Point]) -> BezPath {
     path
 }
 
+/// El punto cae dentro del contorno cerrado.
+pub fn encloses(path: &BezPath, p: Point) -> bool {
+    path.winding((p.x, p.y).into()) != 0
+}
+
 /// Objeto del documento al que pertenece un nodo.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum ObjectRef {

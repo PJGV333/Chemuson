@@ -344,3 +344,28 @@ fn legacy_wedges_keep_their_pending_decision() {
     let left = stereo::reconcile_reviews(document.graph(), &document.stereo().pending_reviews);
     assert!(left.is_empty());
 }
+
+#[test]
+fn fused_and_heteroaromatic_atoms_are_not_valence_errors() {
+    let ring = |elements: &[&str], doubles: &[usize]| {
+        let mut document = Document::new();
+        let ids: Vec<_> = elements.iter().map(|e| document.add_atom(Atom::new(*e, 0.0, 0.0))).collect();
+        for i in 0..ids.len() {
+            let mut bond = Bond::new(ids[i], ids[(i + 1) % ids.len()]);
+            bond.is_aromatic = true;
+            bond.order = if doubles.contains(&i) { 2 } else { 1 };
+            document.add_bond(bond);
+        }
+        (document, ids)
+    };
+    let (furan, _) = ring(&["O", "C", "C", "C", "C"], &[1, 3]);
+    assert!(furan.graph().valence_issues().is_empty());
+    let (mut naphthalene, ids) = ring(&["C"; 10], &[0, 2, 4, 6, 8]);
+    let mut shared = Bond::new(ids[0], ids[5]);
+    shared.is_aromatic = true;
+    naphthalene.add_bond(shared);
+    assert!(naphthalene.graph().valence_issues().is_empty());
+    let extra = naphthalene.add_atom(Atom::new("C", 1.0, 1.0));
+    naphthalene.add_bond(Bond::new(ids[0], extra));
+    assert_eq!(naphthalene.graph().valence_issues().len(), 1);
+}
