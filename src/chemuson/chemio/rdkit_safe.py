@@ -14,6 +14,8 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
+from chemuson.chemio import rdkit_helper
+
 
 def run_rdkit_stereo_extract(
     smiles_or_molblock: str,
@@ -719,6 +721,9 @@ def _run_worker(request: dict[str, Any], timeout_s: float) -> dict[str, Any]:
     base = {"python_executable": sys.executable, "worker_path": worker_label}
     timeout = max(1.0, float(timeout_s))
 
+    answer = rdkit_helper.request(request, timeout)
+    if answer is not None:
+        return {**base, **answer}
     if frozen:
         return _run_frozen_worker(request, timeout=timeout, base=base)
 

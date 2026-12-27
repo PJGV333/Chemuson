@@ -5,6 +5,7 @@ from __future__ import annotations
 import importlib
 import importlib.machinery
 import importlib.util
+import io
 import json
 import math
 import sys
@@ -2500,5 +2501,17 @@ def main(stdin: TextIO | None = None, stdout: TextIO | None = None) -> int:
     return 0
 
 
+def serve(stdin: TextIO | None = None, stdout: TextIO | None = None) -> int:
+    """Atiende una petición JSON por línea hasta que se cierra la entrada."""
+    input_stream = stdin if stdin is not None else sys.stdin
+    output_stream = stdout if stdout is not None else sys.stdout
+    for line in iter(input_stream.readline, ""):
+        answer = io.StringIO()
+        main(io.StringIO(line), answer)
+        output_stream.write(answer.getvalue() + "\n")
+        output_stream.flush()
+    return 0
+
+
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(serve() if sys.argv[1:] == ["--serve"] else main())

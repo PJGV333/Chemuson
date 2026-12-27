@@ -149,6 +149,7 @@ modules:
   - tests/test_cml_io.py
   - tests/test_smiles_import_isolated.py
   - tests/test_rdkit_smoke.py
+  - tests/test_rdkit_helper.py
   - tests/test_rdkit_descriptors.py
   - tests/test_rdkit_packaged_worker.py
   - tests/test_rdkit_strict_validation.py

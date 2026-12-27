@@ -38,8 +38,17 @@ def _run_internal_rdkit_worker(arguments: list[str]) -> int:
     if (
         not getattr(sys, "frozen", False)
         or os.environ.get("CHEMUSON_INTERNAL_RDKIT_WORKER") != "1"
-        or len(arguments) != 2
     ):
+        return 64
+    if arguments == ["--serve"]:
+        from chemuson.chemio._rdkit_worker import serve
+
+        # Sin consola, PyInstaller puede dejar sys.stdin y sys.stdout en None.
+        with os.fdopen(0, "r", encoding="utf-8", closefd=False) as requests, os.fdopen(
+            1, "w", encoding="utf-8", closefd=False
+        ) as answers:
+            return serve(requests, answers)
+    if len(arguments) != 2:
         return 64
 
     request_path, response_path = (Path(value) for value in arguments)
