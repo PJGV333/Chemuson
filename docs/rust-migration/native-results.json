@@ -1,0 +1,1055 @@
+{
+ "aperturas y cierres": {
+  "procesos químicos al final": 1,
+  "tras 1 aperturas y cierres": 43.05,
+  "tras 10 aperturas y cierres": 49.62,
+  "tras 25 aperturas y cierres": 49.82,
+  "tras 5 aperturas y cierres": 49.3,
+  "tras 50 aperturas y cierres": 49.97,
+  "ventana vacía": 34.25
+ },
+ "arranque": {
+  "crear la aplicación": {
+   "mediana (ms)": 0.05,
+   "máx (ms)": 0.14,
+   "mín (ms)": 0.05,
+   "repeticiones": 5
+  },
+  "lista para editar": {
+   "mediana (ms)": 8.45,
+   "máx (ms)": 10.52,
+   "mín (ms)": 7.55,
+   "repeticiones": 5
+  },
+  "primera respuesta del servicio químico": {
+   "mediana (ms)": 10.39,
+   "máx (ms)": 10.97,
+   "mín (ms)": 9.58,
+   "repeticiones": 5
+  },
+  "primera ventana dibujada": {
+   "mediana (ms)": 8.4,
+   "máx (ms)": 10.37,
+   "mín (ms)": 7.5,
+   "repeticiones": 5
+  },
+  "ventana vacía RSS (MiB)": 51.44
+ },
+ "casos": {
+  "100 átomos": {
+   "Clean 2D (responder)": {
+    "mediana (ms)": 0.09,
+    "máx (ms)": 0.11,
+    "mín (ms)": 0.09,
+    "repeticiones": 5
+   },
+   "Clean 2D (terminar)": {
+    "mediana (ms)": 80.66,
+    "máx (ms)": 84.14,
+    "mín (ms)": 78.82,
+    "repeticiones": 5
+   },
+   "abrir": {
+    "mediana (ms)": 0.85,
+    "máx (ms)": 0.88,
+    "mín (ms)": 0.79,
+    "repeticiones": 7
+   },
+   "cambiar de documento": {
+    "mediana (ms)": 0.0,
+    "máx (ms)": 0.0,
+    "mín (ms)": 0.0,
+    "p95 (ms)": 0.0,
+    "repeticiones": 60
+   },
+   "cerrar documento": {
+    "mediana (ms)": 0.02,
+    "máx (ms)": 0.04,
+    "mín (ms)": 0.02,
+    "repeticiones": 12
+   },
+   "copiar": {
+    "mediana (ms)": 0.07,
+    "máx (ms)": 0.15,
+    "mín (ms)": 0.06,
+    "p95 (ms)": 0.11,
+    "repeticiones": 30
+   },
+   "deshacer": {
+    "mediana (ms)": 0.22,
+    "máx (ms)": 0.27,
+    "mín (ms)": 0.22,
+    "repeticiones": 12
+   },
+   "duplicar": {
+    "mediana (ms)": 0.25,
+    "máx (ms)": 0.26,
+    "mín (ms)": 0.24,
+    "repeticiones": 12
+   },
+   "enlaces": 108,
+   "fotograma más lento (ms)": 7.56,
+   "fotogramas del gesto de arrastre": 20,
+   "fotogramas del gesto del lazo": 36,
+   "guardar": {
+    "mediana (ms)": 0.42,
+    "máx (ms)": 0.48,
+    "mín (ms)": 0.41,
+    "repeticiones": 12
+   },
+   "insertar": {
+    "mediana (ms)": 24.99,
+    "máx (ms)": 30.25,
+    "mín (ms)": 24.46,
+    "repeticiones": 9
+   },
+   "memoria": {
+    "máximo del proceso principal (MiB)": 61.67,
+    "proceso principal PSS (MiB)": 58.44,
+    "proceso principal RSS (MiB)": 61.67,
+    "procesos químicos": 1,
+    "procesos químicos PSS (MiB)": 13.29,
+    "procesos químicos RSS (MiB)": 16.46,
+    "total PSS (MiB)": 71.73,
+    "total RSS (MiB)": 78.13
+   },
+   "memoria tras cerrar (MiB)": 61.67,
+   "mover la selección": {
+    "mediana (ms)": 70.71,
+    "máx (ms)": 71.61,
+    "mín (ms)": 69.12,
+    "repeticiones": 8
+   },
+   "pegar": {
+    "mediana (ms)": 0.53,
+    "máx (ms)": 0.87,
+    "mín (ms)": 0.52,
+    "repeticiones": 12
+   },
+   "rehacer": {
+    "mediana (ms)": 0.42,
+    "máx (ms)": 0.43,
+    "mín (ms)": 0.4,
+    "repeticiones": 12
+   },
+   "repintar la vista": {
+    "mediana (ms)": 0.39,
+    "máx (ms)": 0.7,
+    "mín (ms)": 0.38,
+    "p95 (ms)": 0.45,
+    "repeticiones": 120
+   },
+   "rotar 90°": {
+    "mediana (ms)": 0.29,
+    "máx (ms)": 0.31,
+    "mín (ms)": 0.27,
+    "repeticiones": 12
+   },
+   "seleccionar con el lazo": {
+    "mediana (ms)": 65.4,
+    "máx (ms)": 67.75,
+    "mín (ms)": 64.87,
+    "repeticiones": 9
+   },
+   "seleccionar todo": {
+    "mediana (ms)": 0.0,
+    "máx (ms)": 0.01,
+    "mín (ms)": 0.0,
+    "p95 (ms)": 0.01,
+    "repeticiones": 60
+   },
+   "átomos": 100
+  },
+  "500 átomos": {
+   "Clean 2D (responder)": {
+    "mediana (ms)": 0.39,
+    "máx (ms)": 0.44,
+    "mín (ms)": 0.38,
+    "repeticiones": 5
+   },
+   "Clean 2D (terminar)": {
+    "mediana (ms)": 903.77,
+    "máx (ms)": 911.9,
+    "mín (ms)": 897.95,
+    "repeticiones": 5
+   },
+   "abrir": {
+    "mediana (ms)": 4.06,
+    "máx (ms)": 4.38,
+    "mín (ms)": 3.71,
+    "repeticiones": 7
+   },
+   "cambiar de documento": {
+    "mediana (ms)": 0.0,
+    "máx (ms)": 0.0,
+    "mín (ms)": 0.0,
+    "p95 (ms)": 0.0,
+    "repeticiones": 60
+   },
+   "cerrar documento": {
+    "mediana (ms)": 0.12,
+    "máx (ms)": 0.15,
+    "mín (ms)": 0.09,
+    "repeticiones": 12
+   },
+   "copiar": {
+    "mediana (ms)": 0.64,
+    "máx (ms)": 0.75,
+    "mín (ms)": 0.63,
+    "p95 (ms)": 0.75,
+    "repeticiones": 30
+   },
+   "deshacer": {
+    "mediana (ms)": 1.12,
+    "máx (ms)": 1.19,
+    "mín (ms)": 1.1,
+    "repeticiones": 12
+   },
+   "duplicar": {
+    "mediana (ms)": 1.35,
+    "máx (ms)": 1.38,
+    "mín (ms)": 1.3,
+    "repeticiones": 12
+   },
+   "enlaces": 540,
+   "fotograma más lento (ms)": 11.6,
+   "fotogramas del gesto de arrastre": 20,
+   "fotogramas del gesto del lazo": 36,
+   "guardar": {
+    "mediana (ms)": 2.13,
+    "máx (ms)": 3.61,
+    "mín (ms)": 2.07,
+    "repeticiones": 12
+   },
+   "insertar": {
+    "mediana (ms)": 419.95,
+    "máx (ms)": 423.33,
+    "mín (ms)": 404.82,
+    "repeticiones": 3
+   },
+   "memoria": {
+    "máximo del proceso principal (MiB)": 100.81,
+    "proceso principal PSS (MiB)": 97.53,
+    "proceso principal RSS (MiB)": 100.81,
+    "procesos químicos": 1,
+    "procesos químicos PSS (MiB)": 17.91,
+    "procesos químicos RSS (MiB)": 20.77,
+    "total PSS (MiB)": 115.44,
+    "total RSS (MiB)": 121.59
+   },
+   "memoria tras cerrar (MiB)": 100.81,
+   "mover la selección": {
+    "mediana (ms)": 176.76,
+    "máx (ms)": 178.51,
+    "mín (ms)": 174.91,
+    "repeticiones": 3
+   },
+   "pegar": {
+    "mediana (ms)": 2.75,
+    "máx (ms)": 3.12,
+    "mín (ms)": 2.67,
+    "repeticiones": 12
+   },
+   "rehacer": {
+    "mediana (ms)": 2.11,
+    "máx (ms)": 2.22,
+    "mín (ms)": 2.0,
+    "repeticiones": 12
+   },
+   "repintar la vista": {
+    "mediana (ms)": 1.48,
+    "máx (ms)": 2.26,
+    "mín (ms)": 1.45,
+    "p95 (ms)": 1.58,
+    "repeticiones": 120
+   },
+   "rotar 90°": {
+    "mediana (ms)": 1.37,
+    "máx (ms)": 1.54,
+    "mín (ms)": 1.34,
+    "repeticiones": 12
+   },
+   "seleccionar con el lazo": {
+    "mediana (ms)": 134.63,
+    "máx (ms)": 135.85,
+    "mín (ms)": 131.68,
+    "repeticiones": 5
+   },
+   "seleccionar todo": {
+    "mediana (ms)": 0.01,
+    "máx (ms)": 0.05,
+    "mín (ms)": 0.01,
+    "p95 (ms)": 0.03,
+    "repeticiones": 60
+   },
+   "átomos": 496
+  },
+  "900 átomos": {
+   "Clean 2D (responder)": {
+    "mediana (ms)": 0.73,
+    "máx (ms)": 0.84,
+    "mín (ms)": 0.72,
+    "repeticiones": 3
+   },
+   "Clean 2D (terminar)": {
+    "mediana (ms)": 3493.95,
+    "máx (ms)": 3505.07,
+    "mín (ms)": 3477.57,
+    "repeticiones": 3
+   },
+   "abrir": {
+    "mediana (ms)": 7.35,
+    "máx (ms)": 7.45,
+    "mín (ms)": 6.86,
+    "repeticiones": 7
+   },
+   "cambiar de documento": {
+    "mediana (ms)": 0.0,
+    "máx (ms)": 0.0,
+    "mín (ms)": 0.0,
+    "p95 (ms)": 0.0,
+    "repeticiones": 60
+   },
+   "cerrar documento": {
+    "mediana (ms)": 0.26,
+    "máx (ms)": 0.65,
+    "mín (ms)": 0.24,
+    "repeticiones": 12
+   },
+   "copiar": {
+    "mediana (ms)": 1.21,
+    "máx (ms)": 1.52,
+    "mín (ms)": 1.19,
+    "p95 (ms)": 1.25,
+    "repeticiones": 30
+   },
+   "deshacer": {
+    "mediana (ms)": 2.11,
+    "máx (ms)": 2.2,
+    "mín (ms)": 2.08,
+    "repeticiones": 12
+   },
+   "duplicar": {
+    "mediana (ms)": 2.63,
+    "máx (ms)": 2.76,
+    "mín (ms)": 2.49,
+    "repeticiones": 12
+   },
+   "enlaces": 996,
+   "fotograma más lento (ms)": 19.86,
+   "fotogramas del gesto de arrastre": 20,
+   "fotogramas del gesto del lazo": 36,
+   "guardar": {
+    "mediana (ms)": 3.98,
+    "máx (ms)": 6.05,
+    "mín (ms)": 3.87,
+    "repeticiones": 12
+   },
+   "insertar": {
+    "mediana (ms)": 1587.81,
+    "máx (ms)": 1633.23,
+    "mín (ms)": 1582.02,
+    "repeticiones": 3
+   },
+   "memoria": {
+    "máximo del proceso principal (MiB)": 120.33,
+    "proceso principal PSS (MiB)": 117.1,
+    "proceso principal RSS (MiB)": 120.33,
+    "procesos químicos": 1,
+    "procesos químicos PSS (MiB)": 27.61,
+    "procesos químicos RSS (MiB)": 30.46,
+    "total PSS (MiB)": 144.71,
+    "total RSS (MiB)": 150.79
+   },
+   "memoria tras cerrar (MiB)": 120.33,
+   "mover la selección": {
+    "mediana (ms)": 306.01,
+    "máx (ms)": 306.89,
+    "mín (ms)": 305.0,
+    "repeticiones": 3
+   },
+   "pegar": {
+    "mediana (ms)": 5.16,
+    "máx (ms)": 5.35,
+    "mín (ms)": 4.88,
+    "repeticiones": 12
+   },
+   "rehacer": {
+    "mediana (ms)": 3.96,
+    "máx (ms)": 4.05,
+    "mín (ms)": 3.81,
+    "repeticiones": 12
+   },
+   "repintar la vista": {
+    "mediana (ms)": 4.41,
+    "máx (ms)": 4.95,
+    "mín (ms)": 4.22,
+    "p95 (ms)": 4.68,
+    "repeticiones": 120
+   },
+   "rotar 90°": {
+    "mediana (ms)": 2.64,
+    "máx (ms)": 2.71,
+    "mín (ms)": 2.57,
+    "repeticiones": 12
+   },
+   "seleccionar con el lazo": {
+    "mediana (ms)": 228.96,
+    "máx (ms)": 233.15,
+    "mín (ms)": 225.97,
+    "repeticiones": 3
+   },
+   "seleccionar todo": {
+    "mediana (ms)": 0.03,
+    "máx (ms)": 0.09,
+    "mín (ms)": 0.02,
+    "p95 (ms)": 0.04,
+    "repeticiones": 60
+   },
+   "átomos": 914
+  },
+  "colesterol": {
+   "Clean 2D (responder)": {
+    "mediana (ms)": 0.05,
+    "máx (ms)": 0.06,
+    "mín (ms)": 0.04,
+    "repeticiones": 5
+   },
+   "Clean 2D (terminar)": {
+    "mediana (ms)": 12.39,
+    "máx (ms)": 13.01,
+    "mín (ms)": 11.83,
+    "repeticiones": 5
+   },
+   "abrir": {
+    "mediana (ms)": 0.26,
+    "máx (ms)": 0.26,
+    "mín (ms)": 0.24,
+    "repeticiones": 7
+   },
+   "cambiar de documento": {
+    "mediana (ms)": 0.0,
+    "máx (ms)": 0.0,
+    "mín (ms)": 0.0,
+    "p95 (ms)": 0.0,
+    "repeticiones": 60
+   },
+   "cerrar documento": {
+    "mediana (ms)": 0.01,
+    "máx (ms)": 0.01,
+    "mín (ms)": 0.01,
+    "repeticiones": 12
+   },
+   "copiar": {
+    "mediana (ms)": 0.01,
+    "máx (ms)": 0.06,
+    "mín (ms)": 0.01,
+    "p95 (ms)": 0.03,
+    "repeticiones": 30
+   },
+   "deshacer": {
+    "mediana (ms)": 0.04,
+    "máx (ms)": 0.06,
+    "mín (ms)": 0.03,
+    "repeticiones": 12
+   },
+   "duplicar": {
+    "mediana (ms)": 0.07,
+    "máx (ms)": 0.07,
+    "mín (ms)": 0.07,
+    "repeticiones": 12
+   },
+   "enlaces": 31,
+   "fotograma más lento (ms)": 7.82,
+   "fotogramas del gesto de arrastre": 20,
+   "fotogramas del gesto del lazo": 36,
+   "guardar": {
+    "mediana (ms)": 0.13,
+    "máx (ms)": 0.19,
+    "mín (ms)": 0.13,
+    "repeticiones": 12
+   },
+   "insertar": {
+    "mediana (ms)": 7.51,
+    "máx (ms)": 12.94,
+    "mín (ms)": 6.75,
+    "repeticiones": 9
+   },
+   "memoria": {
+    "máximo del proceso principal (MiB)": 58.3,
+    "proceso principal PSS (MiB)": 54.96,
+    "proceso principal RSS (MiB)": 58.3,
+    "procesos químicos": 1,
+    "procesos químicos PSS (MiB)": 33.36,
+    "procesos químicos RSS (MiB)": 36.35,
+    "total PSS (MiB)": 88.31,
+    "total RSS (MiB)": 94.65
+   },
+   "memoria tras cerrar (MiB)": 58.3,
+   "mover la selección": {
+    "mediana (ms)": 51.58,
+    "máx (ms)": 52.43,
+    "mín (ms)": 49.33,
+    "repeticiones": 11
+   },
+   "pegar": {
+    "mediana (ms)": 0.12,
+    "máx (ms)": 0.14,
+    "mín (ms)": 0.12,
+    "repeticiones": 12
+   },
+   "rehacer": {
+    "mediana (ms)": 0.08,
+    "máx (ms)": 0.14,
+    "mín (ms)": 0.08,
+    "repeticiones": 12
+   },
+   "repintar la vista": {
+    "mediana (ms)": 0.22,
+    "máx (ms)": 0.75,
+    "mín (ms)": 0.22,
+    "p95 (ms)": 0.28,
+    "repeticiones": 120
+   },
+   "rotar 90°": {
+    "mediana (ms)": 0.07,
+    "máx (ms)": 0.07,
+    "mín (ms)": 0.06,
+    "repeticiones": 12
+   },
+   "seleccionar con el lazo": {
+    "mediana (ms)": 42.08,
+    "máx (ms)": 43.19,
+    "mín (ms)": 41.02,
+    "repeticiones": 14
+   },
+   "seleccionar todo": {
+    "mediana (ms)": 0.0,
+    "máx (ms)": 0.0,
+    "mín (ms)": 0.0,
+    "p95 (ms)": 0.0,
+    "repeticiones": 60
+   },
+   "átomos": 28
+  },
+  "láctico": {
+   "Clean 2D (responder)": {
+    "mediana (ms)": 0.03,
+    "máx (ms)": 0.04,
+    "mín (ms)": 0.03,
+    "repeticiones": 5
+   },
+   "Clean 2D (terminar)": {
+    "mediana (ms)": 3.99,
+    "máx (ms)": 4.04,
+    "mín (ms)": 3.88,
+    "repeticiones": 5
+   },
+   "abrir": {
+    "mediana (ms)": 0.09,
+    "máx (ms)": 0.1,
+    "mín (ms)": 0.09,
+    "repeticiones": 7
+   },
+   "cambiar de documento": {
+    "mediana (ms)": 0.0,
+    "máx (ms)": 0.0,
+    "mín (ms)": 0.0,
+    "p95 (ms)": 0.0,
+    "repeticiones": 60
+   },
+   "cerrar documento": {
+    "mediana (ms)": 0.0,
+    "máx (ms)": 0.01,
+    "mín (ms)": 0.0,
+    "repeticiones": 12
+   },
+   "copiar": {
+    "mediana (ms)": 0.0,
+    "máx (ms)": 0.02,
+    "mín (ms)": 0.0,
+    "p95 (ms)": 0.01,
+    "repeticiones": 30
+   },
+   "deshacer": {
+    "mediana (ms)": 0.01,
+    "máx (ms)": 0.03,
+    "mín (ms)": 0.01,
+    "repeticiones": 12
+   },
+   "duplicar": {
+    "mediana (ms)": 0.01,
+    "máx (ms)": 0.02,
+    "mín (ms)": 0.01,
+    "repeticiones": 12
+   },
+   "enlaces": 5,
+   "fotograma más lento (ms)": 7.6,
+   "fotogramas del gesto de arrastre": 20,
+   "fotogramas del gesto del lazo": 36,
+   "guardar": {
+    "mediana (ms)": 0.04,
+    "máx (ms)": 0.09,
+    "mín (ms)": 0.04,
+    "repeticiones": 12
+   },
+   "insertar": {
+    "mediana (ms)": 6.01,
+    "máx (ms)": 10.92,
+    "mín (ms)": 5.04,
+    "repeticiones": 9
+   },
+   "memoria": {
+    "máximo del proceso principal (MiB)": 54.41,
+    "proceso principal PSS (MiB)": 51.13,
+    "proceso principal RSS (MiB)": 54.41,
+    "procesos químicos": 1,
+    "procesos químicos PSS (MiB)": 12.05,
+    "procesos químicos RSS (MiB)": 15.19,
+    "total PSS (MiB)": 63.18,
+    "total RSS (MiB)": 69.6
+   },
+   "memoria tras cerrar (MiB)": 54.41,
+   "mover la selección": {
+    "mediana (ms)": 44.95,
+    "máx (ms)": 47.12,
+    "mín (ms)": 43.53,
+    "repeticiones": 12
+   },
+   "pegar": {
+    "mediana (ms)": 0.05,
+    "máx (ms)": 0.06,
+    "mín (ms)": 0.04,
+    "repeticiones": 12
+   },
+   "rehacer": {
+    "mediana (ms)": 0.03,
+    "máx (ms)": 0.04,
+    "mín (ms)": 0.03,
+    "repeticiones": 12
+   },
+   "repintar la vista": {
+    "mediana (ms)": 0.16,
+    "máx (ms)": 0.56,
+    "mín (ms)": 0.16,
+    "p95 (ms)": 0.19,
+    "repeticiones": 120
+   },
+   "rotar 90°": {
+    "mediana (ms)": 0.03,
+    "máx (ms)": 0.03,
+    "mín (ms)": 0.02,
+    "repeticiones": 12
+   },
+   "seleccionar con el lazo": {
+    "mediana (ms)": 27.15,
+    "máx (ms)": 28.99,
+    "mín (ms)": 26.24,
+    "p95 (ms)": 28.36,
+    "repeticiones": 20
+   },
+   "seleccionar todo": {
+    "mediana (ms)": 0.0,
+    "máx (ms)": 0.0,
+    "mín (ms)": 0.0,
+    "p95 (ms)": 0.0,
+    "repeticiones": 60
+   },
+   "átomos": 6
+  },
+  "morfina": {
+   "Clean 2D (responder)": {
+    "mediana (ms)": 0.04,
+    "máx (ms)": 0.05,
+    "mín (ms)": 0.04,
+    "repeticiones": 5
+   },
+   "Clean 2D (terminar)": {
+    "mediana (ms)": 10.02,
+    "máx (ms)": 10.93,
+    "mín (ms)": 9.56,
+    "repeticiones": 5
+   },
+   "abrir": {
+    "mediana (ms)": 0.23,
+    "máx (ms)": 0.25,
+    "mín (ms)": 0.23,
+    "repeticiones": 7
+   },
+   "cambiar de documento": {
+    "mediana (ms)": 0.0,
+    "máx (ms)": 0.0,
+    "mín (ms)": 0.0,
+    "p95 (ms)": 0.0,
+    "repeticiones": 60
+   },
+   "cerrar documento": {
+    "mediana (ms)": 0.01,
+    "máx (ms)": 0.01,
+    "mín (ms)": 0.0,
+    "repeticiones": 12
+   },
+   "copiar": {
+    "mediana (ms)": 0.01,
+    "máx (ms)": 0.04,
+    "mín (ms)": 0.01,
+    "p95 (ms)": 0.02,
+    "repeticiones": 30
+   },
+   "deshacer": {
+    "mediana (ms)": 0.03,
+    "máx (ms)": 0.07,
+    "mín (ms)": 0.03,
+    "repeticiones": 12
+   },
+   "duplicar": {
+    "mediana (ms)": 0.05,
+    "máx (ms)": 0.06,
+    "mín (ms)": 0.05,
+    "repeticiones": 12
+   },
+   "enlaces": 25,
+   "fotograma más lento (ms)": 7.36,
+   "fotogramas del gesto de arrastre": 20,
+   "fotogramas del gesto del lazo": 36,
+   "guardar": {
+    "mediana (ms)": 0.11,
+    "máx (ms)": 0.17,
+    "mín (ms)": 0.1,
+    "repeticiones": 12
+   },
+   "insertar": {
+    "mediana (ms)": 6.83,
+    "máx (ms)": 11.77,
+    "mín (ms)": 6.54,
+    "repeticiones": 9
+   },
+   "memoria": {
+    "máximo del proceso principal (MiB)": 57.32,
+    "proceso principal PSS (MiB)": 51.72,
+    "proceso principal RSS (MiB)": 55.0,
+    "procesos químicos": 1,
+    "procesos químicos PSS (MiB)": 34.38,
+    "procesos químicos RSS (MiB)": 37.42,
+    "total PSS (MiB)": 86.1,
+    "total RSS (MiB)": 92.41
+   },
+   "memoria tras cerrar (MiB)": 55.0,
+   "mover la selección": {
+    "mediana (ms)": 48.79,
+    "máx (ms)": 50.73,
+    "mín (ms)": 47.94,
+    "repeticiones": 12
+   },
+   "pegar": {
+    "mediana (ms)": 0.12,
+    "máx (ms)": 0.13,
+    "mín (ms)": 0.12,
+    "repeticiones": 12
+   },
+   "rehacer": {
+    "mediana (ms)": 0.09,
+    "máx (ms)": 0.09,
+    "mín (ms)": 0.08,
+    "repeticiones": 12
+   },
+   "repintar la vista": {
+    "mediana (ms)": 0.2,
+    "máx (ms)": 0.26,
+    "mín (ms)": 0.2,
+    "p95 (ms)": 0.22,
+    "repeticiones": 120
+   },
+   "rotar 90°": {
+    "mediana (ms)": 0.07,
+    "máx (ms)": 0.09,
+    "mín (ms)": 0.06,
+    "repeticiones": 12
+   },
+   "seleccionar con el lazo": {
+    "mediana (ms)": 40.03,
+    "máx (ms)": 42.36,
+    "mín (ms)": 39.03,
+    "repeticiones": 15
+   },
+   "seleccionar todo": {
+    "mediana (ms)": 0.0,
+    "máx (ms)": 0.0,
+    "mín (ms)": 0.0,
+    "p95 (ms)": 0.0,
+    "repeticiones": 60
+   },
+   "átomos": 21
+  }
+ },
+ "método": {
+  "cada medida en su propio proceso": "sí, porque la memoria no vuelve atrás al cerrar un documento",
+  "máquina": "AMD Ryzen 9 7950X 16-Core Processor",
+  "núcleos": 32,
+  "perfil": "release"
+ },
+ "portapapeles": {
+  "100 átomos": {
+   "application/x-chemuson-fragment+json": {
+    "bytes": 150429,
+    "mediana (ms)": 0.44,
+    "máx (ms)": 0.51,
+    "mín (ms)": 0.43,
+    "repeticiones": 12
+   },
+   "chemical/x-mdl-molfile": {
+    "bytes": 8476,
+    "mediana (ms)": 0.94,
+    "máx (ms)": 1.42,
+    "mín (ms)": 0.93,
+    "repeticiones": 12
+   },
+   "enlaces": 108,
+   "formatos ofrecidos, en orden": [
+    "application/x-chemuson-fragment+json",
+    "chemical/x-mdl-molfile",
+    "image/svg+xml",
+    "image/png",
+    "image/x-emf"
+   ],
+   "image/png": {
+    "bytes": 318230,
+    "mediana (ms)": 14.97,
+    "máx (ms)": 15.65,
+    "mín (ms)": 14.43,
+    "repeticiones": 12
+   },
+   "image/svg+xml": {
+    "bytes": 29153,
+    "mediana (ms)": 0.3,
+    "máx (ms)": 0.39,
+    "mín (ms)": 0.28,
+    "repeticiones": 12
+   },
+   "image/x-emf": {
+    "bytes": 72580,
+    "mediana (ms)": 0.23,
+    "máx (ms)": 0.35,
+    "mín (ms)": 0.2,
+    "repeticiones": 12
+   },
+   "pegar en otro documento": {
+    "mediana (ms)": 0.33,
+    "máx (ms)": 0.35,
+    "mín (ms)": 0.32,
+    "repeticiones": 12
+   },
+   "átomos": 100
+  },
+  "500 átomos": {
+   "application/x-chemuson-fragment+json": {
+    "bytes": 746357,
+    "mediana (ms)": 1.98,
+    "máx (ms)": 2.36,
+    "mín (ms)": 1.96,
+    "repeticiones": 12
+   },
+   "chemical/x-mdl-molfile": {
+    "bytes": 41812,
+    "mediana (ms)": 5.85,
+    "máx (ms)": 6.56,
+    "mín (ms)": 5.65,
+    "repeticiones": 12
+   },
+   "enlaces": 540,
+   "formatos ofrecidos, en orden": [
+    "application/x-chemuson-fragment+json",
+    "chemical/x-mdl-molfile",
+    "image/svg+xml",
+    "image/png",
+    "image/x-emf"
+   ],
+   "image/png": {
+    "bytes": 393357,
+    "mediana (ms)": 23.14,
+    "máx (ms)": 23.24,
+    "mín (ms)": 22.66,
+    "repeticiones": 12
+   },
+   "image/svg+xml": {
+    "bytes": 133782,
+    "mediana (ms)": 1.52,
+    "máx (ms)": 1.97,
+    "mín (ms)": 1.5,
+    "repeticiones": 12
+   },
+   "image/x-emf": {
+    "bytes": 320668,
+    "mediana (ms)": 1.18,
+    "máx (ms)": 1.47,
+    "mín (ms)": 1.17,
+    "repeticiones": 12
+   },
+   "pegar en otro documento": {
+    "mediana (ms)": 1.52,
+    "máx (ms)": 1.93,
+    "mín (ms)": 1.48,
+    "repeticiones": 12
+   },
+   "átomos": 496
+  },
+  "colesterol": {
+   "application/x-chemuson-fragment+json": {
+    "bytes": 43341,
+    "mediana (ms)": 0.13,
+    "máx (ms)": 0.15,
+    "mín (ms)": 0.12,
+    "repeticiones": 12
+   },
+   "chemical/x-mdl-molfile": {
+    "bytes": 2435,
+    "mediana (ms)": 0.35,
+    "máx (ms)": 0.59,
+    "mín (ms)": 0.33,
+    "repeticiones": 12
+   },
+   "enlaces": 31,
+   "formatos ofrecidos, en orden": [
+    "application/x-chemuson-fragment+json",
+    "chemical/x-mdl-molfile",
+    "image/svg+xml",
+    "image/png",
+    "image/x-emf"
+   ],
+   "image/png": {
+    "bytes": 73486,
+    "mediana (ms)": 2.65,
+    "máx (ms)": 3.98,
+    "mín (ms)": 2.61,
+    "repeticiones": 12
+   },
+   "image/svg+xml": {
+    "bytes": 5366,
+    "mediana (ms)": 0.04,
+    "máx (ms)": 0.08,
+    "mín (ms)": 0.04,
+    "repeticiones": 12
+   },
+   "image/x-emf": {
+    "bytes": 12964,
+    "mediana (ms)": 0.04,
+    "máx (ms)": 0.05,
+    "mín (ms)": 0.03,
+    "repeticiones": 12
+   },
+   "pegar en otro documento": {
+    "mediana (ms)": 0.08,
+    "máx (ms)": 0.09,
+    "mín (ms)": 0.08,
+    "repeticiones": 12
+   },
+   "átomos": 28
+  },
+  "láctico": {
+   "application/x-chemuson-fragment+json": {
+    "bytes": 9060,
+    "mediana (ms)": 0.04,
+    "máx (ms)": 0.05,
+    "mín (ms)": 0.03,
+    "repeticiones": 12
+   },
+   "chemical/x-mdl-molfile": {
+    "bytes": 557,
+    "mediana (ms)": 0.07,
+    "máx (ms)": 0.21,
+    "mín (ms)": 0.06,
+    "repeticiones": 12
+   },
+   "enlaces": 5,
+   "formatos ofrecidos, en orden": [
+    "application/x-chemuson-fragment+json",
+    "chemical/x-mdl-molfile",
+    "image/svg+xml",
+    "image/png",
+    "image/x-emf"
+   ],
+   "image/png": {
+    "bytes": 15802,
+    "mediana (ms)": 0.42,
+    "máx (ms)": 0.82,
+    "mín (ms)": 0.39,
+    "repeticiones": 12
+   },
+   "image/svg+xml": {
+    "bytes": 3593,
+    "mediana (ms)": 0.03,
+    "máx (ms)": 0.06,
+    "mín (ms)": 0.03,
+    "repeticiones": 12
+   },
+   "image/x-emf": {
+    "bytes": 7584,
+    "mediana (ms)": 0.02,
+    "máx (ms)": 0.02,
+    "mín (ms)": 0.02,
+    "repeticiones": 12
+   },
+   "pegar en otro documento": {
+    "mediana (ms)": 0.03,
+    "máx (ms)": 0.04,
+    "mín (ms)": 0.03,
+    "repeticiones": 12
+   },
+   "átomos": 6
+  },
+  "morfina": {
+   "application/x-chemuson-fragment+json": {
+    "bytes": 33867,
+    "mediana (ms)": 0.1,
+    "máx (ms)": 0.14,
+    "mín (ms)": 0.1,
+    "repeticiones": 12
+   },
+   "chemical/x-mdl-molfile": {
+    "bytes": 1867,
+    "mediana (ms)": 0.25,
+    "máx (ms)": 0.47,
+    "mín (ms)": 0.25,
+    "repeticiones": 12
+   },
+   "enlaces": 25,
+   "formatos ofrecidos, en orden": [
+    "application/x-chemuson-fragment+json",
+    "chemical/x-mdl-molfile",
+    "image/svg+xml",
+    "image/png",
+    "image/x-emf"
+   ],
+   "image/png": {
+    "bytes": 59377,
+    "mediana (ms)": 1.84,
+    "máx (ms)": 2.29,
+    "mín (ms)": 1.8,
+    "repeticiones": 12
+   },
+   "image/svg+xml": {
+    "bytes": 6575,
+    "mediana (ms)": 0.06,
+    "máx (ms)": 0.1,
+    "mín (ms)": 0.06,
+    "repeticiones": 12
+   },
+   "image/x-emf": {
+    "bytes": 15104,
+    "mediana (ms)": 0.04,
+    "máx (ms)": 0.08,
+    "mín (ms)": 0.04,
+    "repeticiones": 12
+   },
+   "pegar en otro documento": {
+    "mediana (ms)": 0.08,
+    "máx (ms)": 0.09,
+    "mín (ms)": 0.08,
+    "repeticiones": 12
+   },
+   "átomos": 21
+  }
+ },
+ "procesos auxiliares sueltos al terminar": 0,
+ "programa del servicio": "/home/ccachyavgp/Documentos/ChemUSON/native/target/release/examples/../chemuson-desktop"
+}

@@ -1,0 +1,3002 @@
+{
+ "entorno": {
+  "commit": "d9ca87b2b4c05d22506c0cc665e548fcfd77089c",
+  "src_modificado": false,
+  "python": "3.14.10",
+  "qt": "6.11.2",
+  "rdkit": "2026.03.6",
+  "sistema": "Linux-6.18.69-1-cachyos-lts-x86_64-with-glibc2.44",
+  "procesador": "AMD Ryzen 9 7950X 16-Core Processor",
+  "backend": {
+   "requested": "python",
+   "active": "python",
+   "reason": "elegido con CHEMUSON_BACKEND",
+   "native_version": null,
+   "native_profile": null,
+   "api_version": 1,
+   "checking": false
+  },
+  "plataforma_qt": "offscreen"
+ },
+ "arranque": {
+  "primera": {
+   "intérprete": {
+    "ms": 0.0,
+    "rss_mib": 23.4,
+    "pss_mib": 12.4
+   },
+   "PyQt6 importado": {
+    "ms": 13.1,
+    "rss_mib": 45.0,
+    "pss_mib": 21.8
+   },
+   "módulos de ChemUSON importados": {
+    "ms": 228.0,
+    "rss_mib": 123.8,
+    "pss_mib": 73.0
+   },
+   "ventana creada y visible": {
+    "ms": 492.0,
+    "rss_mib": 180.5,
+    "pss_mib": 113.2
+   },
+   "lista para editar": {
+    "ms": 499.5,
+    "rss_mib": 179.8,
+    "pss_mib": 112.5
+   }
+  },
+  "n": 5,
+  "mediana": {
+   "intérprete": {
+    "ms": 0.0,
+    "rss_mib": 23.5,
+    "pss_mib": 12.4
+   },
+   "PyQt6 importado": {
+    "ms": 13.4,
+    "rss_mib": 44.9,
+    "pss_mib": 21.7
+   },
+   "módulos de ChemUSON importados": {
+    "ms": 203.8,
+    "rss_mib": 123.7,
+    "pss_mib": 72.9
+   },
+   "ventana creada y visible": {
+    "ms": 470.2,
+    "rss_mib": 180.6,
+    "pss_mib": 113.2
+   },
+   "lista para editar": {
+    "ms": 478.3,
+    "rss_mib": 179.9,
+    "pss_mib": 112.6
+   }
+  }
+ },
+ "proceso auxiliar": {
+  "python vacío": 7.1,
+  "python + import rdkit.Chem": 52.7
+ },
+ "memoria": {
+  "ventana vacía": {
+   "rss_mib": 180.3,
+   "pss_mib": 113.1
+  },
+  "un documento abierto": {
+   "rss_mib": 189.0,
+   "pss_mib": 121.3
+  },
+  "tras 1 aperturas y cierres": {
+   "rss_mib": 189.1,
+   "pss_mib": 121.4
+  },
+  "tras 5 aperturas y cierres": {
+   "rss_mib": 219.8,
+   "pss_mib": 152.1
+  },
+  "tras 10 aperturas y cierres": {
+   "rss_mib": 220.3,
+   "pss_mib": 152.6
+  },
+  "tras 25 aperturas y cierres": {
+   "rss_mib": 256.5,
+   "pss_mib": 188.7
+  },
+  "tras 50 aperturas y cierres": {
+   "rss_mib": 292.3,
+   "pss_mib": 224.6
+  },
+  "proceso auxiliar de RDKit, máximo": {
+   "rss_mib": 0.0
+  }
+ },
+ "casos": {
+  "directo": {
+   "benceno": {
+    "insertar": {
+     "n": 15,
+     "first_ms": 17.476,
+     "median_ms": 5.637,
+     "cpu_ms": 5.612,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 5.784
+    },
+    "tamaño": {
+     "atoms": 6,
+     "bonds": 6
+    },
+    "repintar la vista": {
+     "n": 15,
+     "first_ms": 6.197,
+     "median_ms": 4.832,
+     "cpu_ms": 6.961,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 5.09
+    },
+    "guardar CMSN": {
+     "n": 15,
+     "first_ms": 0.357,
+     "median_ms": 0.205,
+     "cpu_ms": 0.205,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 0.213
+    },
+    "abrir CMSN": {
+     "n": 15,
+     "first_ms": 3.849,
+     "median_ms": 3.184,
+     "cpu_ms": 3.17,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 3.294
+    },
+    "nombre IUPAC": {
+     "n": 15,
+     "first_ms": 0.039,
+     "median_ms": 0.011,
+     "cpu_ms": 0.012,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 0.013
+    },
+    "validar valencias": {
+     "n": 15,
+     "first_ms": 0.044,
+     "median_ms": 0.018,
+     "cpu_ms": 0.019,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 0.019
+    },
+    "anillos del dibujo": {
+     "n": 15,
+     "first_ms": 0.002,
+     "median_ms": 0.001,
+     "cpu_ms": 0.001,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 0.001
+    },
+    "buscar cada enlace por sus átomos": {
+     "n": 15,
+     "first_ms": 0.004,
+     "median_ms": 0.002,
+     "cpu_ms": 0.003,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 0.002
+    },
+    "dirección de un enlace nuevo": {
+     "n": 15,
+     "first_ms": 0.165,
+     "median_ms": 0.1,
+     "cpu_ms": 0.101,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 0.113
+    },
+    "MOL": {
+     "n": 15,
+     "first_ms": 0.42,
+     "median_ms": 0.214,
+     "cpu_ms": 0.214,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 0.23
+    },
+    "SMILES": {
+     "n": 15,
+     "first_ms": 1.039,
+     "median_ms": 0.34,
+     "cpu_ms": 0.208,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 0.409
+    },
+    "percepción estereoquímica": {
+     "n": 15,
+     "first_ms": 0.5,
+     "median_ms": 0.297,
+     "cpu_ms": 0.295,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 0.332
+    },
+    "identidad del MOL": {
+     "n": 15,
+     "first_ms": 0.667,
+     "median_ms": 0.373,
+     "cpu_ms": 0.372,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 0.49
+    },
+    "SVG": {
+     "n": 15,
+     "first_ms": 0.734,
+     "median_ms": 0.151,
+     "cpu_ms": 0.152,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 0.166
+    },
+    "raster ×5": {
+     "n": 15,
+     "first_ms": 1.582,
+     "median_ms": 0.643,
+     "cpu_ms": 0.988,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 0.677
+    },
+    "Ctrl+C sin selección": {
+     "n": 15,
+     "first_ms": 4.825,
+     "median_ms": 4.136,
+     "cpu_ms": 4.314,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 4.293,
+     "stages_ms": {
+      "instantánea interna": 0.004,
+      "Base64": 0.01,
+      "compresión PNG": 2.245,
+      "dibujo raster": 0.664,
+      "MOL": 0.276,
+      "SVG": 0.201,
+      "recorte de bordes": 0.077,
+      "comprobación estereoquímica": 0.022,
+      "imagen en QMimeData": 0.002,
+      "HTML": 0.001,
+      "SMILES": 0.461,
+      "selección": 0.002,
+      "resto y registro": 0.095
+     },
+     "bytes": {
+      "chemical/x-mdl-molfile": 570,
+      "image/png": 16175,
+      "text/html": 21620,
+      "image/svg+xml": 10716
+     }
+    },
+    "seleccionar todo": {
+     "n": 15,
+     "first_ms": 0.559,
+     "median_ms": 0.159,
+     "cpu_ms": 0.159,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 0.173
+    },
+    "Ctrl+C con todo seleccionado": {
+     "n": 15,
+     "first_ms": 5.257,
+     "median_ms": 5.012,
+     "cpu_ms": 5.153,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 5.26,
+     "stages_ms": {
+      "instantánea interna": 0.075,
+      "JSON interno": 0.031,
+      "Base64": 0.01,
+      "subgrafo": 0.048,
+      "dibujo raster": 1.029,
+      "MOL": 0.276,
+      "compresión PNG": 2.229,
+      "SVG": 0.526,
+      "recorte de bordes": 0.099,
+      "comprobación estereoquímica": 0.022,
+      "imagen en QMimeData": 0.002,
+      "HTML": 0.001,
+      "SMILES": 0.482,
+      "selección": 0.012,
+      "resto y registro": 0.101
+     },
+     "bytes": {
+      "application/x-chemuson-selection": 6311,
+      "chemical/x-mdl-molfile": 570,
+      "image/png": 16068,
+      "text/html": 21476,
+      "image/svg+xml": 10748
+     }
+    },
+    "rotar 15°": {
+     "n": 15,
+     "first_ms": 2.981,
+     "median_ms": 2.376,
+     "cpu_ms": 2.368,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 2.435
+    },
+    "deshacer rotación": {
+     "n": 15,
+     "first_ms": 2.292,
+     "median_ms": 2.291,
+     "cpu_ms": 2.284,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 2.383
+    },
+    "rehacer rotación": {
+     "n": 15,
+     "first_ms": 2.336,
+     "median_ms": 2.29,
+     "cpu_ms": 2.281,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 2.341
+    },
+    "reflejar": {
+     "n": 15,
+     "first_ms": 3.375,
+     "median_ms": 3.203,
+     "cpu_ms": 3.188,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 3.267
+    },
+    "Clean 2D": {
+     "n": 3,
+     "first_ms": 167.832,
+     "median_ms": 175.076,
+     "cpu_ms": 9.638,
+     "children_cpu_ms": 1856.821
+    },
+    "arrastrar un vértice": {
+     "paso": {
+      "n": 20,
+      "first_ms": 0.162,
+      "median_ms": 0.118,
+      "p90_ms": 0.153
+     },
+     "repintado": {
+      "n": 20,
+      "first_ms": 5.274,
+      "median_ms": 4.245,
+      "p90_ms": 4.659
+     },
+     "soltar": {
+      "n": 1,
+      "first_ms": 2.514,
+      "median_ms": 2.514
+     }
+    },
+    "arrastrar todo": {
+     "paso": {
+      "n": 20,
+      "first_ms": 0.138,
+      "median_ms": 0.162,
+      "p90_ms": 0.199
+     },
+     "repintado": {
+      "n": 20,
+      "first_ms": 4.664,
+      "median_ms": 4.35,
+      "p90_ms": 4.637
+     },
+     "soltar": {
+      "n": 1,
+      "first_ms": 2.061,
+      "median_ms": 2.061
+     }
+    },
+    "Ctrl+V interno": {
+     "n": 15,
+     "first_ms": 7.221,
+     "median_ms": 6.692,
+     "cpu_ms": 6.667,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 6.761
+    },
+    "duplicar": {
+     "n": 15,
+     "first_ms": 6.813,
+     "median_ms": 6.942,
+     "cpu_ms": 6.914,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 7.035
+    },
+    "cinco copias y pegados": {
+     "n": 1,
+     "first_ms": 56.7
+    },
+    "memoria": {
+     "rss_mib": 212.0,
+     "pss_mib": 129.4
+    },
+    "deshacer la inserción": {
+     "n": 15,
+     "first_ms": 2.581,
+     "median_ms": 2.245,
+     "cpu_ms": 2.232,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 2.315
+    }
+   },
+   "láctico": {
+    "insertar": {
+     "n": 15,
+     "first_ms": 18.999,
+     "median_ms": 7.268,
+     "cpu_ms": 6.719,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 7.522
+    },
+    "tamaño": {
+     "atoms": 6,
+     "bonds": 5
+    },
+    "repintar la vista": {
+     "n": 15,
+     "first_ms": 5.593,
+     "median_ms": 4.525,
+     "cpu_ms": 6.61,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 4.88
+    },
+    "guardar CMSN": {
+     "n": 15,
+     "first_ms": 0.369,
+     "median_ms": 0.197,
+     "cpu_ms": 0.197,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 0.23
+    },
+    "abrir CMSN": {
+     "n": 15,
+     "first_ms": 4.447,
+     "median_ms": 3.709,
+     "cpu_ms": 3.695,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 3.801
+    },
+    "nombre IUPAC": {
+     "n": 15,
+     "first_ms": 0.034,
+     "median_ms": 0.011,
+     "cpu_ms": 0.011,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 0.012
+    },
+    "validar valencias": {
+     "n": 15,
+     "first_ms": 0.041,
+     "median_ms": 0.02,
+     "cpu_ms": 0.02,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 0.022
+    },
+    "anillos del dibujo": {
+     "n": 15,
+     "first_ms": 0.002,
+     "median_ms": 0.001,
+     "cpu_ms": 0.001,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 0.001
+    },
+    "buscar cada enlace por sus átomos": {
+     "n": 15,
+     "first_ms": 0.004,
+     "median_ms": 0.002,
+     "cpu_ms": 0.002,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 0.002
+    },
+    "dirección de un enlace nuevo": {
+     "n": 15,
+     "first_ms": 0.25,
+     "median_ms": 0.173,
+     "cpu_ms": 0.174,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 0.189
+    },
+    "MOL": {
+     "n": 15,
+     "first_ms": 0.317,
+     "median_ms": 0.219,
+     "cpu_ms": 0.22,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 0.24
+    },
+    "SMILES": {
+     "n": 15,
+     "first_ms": 0.797,
+     "median_ms": 0.396,
+     "cpu_ms": 0.243,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 0.455
+    },
+    "percepción estereoquímica": {
+     "n": 15,
+     "first_ms": 0.407,
+     "median_ms": 0.308,
+     "cpu_ms": 0.307,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 0.328
+    },
+    "identidad del MOL": {
+     "n": 15,
+     "first_ms": 0.669,
+     "median_ms": 0.41,
+     "cpu_ms": 0.409,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 0.447
+    },
+    "SVG": {
+     "n": 15,
+     "first_ms": 0.866,
+     "median_ms": 0.25,
+     "cpu_ms": 0.251,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 0.287
+    },
+    "raster ×5": {
+     "n": 15,
+     "first_ms": 2.383,
+     "median_ms": 1.088,
+     "cpu_ms": 1.531,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 1.53
+    },
+    "Ctrl+C sin selección": {
+     "n": 15,
+     "first_ms": 6.846,
+     "median_ms": 6.313,
+     "cpu_ms": 6.583,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 6.546,
+     "stages_ms": {
+      "SVG": 0.304,
+      "SMILES": 0.472,
+      "comprobación estereoquímica": 0.837,
+      "imagen en QMimeData": 0.002,
+      "recorte de bordes": 0.126,
+      "dibujo raster": 1.028,
+      "compresión PNG": 3.013,
+      "HTML": 0.002,
+      "selección": 0.003,
+      "instantánea interna": 0.005,
+      "MOL": 0.287,
+      "Base64": 0.013,
+      "resto y registro": 0.122
+     },
+     "bytes": {
+      "chemical/x-mdl-molfile": 557,
+      "image/png": 21444,
+      "text/html": 28648,
+      "image/svg+xml": 18223
+     }
+    },
+    "seleccionar todo": {
+     "n": 15,
+     "first_ms": 0.569,
+     "median_ms": 0.151,
+     "cpu_ms": 0.153,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 0.171
+    },
+    "Ctrl+C con todo seleccionado": {
+     "n": 15,
+     "first_ms": 7.485,
+     "median_ms": 7.179,
+     "cpu_ms": 7.435,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 7.332,
+     "stages_ms": {
+      "SVG": 0.617,
+      "SMILES": 0.489,
+      "comprobación estereoquímica": 0.849,
+      "imagen en QMimeData": 0.002,
+      "JSON interno": 0.03,
+      "recorte de bordes": 0.138,
+      "dibujo raster": 1.366,
+      "subgrafo": 0.048,
+      "compresión PNG": 3.046,
+      "HTML": 0.003,
+      "selección": 0.011,
+      "instantánea interna": 0.079,
+      "MOL": 0.284,
+      "Base64": 0.013,
+      "resto y registro": 0.119
+     },
+     "bytes": {
+      "application/x-chemuson-selection": 5865,
+      "chemical/x-mdl-molfile": 557,
+      "image/png": 21698,
+      "text/html": 28988,
+      "image/svg+xml": 18328
+     }
+    },
+    "rotar 15°": {
+     "n": 15,
+     "first_ms": 4.944,
+     "median_ms": 4.035,
+     "cpu_ms": 3.545,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 4.142
+    },
+    "deshacer rotación": {
+     "n": 15,
+     "first_ms": 3.638,
+     "median_ms": 3.517,
+     "cpu_ms": 3.054,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 4.077
+    },
+    "rehacer rotación": {
+     "n": 15,
+     "first_ms": 3.521,
+     "median_ms": 3.579,
+     "cpu_ms": 3.035,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 3.785
+    },
+    "reflejar": {
+     "n": 15,
+     "first_ms": 5.412,
+     "median_ms": 5.308,
+     "cpu_ms": 4.77,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 5.465
+    },
+    "Clean 2D": {
+     "n": 3,
+     "first_ms": 197.568,
+     "median_ms": 182.751,
+     "cpu_ms": 18.082,
+     "children_cpu_ms": 1916.808
+    },
+    "arrastrar un vértice": {
+     "paso": {
+      "n": 20,
+      "first_ms": 0.121,
+      "median_ms": 0.126,
+      "p90_ms": 0.166
+     },
+     "repintado": {
+      "n": 20,
+      "first_ms": 6.011,
+      "median_ms": 4.785,
+      "p90_ms": 5.106
+     },
+     "soltar": {
+      "n": 1,
+      "first_ms": 3.945,
+      "median_ms": 3.945
+     }
+    },
+    "arrastrar todo": {
+     "paso": {
+      "n": 20,
+      "first_ms": 0.146,
+      "median_ms": 0.188,
+      "p90_ms": 0.235
+     },
+     "repintado": {
+      "n": 20,
+      "first_ms": 5.359,
+      "median_ms": 4.776,
+      "p90_ms": 5.096
+     },
+     "soltar": {
+      "n": 1,
+      "first_ms": 2.283,
+      "median_ms": 2.283
+     }
+    },
+    "Ctrl+V interno": {
+     "n": 15,
+     "first_ms": 9.624,
+     "median_ms": 8.705,
+     "cpu_ms": 7.896,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 8.972
+    },
+    "duplicar": {
+     "n": 15,
+     "first_ms": 8.818,
+     "median_ms": 8.862,
+     "cpu_ms": 8.043,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 8.992
+    },
+    "cinco copias y pegados": {
+     "n": 1,
+     "first_ms": 98.0
+    },
+    "memoria": {
+     "rss_mib": 211.7,
+     "pss_mib": 129.1
+    },
+    "deshacer la inserción": {
+     "n": 15,
+     "first_ms": 2.646,
+     "median_ms": 2.087,
+     "cpu_ms": 2.08,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 2.213
+    }
+   },
+   "mentol": {
+    "insertar": {
+     "n": 15,
+     "first_ms": 15.991,
+     "median_ms": 9.762,
+     "cpu_ms": 9.716,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 9.985
+    },
+    "tamaño": {
+     "atoms": 11,
+     "bonds": 11
+    },
+    "repintar la vista": {
+     "n": 15,
+     "first_ms": 5.891,
+     "median_ms": 4.769,
+     "cpu_ms": 7.281,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 5.745
+    },
+    "guardar CMSN": {
+     "n": 15,
+     "first_ms": 0.539,
+     "median_ms": 0.33,
+     "cpu_ms": 0.328,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 0.356
+    },
+    "abrir CMSN": {
+     "n": 15,
+     "first_ms": 6.531,
+     "median_ms": 5.562,
+     "cpu_ms": 5.526,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 5.674
+    },
+    "nombre IUPAC": {
+     "n": 15,
+     "first_ms": 1.559,
+     "median_ms": 1.364,
+     "cpu_ms": 1.356,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 1.383
+    },
+    "validar valencias": {
+     "n": 15,
+     "first_ms": 0.076,
+     "median_ms": 0.033,
+     "cpu_ms": 0.034,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 0.035
+    },
+    "anillos del dibujo": {
+     "n": 15,
+     "first_ms": 0.002,
+     "median_ms": 0.001,
+     "cpu_ms": 0.002,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 0.002
+    },
+    "buscar cada enlace por sus átomos": {
+     "n": 15,
+     "first_ms": 0.009,
+     "median_ms": 0.006,
+     "cpu_ms": 0.006,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 0.006
+    },
+    "dirección de un enlace nuevo": {
+     "n": 15,
+     "first_ms": 0.518,
+     "median_ms": 0.431,
+     "cpu_ms": 0.43,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 0.461
+    },
+    "MOL": {
+     "n": 15,
+     "first_ms": 0.496,
+     "median_ms": 0.361,
+     "cpu_ms": 0.36,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 0.386
+    },
+    "SMILES": {
+     "n": 15,
+     "first_ms": 1.103,
+     "median_ms": 0.558,
+     "cpu_ms": 0.277,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 0.628
+    },
+    "percepción estereoquímica": {
+     "n": 15,
+     "first_ms": 0.656,
+     "median_ms": 0.5,
+     "cpu_ms": 0.498,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 0.511
+    },
+    "identidad del MOL": {
+     "n": 15,
+     "first_ms": 0.865,
+     "median_ms": 0.573,
+     "cpu_ms": 0.573,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 0.596
+    },
+    "SVG": {
+     "n": 15,
+     "first_ms": 1.072,
+     "median_ms": 0.3,
+     "cpu_ms": 0.301,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 0.335
+    },
+    "raster ×5": {
+     "n": 15,
+     "first_ms": 4.356,
+     "median_ms": 3.458,
+     "cpu_ms": 4.256,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 3.559
+    },
+    "Ctrl+C sin selección": {
+     "n": 15,
+     "first_ms": 14.075,
+     "median_ms": 12.059,
+     "cpu_ms": 12.512,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 12.36,
+     "stages_ms": {
+      "comprobación estereoquímica": 1.327,
+      "HTML": 0.002,
+      "compresión PNG": 6.936,
+      "SMILES": 0.781,
+      "imagen en QMimeData": 0.003,
+      "MOL": 0.52,
+      "SVG": 0.401,
+      "selección": 0.003,
+      "instantánea interna": 0.007,
+      "dibujo raster": 1.551,
+      "Base64": 0.02,
+      "recorte de bordes": 0.307,
+      "resto y registro": 0.162
+     },
+     "bytes": {
+      "chemical/x-mdl-molfile": 985,
+      "image/png": 31963,
+      "text/html": 42692,
+      "image/svg+xml": 21774
+     }
+    },
+    "seleccionar todo": {
+     "n": 15,
+     "first_ms": 0.631,
+     "median_ms": 0.228,
+     "cpu_ms": 0.23,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 0.247
+    },
+    "Ctrl+C con todo seleccionado": {
+     "n": 15,
+     "first_ms": 13.964,
+     "median_ms": 13.485,
+     "cpu_ms": 13.997,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 13.932,
+     "stages_ms": {
+      "comprobación estereoquímica": 1.331,
+      "HTML": 0.004,
+      "compresión PNG": 6.909,
+      "SMILES": 0.854,
+      "imagen en QMimeData": 0.003,
+      "MOL": 0.527,
+      "SVG": 0.861,
+      "selección": 0.017,
+      "instantánea interna": 0.125,
+      "JSON interno": 0.054,
+      "dibujo raster": 2.106,
+      "Base64": 0.019,
+      "recorte de bordes": 0.382,
+      "subgrafo": 0.082,
+      "resto y registro": 0.157
+     },
+     "bytes": {
+      "application/x-chemuson-selection": 11404,
+      "chemical/x-mdl-molfile": 985,
+      "image/png": 30669,
+      "text/html": 40964,
+      "image/svg+xml": 21918
+     }
+    },
+    "rotar 15°": {
+     "n": 15,
+     "first_ms": 5.382,
+     "median_ms": 4.615,
+     "cpu_ms": 4.587,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 4.666
+    },
+    "deshacer rotación": {
+     "n": 15,
+     "first_ms": 3.981,
+     "median_ms": 3.824,
+     "cpu_ms": 3.801,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 3.922
+    },
+    "rehacer rotación": {
+     "n": 15,
+     "first_ms": 3.831,
+     "median_ms": 3.909,
+     "cpu_ms": 3.884,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 4.571
+    },
+    "reflejar": {
+     "n": 15,
+     "first_ms": 7.406,
+     "median_ms": 6.989,
+     "cpu_ms": 6.951,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 7.274
+    },
+    "Clean 2D": {
+     "n": 15,
+     "first_ms": 4.117,
+     "median_ms": 3.52,
+     "cpu_ms": 3.506,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 3.558
+    },
+    "arrastrar un vértice": {
+     "paso": {
+      "n": 20,
+      "first_ms": 0.147,
+      "median_ms": 0.115,
+      "p90_ms": 0.14
+     },
+     "repintado": {
+      "n": 20,
+      "first_ms": 4.759,
+      "median_ms": 3.238,
+      "p90_ms": 3.409
+     },
+     "soltar": {
+      "n": 1,
+      "first_ms": 3.268,
+      "median_ms": 3.268
+     }
+    },
+    "arrastrar todo": {
+     "paso": {
+      "n": 20,
+      "first_ms": 0.247,
+      "median_ms": 0.323,
+      "p90_ms": 0.427
+     },
+     "repintado": {
+      "n": 20,
+      "first_ms": 3.959,
+      "median_ms": 3.602,
+      "p90_ms": 10.229
+     },
+     "soltar": {
+      "n": 1,
+      "first_ms": 8.388,
+      "median_ms": 8.388
+     }
+    },
+    "Ctrl+V interno": {
+     "n": 15,
+     "first_ms": 13.226,
+     "median_ms": 12.831,
+     "cpu_ms": 12.744,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 13.262
+    },
+    "duplicar": {
+     "n": 15,
+     "first_ms": 12.76,
+     "median_ms": 12.908,
+     "cpu_ms": 12.83,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 13.0
+    },
+    "cinco copias y pegados": {
+     "n": 1,
+     "first_ms": 111.7
+    },
+    "memoria": {
+     "rss_mib": 219.8,
+     "pss_mib": 137.6
+    },
+    "deshacer la inserción": {
+     "n": 15,
+     "first_ms": 3.292,
+     "median_ms": 3.197,
+     "cpu_ms": 3.19,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 4.139
+    }
+   },
+   "colesterol": {
+    "insertar": {
+     "n": 14,
+     "first_ms": 31.273,
+     "median_ms": 26.743,
+     "cpu_ms": 26.592,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 29.62
+    },
+    "tamaño": {
+     "atoms": 28,
+     "bonds": 31
+    },
+    "repintar la vista": {
+     "n": 15,
+     "first_ms": 6.167,
+     "median_ms": 4.783,
+     "cpu_ms": 7.264,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 4.911
+    },
+    "guardar CMSN": {
+     "n": 15,
+     "first_ms": 0.989,
+     "median_ms": 0.776,
+     "cpu_ms": 0.772,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 0.781
+    },
+    "abrir CMSN": {
+     "n": 15,
+     "first_ms": 15.911,
+     "median_ms": 13.828,
+     "cpu_ms": 13.757,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 13.918
+    },
+    "nombre IUPAC": {
+     "n": 15,
+     "first_ms": 5.254,
+     "median_ms": 5.059,
+     "cpu_ms": 5.037,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 5.129
+    },
+    "validar valencias": {
+     "n": 15,
+     "first_ms": 0.174,
+     "median_ms": 0.095,
+     "cpu_ms": 0.096,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 0.11
+    },
+    "anillos del dibujo": {
+     "n": 15,
+     "first_ms": 0.009,
+     "median_ms": 0.003,
+     "cpu_ms": 0.003,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 0.003
+    },
+    "buscar cada enlace por sus átomos": {
+     "n": 15,
+     "first_ms": 0.043,
+     "median_ms": 0.032,
+     "cpu_ms": 0.033,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 0.033
+    },
+    "dirección de un enlace nuevo": {
+     "n": 15,
+     "first_ms": 1.31,
+     "median_ms": 1.212,
+     "cpu_ms": 1.209,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 1.226
+    },
+    "MOL": {
+     "n": 15,
+     "first_ms": 1.082,
+     "median_ms": 0.923,
+     "cpu_ms": 0.92,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 0.938
+    },
+    "SMILES": {
+     "n": 15,
+     "first_ms": 1.411,
+     "median_ms": 0.991,
+     "cpu_ms": 0.378,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 1.04
+    },
+    "percepción estereoquímica": {
+     "n": 15,
+     "first_ms": 1.479,
+     "median_ms": 1.196,
+     "cpu_ms": 1.192,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 1.203
+    },
+    "identidad del MOL": {
+     "n": 15,
+     "first_ms": 1.469,
+     "median_ms": 1.181,
+     "cpu_ms": 1.177,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 1.207
+    },
+    "SVG": {
+     "n": 15,
+     "first_ms": 1.426,
+     "median_ms": 0.661,
+     "cpu_ms": 0.657,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 0.683
+    },
+    "raster ×5": {
+     "n": 15,
+     "first_ms": 7.731,
+     "median_ms": 6.167,
+     "cpu_ms": 8.507,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 6.469
+    },
+    "Ctrl+C sin selección": {
+     "n": 15,
+     "first_ms": 36.307,
+     "median_ms": 35.411,
+     "cpu_ms": 36.842,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 36.616,
+     "stages_ms": {
+      "dibujo raster": 3.457,
+      "imagen en QMimeData": 0.006,
+      "SVG": 0.958,
+      "selección": 0.004,
+      "instantánea interna": 0.008,
+      "MOL": 1.261,
+      "compresión PNG": 24.185,
+      "comprobación estereoquímica": 2.663,
+      "HTML": 0.005,
+      "recorte de bordes": 0.866,
+      "Base64": 0.054,
+      "SMILES": 1.358,
+      "resto y registro": 0.296
+     },
+     "bytes": {
+      "chemical/x-mdl-molfile": 2435,
+      "image/png": 93357,
+      "text/html": 124595,
+      "image/svg+xml": 51321
+     }
+    },
+    "seleccionar todo": {
+     "n": 15,
+     "first_ms": 0.966,
+     "median_ms": 0.425,
+     "cpu_ms": 0.424,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 0.46
+    },
+    "Ctrl+C con todo seleccionado": {
+     "n": 14,
+     "first_ms": 38.067,
+     "median_ms": 37.2,
+     "cpu_ms": 38.552,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 38.617,
+     "stages_ms": {
+      "JSON interno": 0.113,
+      "dibujo raster": 4.272,
+      "imagen en QMimeData": 0.004,
+      "SVG": 1.794,
+      "selección": 0.032,
+      "instantánea interna": 0.276,
+      "MOL": 1.155,
+      "compresión PNG": 24.2,
+      "subgrafo": 0.179,
+      "comprobación estereoquímica": 2.637,
+      "HTML": 0.005,
+      "recorte de bordes": 0.909,
+      "Base64": 0.054,
+      "SMILES": 1.319,
+      "resto y registro": 0.276
+     },
+     "bytes": {
+      "application/x-chemuson-selection": 29978,
+      "chemical/x-mdl-molfile": 2435,
+      "image/png": 93487,
+      "text/html": 124771,
+      "image/svg+xml": 51204
+     }
+    },
+    "rotar 15°": {
+     "n": 15,
+     "first_ms": 13.389,
+     "median_ms": 12.531,
+     "cpu_ms": 12.457,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 12.716
+    },
+    "deshacer rotación": {
+     "n": 15,
+     "first_ms": 10.927,
+     "median_ms": 10.852,
+     "cpu_ms": 10.796,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 10.948
+    },
+    "rehacer rotación": {
+     "n": 15,
+     "first_ms": 11.698,
+     "median_ms": 11.512,
+     "cpu_ms": 11.454,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 11.689
+    },
+    "reflejar": {
+     "n": 15,
+     "first_ms": 19.002,
+     "median_ms": 18.683,
+     "cpu_ms": 18.576,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 18.869
+    },
+    "Clean 2D": {
+     "n": 15,
+     "first_ms": 22.945,
+     "median_ms": 22.232,
+     "cpu_ms": 22.11,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 22.366
+    },
+    "arrastrar un vértice": {
+     "paso": {
+      "n": 20,
+      "first_ms": 0.192,
+      "median_ms": 0.103,
+      "p90_ms": 0.146
+     },
+     "repintado": {
+      "n": 20,
+      "first_ms": 4.542,
+      "median_ms": 3.107,
+      "p90_ms": 3.308
+     },
+     "soltar": {
+      "n": 1,
+      "first_ms": 7.297,
+      "median_ms": 7.297
+     }
+    },
+    "arrastrar todo": {
+     "paso": {
+      "n": 20,
+      "first_ms": 0.549,
+      "median_ms": 0.59,
+      "p90_ms": 0.624
+     },
+     "repintado": {
+      "n": 20,
+      "first_ms": 4.227,
+      "median_ms": 3.392,
+      "p90_ms": 3.61
+     },
+     "soltar": {
+      "n": 1,
+      "first_ms": 11.961,
+      "median_ms": 11.961
+     }
+    },
+    "Ctrl+V interno": {
+     "n": 11,
+     "first_ms": 25.854,
+     "median_ms": 25.789,
+     "cpu_ms": 25.644,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 27.399
+    },
+    "duplicar": {
+     "n": 11,
+     "first_ms": 28.203,
+     "median_ms": 26.062,
+     "cpu_ms": 25.886,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 26.491
+    },
+    "cinco copias y pegados": {
+     "n": 1,
+     "first_ms": 259.0
+    },
+    "memoria": {
+     "rss_mib": 233.5,
+     "pss_mib": 150.6
+    },
+    "deshacer la inserción": {
+     "n": 15,
+     "first_ms": 8.694,
+     "median_ms": 7.703,
+     "cpu_ms": 7.662,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 8.043
+    }
+   },
+   "morfina": {
+    "insertar": {
+     "n": 15,
+     "first_ms": 29.482,
+     "median_ms": 24.403,
+     "cpu_ms": 24.265,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 24.572
+    },
+    "tamaño": {
+     "atoms": 21,
+     "bonds": 25
+    },
+    "repintar la vista": {
+     "n": 15,
+     "first_ms": 5.613,
+     "median_ms": 4.709,
+     "cpu_ms": 6.795,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 4.845
+    },
+    "guardar CMSN": {
+     "n": 15,
+     "first_ms": 0.79,
+     "median_ms": 0.619,
+     "cpu_ms": 0.615,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 0.638
+    },
+    "abrir CMSN": {
+     "n": 15,
+     "first_ms": 13.242,
+     "median_ms": 11.866,
+     "cpu_ms": 11.792,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 12.507
+    },
+    "nombre IUPAC": {
+     "n": 15,
+     "first_ms": 3.751,
+     "median_ms": 3.577,
+     "cpu_ms": 3.554,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 3.616
+    },
+    "validar valencias": {
+     "n": 15,
+     "first_ms": 0.105,
+     "median_ms": 0.07,
+     "cpu_ms": 0.071,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 0.074
+    },
+    "anillos del dibujo": {
+     "n": 15,
+     "first_ms": 0.005,
+     "median_ms": 0.002,
+     "cpu_ms": 0.003,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 0.002
+    },
+    "buscar cada enlace por sus átomos": {
+     "n": 15,
+     "first_ms": 0.03,
+     "median_ms": 0.022,
+     "cpu_ms": 0.022,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 0.026
+    },
+    "dirección de un enlace nuevo": {
+     "n": 15,
+     "first_ms": 1.005,
+     "median_ms": 0.927,
+     "cpu_ms": 0.923,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 0.935
+    },
+    "MOL": {
+     "n": 15,
+     "first_ms": 0.833,
+     "median_ms": 0.742,
+     "cpu_ms": 0.74,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 0.766
+    },
+    "SMILES": {
+     "n": 15,
+     "first_ms": 1.492,
+     "median_ms": 0.75,
+     "cpu_ms": 0.279,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 0.862
+    },
+    "percepción estereoquímica": {
+     "n": 15,
+     "first_ms": 1.055,
+     "median_ms": 0.998,
+     "cpu_ms": 0.994,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 1.014
+    },
+    "identidad del MOL": {
+     "n": 15,
+     "first_ms": 1.171,
+     "median_ms": 0.945,
+     "cpu_ms": 0.941,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 0.952
+    },
+    "SVG": {
+     "n": 15,
+     "first_ms": 1.285,
+     "median_ms": 0.608,
+     "cpu_ms": 0.607,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 0.637
+    },
+    "raster ×5": {
+     "n": 15,
+     "first_ms": 6.341,
+     "median_ms": 5.477,
+     "cpu_ms": 7.234,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 5.604
+    },
+    "Ctrl+C sin selección": {
+     "n": 15,
+     "first_ms": 25.835,
+     "median_ms": 23.442,
+     "cpu_ms": 24.289,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 23.752,
+     "stages_ms": {
+      "dibujo raster": 2.951,
+      "SVG": 0.739,
+      "compresión PNG": 14.644,
+      "recorte de bordes": 0.448,
+      "selección": 0.003,
+      "SMILES": 1.202,
+      "Base64": 0.042,
+      "comprobación estereoquímica": 2.17,
+      "imagen en QMimeData": 0.005,
+      "HTML": 0.004,
+      "MOL": 0.913,
+      "instantánea interna": 0.007,
+      "resto y registro": 0.211
+     },
+     "bytes": {
+      "chemical/x-mdl-molfile": 1867,
+      "image/png": 73150,
+      "text/html": 97636,
+      "image/svg+xml": 49110
+     }
+    },
+    "seleccionar todo": {
+     "n": 15,
+     "first_ms": 0.792,
+     "median_ms": 0.329,
+     "cpu_ms": 0.33,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 0.358
+    },
+    "Ctrl+C con todo seleccionado": {
+     "n": 15,
+     "first_ms": 26.048,
+     "median_ms": 25.42,
+     "cpu_ms": 26.276,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 25.765,
+     "stages_ms": {
+      "dibujo raster": 3.651,
+      "SVG": 1.348,
+      "compresión PNG": 14.699,
+      "recorte de bordes": 0.484,
+      "selección": 0.027,
+      "JSON interno": 0.089,
+      "SMILES": 1.261,
+      "Base64": 0.042,
+      "subgrafo": 0.145,
+      "comprobación estereoquímica": 2.179,
+      "imagen en QMimeData": 0.003,
+      "HTML": 0.006,
+      "MOL": 0.933,
+      "instantánea interna": 0.221,
+      "resto y registro": 0.218
+     },
+     "bytes": {
+      "application/x-chemuson-selection": 23325,
+      "chemical/x-mdl-molfile": 1867,
+      "image/png": 73648,
+      "text/html": 98300,
+      "image/svg+xml": 48951
+     }
+    },
+    "rotar 15°": {
+     "n": 15,
+     "first_ms": 11.214,
+     "median_ms": 10.073,
+     "cpu_ms": 10.016,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 10.353
+    },
+    "deshacer rotación": {
+     "n": 15,
+     "first_ms": 8.834,
+     "median_ms": 8.733,
+     "cpu_ms": 8.671,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 8.81
+    },
+    "rehacer rotación": {
+     "n": 15,
+     "first_ms": 8.754,
+     "median_ms": 8.748,
+     "cpu_ms": 8.69,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 8.973
+    },
+    "reflejar": {
+     "n": 15,
+     "first_ms": 15.338,
+     "median_ms": 15.008,
+     "cpu_ms": 14.927,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 15.115
+    },
+    "Clean 2D": {
+     "n": 15,
+     "first_ms": 20.492,
+     "median_ms": 19.747,
+     "cpu_ms": 19.655,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 19.82
+    },
+    "arrastrar un vértice": {
+     "paso": {
+      "n": 20,
+      "first_ms": 0.15,
+      "median_ms": 0.09,
+      "p90_ms": 0.101
+     },
+     "repintado": {
+      "n": 20,
+      "first_ms": 4.726,
+      "median_ms": 3.104,
+      "p90_ms": 3.325
+     },
+     "soltar": {
+      "n": 1,
+      "first_ms": 5.62,
+      "median_ms": 5.62
+     }
+    },
+    "arrastrar todo": {
+     "paso": {
+      "n": 20,
+      "first_ms": 0.431,
+      "median_ms": 0.469,
+      "p90_ms": 0.521
+     },
+     "repintado": {
+      "n": 20,
+      "first_ms": 4.055,
+      "median_ms": 3.555,
+      "p90_ms": 3.647
+     },
+     "soltar": {
+      "n": 1,
+      "first_ms": 9.848,
+      "median_ms": 9.848
+     }
+    },
+    "Ctrl+V interno": {
+     "n": 9,
+     "first_ms": 39.448,
+     "median_ms": 38.798,
+     "cpu_ms": 38.581,
+     "children_cpu_ms": 0.0
+    },
+    "duplicar": {
+     "n": 9,
+     "first_ms": 39.1,
+     "median_ms": 38.963,
+     "cpu_ms": 38.756,
+     "children_cpu_ms": 0.0
+    },
+    "cinco copias y pegados": {
+     "n": 1,
+     "first_ms": 280.7
+    },
+    "memoria": {
+     "rss_mib": 231.6,
+     "pss_mib": 183.0
+    },
+    "deshacer la inserción": {
+     "n": 15,
+     "first_ms": 9.436,
+     "median_ms": 8.693,
+     "cpu_ms": 8.645,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 8.894
+    }
+   },
+   "artemisinina": {
+    "insertar": {
+     "n": 15,
+     "first_ms": 23.765,
+     "median_ms": 20.053,
+     "cpu_ms": 19.933,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 20.655
+    },
+    "tamaño": {
+     "atoms": 20,
+     "bonds": 23
+    },
+    "repintar la vista": {
+     "n": 15,
+     "first_ms": 5.35,
+     "median_ms": 4.365,
+     "cpu_ms": 6.828,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 4.454
+    },
+    "guardar CMSN": {
+     "n": 15,
+     "first_ms": 0.77,
+     "median_ms": 0.599,
+     "cpu_ms": 0.597,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 0.617
+    },
+    "abrir CMSN": {
+     "n": 15,
+     "first_ms": 11.376,
+     "median_ms": 10.164,
+     "cpu_ms": 10.104,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 10.287
+    },
+    "nombre IUPAC": {
+     "n": 15,
+     "first_ms": 3.539,
+     "median_ms": 3.356,
+     "cpu_ms": 3.337,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 3.429
+    },
+    "validar valencias": {
+     "n": 15,
+     "first_ms": 0.101,
+     "median_ms": 0.067,
+     "cpu_ms": 0.068,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 0.069
+    },
+    "anillos del dibujo": {
+     "n": 15,
+     "first_ms": 0.004,
+     "median_ms": 0.002,
+     "cpu_ms": 0.003,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 0.002
+    },
+    "buscar cada enlace por sus átomos": {
+     "n": 15,
+     "first_ms": 0.025,
+     "median_ms": 0.018,
+     "cpu_ms": 0.019,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 0.022
+    },
+    "dirección de un enlace nuevo": {
+     "n": 15,
+     "first_ms": 0.949,
+     "median_ms": 0.871,
+     "cpu_ms": 0.869,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 0.886
+    },
+    "MOL": {
+     "n": 15,
+     "first_ms": 0.791,
+     "median_ms": 0.71,
+     "cpu_ms": 0.705,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 0.725
+    },
+    "SMILES": {
+     "n": 15,
+     "first_ms": 1.642,
+     "median_ms": 0.8,
+     "cpu_ms": 0.302,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 0.835
+    },
+    "percepción estereoquímica": {
+     "n": 15,
+     "first_ms": 1.048,
+     "median_ms": 0.955,
+     "cpu_ms": 0.952,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 0.975
+    },
+    "identidad del MOL": {
+     "n": 15,
+     "first_ms": 1.184,
+     "median_ms": 0.927,
+     "cpu_ms": 0.923,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 0.948
+    },
+    "SVG": {
+     "n": 15,
+     "first_ms": 1.275,
+     "median_ms": 0.597,
+     "cpu_ms": 0.597,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 0.614
+    },
+    "raster ×5": {
+     "n": 15,
+     "first_ms": 6.436,
+     "median_ms": 4.617,
+     "cpu_ms": 6.266,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 4.771
+    },
+    "Ctrl+C sin selección": {
+     "n": 15,
+     "first_ms": 24.602,
+     "median_ms": 23.49,
+     "cpu_ms": 24.582,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 24.456,
+     "stages_ms": {
+      "SMILES": 1.122,
+      "compresión PNG": 14.081,
+      "dibujo raster": 3.413,
+      "Base64": 0.037,
+      "HTML": 0.004,
+      "SVG": 0.765,
+      "instantánea interna": 0.007,
+      "comprobación estereoquímica": 2.14,
+      "MOL": 0.953,
+      "recorte de bordes": 0.57,
+      "selección": 0.003,
+      "imagen en QMimeData": 0.006,
+      "resto y registro": 0.223
+     },
+     "bytes": {
+      "chemical/x-mdl-molfile": 1771,
+      "image/png": 62561,
+      "text/html": 83523,
+      "image/svg+xml": 48677
+     }
+    },
+    "seleccionar todo": {
+     "n": 15,
+     "first_ms": 0.773,
+     "median_ms": 0.317,
+     "cpu_ms": 0.316,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 0.353
+    },
+    "Ctrl+C con todo seleccionado": {
+     "n": 15,
+     "first_ms": 24.747,
+     "median_ms": 24.772,
+     "cpu_ms": 25.813,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 25.143,
+     "stages_ms": {
+      "SMILES": 1.143,
+      "compresión PNG": 14.042,
+      "dibujo raster": 3.856,
+      "Base64": 0.037,
+      "HTML": 0.004,
+      "SVG": 1.312,
+      "instantánea interna": 0.212,
+      "comprobación estereoquímica": 2.139,
+      "MOL": 0.932,
+      "recorte de bordes": 0.562,
+      "selección": 0.026,
+      "JSON interno": 0.088,
+      "subgrafo": 0.136,
+      "imagen en QMimeData": 0.003,
+      "resto y registro": 0.212
+     },
+     "bytes": {
+      "application/x-chemuson-selection": 21870,
+      "chemical/x-mdl-molfile": 1771,
+      "image/png": 62843,
+      "text/html": 83899,
+      "image/svg+xml": 48614
+     }
+    },
+    "rotar 15°": {
+     "n": 15,
+     "first_ms": 10.596,
+     "median_ms": 9.127,
+     "cpu_ms": 9.072,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 9.258
+    },
+    "deshacer rotación": {
+     "n": 15,
+     "first_ms": 7.833,
+     "median_ms": 7.814,
+     "cpu_ms": 7.772,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 7.916
+    },
+    "rehacer rotación": {
+     "n": 15,
+     "first_ms": 8.044,
+     "median_ms": 7.815,
+     "cpu_ms": 7.778,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 7.875
+    },
+    "reflejar": {
+     "n": 15,
+     "first_ms": 14.787,
+     "median_ms": 14.629,
+     "cpu_ms": 14.552,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 14.789
+    },
+    "Clean 2D": {
+     "n": 15,
+     "first_ms": 21.357,
+     "median_ms": 20.426,
+     "cpu_ms": 20.321,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 20.509
+    },
+    "arrastrar un vértice": {
+     "paso": {
+      "n": 20,
+      "first_ms": 0.153,
+      "median_ms": 0.095,
+      "p90_ms": 0.148
+     },
+     "repintado": {
+      "n": 20,
+      "first_ms": 4.651,
+      "median_ms": 3.367,
+      "p90_ms": 3.598
+     },
+     "soltar": {
+      "n": 1,
+      "first_ms": 5.335,
+      "median_ms": 5.335
+     }
+    },
+    "arrastrar todo": {
+     "paso": {
+      "n": 20,
+      "first_ms": 0.437,
+      "median_ms": 0.444,
+      "p90_ms": 0.476
+     },
+     "repintado": {
+      "n": 20,
+      "first_ms": 4.374,
+      "median_ms": 3.443,
+      "p90_ms": 3.767
+     },
+     "soltar": {
+      "n": 1,
+      "first_ms": 8.86,
+      "median_ms": 8.86
+     }
+    },
+    "Ctrl+V interno": {
+     "n": 11,
+     "first_ms": 32.303,
+     "median_ms": 31.722,
+     "cpu_ms": 31.555,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 32.125
+    },
+    "duplicar": {
+     "n": 11,
+     "first_ms": 31.941,
+     "median_ms": 32.267,
+     "cpu_ms": 32.09,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 32.892
+    },
+    "cinco copias y pegados": {
+     "n": 1,
+     "first_ms": 229.5
+    },
+    "memoria": {
+     "rss_mib": 227.1,
+     "pss_mib": 178.4
+    },
+    "deshacer la inserción": {
+     "n": 15,
+     "first_ms": 7.079,
+     "median_ms": 6.557,
+     "cpu_ms": 6.525,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 6.622
+    }
+   },
+   "100 átomos": {
+    "insertar": {
+     "n": 3,
+     "first_ms": 172.835,
+     "median_ms": 166.507,
+     "cpu_ms": 165.528,
+     "children_cpu_ms": 0.0
+    },
+    "tamaño": {
+     "atoms": 100,
+     "bonds": 108
+    },
+    "repintar la vista": {
+     "n": 15,
+     "first_ms": 6.786,
+     "median_ms": 5.763,
+     "cpu_ms": 8.134,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 6.002
+    },
+    "guardar CMSN": {
+     "n": 15,
+     "first_ms": 2.904,
+     "median_ms": 2.614,
+     "cpu_ms": 2.604,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 2.801
+    },
+    "abrir CMSN": {
+     "n": 6,
+     "first_ms": 86.966,
+     "median_ms": 82.669,
+     "cpu_ms": 82.223,
+     "children_cpu_ms": 0.0
+    },
+    "nombre IUPAC": {
+     "n": 15,
+     "first_ms": 0.027,
+     "median_ms": 0.01,
+     "cpu_ms": 0.011,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 0.011
+    },
+    "validar valencias": {
+     "n": 15,
+     "first_ms": 0.679,
+     "median_ms": 0.517,
+     "cpu_ms": 0.517,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 0.521
+    },
+    "anillos del dibujo": {
+     "n": 15,
+     "first_ms": 0.016,
+     "median_ms": 0.009,
+     "cpu_ms": 0.009,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 0.009
+    },
+    "buscar cada enlace por sus átomos": {
+     "n": 15,
+     "first_ms": 0.445,
+     "median_ms": 0.386,
+     "cpu_ms": 0.386,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 0.42
+    },
+    "dirección de un enlace nuevo": {
+     "n": 15,
+     "first_ms": 5.801,
+     "median_ms": 5.684,
+     "cpu_ms": 5.663,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 5.707
+    },
+    "MOL": {
+     "n": 15,
+     "first_ms": 3.907,
+     "median_ms": 3.504,
+     "cpu_ms": 3.488,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 3.548
+    },
+    "SMILES": {
+     "n": 15,
+     "first_ms": 3.075,
+     "median_ms": 2.48,
+     "cpu_ms": 0.829,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 2.776
+    },
+    "percepción estereoquímica": {
+     "n": 15,
+     "first_ms": 5.275,
+     "median_ms": 4.757,
+     "cpu_ms": 4.737,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 4.769
+    },
+    "identidad del MOL": {
+     "n": 15,
+     "first_ms": 3.732,
+     "median_ms": 3.515,
+     "cpu_ms": 3.497,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 3.537
+    },
+    "SVG": {
+     "n": 15,
+     "first_ms": 4.335,
+     "median_ms": 2.775,
+     "cpu_ms": 2.761,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 2.8
+    },
+    "raster ×5": {
+     "n": 15,
+     "first_ms": 24.879,
+     "median_ms": 25.809,
+     "cpu_ms": 39.389,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 26.918
+    },
+    "Ctrl+C sin selección": {
+     "n": 4,
+     "first_ms": 152.646,
+     "median_ms": 152.611,
+     "cpu_ms": 163.749,
+     "children_cpu_ms": 0.0,
+     "stages_ms": {
+      "instantánea interna": 0.008,
+      "SMILES": 3.253,
+      "compresión PNG": 108.188,
+      "imagen en QMimeData": 0.009,
+      "dibujo raster": 18.81,
+      "Base64": 0.222,
+      "MOL": 3.934,
+      "recorte de bordes": 5.584,
+      "comprobación estereoquímica": 8.733,
+      "SVG": 3.47,
+      "HTML": 0.034,
+      "selección": 0.003,
+      "resto y registro": 0.994
+     },
+     "bytes": {
+      "chemical/x-mdl-molfile": 8476,
+      "image/png": 402873,
+      "text/html": 537440,
+      "image/svg+xml": 239478
+     }
+    },
+    "seleccionar todo": {
+     "n": 15,
+     "first_ms": 1.951,
+     "median_ms": 1.278,
+     "cpu_ms": 1.274,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 1.333
+    },
+    "Ctrl+C con todo seleccionado": {
+     "n": 4,
+     "first_ms": 159.172,
+     "median_ms": 158.861,
+     "cpu_ms": 169.813,
+     "children_cpu_ms": 0.0,
+     "stages_ms": {
+      "subgrafo": 0.562,
+      "instantánea interna": 0.856,
+      "SMILES": 3.145,
+      "compresión PNG": 108.133,
+      "imagen en QMimeData": 0.008,
+      "dibujo raster": 21.256,
+      "Base64": 0.22,
+      "MOL": 3.743,
+      "JSON interno": 0.336,
+      "comprobación estereoquímica": 8.819,
+      "recorte de bordes": 5.529,
+      "SVG": 5.547,
+      "HTML": 0.036,
+      "selección": 0.084,
+      "resto y registro": 0.987
+     },
+     "bytes": {
+      "application/x-chemuson-selection": 105267,
+      "chemical/x-mdl-molfile": 8476,
+      "image/png": 401033,
+      "text/html": 534988,
+      "image/svg+xml": 239180
+     }
+    },
+    "rotar 15°": {
+     "n": 6,
+     "first_ms": 52.052,
+     "median_ms": 49.566,
+     "cpu_ms": 49.312,
+     "children_cpu_ms": 0.0
+    },
+    "deshacer rotación": {
+     "n": 6,
+     "first_ms": 43.845,
+     "median_ms": 44.214,
+     "cpu_ms": 43.978,
+     "children_cpu_ms": 0.0
+    },
+    "rehacer rotación": {
+     "n": 6,
+     "first_ms": 44.057,
+     "median_ms": 44.241,
+     "cpu_ms": 44.005,
+     "children_cpu_ms": 0.0
+    },
+    "reflejar": {
+     "n": 4,
+     "first_ms": 84.824,
+     "median_ms": 84.144,
+     "cpu_ms": 83.693,
+     "children_cpu_ms": 0.0
+    },
+    "Clean 2D": {
+     "n": 4,
+     "first_ms": 160.725,
+     "median_ms": 160.909,
+     "cpu_ms": 160.202,
+     "children_cpu_ms": 0.0
+    },
+    "arrastrar un vértice": {
+     "paso": {
+      "n": 20,
+      "first_ms": 0.227,
+      "median_ms": 0.115,
+      "p90_ms": 0.139
+     },
+     "repintado": {
+      "n": 20,
+      "first_ms": 5.9,
+      "median_ms": 4.036,
+      "p90_ms": 4.155
+     },
+     "soltar": {
+      "n": 1,
+      "first_ms": 3.005,
+      "median_ms": 3.005
+     }
+    },
+    "arrastrar todo": {
+     "paso": {
+      "n": 20,
+      "first_ms": 2.077,
+      "median_ms": 2.241,
+      "p90_ms": 2.333
+     },
+     "repintado": {
+      "n": 20,
+      "first_ms": 5.507,
+      "median_ms": 4.926,
+      "p90_ms": 5.078
+     },
+     "soltar": {
+      "n": 1,
+      "first_ms": 45.335,
+      "median_ms": 45.335
+     }
+    },
+    "Ctrl+V interno": {
+     "n": 3,
+     "first_ms": 207.076,
+     "median_ms": 209.074,
+     "cpu_ms": 207.794,
+     "children_cpu_ms": 0.0
+    },
+    "duplicar": {
+     "n": 3,
+     "first_ms": 209.131,
+     "median_ms": 210.32,
+     "cpu_ms": 209.092,
+     "children_cpu_ms": 0.0
+    },
+    "cinco copias y pegados": {
+     "n": 1,
+     "first_ms": 2057.9
+    },
+    "memoria": {
+     "rss_mib": 264.0,
+     "pss_mib": 215.4
+    },
+    "deshacer la inserción": {
+     "n": 3,
+     "first_ms": 83.284,
+     "median_ms": 79.356,
+     "cpu_ms": 78.91,
+     "children_cpu_ms": 0.0
+    }
+   },
+   "500 átomos": {
+    "insertar": {
+     "n": 1,
+     "first_ms": 1204.5
+    },
+    "tamaño": {
+     "atoms": 496,
+     "bonds": 540
+    },
+    "repintar la vista": {
+     "n": 15,
+     "first_ms": 12.728,
+     "median_ms": 10.589,
+     "cpu_ms": 12.698,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 11.352
+    },
+    "guardar CMSN": {
+     "n": 15,
+     "first_ms": 13.094,
+     "median_ms": 12.299,
+     "cpu_ms": 12.248,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 12.676
+    },
+    "abrir CMSN": {
+     "n": 3,
+     "first_ms": 603.88,
+     "median_ms": 589.441,
+     "cpu_ms": 586.24,
+     "children_cpu_ms": 0.0
+    },
+    "nombre IUPAC": {
+     "n": 15,
+     "first_ms": 0.085,
+     "median_ms": 0.049,
+     "cpu_ms": 0.05,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 0.053
+    },
+    "validar valencias": {
+     "n": 15,
+     "first_ms": 8.114,
+     "median_ms": 7.728,
+     "cpu_ms": 7.706,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 7.778
+    },
+    "anillos del dibujo": {
+     "n": 15,
+     "first_ms": 0.094,
+     "median_ms": 0.04,
+     "cpu_ms": 0.04,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 0.041
+    },
+    "buscar cada enlace por sus átomos": {
+     "n": 15,
+     "first_ms": 9.904,
+     "median_ms": 10.058,
+     "cpu_ms": 10.022,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 10.073
+    },
+    "dirección de un enlace nuevo": {
+     "n": 11,
+     "first_ms": 46.311,
+     "median_ms": 45.685,
+     "cpu_ms": 45.513,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 45.838
+    },
+    "MOL": {
+     "n": 15,
+     "first_ms": 33.388,
+     "median_ms": 32.866,
+     "cpu_ms": 32.734,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 33.229
+    },
+    "SMILES": {
+     "n": 7,
+     "first_ms": 83.945,
+     "median_ms": 80.175,
+     "cpu_ms": 68.061,
+     "children_cpu_ms": 0.0
+    },
+    "percepción estereoquímica": {
+     "n": 10,
+     "first_ms": 53.894,
+     "median_ms": 53.574,
+     "cpu_ms": 53.33,
+     "children_cpu_ms": 0.0
+    },
+    "identidad del MOL": {
+     "n": 15,
+     "first_ms": 35.666,
+     "median_ms": 34.906,
+     "cpu_ms": 34.752,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 35.089
+    },
+    "SVG": {
+     "n": 15,
+     "first_ms": 16.158,
+     "median_ms": 14.489,
+     "cpu_ms": 14.424,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 14.68
+    },
+    "raster ×5": {
+     "n": 8,
+     "first_ms": 66.108,
+     "median_ms": 70.463,
+     "cpu_ms": 109.513,
+     "children_cpu_ms": 0.0
+    },
+    "Ctrl+C sin selección": {
+     "n": 3,
+     "first_ms": 308.704,
+     "median_ms": 308.676,
+     "cpu_ms": 343.131,
+     "children_cpu_ms": 0.0,
+     "stages_ms": {
+      "SVG": 16.374,
+      "Base64": 0.288,
+      "HTML": 0.05,
+      "selección": 0.004,
+      "dibujo raster": 57.955,
+      "compresión PNG": 96.336,
+      "MOL": 41.057,
+      "recorte de bordes": 4.073,
+      "comprobación estereoquímica": 89.21,
+      "instantánea interna": 0.011,
+      "imagen en QMimeData": 0.009,
+      "resto y registro": 3.229
+     },
+     "bytes": {
+      "chemical/x-mdl-molfile": 41812,
+      "image/png": 520166,
+      "text/html": 693597,
+      "image/svg+xml": 1174080
+     }
+    },
+    "seleccionar todo": {
+     "n": 15,
+     "first_ms": 7.959,
+     "median_ms": 6.074,
+     "cpu_ms": 6.051,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 6.167
+    },
+    "Ctrl+C con todo seleccionado": {
+     "n": 3,
+     "first_ms": 329.564,
+     "median_ms": 325.918,
+     "cpu_ms": 355.444,
+     "children_cpu_ms": 0.0,
+     "stages_ms": {
+      "SVG": 25.622,
+      "Base64": 0.292,
+      "HTML": 0.052,
+      "selección": 0.37,
+      "dibujo raster": 63.911,
+      "JSON interno": 1.561,
+      "subgrafo": 2.867,
+      "compresión PNG": 96.12,
+      "MOL": 33.452,
+      "recorte de bordes": 5.07,
+      "comprobación estereoquímica": 88.372,
+      "instantánea interna": 4.412,
+      "imagen en QMimeData": 0.008,
+      "resto y registro": 3.734
+     },
+     "bytes": {
+      "application/x-chemuson-selection": 522676,
+      "chemical/x-mdl-molfile": 41812,
+      "image/png": 519183,
+      "text/html": 692285,
+      "image/svg+xml": 1174190
+     }
+    },
+    "rotar 15°": {
+     "n": 3,
+     "first_ms": 446.906,
+     "median_ms": 444.073,
+     "cpu_ms": 441.755,
+     "children_cpu_ms": 0.0
+    },
+    "deshacer rotación": {
+     "n": 3,
+     "first_ms": 396.347,
+     "median_ms": 391.937,
+     "cpu_ms": 389.854,
+     "children_cpu_ms": 0.0
+    },
+    "rehacer rotación": {
+     "n": 3,
+     "first_ms": 392.849,
+     "median_ms": 393.02,
+     "cpu_ms": 390.878,
+     "children_cpu_ms": 0.0
+    },
+    "reflejar": {
+     "n": 3,
+     "first_ms": 745.353,
+     "median_ms": 741.011,
+     "cpu_ms": 737.16,
+     "children_cpu_ms": 0.0
+    },
+    "Clean 2D": {
+     "n": 2,
+     "first_ms": 2841.974,
+     "median_ms": 2909.282,
+     "cpu_ms": 2898.202,
+     "children_cpu_ms": 0.0
+    },
+    "arrastrar un vértice": {
+     "paso": {
+      "n": 20,
+      "first_ms": 0.203,
+      "median_ms": 0.223,
+      "p90_ms": 0.275
+     },
+     "repintado": {
+      "n": 20,
+      "first_ms": 11.296,
+      "median_ms": 8.908,
+      "p90_ms": 9.197
+     },
+     "soltar": {
+      "n": 1,
+      "first_ms": 11.824,
+      "median_ms": 11.824
+     }
+    },
+    "arrastrar todo": {
+     "paso": {
+      "n": 20,
+      "first_ms": 26.193,
+      "median_ms": 28.019,
+      "p90_ms": 28.365
+     },
+     "repintado": {
+      "n": 20,
+      "first_ms": 14.425,
+      "median_ms": 14.037,
+      "p90_ms": 14.456
+     },
+     "soltar": {
+      "n": 1,
+      "first_ms": 395.127,
+      "median_ms": 395.127
+     }
+    },
+    "Ctrl+V interno": {
+     "n": 1,
+     "first_ms": 1956.89,
+     "median_ms": 1956.89,
+     "cpu_ms": 1945.928,
+     "children_cpu_ms": 0.0
+    },
+    "duplicar": {
+     "n": 1,
+     "first_ms": 1976.216,
+     "median_ms": 1976.216,
+     "cpu_ms": 1965.39,
+     "children_cpu_ms": 0.0
+    },
+    "cinco copias y pegados": {
+     "n": 1,
+     "first_ms": 24992.6
+    },
+    "incompleto": "detenido a los 75 s, después de «cinco copias y pegados»"
+   },
+   "900 átomos": {
+    "insertar": {
+     "n": 1,
+     "first_ms": 2874.7
+    },
+    "tamaño": {
+     "atoms": 914,
+     "bonds": 996
+    },
+    "repintar la vista": {
+     "n": 15,
+     "first_ms": 17.709,
+     "median_ms": 16.088,
+     "cpu_ms": 17.833,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 16.462
+    },
+    "guardar CMSN": {
+     "n": 15,
+     "first_ms": 25.882,
+     "median_ms": 24.497,
+     "cpu_ms": 24.376,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 25.229
+    },
+    "abrir CMSN": {
+     "n": 3,
+     "first_ms": 1482.236,
+     "median_ms": 1460.681,
+     "cpu_ms": 1453.023,
+     "children_cpu_ms": 0.0
+    },
+    "nombre IUPAC": {
+     "n": 15,
+     "first_ms": 0.138,
+     "median_ms": 0.093,
+     "cpu_ms": 0.094,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 0.103
+    },
+    "validar valencias": {
+     "n": 15,
+     "first_ms": 25.324,
+     "median_ms": 24.446,
+     "cpu_ms": 24.358,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 25.007
+    },
+    "anillos del dibujo": {
+     "n": 15,
+     "first_ms": 0.142,
+     "median_ms": 0.072,
+     "cpu_ms": 0.073,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 0.075
+    },
+    "buscar cada enlace por sus átomos": {
+     "n": 15,
+     "first_ms": 32.529,
+     "median_ms": 32.485,
+     "cpu_ms": 32.372,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 32.603
+    },
+    "dirección de un enlace nuevo": {
+     "n": 4,
+     "first_ms": 131.201,
+     "median_ms": 129.617,
+     "cpu_ms": 129.151,
+     "children_cpu_ms": 0.0
+    },
+    "MOL": {
+     "n": 6,
+     "first_ms": 89.865,
+     "median_ms": 92.262,
+     "cpu_ms": 91.897,
+     "children_cpu_ms": 0.0
+    },
+    "SMILES": {
+     "n": 3,
+     "first_ms": 270.642,
+     "median_ms": 265.996,
+     "cpu_ms": 236.091,
+     "children_cpu_ms": 0.0
+    },
+    "percepción estereoquímica": {
+     "n": 4,
+     "first_ms": 162.099,
+     "median_ms": 162.182,
+     "cpu_ms": 161.598,
+     "children_cpu_ms": 0.0
+    },
+    "identidad del MOL": {
+     "n": 5,
+     "first_ms": 122.611,
+     "median_ms": 122.256,
+     "cpu_ms": 121.776,
+     "children_cpu_ms": 0.0
+    },
+    "SVG": {
+     "n": 15,
+     "first_ms": 29.09,
+     "median_ms": 28.387,
+     "cpu_ms": 28.271,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 29.943
+    },
+    "raster ×5": {
+     "n": 5,
+     "first_ms": 109.151,
+     "median_ms": 105.278,
+     "cpu_ms": 153.094,
+     "children_cpu_ms": 0.0
+    },
+    "Ctrl+C sin selección": {
+     "n": 3,
+     "first_ms": 619.483,
+     "median_ms": 614.806,
+     "cpu_ms": 664.636,
+     "children_cpu_ms": 0.0,
+     "stages_ms": {
+      "MOL": 93.061,
+      "instantánea interna": 0.011,
+      "dibujo raster": 97.155,
+      "Base64": 0.317,
+      "selección": 0.005,
+      "compresión PNG": 97.981,
+      "SVG": 31.071,
+      "HTML": 0.06,
+      "comprobación estereoquímica": 284.964,
+      "imagen en QMimeData": 0.01,
+      "recorte de bordes": 3.854,
+      "resto y registro": 6.226
+     },
+     "bytes": {
+      "chemical/x-mdl-molfile": 77000,
+      "image/png": 564766,
+      "text/html": 753065,
+      "image/svg+xml": 2160715
+     }
+    },
+    "seleccionar todo": {
+     "n": 15,
+     "first_ms": 16.486,
+     "median_ms": 11.398,
+     "cpu_ms": 11.345,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 11.576
+    },
+    "Ctrl+C con todo seleccionado": {
+     "n": 3,
+     "first_ms": 676.944,
+     "median_ms": 678.554,
+     "cpu_ms": 727.02,
+     "children_cpu_ms": 0.0,
+     "stages_ms": {
+      "MOL": 94.302,
+      "instantánea interna": 8.302,
+      "JSON interno": 2.836,
+      "subgrafo": 5.071,
+      "dibujo raster": 118.492,
+      "Base64": 0.311,
+      "selección": 0.68,
+      "compresión PNG": 98.312,
+      "SVG": 49.24,
+      "HTML": 0.028,
+      "comprobación estereoquímica": 289.711,
+      "imagen en QMimeData": 0.009,
+      "recorte de bordes": 4.109,
+      "resto y registro": 7.067
+     },
+     "bytes": {
+      "application/x-chemuson-selection": 963480,
+      "chemical/x-mdl-molfile": 77000,
+      "image/png": 563493,
+      "text/html": 751365,
+      "image/svg+xml": 2160274
+     }
+    },
+    "rotar 15°": {
+     "n": 2,
+     "first_ms": 1247.546,
+     "median_ms": 1226.292,
+     "cpu_ms": 1220.049,
+     "children_cpu_ms": 0.0
+    },
+    "deshacer rotación": {
+     "n": 2,
+     "first_ms": 1061.044,
+     "median_ms": 1046.436,
+     "cpu_ms": 1041.052,
+     "children_cpu_ms": 0.0
+    },
+    "rehacer rotación": {
+     "n": 2,
+     "first_ms": 1040.548,
+     "median_ms": 1052.266,
+     "cpu_ms": 1046.704,
+     "children_cpu_ms": 0.0
+    },
+    "reflejar": {
+     "n": 2,
+     "first_ms": 2047.848,
+     "median_ms": 2089.154,
+     "cpu_ms": 2078.177,
+     "children_cpu_ms": 0.0
+    },
+    "Clean 2D": {
+     "n": 1,
+     "first_ms": 9123.126,
+     "median_ms": 9123.126,
+     "cpu_ms": 9089.776,
+     "children_cpu_ms": 0.0
+    },
+    "arrastrar un vértice": {
+     "paso": {
+      "n": 20,
+      "first_ms": 0.233,
+      "median_ms": 0.288,
+      "p90_ms": 0.324
+     },
+     "repintado": {
+      "n": 20,
+      "first_ms": 17.064,
+      "median_ms": 14.052,
+      "p90_ms": 14.635
+     },
+     "soltar": {
+      "n": 1,
+      "first_ms": 30.448,
+      "median_ms": 30.448
+     }
+    },
+    "arrastrar todo": {
+     "paso": {
+      "n": 20,
+      "first_ms": 82.069,
+      "median_ms": 83.93,
+      "p90_ms": 84.612
+     },
+     "repintado": {
+      "n": 20,
+      "first_ms": 23.645,
+      "median_ms": 22.984,
+      "p90_ms": 23.635
+     },
+     "soltar": {
+      "n": 1,
+      "first_ms": 1052.359,
+      "median_ms": 1052.359
+     }
+    },
+    "Ctrl+V interno": {
+     "n": 1,
+     "first_ms": 5605.344,
+     "median_ms": 5605.344,
+     "cpu_ms": 5575.424,
+     "children_cpu_ms": 0.0
+    },
+    "incompleto": "detenido a los 75 s, después de «Ctrl+V interno»"
+   },
+   "documento mixto": {
+    "tamaño": {
+     "atoms": 75,
+     "bonds": 84
+    },
+    "repintar la vista": {
+     "n": 15,
+     "first_ms": 5.938,
+     "median_ms": 5.117,
+     "cpu_ms": 7.626,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 5.636
+    },
+    "guardar CMSN": {
+     "n": 15,
+     "first_ms": 2.691,
+     "median_ms": 2.141,
+     "cpu_ms": 2.132,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 2.18
+    },
+    "abrir CMSN": {
+     "n": 12,
+     "first_ms": 43.916,
+     "median_ms": 40.777,
+     "cpu_ms": 40.53,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 41.175
+    },
+    "nombre IUPAC": {
+     "n": 15,
+     "first_ms": 0.02,
+     "median_ms": 0.008,
+     "cpu_ms": 0.009,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 0.009
+    },
+    "validar valencias": {
+     "n": 15,
+     "first_ms": 0.446,
+     "median_ms": 0.327,
+     "cpu_ms": 0.326,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 0.337
+    },
+    "anillos del dibujo": {
+     "n": 15,
+     "first_ms": 0.01,
+     "median_ms": 0.006,
+     "cpu_ms": 0.007,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 0.007
+    },
+    "buscar cada enlace por sus átomos": {
+     "n": 15,
+     "first_ms": 0.254,
+     "median_ms": 0.213,
+     "cpu_ms": 0.212,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 0.235
+    },
+    "Ctrl+C sin selección": {
+     "n": 4,
+     "first_ms": 131.593,
+     "median_ms": 130.266,
+     "cpu_ms": 138.018,
+     "children_cpu_ms": 0.0,
+     "stages_ms": {
+      "MOL": 2.875,
+      "HTML": 0.03,
+      "SVG": 2.604,
+      "compresión PNG": 88.693,
+      "comprobación estereoquímica": 6.725,
+      "imagen en QMimeData": 0.013,
+      "recorte de bordes": 6.167,
+      "dibujo raster": 18.67,
+      "SMILES": 2.803,
+      "Base64": 0.169,
+      "selección": 0.004,
+      "instantánea interna": 0.009,
+      "resto y registro": 0.887
+     },
+     "bytes": {
+      "chemical/x-mdl-molfile": 6414,
+      "image/png": 306005,
+      "text/html": 408270,
+      "image/svg+xml": 177441
+     }
+    },
+    "seleccionar todo": {
+     "n": 15,
+     "first_ms": 1.554,
+     "median_ms": 0.984,
+     "cpu_ms": 0.981,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 1.034
+    },
+    "Ctrl+C con todo seleccionado": {
+     "n": 4,
+     "first_ms": 134.84,
+     "median_ms": 134.369,
+     "cpu_ms": 141.723,
+     "children_cpu_ms": 0.0,
+     "stages_ms": {
+      "subgrafo": 0.451,
+      "MOL": 2.807,
+      "HTML": 0.032,
+      "SVG": 4.675,
+      "compresión PNG": 87.54,
+      "comprobación estereoquímica": 7.27,
+      "imagen en QMimeData": 0.008,
+      "recorte de bordes": 4.947,
+      "dibujo raster": 20.021,
+      "SMILES": 2.958,
+      "Base64": 0.167,
+      "JSON interno": 0.28,
+      "selección": 0.07,
+      "instantánea interna": 0.799,
+      "resto y registro": 0.637
+     },
+     "bytes": {
+      "application/x-chemuson-selection": 84067,
+      "chemical/x-mdl-molfile": 6414,
+      "image/png": 303111,
+      "text/html": 404410,
+      "image/svg+xml": 177426
+     }
+    },
+    "rotar 15°": {
+     "n": 12,
+     "first_ms": 25.195,
+     "median_ms": 23.822,
+     "cpu_ms": 23.681,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 24.463
+    },
+    "deshacer rotación": {
+     "n": 15,
+     "first_ms": 17.645,
+     "median_ms": 17.607,
+     "cpu_ms": 17.522,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 17.719
+    },
+    "rehacer rotación": {
+     "n": 15,
+     "first_ms": 17.851,
+     "median_ms": 17.816,
+     "cpu_ms": 17.724,
+     "children_cpu_ms": 0.0,
+     "p90_ms": 17.981
+    },
+    "reflejar": {
+     "n": 8,
+     "first_ms": 44.973,
+     "median_ms": 44.46,
+     "cpu_ms": 44.212,
+     "children_cpu_ms": 0.0
+    },
+    "Clean 2D": {
+     "n": 6,
+     "first_ms": 94.824,
+     "median_ms": 93.321,
+     "cpu_ms": 92.954,
+     "children_cpu_ms": 0.0
+    },
+    "arrastrar un vértice": {
+     "paso": {
+      "n": 20,
+      "first_ms": 0.167,
+      "median_ms": 0.106,
+      "p90_ms": 0.145
+     },
+     "repintado": {
+      "n": 20,
+      "first_ms": 5.62,
+      "median_ms": 3.716,
+      "p90_ms": 4.008
+     },
+     "soltar": {
+      "n": 1,
+      "first_ms": 2.196,
+      "median_ms": 2.196
+     }
+    },
+    "arrastrar todo": {
+     "paso": {
+      "n": 20,
+      "first_ms": 1.605,
+      "median_ms": 1.745,
+      "p90_ms": 1.833
+     },
+     "repintado": {
+      "n": 20,
+      "first_ms": 5.319,
+      "median_ms": 4.496,
+      "p90_ms": 4.682
+     },
+     "soltar": {
+      "n": 1,
+      "first_ms": 19.509,
+      "median_ms": 19.509
+     }
+    },
+    "Ctrl+V interno": {
+     "n": 4,
+     "first_ms": 87.838,
+     "median_ms": 88.387,
+     "cpu_ms": 87.878,
+     "children_cpu_ms": 0.0
+    },
+    "duplicar": {
+     "n": 4,
+     "first_ms": 90.875,
+     "median_ms": 90.413,
+     "cpu_ms": 89.911,
+     "children_cpu_ms": 0.0
+    },
+    "cinco copias y pegados": {
+     "n": 1,
+     "first_ms": 1319.9
+    },
+    "memoria": {
+     "rss_mib": 438.9,
+     "pss_mib": 390.3
+    }
+   }
+  }
+ },
+ "duración_s": 209.2
+}
