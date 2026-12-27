@@ -1,0 +1,14 @@
+[build-system]
+requires = ["maturin>=1.9,<2"]
+build-backend = "maturin"
+
+[project]
+name = "chemuson-native"
+description = "Núcleo de cálculo de ChemUSON en Rust"
+requires-python = ">=3.10"
+license = "AGPL-3.0-or-later"
+dynamic = ["version"]
+
+[tool.maturin]
+module-name = "chemuson_native"
+strip = true

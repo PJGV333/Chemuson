@@ -25,3 +25,5 @@ checksums.txt
 /dist-installer
 opencode.json.save
 *.egg-info/
+native/target/
+native/dist/
