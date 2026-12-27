@@ -181,6 +181,14 @@ impl Harness {
         true
     }
 
+    /// Todo lo que un lector de pantalla leería ahora mismo.
+    pub fn labels(&mut self) -> Vec<String> {
+        self.ctx.enable_accesskit();
+        self.frame();
+        let Some(update) = self.accessible.take() else { return Vec::new() };
+        update.nodes.iter().filter_map(|(_, node)| Some(node.label()?.to_owned())).collect()
+    }
+
     pub fn png(&self) -> Vec<u8> {
         self.painter.png().unwrap_or_default()
     }

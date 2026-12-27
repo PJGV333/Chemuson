@@ -387,3 +387,22 @@ fn a_name_becomes_a_structure_and_is_inserted() {
     b.settle();
     assert_eq!(b.document().graph().atoms().count(), 0);
 }
+
+/// Las partes variables de un dibujo de Markush se resumen en el análisis.
+#[test]
+fn r_groups_and_polymer_repeats_are_listed() {
+    let mut b = bench();
+    b.insert("CCO");
+    let last = b.document().graph().atoms().next_back().unwrap().id;
+    b.h.app.change(|d, _| chemuson_editor::drawing::relabel(d, last, "R1", true));
+    b.settle();
+    b.h.app.change(|d, _| {
+        d.begin("Sustituyentes");
+        d.edit_atom(last, |a| a.r_group_substituents = vec!["Me".into(), "Et".into()]);
+        d.commit();
+    });
+    b.run("panel.analysis");
+    b.settle();
+    let shown = b.h.labels();
+    assert!(shown.iter().any(|text| text.contains("R1: Me, Et")), "{shown:?}");
+}

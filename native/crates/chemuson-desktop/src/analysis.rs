@@ -92,7 +92,7 @@ impl App {
 
 fn summary_text(value: &Value, composition: &Composition) -> String {
     let mut lines = vec![format!("Fórmula: {}", value["formula"].as_str().unwrap_or_default())];
-    lines.push(format!("Peso molecular: {:.2}", weight_of(value)));
+    lines.push(format!("Peso molecular: {:.2}", weight_of(value, composition)));
     if let Some(mass) = value["exact_mass"].as_f64() {
         lines.push(format!("Masa exacta: {mass:.4}"));
     }
@@ -103,8 +103,10 @@ fn summary_text(value: &Value, composition: &Composition) -> String {
     lines.join("\n")
 }
 
-fn weight_of(value: &Value) -> f64 {
-    value["descriptors"]["molecular_weight"].as_f64().unwrap_or_default()
+/// Peso molecular. Con partes variables RDKit no lo calcula, así que se suma
+/// de la composición, donde esas partes pesan cero.
+fn weight_of(value: &Value, composition: &Composition) -> f64 {
+    value["descriptors"]["molecular_weight"].as_f64().unwrap_or_else(|| composition.weight())
 }
 
 fn peaks_text(value: &Value) -> String {
@@ -182,7 +184,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
     let formula = value["formula"].as_str().unwrap_or_default().to_owned();
     section(ui, &p, "FÓRMULA Y MASA");
     value_row(app, ui, "Fórmula", &formula);
-    value_row(app, ui, "Peso molecular", &format!("{:.2}", weight_of(&value)));
+    value_row(app, ui, "Peso molecular", &format!("{:.2}", weight_of(&value, &composition)));
     value_row(app, ui, "Masa exacta", &format!("{:.4}", value["exact_mass"].as_f64().unwrap_or_default()));
     peaks(ui, app, &value);
     let text = summary_text(&value, &composition);
@@ -197,6 +199,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         }
     });
     elemental_section(app, ui, &formula, &composition);
+    variables(app, ui);
     section(ui, &p, "IDENTIFICADORES");
     for (name, key) in [("SMILES", "smiles"), ("InChI", "inchi"), ("InChIKey", "inchikey")] {
         match value[key].as_str().filter(|text| !text.is_empty()) {
@@ -206,6 +209,15 @@ pub fn show(app: &mut App, ui: &mut Ui) {
     }
     section(ui, &p, "PROPIEDADES CALCULADAS");
     let d = &value["descriptors"];
+    if d.is_null() {
+        ui.add_space(4.0);
+        ui.label(
+            egui::RichText::new("No se pueden calcular mientras el dibujo tenga partes sin definir.")
+                .size(12.0)
+                .color(p.faint),
+        );
+        return;
+    }
     let whole = |v: &Value| v.as_f64().map(|v| format!("{v:.0}")).unwrap_or_default();
     let decimal = |v: &Value| v.as_f64().map(|v| format!("{v:.2}")).unwrap_or_default();
     for (name, text) in [
@@ -251,6 +263,52 @@ fn peaks(ui: &mut Ui, app: &mut App, value: &Value) {
         full.set_width((bar.width() * percent as f32 / 100.0).max(2.0));
         paint.rect_filled(full, 3, p.accent);
     }
+}
+
+/// Grupos R y repeticiones de polímero: lo que la fórmula no puede decir.
+fn variables(app: &mut App, ui: &mut Ui) {
+    let p = app.palette;
+    let Some(tab) = app.tab() else { return };
+    let document = &tab.editor.document;
+    let mut groups: Vec<(String, String)> = Vec::new();
+    for atom in document.graph().atoms() {
+        if !is_r_group(&atom.element) {
+            continue;
+        }
+        let list = atom.r_group_substituents.join(", ");
+        let text = if list.is_empty() { "sin indicar".to_owned() } else { list };
+        if !groups.iter().any(|(name, _)| *name == atom.element) {
+            groups.push((atom.element.clone(), text));
+        }
+    }
+    let mut repeats: Vec<String> = Vec::new();
+    for note in document.annotations() {
+        if let chemuson_document::AnnotationKind::Bracket(bracket) = &note.kind {
+            if let Some(label) = bracket.repeat_label.as_deref().filter(|l| !l.is_empty()) {
+                repeats.push(label.to_owned());
+            }
+        }
+    }
+    if groups.is_empty() && repeats.is_empty() {
+        return;
+    }
+    section(ui, &p, "PARTES VARIABLES");
+    for (name, substituents) in &groups {
+        value_row(app, ui, name, substituents);
+    }
+    for (index, label) in repeats.iter().enumerate() {
+        let name =
+            if repeats.len() == 1 { "Repetición".to_owned() } else { format!("Repetición {}", index + 1) };
+        value_row(app, ui, &name, label);
+    }
+}
+
+/// «R», «R1», «R2»… como en la notación de Markush.
+pub fn is_r_group(label: &str) -> bool {
+    label == "R"
+        || label
+            .strip_prefix('R')
+            .is_some_and(|rest| !rest.is_empty() && rest.bytes().all(|b| b.is_ascii_digit()))
 }
 
 fn elemental_section(app: &mut App, ui: &mut Ui, formula: &str, composition: &Composition) {
@@ -366,4 +424,17 @@ fn formula_markup(formula: &str) -> String {
         previous = c;
     }
     markup
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn r_groups_are_the_markush_labels() {
+        for label in ["R", "R1", "R12"] {
+            assert!(super::is_r_group(label), "{label}");
+        }
+        for label in ["", "Ru", "R1a", "Rn", "C"] {
+            assert!(!super::is_r_group(label), "{label}");
+        }
+    }
 }

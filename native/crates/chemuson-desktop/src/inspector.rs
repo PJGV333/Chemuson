@@ -253,7 +253,7 @@ fn one_atom(app: &mut App, ui: &mut Ui, atom: &Atom) {
             }
         });
     }
-    if atom.element.strip_prefix('R').is_some_and(|rest| rest.bytes().all(|b| b.is_ascii_digit())) {
+    if crate::analysis::is_r_group(&atom.element) {
         row(ui, &p, "Puede ser", |ui| {
             let key = egui::Id::unique(("sustituyentes", id));
             let saved = atom.r_group_substituents.join(", ");
