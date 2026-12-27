@@ -320,9 +320,22 @@ dato producido:
 | 100 átomos | 0,44 ms · 150 429 B | 0,94 ms · 8 476 B | 0,30 ms · 29 153 B | 14,97 ms · 318 230 B | 0,23 ms · 72 580 B |
 | 500 átomos | 1,98 ms · 746 357 B | 5,85 ms · 41 812 B | 1,52 ms · 133 782 B | 23,14 ms · 393 357 B | 1,18 ms · 320 668 B |
 
-Los cinco formatos se generan siempre y a resolución completa: el PNG sale a
-**300 ppp** en todos los casos, sin rebajas por número de átomos. Nada se
-recorta para mejorar el tiempo.
+Los cinco formatos se generan siempre y a resolución completa. Que el PNG
+salga a 300 ppp no se da por supuesto: se lee del propio archivo, del trozo
+`pHYs`, junto con su tamaño en píxeles.
+
+| Caso | Píxeles | Puntos por pulgada declarados |
+|---|---|---:|
+| láctico | 382 × 286 | **300** |
+| morfina | 701 × 740 | **300** |
+| colesterol | 1 378 × 654 | **300** |
+| 100 átomos | 2 702 × 1 413 | **300** |
+| 500 átomos | 2 418 × 1 369 | **300** |
+
+Ninguna rebaja por número de átomos. El codificador tiene un tope de cien
+millones de píxeles por imagen, que a 300 ppp sólo se alcanzaría con un
+dibujo de más de diez mil píxeles de lado; en estos casos no se activa, y
+cuando lo hiciera reduciría la escala y lo declararía en el archivo.
 
 **G. Pegar entre documentos de ChemUSON.** De 0,03 ms a 1,52 ms, medido
 pegando en un documento nuevo y comprobando que llegan todos los átomos.

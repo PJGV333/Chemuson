@@ -826,6 +826,27 @@ fn case(name: &str, smiles: &str) -> Value {
 /// Lo que cuesta cada formato del portapapeles, de verdad: la oferta se
 /// calcula a petición y se guarda, así que cada repetición parte de una
 /// oferta nueva. Son los mismos formatos que recibe otra aplicación.
+/// Lo que un PNG dice de sí mismo: cuántos píxeles tiene y a cuántos puntos
+/// por pulgada se declara. Hace falta para comprobar que los 300 ppp llegan
+/// de verdad y no se recortan por el camino.
+fn png_facts(data: &[u8]) -> (u32, u32, Option<u32>) {
+    let word = |at: usize| u32::from_be_bytes([data[at], data[at + 1], data[at + 2], data[at + 3]]);
+    let (width, height) = (word(16), word(20));
+    let mut at = 8;
+    let mut dpi = None;
+    while at + 8 <= data.len() {
+        let length = word(at) as usize;
+        if &data[at + 4..at + 8] == b"pHYs" && data.get(at + 8 + 8).copied() == Some(1) {
+            // Puntos por metro, declarados en el propio archivo.
+            let per_meter = word(at + 8);
+            dpi = Some((f64::from(per_meter) * 0.0254).round() as u32);
+            break;
+        }
+        at += 12 + length;
+    }
+    (width, height, dpi)
+}
+
 fn clipboard() -> Value {
     let mut b = Bench::new();
     let mut out = Map::new();
@@ -861,6 +882,14 @@ fn clipboard() -> Value {
             }
             let mut entry = stat(times);
             entry["bytes"] = json!(size);
+            if *mime == "image/png" {
+                let offer = make();
+                let format = offer.formats.iter().find(|format| format.mime == *mime).expect("el formato");
+                let data = format.data().expect("el PNG");
+                let (width, height, dpi) = png_facts(&data);
+                entry["píxeles"] = json!(format!("{width}×{height}"));
+                entry["ppp declarados"] = json!(dpi);
+            }
             one.insert((*mime).to_owned(), entry);
         }
         // Pegar de un documento a otro, sin pasar por el portapapeles del
