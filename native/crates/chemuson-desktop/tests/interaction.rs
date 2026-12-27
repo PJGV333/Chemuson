@@ -376,7 +376,7 @@ fn diagrams_are_inserted_edited_and_undone() {
         AnnotationKind::Plate(value) => value["lanes_data"][0]["spots"].as_array().unwrap().len(),
         _ => panic!("no es una placa"),
     };
-    assert!(b.h.press_button("Añadir a esta calle"));
+    assert!(b.h.press_button("Añadir a la calle 1"));
     b.h.settle();
     assert_eq!(spots(last(&b)), 2);
     b.h.key("Ctrl+Z");

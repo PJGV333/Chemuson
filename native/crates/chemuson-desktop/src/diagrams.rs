@@ -64,6 +64,7 @@ impl Builder {
             Kind::Field => diagrams::ligand_field(self.d_electrons, self.geometry, self.low_spin),
             Kind::Tlc | Kind::Gel => {
                 let gel = self.kind == Kind::Gel;
+                document.begin("Insertar placa");
                 let id = insert::plate(document, gel, self.lanes, center);
                 document.edit_annotation(id, |note| {
                     if let AnnotationKind::Plate(value) = &mut note.kind {
@@ -71,6 +72,7 @@ impl Builder {
                         value["pos"] = json!([center.x - plate.width / 2.0, center.y - plate.height / 2.0]);
                     }
                 });
+                document.commit();
                 return Some(id);
             }
         };
@@ -356,7 +358,8 @@ pub fn edit_plate(app: &mut App, ui: &mut Ui, id: u64, value: &Value) {
         ui.push_id(lane, |ui| {
             ui.horizontal(|ui| {
                 ui.label(egui::RichText::new(format!("Calle {}", lane + 1)).color(p.soft));
-                if IconButton::new("plus", "Añadir a esta calle").show(ui, &p).clicked() {
+                if IconButton::new("plus", &format!("Añadir a la calle {}", lane + 1)).show(ui, &p).clicked()
+                {
                     change(app, id, "añadir", |v| {
                         if v["lanes_data"].as_array().map_or(0, Vec::len) < plate.lanes {
                             set_lanes(v, plate.lanes);
@@ -400,7 +403,10 @@ pub fn edit_plate(app: &mut App, ui: &mut Ui, id: u64, value: &Value) {
                                     json!(format!("#{a:02x}{r:02x}{g:02x}{b:02x}"));
                             });
                         }
-                        if IconButton::new("trash", "Quitar").show(ui, &p).clicked() {
+                        if IconButton::new("trash", &format!("Quitar {} de la calle {}", index + 1, lane + 1))
+                            .show(ui, &p)
+                            .clicked()
+                        {
                             change(app, id, "quitar", |v| {
                                 if let Some(marks) = v["lanes_data"][lane][key].as_array_mut() {
                                     marks.remove(index);
