@@ -12,6 +12,7 @@ fn registered(mime: &str) -> Option<&str> {
         "image/png" => "PNG",
         "image/svg+xml" => "image/svg+xml",
         "chemical/x-mdl-molfile" => "MDLCT",
+        "chemical/x-cdx" => "ChemDraw Interchange Format",
         "text/html" => return None,
         other => other,
     })
@@ -50,6 +51,10 @@ pub fn copy(offer: &Offer) -> Result<(), String> {
                 None => continue,
             },
             _ if is_text(mime) => raw::set_string_with(&String::from_utf8_lossy(data), options::NoClear),
+            "chemical/x-mdl-molfile" => match raw::register_format("MDLCT") {
+                Some(format) => raw::set_without_clear(format.get(), &crate::pack_lines(data)),
+                None => continue,
+            },
             _ => match registered(mime).and_then(raw::register_format) {
                 Some(format) => raw::set_without_clear(format.get(), data),
                 None => continue,
@@ -77,6 +82,9 @@ pub fn read(wanted: &[&str], limit: Duration) -> Result<Option<Content>, String>
                 .and_then(raw::register_format)
                 .is_some_and(|f| raw::is_format_avail(f.get()) && raw::get_vec(f.get(), &mut data).is_ok()),
         };
+        if found && *mime == "chemical/x-mdl-molfile" {
+            data = crate::unpack_lines(&data);
+        }
         if found && !data.is_empty() {
             return Ok(Some(Content { mime: (*mime).to_owned(), data }));
         }

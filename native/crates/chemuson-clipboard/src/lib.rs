@@ -216,3 +216,47 @@ fn choose<'a>(wanted: &[&str], available: &'a [String]) -> Option<&'a String> {
         })
     })
 }
+
+/// `MDLCT`, el formato con el que Windows intercambia archivos MOL: cada línea
+/// va precedida de un octeto con su longitud, sin saltos de línea.
+#[cfg(any(windows, test))]
+fn pack_lines(text: &[u8]) -> Vec<u8> {
+    let text = text.strip_suffix(b"\n").unwrap_or(text);
+    let mut packed = Vec::with_capacity(text.len() + 1);
+    for line in text.split(|byte| *byte == b'\n') {
+        let line = line.strip_suffix(b"\r").unwrap_or(line);
+        let line = &line[..line.len().min(255)];
+        packed.push(line.len() as u8);
+        packed.extend_from_slice(line);
+    }
+    packed
+}
+
+#[cfg(any(windows, test))]
+fn unpack_lines(packed: &[u8]) -> Vec<u8> {
+    let mut text = Vec::with_capacity(packed.len());
+    let mut rest = packed;
+    while let Some((length, tail)) = rest.split_first() {
+        let length = usize::from(*length).min(tail.len());
+        text.extend_from_slice(&tail[..length]);
+        text.push(b'\n');
+        rest = &tail[length..];
+        // Windows puede redondear el tamaño del bloque con ceros.
+        if text.ends_with(b"M  END\n") {
+            break;
+        }
+    }
+    text
+}
+
+#[cfg(test)]
+mod packed {
+    #[test]
+    fn molfile_lines_survive_the_windows_packing() {
+        let text = b"\n  ChemUSON\n\n  1  0\nM  END\n";
+        let mut packed = super::pack_lines(text);
+        assert_eq!(packed[..12], *b"\0\x0a  ChemUSON"[..12].as_ref());
+        packed.extend([0, 0, 0]);
+        assert_eq!(super::unpack_lines(&packed), text);
+    }
+}

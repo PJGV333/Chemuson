@@ -1,0 +1,369 @@
+//! Panel de análisis: fórmula, masas, análisis elemental e identificadores.
+
+use std::collections::BTreeMap;
+
+use chemuson_chemistry::elemental::{self, Composition, Found, Solvate};
+use chemuson_chemistry::{formats, stereo, Cancel};
+use chemuson_document::{AtomId, Point, Rect, RichText, Selection};
+use egui::{Align, DragValue, Layout, Sense, Ui, Vec2};
+use serde_json::Value;
+
+use crate::app::App;
+use crate::inspector::title;
+use crate::theme::semibold;
+use crate::widgets::{row, section, tip};
+
+/// Documento, revisión y átomos a los que corresponde un resultado.
+type Key = (u64, u64, u64, Vec<AtomId>);
+
+#[derive(Default)]
+pub struct Analysis {
+    key: Option<Key>,
+    job: Option<Cancel>,
+    result: Option<Result<Value, String>>,
+    molecules: usize,
+    found: BTreeMap<String, String>,
+    solvents: Vec<usize>,
+    components: usize,
+    solvates: Vec<Solvate>,
+}
+
+impl Analysis {
+    pub fn result(&self) -> Option<&Result<Value, String>> {
+        self.result.as_ref()
+    }
+}
+
+impl App {
+    fn update_analysis(&mut self) {
+        let Some(tab) = self.tab() else { return };
+        let (document, selection) = (&tab.editor.document, &tab.editor.selection);
+        if tab.editor.is_busy() {
+            return;
+        }
+        let r = document.revisions();
+        let atoms = selection.covered_atoms(document.graph()).into_iter().collect();
+        let key = (tab.id, r.topology, r.stereo, atoms);
+        if self.analysis.key.as_ref() == Some(&key) {
+            return;
+        }
+        let graph = crate::chemistry::chosen(document, selection);
+        self.analysis.molecules = stereo::molecules_of(&graph, graph.atoms().map(|a| a.id)).len();
+        self.analysis.key = Some(key.clone());
+        self.analysis.solvates.clear();
+        if let Some(job) = self.analysis.job.take() {
+            job.cancel();
+        }
+        if graph.is_empty() {
+            self.analysis.result = None;
+            return;
+        }
+        let job = self.work(
+            "Calculando",
+            move |service, cancel| formats::summary(service, &graph, cancel),
+            move |app, result| {
+                if app.analysis.key.as_ref() == Some(&key) {
+                    app.analysis.job = None;
+                    app.analysis.result = Some(result);
+                }
+            },
+        );
+        self.analysis.job = Some(job);
+    }
+
+    /// Escribe los resultados debajo de la estructura.
+    fn write_analysis(&mut self, text: &str) {
+        self.editor(|editor| {
+            let (document, selection) = (&editor.document, &editor.selection);
+            let graph = crate::chemistry::chosen(document, selection);
+            let Some(area) = Rect::from_points(graph.atoms().map(|a| Point::new(a.x, a.y))) else { return };
+            let style = chemuson_editor::insert::text_style(document);
+            let (first, rest) = text.split_once('\n').unwrap_or((text, ""));
+            let markup = format!("{}\n{rest}", formula_markup(first));
+            let content = RichText::plain("", style).from_markup(&markup);
+            let at = Point::new(area.x, area.y + area.h + 24.0);
+            let item = chemuson_editor::insert::text_item(at, content);
+            let id = editor.edit(|d, _| d.add_annotation(item));
+            editor.set_tool(chemuson_editor::Tool::Select);
+            editor.select(Selection { annotations: [id].into(), ..Selection::default() });
+        });
+    }
+}
+
+fn summary_text(value: &Value, composition: &Composition) -> String {
+    let mut lines = vec![format!("Fórmula: {}", value["formula"].as_str().unwrap_or_default())];
+    lines.push(format!("Peso molecular: {:.2}", weight_of(value)));
+    if let Some(mass) = value["exact_mass"].as_f64() {
+        lines.push(format!("Masa exacta: {mass:.4}"));
+    }
+    lines.push(format!("m/z: {}", peaks_text(value)));
+    let percentages: Vec<String> =
+        composition.percentages().iter().map(|(e, percent)| format!("{e}, {percent:.2}")).collect();
+    lines.push(format!("Análisis elemental: {}", percentages.join("; ")));
+    lines.join("\n")
+}
+
+fn weight_of(value: &Value) -> f64 {
+    value["descriptors"]["molecular_weight"].as_f64().unwrap_or_default()
+}
+
+fn peaks_text(value: &Value) -> String {
+    let peak = |p: &Value| Some(format!("{:.4} ({:.1} %)", p["mz"].as_f64()?, p["percent"].as_f64()?));
+    value["peaks"].as_array().into_iter().flatten().filter_map(peak).collect::<Vec<_>>().join(", ")
+}
+
+/// Un valor que se copia al pulsarlo.
+fn value_row(app: &mut App, ui: &mut Ui, name: &str, shown: &str) {
+    let p = app.palette;
+    row(ui, &p, name, |ui| {
+        let width = ui.available_width();
+        let mut job = egui::text::LayoutJob::simple_singleline(
+            shown.to_owned(),
+            egui::FontId::proportional(13.0),
+            p.text,
+        );
+        job.wrap = egui::text::TextWrapping::truncate_at_width(width - 4.0);
+        let galley = ui.painter().layout_job(job);
+        let (rect, response) = ui.allocate_exact_size(Vec2::new(width, 26.0), Sense::click());
+        response.widget_info(|| {
+            egui::WidgetInfo::labeled(egui::Role::Button, true, format!("Copiar {name}: {shown}"))
+        });
+        crate::widgets::surface(ui, rect, &response, false, true, &p);
+        let at = egui::Align2::LEFT_CENTER
+            .align_size_within_rect(galley.size(), rect.shrink2(Vec2::new(4.0, 0.0)));
+        ui.painter().galley(at.min, galley, p.text);
+        if tip(response, &p, "Pulsa para copiar", shown, "").clicked() {
+            app.copy_text(shown.to_owned());
+            app.say(format!("{name}: copiado"));
+        }
+    });
+}
+
+pub fn show(app: &mut App, ui: &mut Ui) {
+    app.update_analysis();
+    let p = app.palette;
+    let selected = app
+        .tab()
+        .is_some_and(|tab| !tab.editor.selection.atoms.is_empty() || !tab.editor.selection.bonds.is_empty());
+    let what = match (app.analysis.molecules, selected) {
+        (0, _) => "Dibuja una estructura para analizarla.",
+        (1, true) => "De la estructura seleccionada.",
+        (1, false) => "De la estructura dibujada.",
+        (_, true) => "De toda la selección en conjunto.",
+        (_, false) => "De toda la hoja. Selecciona una molécula para analizarla sola.",
+    };
+    title(ui, app, "Análisis", what);
+    let value = match app.analysis.result.clone() {
+        None if app.analysis.job.is_some() => {
+            ui.add_space(8.0);
+            ui.label("Calculando…");
+            return;
+        }
+        None => return,
+        Some(Err(error)) => {
+            ui.add_space(8.0);
+            ui.colored_label(p.danger, error);
+            return;
+        }
+        Some(Ok(value)) => value,
+    };
+    let composition: Composition = value["composition"]
+        .as_object()
+        .into_iter()
+        .flatten()
+        .filter_map(|(element, count)| Some((element.clone(), count.as_f64()?)))
+        .collect();
+    if value["formula"].is_null() {
+        let reason = value["descriptors_error"].as_str().unwrap_or("La estructura no es válida.");
+        ui.add_space(8.0);
+        ui.colored_label(p.danger, format!("No se puede calcular: {reason}"));
+        return;
+    }
+    let formula = value["formula"].as_str().unwrap_or_default().to_owned();
+    section(ui, &p, "FÓRMULA Y MASA");
+    value_row(app, ui, "Fórmula", &formula);
+    value_row(app, ui, "Peso molecular", &format!("{:.2}", weight_of(&value)));
+    value_row(app, ui, "Masa exacta", &format!("{:.4}", value["exact_mass"].as_f64().unwrap_or_default()));
+    peaks(ui, app, &value);
+    let text = summary_text(&value, &composition);
+    ui.add_space(6.0);
+    ui.horizontal(|ui| {
+        if ui.button("Copiar todo").clicked() {
+            app.copy_text(text.clone());
+            app.say("Análisis copiado");
+        }
+        if ui.button("Escribir en la hoja").clicked() {
+            app.write_analysis(&text);
+        }
+    });
+    elemental_section(app, ui, &formula, &composition);
+    section(ui, &p, "IDENTIFICADORES");
+    for (name, key) in [("SMILES", "smiles"), ("InChI", "inchi"), ("InChIKey", "inchikey")] {
+        match value[key].as_str().filter(|text| !text.is_empty()) {
+            Some(text) => value_row(app, ui, name, text),
+            None => row(ui, &p, name, |ui| _ = ui.label("No disponible")),
+        }
+    }
+    section(ui, &p, "PROPIEDADES CALCULADAS");
+    let d = &value["descriptors"];
+    let whole = |v: &Value| v.as_f64().map(|v| format!("{v:.0}")).unwrap_or_default();
+    let decimal = |v: &Value| v.as_f64().map(|v| format!("{v:.2}")).unwrap_or_default();
+    for (name, text) in [
+        ("logP", decimal(&d["logp"])),
+        ("TPSA (Å²)", decimal(&d["tpsa"])),
+        ("Donadores de H", whole(&d["hbd"])),
+        ("Aceptores de H", whole(&d["hba"])),
+        ("Enlaces rotables", whole(&d["rotatable_bonds"])),
+        ("Anillos", whole(&value["rings"])),
+        ("Fracción sp³", decimal(&value["fraction_csp3"])),
+        ("Fallos de Lipinski", whole(&d["lipinski_violations"])),
+    ] {
+        value_row(app, ui, name, &text);
+    }
+}
+
+fn peaks(ui: &mut Ui, app: &mut App, value: &Value) {
+    let p = app.palette;
+    let peaks: Vec<(f64, f64)> = value["peaks"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|peak| Some((peak["mz"].as_f64()?, peak["percent"].as_f64()?)))
+        .take(12)
+        .collect();
+    let charge = value["charge"].as_i64().unwrap_or(0);
+    section(ui, &p, if charge == 0 { "PATRÓN ISOTÓPICO (M)" } else { "PATRÓN ISOTÓPICO (m/z)" });
+    for (mz, percent) in peaks {
+        let (rect, response) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 18.0), Sense::hover());
+        response.widget_info(|| {
+            egui::WidgetInfo::labeled(egui::Role::Label, true, format!("{mz:.4}: {percent:.1} %"))
+        });
+        let font = egui::FontId::proportional(12.0);
+        let paint = ui.painter();
+        paint.text(rect.left_center(), egui::Align2::LEFT_CENTER, format!("{mz:.4}"), font.clone(), p.text);
+        paint.text(rect.right_center(), egui::Align2::RIGHT_CENTER, format!("{percent:.1} %"), font, p.soft);
+        let bar = egui::Rect::from_min_max(
+            egui::pos2(rect.min.x + 78.0, rect.center().y - 3.0),
+            egui::pos2(rect.max.x - 56.0, rect.center().y + 3.0),
+        );
+        paint.rect_filled(bar, 3, p.hover);
+        let mut full = bar;
+        full.set_width((bar.width() * percent as f32 / 100.0).max(2.0));
+        paint.rect_filled(full, 3, p.accent);
+    }
+}
+
+fn elemental_section(app: &mut App, ui: &mut Ui, formula: &str, composition: &Composition) {
+    let p = app.palette;
+    section(ui, &p, "ANÁLISIS ELEMENTAL");
+    let percentages = composition.percentages();
+    let right = |ui: &mut Ui, width: f32, text: egui::RichText| {
+        ui.allocate_ui_with_layout(Vec2::new(width, 22.0), Layout::right_to_left(Align::Center), |ui| {
+            ui.set_min_width(width);
+            ui.label(text);
+        });
+    };
+    ui.horizontal(|ui| {
+        ui.add_space(30.0);
+        for (width, name) in [(64.0, "Calculado"), (74.0, "Encontrado"), (56.0, "Dif.")] {
+            right(ui, width, egui::RichText::new(name).size(11.5).color(p.faint));
+        }
+    });
+    let mut found = Found::new();
+    for (element, calculated) in &percentages {
+        ui.horizontal(|ui| {
+            ui.allocate_ui_with_layout(Vec2::new(30.0, 24.0), Layout::left_to_right(Align::Center), |ui| {
+                ui.set_min_width(30.0);
+                ui.label(egui::RichText::new(element).font(semibold(13.0)));
+            });
+            right(ui, 64.0, egui::RichText::new(format!("{calculated:.2}")));
+            let text = app.analysis.found.entry(element.clone()).or_default();
+            let field =
+                egui::TextEdit::singleline(text).desired_width(58.0).align(egui::Align2::RIGHT_CENTER);
+            let field = ui.add(field.hint_text("—"));
+            field.widget_info(|| {
+                egui::WidgetInfo::labeled(egui::Role::TextInput, true, format!("{element} encontrado, en %"))
+            });
+            if field.changed() {
+                app.analysis.solvates.clear();
+            }
+            let value = text.trim().trim_end_matches('%').trim().replace(',', ".").parse::<f64>().ok();
+            if let Some(value) = value.filter(|v| (0.0..=100.0).contains(v)) {
+                found.insert(element.clone(), value);
+                let delta = value - calculated;
+                let good = delta.abs() <= elemental::TOLERANCE + 1e-9;
+                let color = if good { p.text } else { p.danger };
+                right(ui, 56.0, egui::RichText::new(format!("{delta:+.2}")).color(color));
+            }
+        });
+    }
+    ui.add_space(4.0);
+    if ui.button("Copiar para un artículo").clicked() {
+        app.copy_text(elemental::publication_line(formula, composition, &found));
+        app.say("Análisis elemental copiado");
+    }
+    if found.is_empty() {
+        return;
+    }
+    egui::CollapsingHeader::new("Buscar hidratos y solvatos").id_salt("solvatos").show(ui, |ui| {
+        ui.horizontal_wrapped(|ui| {
+            for (i, (name, _)) in elemental::SOLVENTS.iter().enumerate() {
+                let mut on = app.analysis.solvents.contains(&i);
+                if ui.checkbox(&mut on, *name).changed() {
+                    app.analysis.solvents.retain(|other| *other != i);
+                    if on {
+                        app.analysis.solvents.push(i);
+                    }
+                    app.analysis.solvates.clear();
+                }
+            }
+        });
+        app.analysis.components = app.analysis.components.max(1);
+        row(ui, &p, "Disolventes juntos", |ui| {
+            ui.add(DragValue::new(&mut app.analysis.components).range(1..=2));
+        });
+        if app.analysis.solvents.is_empty() {
+            ui.label(
+                egui::RichText::new("Elige los disolventes que se hayan usado.").size(12.0).color(p.soft),
+            );
+        } else if ui.button("Buscar").clicked() {
+            let names: Vec<&str> = app.analysis.solvents.iter().map(|i| elemental::SOLVENTS[*i].1).collect();
+            let list = elemental::solvates(
+                composition,
+                &found,
+                &names,
+                2.0,
+                0.25,
+                app.analysis.components,
+                elemental::TOLERANCE,
+            );
+            app.analysis.solvates = list.into_iter().take(8).collect();
+        }
+        for candidate in app.analysis.solvates.clone() {
+            let mark = if candidate.passes { "Encaja" } else { "No encaja" };
+            value_row(app, ui, mark, &candidate.formula);
+        }
+        if !app.analysis.solvates.is_empty() {
+            ui.label(
+                egui::RichText::new("Son posibilidades, no una asignación: compruébalas por RMN o TGA.")
+                    .size(12.0)
+                    .color(p.soft),
+            );
+        }
+    });
+}
+
+/// Los números de una fórmula como subíndices.
+fn formula_markup(formula: &str) -> String {
+    let mut markup = String::new();
+    let mut previous = ' ';
+    for c in formula.chars() {
+        if c.is_ascii_digit() && (previous.is_ascii_alphanumeric() || previous == ')') {
+            markup += &format!("_{{{c}}}");
+        } else {
+            markup.push(c);
+        }
+        previous = c;
+    }
+    markup
+}

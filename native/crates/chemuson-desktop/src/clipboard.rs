@@ -5,6 +5,7 @@ use std::sync::mpsc::{Receiver, Sender};
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
+use chemuson_chemistry::Service;
 use chemuson_clipboard::{Content, Format, Offer, Ownership};
 use chemuson_document::{AnnotationKind, Fragment, RichText, Selection};
 use chemuson_render::scene::Scene;
@@ -12,9 +13,11 @@ use chemuson_render::scene::Scene;
 use crate::app::App;
 
 const FRAGMENT: &str = "application/x-chemuson-fragment+json";
+const MOL: &str = "chemical/x-mdl-molfile";
+const CDX: &str = "chemical/x-cdx";
 const TEXT: &str = "text/plain;charset=utf-8";
 const HTML: &str = "text/html";
-const WANTED: &[&str] = &[FRAGMENT, "image/svg+xml", "image/png", "image/jpeg", TEXT];
+const WANTED: &[&str] = &[FRAGMENT, CDX, MOL, "image/svg+xml", "image/png", "image/jpeg", TEXT];
 /// Resolución de la imagen PNG que se entrega a otras aplicaciones.
 const DPI: f64 = 300.0;
 
@@ -50,7 +53,7 @@ impl Default for Board {
 }
 
 /// Formatos de un fragmento. Comparten la escena, que se prepara una vez.
-pub fn offer(fragment: Arc<Fragment>) -> Offer {
+pub fn offer(fragment: Arc<Fragment>, service: Option<Service>) -> Offer {
     let scene: Arc<OnceLock<Arc<Scene>>> = Arc::default();
     let drawn = move |fragment: &Arc<Fragment>| {
         let (scene, fragment) = (scene.clone(), fragment.clone());
@@ -67,6 +70,10 @@ pub fn offer(fragment: Arc<Fragment>) -> Offer {
         vec![image("image/svg+xml", "svg"), image("image/png", "png"), image("image/x-emf", "emf")];
     let own = fragment.clone();
     formats.insert(0, Format::new(FRAGMENT, move || Some(own.to_json().into_bytes())));
+    if let Some(service) = service.filter(|_| !fragment.document().graph().is_empty()) {
+        let own = fragment.clone();
+        formats.insert(1, Format::new(MOL, move || crate::chemistry::mol_of(&service, &own)));
+    }
     // Un texto suelto también se ofrece como texto; un dibujo no, porque
     // muchos procesadores lo preferirían a la imagen.
     let texts = texts_of(&fragment);
@@ -153,7 +160,7 @@ impl App {
                 self.publish(Clip::Text(text), offer);
             }
             Taken::Fragment(fragment) => {
-                let offer = offer(fragment.clone());
+                let offer = offer(fragment.clone(), Some(self.jobs.service.clone()));
                 // Tras cortar, la primera copia vuelve a su sitio.
                 self.publish(Clip::Fragment { fragment, copies: u32::from(!cut) }, offer);
             }
@@ -164,6 +171,14 @@ impl App {
     pub fn copy_text(&mut self, text: String) {
         let clip = Clip::Text(RichText::plain(&text, Default::default()));
         self.publish(clip, text_offer(text, None));
+    }
+
+    /// Último texto copiado en esta ventana.
+    pub fn clip_text(&self) -> Option<String> {
+        match &self.board.clip {
+            Some(Clip::Text(text)) => Some(text.text()),
+            _ => None,
+        }
     }
 
     pub fn paste(&mut self) {
@@ -192,7 +207,7 @@ impl App {
             Some(Clip::Text(text)) if self.editing_text() => {
                 self.editor(|e| e.with_text(|t| t.insert_rich(&text)));
             }
-            Some(Clip::Text(text)) => self.paste_text(&text.text()),
+            Some(Clip::Text(text)) => self.paste_unknown_text(&text.text()),
             None => {}
         }
     }
@@ -220,7 +235,10 @@ impl App {
             "image/svg+xml" | "image/png" | "image/jpeg" => {
                 self.place_image(content.data, &content.mime, None);
             }
-            _ => self.paste_text(&String::from_utf8_lossy(&content.data)),
+            MOL | CDX => self.insert_structure(content.data, |app, error| {
+                app.fail(format!("No se pudo pegar la estructura: {error}"));
+            }),
+            _ => self.paste_unknown_text(&String::from_utf8_lossy(&content.data)),
         }
     }
 

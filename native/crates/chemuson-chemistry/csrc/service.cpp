@@ -1137,6 +1137,73 @@ object graphDescriptors(const object &request) {
 
 /// Todo lo que muestra el panel de propiedades, en una sola petición. Cada
 /// parte puede faltar sin impedir las demás.
+/// Composición y patrón isotópico a resolución unidad: por cada masa nominal,
+/// la masa media de sus isotopólogos y su intensidad respecto del mayor.
+void massSpectrum(const RWMol &mol, object &result) {
+  const PeriodicTable &table = *PeriodicTable::getTable();
+  std::map<int, unsigned> natural;
+  std::map<std::string, unsigned> composition;
+  double fixed = 0;
+  int charge = 0;
+  for (const Atom *atom : mol.atoms()) {
+    charge += atom->getFormalCharge();
+    const int number = atom->getAtomicNum();
+    const unsigned hydrogens = atom->getTotalNumHs();
+    if (hydrogens) composition["H"] += hydrogens, natural[1] += hydrogens;
+    if (!number) throw Failure("unknown_element");
+    composition[table.getElementSymbol(number)] += 1;
+    if (atom->getIsotope()) {
+      fixed += table.getMassForIsotope(number, atom->getIsotope());
+    } else {
+      natural[number] += 1;
+    }
+  }
+  struct Peak {
+    double share = 0, mass = 0;
+  };
+  // Clave: neutrones de más respecto del isótopo de partida.
+  std::map<int, Peak> pattern{{0, {1.0, 0.0}}};
+  for (const auto &[number, count] : natural) {
+    const int common = table.getMostCommonIsotope(number);
+    std::map<int, Peak> isotopes;
+    for (int a = std::max(1, common - 40); a <= common + 40; ++a) {
+      const double share = table.getAbundanceForIsotope(number, a) / 100.0;
+      if (share > 0) isotopes[a - common] = {share, table.getMassForIsotope(number, a)};
+    }
+    if (isotopes.empty()) isotopes[0] = {1.0, table.getMostCommonIsotopeMass(number)};
+    for (unsigned i = 0; i < count; ++i) {
+      std::map<int, Peak> next;
+      double top = 0;
+      for (const auto &[shift, peak] : pattern) {
+        for (const auto &[extra, isotope] : isotopes) {
+          Peak &sum = next[shift + extra];
+          const double share = peak.share * isotope.share;
+          sum.mass = (sum.mass * sum.share + (peak.mass + isotope.mass) * share) / (sum.share + share);
+          sum.share += share;
+          top = std::max(top, sum.share);
+        }
+      }
+      std::erase_if(next, [&](const auto &item) { return item.second.share < top * 1e-9; });
+      pattern = std::move(next);
+    }
+  }
+  double top = 0;
+  for (const auto &[shift, peak] : pattern) top = std::max(top, peak.share);
+  constexpr double electron = 0.000548579909;
+  const double divisor = charge ? std::abs(charge) : 1;
+  array peaks;
+  for (const auto &[shift, peak] : pattern) {
+    const double percent = 100 * peak.share / top;
+    if (percent < 0.5) continue;
+    peaks.push_back(object{{"mz", (peak.mass + fixed - charge * electron) / divisor}, {"percent", percent}});
+  }
+  object counts;
+  for (const auto &[symbol, count] : composition) counts[symbol] = count;
+  result["composition"] = counts;
+  result["charge"] = charge;
+  result["peaks"] = peaks;
+}
+
 object graphSummary(const object &request) {
   const Built built = require(request);
   object result{{"ok", true}};
@@ -1160,6 +1227,7 @@ object graphSummary(const object &request) {
     result["exact_mass"] = Descriptors::calcExactMW(clean);
     result["rings"] = clean.getRingInfo()->numRings();
     result["fraction_csp3"] = Descriptors::calcFractionCSP3(clean);
+    massSpectrum(clean, result);
     return descriptorsOf(clean);
   });
   return result;

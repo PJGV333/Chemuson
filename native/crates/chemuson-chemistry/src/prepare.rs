@@ -132,19 +132,24 @@ pub(crate) fn scaled_for_mol(graph: &MolGraph) -> MolGraph {
 
 /// Lleva la longitud media de enlace a `target`.
 pub fn scale_to(graph: &MolGraph, target: f64) -> MolGraph {
-    let lengths: Vec<f64> = graph
-        .bonds()
-        .filter_map(|bond| {
-            let (a, b) = (graph.atom(bond.a1_id)?, graph.atom(bond.a2_id)?);
-            Some((b.x - a.x).hypot(b.y - a.y))
-        })
-        .collect();
+    let lengths = bond_lengths(graph);
     let mean = lengths.iter().sum::<f64>() / lengths.len().max(1) as f64;
     if mean <= 0.0 {
         return graph.clone();
     }
-    let scale = target / mean;
-    moved(graph, |atom| (atom.x * scale, atom.y * scale))
+    scaled(graph, target / mean)
+}
+
+pub fn bond_lengths(graph: &MolGraph) -> Vec<f64> {
+    let length = |bond: &Bond| {
+        let (a, b) = (graph.atom(bond.a1_id)?, graph.atom(bond.a2_id)?);
+        Some((b.x - a.x).hypot(b.y - a.y))
+    };
+    graph.bonds().filter_map(length).collect()
+}
+
+pub fn scaled(graph: &MolGraph, factor: f64) -> MolGraph {
+    moved(graph, |atom| (atom.x * factor, atom.y * factor))
 }
 
 /// Grafo para SMILES e InChI: sin átomos superpuestos ni abreviaturas.

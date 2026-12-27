@@ -1,0 +1,251 @@
+//! Órdenes químicas de la aplicación completa, con su proceso auxiliar.
+#![cfg(feature = "rdkit")]
+
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::time::{Duration, Instant};
+
+use chemuson_chemistry::{worker, Service};
+use chemuson_clipboard::Content;
+use chemuson_desktop::app::App;
+use chemuson_desktop::files::Folders;
+use chemuson_desktop::harness::Harness;
+use chemuson_desktop::prefs::Panel;
+use chemuson_document::{load_file, BondStereo, BondStyle, Document};
+use egui::vec2;
+
+struct Bench {
+    h: Harness,
+    folder: PathBuf,
+}
+
+impl Drop for Bench {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.folder);
+    }
+}
+
+fn bench() -> Bench {
+    static NEXT: AtomicU32 = AtomicU32::new(0);
+    let id = NEXT.fetch_add(1, Ordering::Relaxed);
+    let folder = std::env::temp_dir().join(format!("chemuson-quimica-{}-{id}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let mut app = App::new(Folders { config: folder.join("config"), state: folder.join("estado") });
+    app.jobs.service =
+        Service::new(env!("CARGO_BIN_EXE_chemuson-desktop").into(), vec![worker::ARGUMENT.to_owned()]);
+    Bench { h: Harness::new(app, 1366.0, 768.0, 1.0), folder }
+}
+
+fn fixture(name: &str) -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../tests/fixtures").join(name)
+}
+
+impl Bench {
+    fn document(&self) -> &Document {
+        &self.h.app.tab().unwrap().editor.document
+    }
+
+    /// Espera a los trabajos y dibuja su resultado.
+    fn settle(&mut self) {
+        for _ in 0..3 {
+            self.h.frame();
+            self.h.app.wait_for_jobs();
+        }
+        self.h.settle();
+    }
+
+    fn run(&mut self, id: &str) {
+        self.h.app.run(chemuson_desktop::commands::find(id));
+        self.settle();
+    }
+
+    fn insert(&mut self, text: &str) {
+        self.h.app.insert_structure(text.as_bytes().to_vec(), |_, error| panic!("{error}"));
+        self.settle();
+    }
+
+    fn open(&mut self, path: &std::path::Path) {
+        self.h.app.open_path(path);
+        self.settle();
+    }
+
+    fn labels(&self) -> Vec<String> {
+        self.document().graph().atoms().filter_map(|a| a.stereo_cip.clone()).collect()
+    }
+
+    /// Copia en un formato y devuelve el texto copiado, pegándolo como texto.
+    fn copied(&mut self, id: &str) -> String {
+        self.run(id);
+        self.h.app.clip_text().expect("se copió un texto")
+    }
+}
+
+#[test]
+fn a_structure_goes_in_and_out_as_text() {
+    let mut b = bench();
+    b.h.key("Ctrl+I");
+    b.h.text("CC(=O)Oc1ccccc1C(=O)O");
+    b.h.key("Ctrl+Enter");
+    b.settle();
+    assert_eq!(b.document().graph().atoms().len(), 13);
+    assert_eq!(b.copied("copy.inchikey"), "BSYNRYMUTXBXSQ-UHFFFAOYSA-N");
+    assert!(b.copied("copy.mol").contains("V2000"));
+
+    // Lo copiado como SMILES vuelve a ser una estructura al pegarlo.
+    b.copied("copy.smi");
+    b.h.key("Ctrl+N");
+    b.h.key("Ctrl+V");
+    b.settle();
+    assert_eq!((b.document().graph().atoms().len(), b.document().annotations().len()), (13, 0));
+
+    // Una frase, no.
+    let content = Content { mime: "text/plain;charset=utf-8".into(), data: b"Rendimiento del 78 %".to_vec() };
+    b.h.app.paste_content(content);
+    b.settle();
+    assert_eq!((b.document().graph().atoms().len(), b.document().annotations().len()), (13, 1));
+}
+
+#[test]
+fn the_panel_shows_the_analysis_of_what_is_selected() {
+    let mut b = bench();
+    b.insert("CCBr");
+    b.h.app.show_panel(Panel::Analysis);
+    b.settle();
+    let result = b.h.app.analysis.result().unwrap().clone().unwrap();
+    assert_eq!(result["formula"], "C2H5Br");
+    let peaks: Vec<(f64, f64)> = result["peaks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| (p["mz"].as_f64().unwrap(), p["percent"].as_f64().unwrap()))
+        .collect();
+    assert!((peaks[0].0 - 107.9575).abs() < 1e-3, "{peaks:?}");
+    let heavy = peaks.iter().find(|p| (p.0 - 109.9554).abs() < 2e-3).expect("M+2 del bromo");
+    assert!((heavy.1 - 97.3).abs() < 0.6, "{peaks:?}");
+}
+
+#[test]
+fn descriptors_follow_the_drawing_in_the_same_step() {
+    let mut b = bench();
+    b.insert("C[C@H](N)C(=O)O");
+    assert_eq!(b.labels(), ["S"]);
+    let steps = b.document().undo_name().map(str::to_owned);
+    // Se invierte la cuña a mano: el descriptor cambia con ella.
+    let wedge = b.document().graph().bonds().find(|b| b.style != BondStyle::Plain).unwrap().clone();
+    b.h.app.change(|d, _| {
+        d.edit_bond(wedge.id, |bond| {
+            (bond.style, bond.stereo) = match bond.style {
+                BondStyle::Wedge => (BondStyle::Hashed, BondStereo::Down),
+                _ => (BondStyle::Wedge, BondStereo::Up),
+            }
+        })
+    });
+    b.settle();
+    assert_eq!(b.labels(), ["R"]);
+    b.h.key("Ctrl+Z");
+    b.settle();
+    assert_eq!(b.labels(), ["S"]);
+    assert_eq!(b.document().undo_name().map(str::to_owned), steps);
+    b.h.key("Ctrl+Y");
+    b.settle();
+    assert_eq!(b.labels(), ["R"]);
+}
+
+#[test]
+fn an_old_document_is_resolved_saved_and_reopened() {
+    let mut b = bench();
+    let path = b.folder.join("antiguo.cmsn");
+    std::fs::copy(fixture("cmsn_beta4_two_molecules.cmsn"), &path).unwrap();
+    b.open(&path);
+    let before: Vec<_> = b.document().graph().atoms().cloned().collect();
+    assert!(b.document().stereo().needs_attention());
+    assert!(!b.document().is_modified(), "comprobar no es editar");
+    assert_eq!(b.h.app.prefs.panel, Panel::Issues);
+    let pending = b.document().stereo().pending_reviews.len();
+    assert_eq!(pending, 2);
+
+    // Se decide una molécula, se guarda a medias y se vuelve a abrir.
+    assert!(b.h.press_button("Dejar como está"));
+    b.settle();
+    assert_eq!(b.document().stereo().pending_reviews.len(), pending - 1);
+    b.h.key("Ctrl+S");
+    b.h.key("Ctrl+W");
+    b.open(&path);
+    assert_eq!(b.document().stereo().pending_reviews.len(), pending - 1);
+
+    assert!(b.h.press_button("Reflejar"));
+    b.settle();
+    assert!(!b.document().stereo().needs_attention(), "{:?}", b.document().stereo());
+    b.h.key("Ctrl+S");
+    let saved = load_file(&path).unwrap();
+    assert!(!saved.stereo().needs_attention());
+    assert_eq!(saved.graph().atoms().len(), before.len());
+    let moved =
+        saved.graph().atoms().zip(&before).filter(|(a, b)| (a.x - b.x).hypot(a.y - b.y) > 1e-6).count();
+    assert!(moved > 0 && moved < before.len(), "sólo se refleja la molécula elegida");
+}
+
+#[test]
+fn chemical_files_open_and_export() {
+    let mut b = bench();
+    b.insert("OC(=O)/C=C/C(=O)O\n[Na+].[Cl-]\nC[C@@H](O)C(=O)O");
+    let atoms = b.document().graph().atoms().len();
+    let key = b.copied("copy.inchikey");
+    for format in ["mol", "sdf", "cml"] {
+        let path = b.folder.join(format!("salida.{format}"));
+        let id = b.h.app.tab().unwrap().id;
+        b.h.app.export(id, format, &path);
+        b.settle();
+        b.open(&path);
+        assert_eq!(b.document().graph().atoms().len(), atoms, "{format}");
+        assert_eq!(b.copied("copy.inchikey"), key, "{format}");
+        assert!(b.document().is_modified() && b.h.app.tab().unwrap().path.is_none());
+        b.h.app.close_tab(b.h.app.active);
+    }
+    // Un archivo roto se explica y no abre nada.
+    let path = b.folder.join("roto.mol");
+    std::fs::write(&path, "esto no es un MOL").unwrap();
+    let tabs = b.h.app.tabs.len();
+    b.open(&path);
+    assert!(b.h.app.toast.as_ref().is_some_and(|t| t.error));
+    assert_eq!(b.h.app.tabs.len(), tabs);
+}
+
+#[test]
+fn a_large_molecule_moves_while_a_calculation_runs() {
+    let mut b = bench();
+    let peptide = "C[C@@H](C(=O)NCC(=O)N[C@@H](Cc1ccccc1)C(=O)O)NC(=O)".to_owned()
+        + &"[C@H](CCCCN)NC(=O)[C@H](Cc1ccc(O)cc1)NC(=O)".repeat(4)
+        + "C";
+    b.insert(&peptide);
+    let atoms = b.document().graph().atoms().len();
+    assert!(atoms > 90);
+    let graph = b.document().graph().clone();
+    let cancel = b.h.app.work(
+        "Modelo 3D",
+        move |service, cancel| {
+            let request = chemuson_chemistry::prepare::payload(&graph, "graph_conformer3d");
+            service.request_with(&request, Duration::from_secs(60), cancel, |_| {}).is_err()
+        },
+        |app, cancelled| app.say(if cancelled { "cancelado" } else { "terminado" }),
+    );
+    b.h.times.clear();
+    for step in 0..3 {
+        let (at, before) = {
+            let atom = b.document().graph().atoms().next().unwrap();
+            (b.h.at(atom.x, atom.y), atom.x)
+        };
+        b.h.drag(&[at, at + vec2(if step % 2 == 0 { 30.0 } else { -30.0 }, 8.0)]);
+        assert_ne!(b.document().graph().atoms().next().unwrap().x, before);
+    }
+    let slowest = b.h.times.iter().max().copied().unwrap();
+    assert!(slowest < Duration::from_millis(400), "un fotograma tardó {slowest:?}");
+    // Cancelar, cerrar y empezar otro: nada del anterior aparece en el nuevo.
+    cancel.cancel();
+    b.h.app.close_tab(0);
+    let started = Instant::now();
+    b.settle();
+    assert!(started.elapsed() < Duration::from_secs(5));
+    assert!(b.document().is_empty() && !b.document().is_modified());
+    assert!(b.h.app.jobs.running.is_empty());
+}

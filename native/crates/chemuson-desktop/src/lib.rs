@@ -1,7 +1,9 @@
 //! ChemUSON Desktop: editor químico nativo.
 
+pub mod analysis;
 pub mod app;
 pub mod canvas;
+pub mod chemistry;
 pub mod clipboard;
 pub mod commands;
 pub mod dialogs;
@@ -10,8 +12,10 @@ pub mod files;
 pub mod harness;
 pub mod icons;
 pub mod inspector;
+pub mod jobs;
 pub mod prefs;
 pub mod raster;
+pub mod review;
 pub mod runner;
 pub mod shell;
 pub mod theme;

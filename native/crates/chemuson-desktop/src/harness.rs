@@ -21,6 +21,7 @@ pub struct Harness {
     time: f64,
     events: Vec<Event>,
     pub cursor: egui::CursorIcon,
+    accessible: Option<egui::accesskit::TreeUpdate>,
     /// Duración de cada fotograma.
     pub times: Vec<Duration>,
 }
@@ -41,6 +42,7 @@ impl Harness {
             time: 0.0,
             events: Vec::new(),
             cursor: egui::CursorIcon::Default,
+            accessible: None,
             times: Vec::new(),
         };
         harness.settle();
@@ -67,6 +69,7 @@ impl Harness {
         let app = &mut self.app;
         let output = self.ctx.run_ui(input, |ui| app.frame(ui));
         self.cursor = output.platform_output.cursor_icon;
+        self.accessible = output.platform_output.accesskit_update.clone();
         let scale = output.pixels_per_point;
         let primitives = self.ctx.tessellate(output.shapes, scale);
         let size = ((self.size.0 * self.scale) as usize, (self.size.1 * self.scale) as usize);
@@ -164,6 +167,18 @@ impl Harness {
         let q = tab.editor.view.to_screen(chemuson_document::Point::new(x, y));
         let origin = tab.canvas.rect.expect("el lienzo se ha dibujado").min;
         pos2(origin.x + q.x as f32, origin.y + q.y as f32)
+    }
+
+    /// Pulsa el botón con ese texto, buscándolo como un lector de pantalla.
+    pub fn press_button(&mut self, name: &str) -> bool {
+        self.ctx.enable_accesskit();
+        self.frame();
+        let Some(update) = self.accessible.take() else { return false };
+        let found = update.nodes.iter().find(|(_, node)| node.label() == Some(name));
+        let Some(area) = found.and_then(|(_, node)| node.bounds()) else { return false };
+        let center = pos2((area.x0 + area.x1) as f32 / 2.0, (area.y0 + area.y1) as f32 / 2.0);
+        self.click(center / self.scale);
+        true
     }
 
     pub fn png(&self) -> Vec<u8> {

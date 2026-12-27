@@ -607,6 +607,7 @@ version = "0.1.0"
 name = "chemuson-desktop"
 version = "0.1.0"
 dependencies = [
+ "chemuson-chemistry",
  "chemuson-clipboard",
  "chemuson-document",
  "chemuson-editor",

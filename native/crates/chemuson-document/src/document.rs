@@ -351,6 +351,37 @@ impl Document {
         true
     }
 
+    /// Completa el último paso con un cambio derivado de él, como un R/S que
+    /// se recalcula al terminar de editar: se deshacen juntos.
+    pub fn amend(&mut self, change: impl FnOnce(&mut Document)) {
+        const KEY: &str = "ajuste derivado";
+        if self.is_open() {
+            return change(self);
+        }
+        let redo = std::mem::take(&mut self.redo);
+        let joins = !self.undo.is_empty() && self.is_modified();
+        let previous = match self.undo.last_mut() {
+            Some(last) if joins => last.merge_key.replace(KEY.to_owned()),
+            _ => None,
+        };
+        self.begin("Actualizar R/S y E/Z");
+        change(self);
+        self.commit_with(joins.then(|| KEY.to_owned()));
+        if let Some(last) = self.undo.last_mut().filter(|_| joins) {
+            last.merge_key = previous;
+        }
+        self.redo = redo;
+    }
+
+    /// Anota el resultado de una comprobación. No es una edición: no se puede
+    /// deshacer ni obliga a guardar.
+    pub fn set_review(&mut self, stereo: StereoState) {
+        if self.shared.stereo != stereo {
+            self.shared.stereo = stereo;
+            self.revisions.stereo += 1;
+        }
+    }
+
     /// Descarta el paso abierto y restaura el estado anterior.
     pub fn rollback(&mut self) {
         self.depth = 0;

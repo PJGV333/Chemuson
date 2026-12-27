@@ -132,6 +132,23 @@ pub static COMMANDS: &[Command] = &[
     command("export.emf", "Metaarchivo EMF…", "Vectores para Office.", "", "", Content, |a| {
         a.ask_export("emf")
     }),
+    command(
+        "export.mol",
+        "Molfile…",
+        "Estructura con coordenadas y estereoquímica.",
+        "",
+        "",
+        Structure,
+        |a| a.ask_export("mol"),
+    ),
+    command("export.sdf", "SDF…", "Un registro por molécula.", "", "", Structure, |a| a.ask_export("sdf")),
+    command("export.cml", "CML…", "Chemical Markup Language.", "", "", Structure, |a| a.ask_export("cml")),
+    command("export.smi", "SMILES…", "Una línea de texto con la estructura.", "", "", Structure, |a| {
+        a.ask_export("smi")
+    }),
+    command("export.inchi", "InChI…", "Identificador normalizado de la IUPAC.", "", "", Structure, |a| {
+        a.ask_export("inchi")
+    }),
     command("tab.close", "Cerrar pestaña", "Cierra el documento actual.", "x", "Ctrl+W", Sheet, |a| {
         a.ask_close(a.active)
     }),
@@ -164,6 +181,20 @@ pub static COMMANDS: &[Command] = &[
         "Ctrl+C",
         Content,
         |a| a.copy(false),
+    ),
+    command("copy.smi", "Copiar como SMILES", "", "", "", Structure, |a| a.copy_as("smi")),
+    command("copy.inchi", "Copiar como InChI", "", "", "", Structure, |a| a.copy_as("inchi")),
+    command("copy.inchikey", "Copiar como InChIKey", "", "", "", Structure, |a| a.copy_as("inchikey")),
+    command("copy.mol", "Copiar como Molfile", "", "", "", Structure, |a| a.copy_as("mol")),
+    command("copy.cml", "Copiar como CML", "", "", "", Structure, |a| a.copy_as("cml")),
+    command(
+        "structure.import",
+        "Insertar desde texto…",
+        "Lee SMILES, InChI, MOL o CML y dibuja la estructura.",
+        "",
+        "Ctrl+I",
+        Sheet,
+        |a| a.dialog = Some(Dialog::Import { text: String::new(), error: None }),
     ),
     command(
         "edit.paste",
@@ -447,6 +478,24 @@ pub static COMMANDS: &[Command] = &[
         Sheet,
         |a| a.show_panel(Panel::Properties),
     ),
+    command(
+        "panel.analysis",
+        "Análisis",
+        "Fórmula, masas, análisis elemental, SMILES e InChI.",
+        "flask",
+        "F6",
+        Sheet,
+        |a| a.show_panel(Panel::Analysis),
+    ),
+    command(
+        "panel.issues",
+        "Avisos",
+        "Errores de valencia y estereoquímica por decidir.",
+        "check",
+        "",
+        Sheet,
+        |a| a.show_panel(Panel::Issues),
+    ),
     command("panel.sheet", "Hoja", "Panel con los ajustes del documento.", "doc", "", Sheet, |a| {
         a.show_panel(Panel::Sheet)
     }),
@@ -496,7 +545,21 @@ pub static MENUS: &[(&str, &[Entry])] = &[
             Run("file.save"),
             Run("file.save_as"),
             Line,
-            Sub("Exportar", &[Run("export.png"), Run("export.svg"), Run("export.pdf"), Run("export.emf")]),
+            Sub(
+                "Exportar",
+                &[
+                    Run("export.png"),
+                    Run("export.svg"),
+                    Run("export.pdf"),
+                    Run("export.emf"),
+                    Line,
+                    Run("export.mol"),
+                    Run("export.sdf"),
+                    Run("export.cml"),
+                    Run("export.smi"),
+                    Run("export.inchi"),
+                ],
+            ),
             Line,
             Run("tab.close"),
             Run("app.quit"),
@@ -510,6 +573,10 @@ pub static MENUS: &[(&str, &[Entry])] = &[
             Line,
             Run("edit.cut"),
             Run("edit.copy"),
+            Sub(
+                "Copiar como",
+                &[Run("copy.smi"), Run("copy.inchi"), Run("copy.inchikey"), Run("copy.mol"), Run("copy.cml")],
+            ),
             Run("edit.paste"),
             Run("edit.duplicate"),
             Run("edit.delete"),
@@ -539,7 +606,10 @@ pub static MENUS: &[(&str, &[Entry])] = &[
             Run("view.rulers"),
             Line,
             Run("view.inspector"),
-            Sub("Paneles", &[Run("panel.properties"), Run("panel.sheet")]),
+            Sub(
+                "Paneles",
+                &[Run("panel.properties"), Run("panel.analysis"), Run("panel.issues"), Run("panel.sheet")],
+            ),
             Run("view.fullscreen"),
         ],
     ),
@@ -578,7 +648,14 @@ pub static MENUS: &[(&str, &[Entry])] = &[
     ),
     (
         "Estructura",
-        &[Run("structure.validate"), Run("structure.next_issue"), Run("structure.previous_issue")],
+        &[
+            Run("structure.import"),
+            Run("panel.analysis"),
+            Line,
+            Run("structure.validate"),
+            Run("structure.next_issue"),
+            Run("structure.previous_issue"),
+        ],
     ),
     ("Ayuda", &[Run("help.guide"), Run("app.search"), Line, Run("help.about")]),
 ];

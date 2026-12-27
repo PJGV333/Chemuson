@@ -3,6 +3,7 @@
 //! `captura ANCHOxALTO@ESCALA salida.png [orden…]`, con órdenes `oscuro`,
 //! `abrir:RUTA`, `tecla:Ctrl+A`, `clic:x,y`, `doble:x,y`, `arrastra:x,y,x,y…`
 //! (en puntos de la ventana), `hoja:x,y` (clic en el documento), `texto:…`,
+//! `inserta:SMILES`,
 //! `orden:id` y `foto:ruta.png`.
 
 use std::path::Path;
@@ -20,7 +21,11 @@ fn main() {
     let (w, h) = size.split_once('x').expect("ANCHOxALTO");
     let scale: f32 = scale.parse().expect("escala");
     let folder = std::env::temp_dir().join(format!("chemuson-captura-{}", std::process::id()));
-    let app = App::new(Folders { config: folder.join("c"), state: folder.join("s") });
+    let mut app = App::new(Folders { config: folder.join("c"), state: folder.join("s") });
+    // Los cálculos los hace el programa de verdad, compilado junto a este ejemplo.
+    let service = std::env::current_exe().expect("ejecutable").with_file_name("../chemuson-desktop");
+    app.jobs.service =
+        chemuson_chemistry::Service::new(service, vec![chemuson_chemistry::worker::ARGUMENT.to_owned()]);
     let mut h = Harness::new(app, w.parse().expect("ancho"), h.parse().expect("alto"), scale);
     for step in arguments {
         let (name, value) = step.split_once(':').unwrap_or((&step, ""));
@@ -41,11 +46,19 @@ fn main() {
             "hoja" => h.click(h.at(numbers[0].into(), numbers[1].into())),
             "arrastra" => h.drag(&numbers.chunks(2).map(|p| pos2(p[0], p[1])).collect::<Vec<_>>()),
             "orden" => h.app.run(chemuson_desktop::commands::find(value)),
+            "inserta" => {
+                let text = value.replace("\\n", "\n").into_bytes();
+                h.app.insert_structure(text, |_, error| panic!("{error}"));
+            }
             "foto" => {
                 h.settle();
                 std::fs::write(value, h.png()).expect("escribir");
             }
             other => panic!("orden desconocida: {other}"),
+        }
+        for _ in 0..3 {
+            h.frame();
+            h.app.wait_for_jobs();
         }
         h.settle();
     }

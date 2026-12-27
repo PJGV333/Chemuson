@@ -33,6 +33,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
     let p = app.palette;
     let panels = [
         (Panel::Properties, "sliders", "Propiedades"),
+        (Panel::Analysis, "flask", "Análisis"),
         (Panel::Issues, "check", "Avisos"),
         (Panel::Sheet, "doc", "Hoja"),
     ];
@@ -53,7 +54,8 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         egui::Frame::new().inner_margin(egui::Margin { left: 14, right: 14, top: 4, bottom: 16 }).show(
             ui,
             |ui| match app.prefs.panel {
-                Panel::Properties | Panel::Analysis | Panel::Templates => properties(app, ui),
+                Panel::Properties | Panel::Templates => properties(app, ui),
+                Panel::Analysis => crate::analysis::show(app, ui),
                 Panel::Issues => issues(app, ui),
                 Panel::Sheet => sheet(app, ui),
             },
@@ -61,7 +63,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
     });
 }
 
-fn title(ui: &mut Ui, app: &App, text: &str, detail: &str) {
+pub(crate) fn title(ui: &mut Ui, app: &App, text: &str, detail: &str) {
     ui.add_space(6.0);
     ui.label(egui::RichText::new(text).font(semibold(15.0)).color(app.palette.text));
     if !detail.is_empty() {
@@ -822,7 +824,6 @@ fn issues(app: &mut App, ui: &mut Ui) {
     let Some(tab) = app.tab_mut() else { return };
     let issues = tab.editor.issues();
     let selected = tab.editor.selection.atoms.clone();
-    let stereo = tab.editor.document.stereo().clone();
     if issues.is_empty() {
         title(ui, app, "Sin avisos de valencia", "Todos los átomos tienen una valencia posible.");
     } else {
@@ -855,11 +856,7 @@ fn issues(app: &mut App, ui: &mut Ui) {
     if let Some(atom) = reveal {
         app.editor(|e| e.reveal(atom));
     }
-    if stereo.needs_attention() {
-        section(ui, &p, "ESTEREOQUÍMICA");
-        let pending = stereo.pending_reviews.len() + stereo.contradictions.len();
-        ui.label(format!("{pending} {} por revisar en este documento.", plural(pending, "centro")));
-    }
+    crate::review::show(app, ui);
 }
 
 fn settings_edit(app: &mut App, key: &str, change: impl FnOnce(&mut Settings)) {

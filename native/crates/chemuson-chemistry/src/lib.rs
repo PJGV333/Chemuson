@@ -7,6 +7,7 @@
 pub mod abbreviations;
 pub mod client;
 pub mod cml;
+pub mod elemental;
 #[cfg(feature = "rdkit")]
 mod ffi;
 pub mod formats;

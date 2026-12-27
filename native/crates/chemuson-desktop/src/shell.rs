@@ -45,7 +45,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         .resizable(false)
         .frame(bar(p.bar, Margin::symmetric(10, 2)))
         .show(ui, |ui| status(app, ui));
-    let compact = ui.available_height() < 646.0;
+    let compact = ui.available_height() < 604.0;
     Side::left("herramientas")
         .exact_size(if compact { 78.0 } else { 44.0 })
         .resizable(false)
@@ -334,7 +334,10 @@ fn tabs(app: &mut App, ui: &mut Ui) {
                         activate = Some(i);
                     }
                 }
-                command_button(app, ui, "file.new");
+                let button = IconButton { keys: "Ctrl+N", ..IconButton::new("plus", "Documento nuevo") };
+                if button.show(ui, &p).clicked() {
+                    app.new_tab();
+                }
             });
         });
     if let Some(i) = activate {
@@ -348,9 +351,11 @@ fn tabs(app: &mut App, ui: &mut Ui) {
 fn status(app: &mut App, ui: &mut Ui) {
     let p = app.palette;
     ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+        ui.set_min_height(24.0);
         ui.style_mut().override_font_id = Some(egui::FontId::proportional(12.0));
         let Some(tab) = app.tabs.get_mut(app.active) else { return };
         let issues = tab.editor.issues().len();
+        let review = tab.editor.document.stereo().needs_attention();
         let selection = &tab.editor.selection;
         let text = if selection.is_empty() {
             let graph = tab.editor.document.graph();
@@ -383,6 +388,21 @@ fn status(app: &mut App, ui: &mut Ui) {
             let button = egui::Button::new(egui::RichText::new(label).color(p.danger)).frame(false);
             if ui.add(button).on_hover_text("Ver los avisos de valencia").clicked() {
                 app.show_panel(Panel::Issues);
+            }
+        }
+        if review {
+            ui.add_space(8.0);
+            let button =
+                egui::Button::new(egui::RichText::new("R/S por decidir").color(p.danger)).frame(false);
+            if ui.add(button).on_hover_text("Ver la estereoquímica pendiente").clicked() {
+                app.show_panel(Panel::Issues);
+            }
+        }
+        if let Some(job) = app.jobs.running.iter().find(|job| job.is_visible()) {
+            ui.add_space(8.0);
+            ui.label(egui::RichText::new(format!("{}…", job.name)).color(p.soft));
+            if ui.link("Cancelar").clicked() {
+                job.cancel.cancel();
             }
         }
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {

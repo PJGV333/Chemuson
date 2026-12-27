@@ -224,7 +224,11 @@ pub fn logo(ctx: &Context, points: f32) -> Option<TextureHandle> {
                 count += 1;
             }
         }
-        let [r, g, b, a] = sum.map(|s| (s / count.max(1)) as u8);
+        // El original es un círculo sobre blanco: fuera de él, transparente.
+        let half = size as f32 / 2.0;
+        let far = ((i as u32 % size) as f32 + 0.5 - half).hypot((i as u32 / size) as f32 + 0.5 - half);
+        let inside = (half - far).clamp(0.0, 1.0);
+        let [r, g, b, a] = sum.map(|s| ((s / count.max(1)) as f32 * inside).round() as u8);
         *to = tiny_skia::PremultipliedColorU8::from_rgba(r, g, b, a)?;
     }
     let image = ColorImage::from_rgba_premultiplied([size as usize; 2], target.data());

@@ -16,12 +16,25 @@ use crate::widgets::{key_cap, primary, row, secondary, section, segmented};
 use crate::{icons, widgets};
 
 pub enum Dialog {
-    Unsaved { then: AfterSave },
+    Unsaved {
+        then: AfterSave,
+    },
     Recovery(Vec<Recovery>),
     Preferences,
     PeriodicTable,
-    BondLength { bond: BondId, length: f64 },
-    Scale { percent: f64, styles: bool },
+    /// Texto con una estructura en SMILES, InChI, MOL o CML.
+    Import {
+        text: String,
+        error: Option<String>,
+    },
+    BondLength {
+        bond: BondId,
+        length: f64,
+    },
+    Scale {
+        percent: f64,
+        styles: bool,
+    },
     Guide,
     About,
 }
@@ -43,7 +56,7 @@ pub fn show(app: &mut App, ctx: &Context) {
     let p = app.palette;
     let width: f32 = match &dialog {
         Dialog::PeriodicTable => 700.0,
-        Dialog::Guide | Dialog::Preferences => 560.0,
+        Dialog::Guide | Dialog::Preferences | Dialog::Import { .. } => 560.0,
         _ => 420.0,
     };
     let mut open = true;
@@ -57,6 +70,7 @@ pub fn show(app: &mut App, ctx: &Context) {
                 Dialog::Recovery(copies) => recovery(app, ui, copies),
                 Dialog::Preferences => preferences(app, ui),
                 Dialog::PeriodicTable => periodic_table(app, ui),
+                Dialog::Import { text, error } => import(app, ui, text, error),
                 Dialog::BondLength { bond, length } => bond_length(app, ui, *bond, length),
                 Dialog::Scale { percent, styles } => scale(app, ui, percent, styles),
                 Dialog::Guide => guide(app, ui, &p),
@@ -310,6 +324,42 @@ fn periodic_table(app: &mut App, ui: &mut Ui) -> bool {
         return false;
     }
     buttons(ui, |ui| !secondary(ui, "Cerrar").clicked())
+}
+
+fn import(app: &mut App, ui: &mut Ui, text: &mut String, error: &mut Option<String>) -> bool {
+    let p = app.palette;
+    heading(ui, &p, "Insertar desde texto");
+    ui.label(
+        egui::RichText::new("SMILES, InChI, MOL o CML. Con varios SMILES, uno por línea.").color(p.soft),
+    );
+    ui.add_space(6.0);
+    let field = egui::TextEdit::multiline(text)
+        .desired_rows(6)
+        .desired_width(f32::INFINITY)
+        .font(egui::TextStyle::Monospace)
+        .hint_text("CC(=O)Oc1ccccc1C(=O)O");
+    let height = (ui.ctx().content_rect().height() - 260.0).clamp(120.0, 260.0);
+    let field = egui::ScrollArea::vertical().max_height(height).show(ui, |ui| ui.add(field)).inner;
+    if ui.memory(|m| m.focused().is_none()) {
+        field.request_focus();
+    }
+    if let Some(error) = error {
+        ui.add_space(4.0);
+        ui.colored_label(p.danger, &**error);
+    }
+    buttons(ui, |ui| {
+        let ready = !text.trim().is_empty();
+        let send = ui.input(|i| i.modifiers.command && i.key_pressed(Key::Enter));
+        let button = ui.add_enabled_ui(ready, |ui| primary(ui, &p, "Insertar")).inner;
+        if ready && (button.on_hover_text("Ctrl+Intro").clicked() || send) {
+            let text = std::mem::take(text);
+            app.insert_structure(text.clone().into_bytes(), move |app, error| {
+                app.dialog = Some(Dialog::Import { text, error: Some(error) });
+            });
+            return false;
+        }
+        !secondary(ui, "Cancelar").clicked()
+    })
 }
 
 fn bond_length(app: &mut App, ui: &mut Ui, bond: BondId, length: &mut f64) -> bool {

@@ -5,6 +5,10 @@ use std::path::PathBuf;
 use chemuson_desktop::{app::App, files::Folders, runner, VERSION};
 
 fn main() {
+    // El mismo ejecutable atiende los cálculos químicos en un proceso aparte.
+    if std::env::args_os().nth(1).is_some_and(|a| a == chemuson_chemistry::worker::ARGUMENT) {
+        return chemuson_chemistry::worker::serve();
+    }
     let mut paths = Vec::new();
     for argument in std::env::args_os().skip(1) {
         match argument.to_str() {

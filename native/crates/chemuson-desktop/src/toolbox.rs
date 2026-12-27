@@ -138,9 +138,8 @@ pub fn rail(app: &mut App, ui: &mut Ui) {
         &[(Tool::Erase, "eraser", "Borrar", "Clic o arrastra sobre lo que quieras borrar.", "X")],
     ];
     let current = app.tool();
-    let height: f32 = tools.iter().map(|g| g.len() as f32 * 34.0 + 9.0).sum();
     // En pantallas bajas la barra pasa a dos columnas.
-    let columns = if ui.available_height() < height + 6.0 { 2 } else { 1 };
+    let columns = if ui.available_width() > 60.0 { 2 } else { 1 };
     let mut chosen = None;
     ui.spacing_mut().item_spacing = Vec2::new(2.0, 2.0);
     for (i, group) in tools.iter().enumerate() {

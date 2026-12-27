@@ -21,6 +21,7 @@ pub struct Tab {
     pub path: Option<PathBuf>,
     pub name: String,
     pub canvas: Canvas,
+    pub sync: crate::review::Sync,
     /// Se encaja en cuanto se conoce el tamaño de la ventana.
     fit: bool,
     /// Revisión guardada en la copia de recuperación.
@@ -53,6 +54,8 @@ pub struct App {
     pub options: DrawOptions,
     pub last: LastTools,
     pub board: crate::clipboard::Board,
+    pub jobs: crate::jobs::Jobs,
+    pub analysis: crate::analysis::Analysis,
     pub dialog: Option<Dialog>,
     pub search: Option<crate::shell::Search>,
     pub toast: Option<Toast>,
@@ -96,6 +99,8 @@ impl App {
             options,
             last: LastTools::default(),
             board: Default::default(),
+            jobs: Default::default(),
+            analysis: Default::default(),
             dialog: None,
             search: None,
             toast: None,
@@ -138,8 +143,10 @@ impl App {
         self.receive_paths();
         self.receive_files(&ctx);
         self.receive_clipboard();
+        self.receive_jobs();
         crate::shell::show(self, ui);
         self.handle_requests();
+        self.follow_drawing();
         self.autosave(&ctx);
         self.update_title();
     }
@@ -203,7 +210,16 @@ impl App {
         }
         let id = self.next_tab;
         self.next_tab += 1;
-        self.tabs.push(Tab { id, editor, path, name, canvas: Canvas::default(), fit: true, recovered: None });
+        self.tabs.push(Tab {
+            id,
+            editor,
+            path,
+            name,
+            canvas: Canvas::default(),
+            sync: Default::default(),
+            fit: true,
+            recovered: None,
+        });
         self.active = self.tabs.len() - 1;
         let last = self.tabs.len() - 1;
         &mut self.tabs[last]
@@ -240,6 +256,9 @@ impl App {
             self.activate(i);
             return;
         }
+        if crate::chemistry::is_chemical(&path) {
+            return self.open_chemical(path);
+        }
         match chemuson_document::load_file(&path) {
             Ok(document) => {
                 let name = file_name(&path);
@@ -255,7 +274,7 @@ impl App {
     }
 
     /// Un documento vacío sin tocar deja su sitio al que se abre.
-    fn replace_blank(&mut self) {
+    pub(crate) fn replace_blank(&mut self) {
         if let [only] = &self.tabs[..] {
             if only.path.is_none() && !only.is_modified() && only.editor.document.is_empty() {
                 self.tabs.clear();
@@ -270,6 +289,7 @@ impl App {
 
     pub fn save_then(&mut self, choose: bool, then: AfterSave) {
         self.editor(|e| e.finish());
+        self.settle_stereo(self.active);
         let Some(tab) = self.tab() else { return };
         match tab.path.clone().filter(|p| !choose && p.extension().is_some_and(|e| e == "cmsn")) {
             Some(path) => _ = self.write(tab.id, &path, then),
@@ -443,8 +463,13 @@ impl App {
     }
 
     pub fn ask_open(&mut self) {
-        let filters: Vec<files::Filter> =
-            vec![("Documentos de ChemUSON", &["cmsn", "json"]), ("Todos los archivos", &["*"])];
+        let filters: Vec<files::Filter> = vec![
+            (
+                "Documentos y estructuras",
+                &["cmsn", "json", "mol", "sdf", "sd", "smi", "smiles", "cml", "cdx", "cdxml", "inchi"],
+            ),
+            ("Todos los archivos", &["*"]),
+        ];
         self.choose(Purpose::Open, "Abrir", filters, None);
     }
 
@@ -456,6 +481,11 @@ impl App {
             "png" => ("Imagen PNG", &["png"]),
             "svg" => ("Dibujo SVG", &["svg"]),
             "pdf" => ("Documento PDF", &["pdf"]),
+            "mol" => ("Molfile", &["mol"]),
+            "sdf" => ("Estructuras SDF", &["sdf"]),
+            "cml" => ("Chemical Markup Language", &["cml"]),
+            "smi" => ("SMILES", &["smi"]),
+            "inchi" => ("InChI", &["inchi"]),
             _ => ("Metaarchivo EMF", &["emf"]),
         };
         self.choose(Purpose::Export { tab: id, format }, "Exportar", vec![filter], Some(name));
@@ -489,7 +519,13 @@ impl App {
     }
 
     /// Exporta la selección o, si no hay, todo lo dibujado.
-    pub fn export(&mut self, id: u64, format: &str, path: &Path) {
+    pub fn export(&mut self, id: u64, format: &'static str, path: &Path) {
+        if matches!(format, "mol" | "sdf" | "cml" | "smi" | "inchi") {
+            if let Some(index) = self.tabs.iter().position(|t| t.id == id) {
+                self.export_chemical(index, format, path.to_path_buf());
+            }
+            return;
+        }
         let dpi = self.prefs.image_dpi;
         let clear = self.prefs.transparent_images;
         let Some(tab) = self.tabs.iter_mut().find(|t| t.id == id) else { return };

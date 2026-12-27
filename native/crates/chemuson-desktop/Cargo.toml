@@ -16,6 +16,7 @@ name = "chemuson_desktop"
 path = "src/lib.rs"
 
 [dependencies]
+chemuson-chemistry = { path = "../chemuson-chemistry", default-features = false }
 chemuson-clipboard = { path = "../chemuson-clipboard" }
 chemuson-document = { path = "../chemuson-document" }
 chemuson-editor = { path = "../chemuson-editor" }
@@ -28,6 +29,12 @@ winit = { version = "0.30.13", default-features = false, features = ["rwh_06", "
 softbuffer = "0.4.8"
 resvg = { version = "0.50", default-features = false, features = ["raster-images"] }
 rfd = { version = "0.15", default-features = false, features = ["xdg-portal", "async-std"] }
+
+[features]
+default = ["rdkit"]
+# Sin ella compila, pero ningún cálculo químico funciona: sólo para comprobar
+# otras plataformas.
+rdkit = ["chemuson-chemistry/rdkit"]
 
 [lints]
 workspace = true

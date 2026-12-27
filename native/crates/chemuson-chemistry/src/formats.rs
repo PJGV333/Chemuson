@@ -9,7 +9,9 @@ use chemuson_document::{Atom, Bond, MolGraph};
 use serde_json::{json, Value};
 
 use crate::client::{Cancel, Service};
-use crate::prepare::{for_line_notation, has_repeated_bonds, payload, scale_to, scaled_for_mol};
+use crate::prepare::{
+    bond_lengths, for_line_notation, has_repeated_bonds, payload, scale_to, scaled, scaled_for_mol,
+};
 use crate::stereo::{has_annotations, losses, Losses, LIMIT};
 use crate::{abbreviations, cml, molfile};
 
@@ -166,13 +168,26 @@ fn apply_metadata(graph: &mut MolGraph, metadata: &Value) {
 }
 
 pub fn from_smiles(service: &Service, smiles: &str) -> Result<MolGraph> {
-    let answer = ask(service, &json!({"mode": "to_molblock", "value": smiles.trim(), "format": "smiles"}))?;
+    depict(service, smiles, "smiles")
+}
+
+pub fn from_inchi(service: &Service, inchi: &str) -> Result<MolGraph> {
+    depict(service, inchi, "inchi")
+}
+
+fn depict(service: &Service, text: &str, format: &str) -> Result<MolGraph> {
+    let answer = ask(service, &json!({"mode": "to_molblock", "value": text.trim(), "format": format}))?;
     let mut graph = molfile::read(&text_of(&answer, "molblock")?)?;
     apply_metadata(&mut graph, &answer["metadata"]);
     Ok(scale_to(&graph, BOND_LENGTH))
 }
 
 pub fn from_mol(service: &Service, text: &str) -> Result<MolGraph> {
+    Ok(scale_to(&unscaled_from_mol(service, text)?, BOND_LENGTH))
+}
+
+/// En las coordenadas del archivo.
+fn unscaled_from_mol(service: &Service, text: &str) -> Result<MolGraph> {
     let text = molfile::normalize_header(text);
     let graph = match molfile::read(&text) {
         Ok(graph) => graph,
@@ -183,7 +198,7 @@ pub fn from_mol(service: &Service, text: &str) -> Result<MolGraph> {
                 ask(service, &request).map_err(|reason| if error == "V3000" { reason } else { error })?;
             let mut graph = molfile::read(&text_of(&answer, "molblock")?)?;
             apply_metadata(&mut graph, &answer["metadata"]);
-            return Ok(scale_to(&graph, BOND_LENGTH));
+            return Ok(graph);
         }
     };
     let mut graph = graph;
@@ -195,7 +210,7 @@ pub fn from_mol(service: &Service, text: &str) -> Result<MolGraph> {
             .map_err(|fault| format!("No se pudo comprobar la estereoquímica del MOL. {fault}"))?;
         apply_metadata(&mut graph, &answer["stereo_metadata"]);
     }
-    Ok(scale_to(&graph, BOND_LENGTH))
+    Ok(graph)
 }
 
 /// Estructuras de un archivo ChemDraw, en las posiciones del original.
@@ -211,10 +226,20 @@ pub fn from_chemdraw(service: &Service, data: &[u8]) -> Result<Vec<MolGraph>> {
         .request_with(&request, Duration::from_secs(30), &Cancel::new(), |_| {})
         .map_err(|fault| fault.to_string())?;
     let blocks = answer["molblocks"].as_array().cloned().unwrap_or_default();
-    let graphs: Vec<MolGraph> =
-        blocks.iter().filter_map(Value::as_str).filter_map(|block| from_mol(service, block).ok()).collect();
+    let mut graphs: Vec<MolGraph> = blocks
+        .iter()
+        .filter_map(Value::as_str)
+        .filter_map(|block| unscaled_from_mol(service, block).ok())
+        .collect();
     if graphs.is_empty() {
         return Err("El archivo de ChemDraw no contiene estructuras que se puedan leer.".into());
+    }
+    // Una sola escala para todas: así conservan sus posiciones relativas.
+    let lengths: Vec<f64> = graphs.iter().flat_map(bond_lengths).collect();
+    let mean = lengths.iter().sum::<f64>() / lengths.len().max(1) as f64;
+    if mean > 0.0 {
+        let factor = BOND_LENGTH / mean;
+        graphs.iter_mut().for_each(|graph| *graph = scaled(graph, factor));
     }
     Ok(graphs)
 }
