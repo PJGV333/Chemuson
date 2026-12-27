@@ -60,7 +60,7 @@ class CanvasBondGeometryMixin:
         bonds = [
             bond
             for bond in self.model.bonds.values()
-            if bond_affects_valence(bond) and atom_id in (bond.a1_id, bond.a2_id)
+            if (bond.a1_id == atom_id or bond.a2_id == atom_id) and bond_affects_valence(bond)
         ]
         if int(getattr(atom, "formal_charge", 0) or 0) != 0:
             return "other"
@@ -143,9 +143,9 @@ class CanvasBondGeometryMixin:
         affected: list[int] = []
         for endpoint_id in (endpoint_a_id, endpoint_b_id):
             for other_bond in self.model.bonds.values():
-                if not bond_affects_valence(other_bond):
+                if endpoint_id != other_bond.a1_id and endpoint_id != other_bond.a2_id:
                     continue
-                if endpoint_id not in (other_bond.a1_id, other_bond.a2_id):
+                if not bond_affects_valence(other_bond):
                     continue
                 other_id = (
                     other_bond.a2_id
@@ -161,9 +161,9 @@ class CanvasBondGeometryMixin:
         has_triple = bond_order >= 3
         has_double = bond_order == 2 or is_aromatic
         for bond in self.model.bonds.values():
-            if not bond_is_structural(bond):
-                continue
             if bond.a1_id != anchor_id and bond.a2_id != anchor_id:
+                continue
+            if not bond_is_structural(bond):
                 continue
             if bond.order >= 3:
                 has_triple = True

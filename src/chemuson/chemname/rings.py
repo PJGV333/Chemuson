@@ -34,6 +34,9 @@ def find_rings_simple(view: MolView) -> List[frozenset[int]]:
             if a < b:
                 edges.add((a, b))
 
+    # Un puente no pertenece a ningún anillo: buscarlo recorrería toda la molécula.
+    edges -= _bridges(adjacency)
+
     rings: Dict[frozenset[int], List[int]] = {}
     for a, b in edges:
         # Buscamos el camino más corto ignorando la arista (a, b). Ese camino
@@ -429,6 +432,36 @@ def _ring_aromatic_basic(view: MolView, ring_nodes: Iterable[int]) -> bool:
 def _hetero_has_h(view: MolView, atom_id: int) -> bool:
     """Indica si un heteroátomo posee H implícitos o explícitos."""
     return implicit_h_count(view, atom_id) + view.explicit_h(atom_id) > 0
+
+
+def _bridges(adjacency: Dict[int, List[int]]) -> Set[Tuple[int, int]]:
+    """Aristas `(menor, mayor)` cuya eliminación separa la molécula."""
+    bridges: Set[Tuple[int, int]] = set()
+    order: Dict[int, int] = {}
+    low: Dict[int, int] = {}
+    for root in adjacency:
+        if root in order:
+            continue
+        order[root] = low[root] = len(order)
+        stack = [(root, None, iter(adjacency[root]))]
+        while stack:
+            node, parent, neighbors = stack[-1]
+            for nbr in neighbors:
+                if nbr == parent:
+                    continue
+                if nbr in order:
+                    low[node] = min(low[node], order[nbr])
+                elif nbr in adjacency:
+                    order[nbr] = low[nbr] = len(order)
+                    stack.append((nbr, node, iter(adjacency[nbr])))
+                    break
+            else:
+                stack.pop()
+                if parent is not None:
+                    low[parent] = min(low[parent], low[node])
+                    if low[node] > order[parent]:
+                        bridges.add((min(node, parent), max(node, parent)))
+    return bridges
 
 
 def _shortest_path_excluding_edge(

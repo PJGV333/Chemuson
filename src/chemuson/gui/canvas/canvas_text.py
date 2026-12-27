@@ -1564,24 +1564,23 @@ class CanvasTextMixin:
         """Return whether an atom label borders or branches from a multiple bond."""
         adjacent_atoms: set[int] = set()
         for bond in self.model.bonds.values():
-            if not bond_is_structural(bond):
-                continue
             if bond.a1_id == atom_id:
-                adjacent_atoms.add(bond.a2_id)
+                other_id = bond.a2_id
             elif bond.a2_id == atom_id:
-                adjacent_atoms.add(bond.a1_id)
+                other_id = bond.a1_id
             else:
                 continue
+            if not bond_is_structural(bond):
+                continue
+            adjacent_atoms.add(other_id)
             effective_order = bond.display_order if bond.display_order is not None else bond.order
             if effective_order >= 2:
                 return True
         for bond in self.model.bonds.values():
-            if not bond_is_structural(bond):
+            if bond.a1_id not in adjacent_atoms and bond.a2_id not in adjacent_atoms:
                 continue
             effective_order = bond.display_order if bond.display_order is not None else bond.order
-            if effective_order >= 2 and (
-                bond.a1_id in adjacent_atoms or bond.a2_id in adjacent_atoms
-            ):
+            if effective_order >= 2 and bond_is_structural(bond):
                 return True
         return False
 

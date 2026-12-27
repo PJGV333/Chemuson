@@ -48,6 +48,11 @@ VALENCE_NEUTRAL_BOND_STYLES = frozenset({BondStyle.COORDINATION, BondStyle.INTER
 NON_STRUCTURAL_BOND_STYLES = frozenset({BondStyle.INTERACTION})
 
 
+_PLAIN = BondStyle.PLAIN
+_COORDINATION = BondStyle.COORDINATION
+_INTERACTION = BondStyle.INTERACTION
+
+
 def normalize_bond_style(style: BondStyle | str | None) -> BondStyle:
     """Normaliza estilos de enlace con fallback seguro a `PLAIN`."""
     if isinstance(style, BondStyle):
@@ -70,12 +75,18 @@ def bond_style_is_structural(style: BondStyle | str | None) -> bool:
 
 def bond_affects_valence(bond: object) -> bool:
     """Indica si un enlace concreto debe aportar a la valencia."""
-    return bond_style_affects_valence(getattr(bond, "style", BondStyle.PLAIN))
+    style = getattr(bond, "style", _PLAIN)
+    if style.__class__ is BondStyle:  # Caso habitual, sin calcular el hash del Enum.
+        return style is not _COORDINATION and style is not _INTERACTION
+    return bond_style_affects_valence(style)
 
 
 def bond_is_structural(bond: object) -> bool:
     """Indica si un enlace concreto forma parte de la estructura química."""
-    return bond_style_is_structural(getattr(bond, "style", BondStyle.PLAIN))
+    style = getattr(bond, "style", _PLAIN)
+    if style.__class__ is BondStyle:
+        return style is not _INTERACTION
+    return bond_style_is_structural(style)
 
 
 def normalize_opacity(value: object, default: float = 1.0) -> float:
@@ -891,8 +902,8 @@ class MolGraph:
         return sum(
             1
             for bond in self.bonds.values()
-            if bond_is_structural(bond)
-            and (bond.a1_id == atom_id or bond.a2_id == atom_id)
+            if (bond.a1_id == atom_id or bond.a2_id == atom_id)
+            and bond_is_structural(bond)
         )
 
     def is_hidden_carbon_placeholder(self, atom_id: int) -> bool:
@@ -1176,13 +1187,13 @@ class MolGraph:
             return 0
         count = self.assigned_hydrogen_count(atom_id)
         for bond in self.bonds.values():
-            if not bond_affects_valence(bond):
-                continue
             if bond.a1_id == atom_id:
                 other_id = bond.a2_id
             elif bond.a2_id == atom_id:
                 other_id = bond.a1_id
             else:
+                continue
+            if not bond_affects_valence(bond):
                 continue
             other = self.atoms.get(other_id)
             if other is not None and other.element == "H":
@@ -1193,7 +1204,7 @@ class MolGraph:
         """Devuelve vecinos conectados por enlaces aromáticos no coordinativos."""
         neighbors: List[int] = []
         for bond in self.bonds.values():
-            if not bond_affects_valence(bond) or not bond.is_aromatic:
+            if not bond.is_aromatic or not bond_affects_valence(bond):
                 continue
             if bond.a1_id == atom_id:
                 neighbors.append(bond.a2_id)
@@ -1244,9 +1255,9 @@ class MolGraph:
 
         valence_degree = 0
         for bond in self.bonds.values():
-            if not bond_affects_valence(bond):
-                continue
-            if bond.a1_id == atom_id or bond.a2_id == atom_id:
+            if (
+                bond.a1_id == atom_id or bond.a2_id == atom_id
+            ) and bond_affects_valence(bond):
                 valence_degree += 1
         if valence_degree != 2:
             return False
