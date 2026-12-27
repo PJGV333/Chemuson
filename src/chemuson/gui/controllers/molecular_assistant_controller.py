@@ -13,6 +13,7 @@ from PyQt6.QtCore import QObject, QThread, pyqtSignal, pyqtSlot
 from chemuson.chemio.rdkit_io import molgraph_to_smiles_isolated_or_error
 from chemuson.chemio.rdkit_safe import smiles_to_molgraph_isolated
 from chemuson.core.model import MolGraph
+from chemuson.gui.worker_threads import retain_until_stopped
 from chemuson.name2structure import (
     MolecularIdentityStatus,
     MolecularIdentityVerification,
@@ -542,6 +543,7 @@ class MolecularAssistantController(QObject):
             allow_external_reference,
         )
         worker.moveToThread(thread)
+        retain_until_stopped(thread, self)
         thread.started.connect(worker.run)
         worker.finished.connect(self._record_worker_finished)
         worker.finished.connect(thread.quit)
@@ -558,8 +560,8 @@ class MolecularAssistantController(QObject):
         return tuple(sorted(self._jobs))
 
     def has_active_jobs(self) -> bool:
-        """Whether any owned QThread is still running."""
-        return any(thread.isRunning() for thread, _worker in self._jobs.values())
+        """Whether any owned QThread has not fully stopped."""
+        return bool(self._jobs)
 
     @property
     def shutdown_complete(self) -> bool:

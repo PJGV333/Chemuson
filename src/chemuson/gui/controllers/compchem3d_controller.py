@@ -15,6 +15,7 @@ from chemuson.geometry3d import (
     OptimizationSettings,
     conformer_3d_for_graph,
 )
+from chemuson.gui.worker_threads import retain_until_stopped
 
 
 @dataclass(frozen=True)
@@ -178,6 +179,7 @@ class CompChem3DController(QObject):
         thread = QThread(self)
         worker = CompChem3DWorker(job_id, graph, spec, coordset)
         worker.moveToThread(thread)
+        retain_until_stopped(thread, self)
         thread.started.connect(worker.run)
         worker.frame_ready.connect(self._relay_frame_ready)
         worker.progress_ready.connect(self._relay_progress_ready)
@@ -197,8 +199,8 @@ class CompChem3DController(QObject):
         return tuple(sorted(self._jobs))
 
     def has_active_jobs(self) -> bool:
-        """Whether an owned CompChem QThread is still running."""
-        return any(thread.isRunning() for thread, _worker in self._jobs.values())
+        """Whether an owned CompChem QThread has not fully stopped."""
+        return bool(self._jobs)
 
     @property
     def shutdown_complete(self) -> bool:

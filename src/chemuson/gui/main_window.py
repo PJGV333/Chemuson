@@ -93,6 +93,7 @@ from chemuson.gui.clean2d_geometry import (
     rescale_coords_to_bond_length,
 )
 from chemuson.gui.shell import assemble_application_shell
+from chemuson.gui.worker_threads import ownerless_threads
 from chemuson.platform.settings import (
     AIProviderPreferences,
     MolecularAssistantPreferences,
@@ -3438,8 +3439,12 @@ class ChemusonWindow(QMainWindow):
 
     def _track_running_shutdown_threads(self) -> bool:
         """Retain and observe every running QThread below this window."""
-        for thread in self.findChildren(QThread):
-            if not thread.isRunning() or thread in self._shutdown_threads:
+        for thread in (*self.findChildren(QThread), *ownerless_threads()):
+            if thread in self._shutdown_threads:
+                continue
+            if not thread.isRunning():
+                # Puede haber emitido ``finished`` y seguir destruyendo su worker.
+                thread.wait()
                 continue
             self._shutdown_threads.add(thread)
             thread.finished.connect(self._on_async_shutdown_thread_finished)

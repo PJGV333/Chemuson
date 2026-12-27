@@ -70,6 +70,7 @@ from chemuson.gui.items import (
 from chemuson.gui.orbitals import DEFAULT_ORBITAL_KIND, orbital_canvas_extent
 from chemuson.gui.plate_items import GelElectrophoresisItem, PlateItem, TLCPlateItem
 from chemuson.gui.templates import build_chair_template, build_haworth_template
+from chemuson.gui.worker_threads import retain_until_stopped
 
 from .canvas_chem_data import (
     ANALYSIS_DIST_KEEP,
@@ -3611,6 +3612,7 @@ class CanvasStructureMixin:
             "bbox": QRectF(bbox) if bbox is not None else None,
             "scene_pos": QPointF(scene_pos),
         }
+        retain_until_stopped(thread, self)
         thread.started.connect(worker.run)
         worker.finished.connect(self._on_analysis_job_finished)
         worker.finished.connect(thread.quit)

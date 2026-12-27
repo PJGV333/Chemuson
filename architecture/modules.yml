@@ -618,6 +618,7 @@ modules:
   - src/chemuson/gui/stereo_review_dialog.py
   - src/chemuson/gui/ez_review_dialog.py
   - src/chemuson/gui/stereo_export.py
+  - src/chemuson/gui/worker_threads.py
   - src/chemuson/gui/elemental_analysis_dialog.py
   - src/chemuson/gui/energy_diagrams.py
   - src/chemuson/gui/geom.py
@@ -736,6 +737,7 @@ modules:
   - tests/test_ui_app_bar_tabs.py
   - tests/test_ui_tool_rail.py
   - tests/test_command_palette.py
+  - tests/test_worker_thread_lifetime.py
   - tests/test_molecular_assistant_ui.py
   title: Orquestación de interfaz PyQt6
 - circular_dependencies: []
