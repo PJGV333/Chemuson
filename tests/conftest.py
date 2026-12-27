@@ -11,6 +11,7 @@ import pytest
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 try:
+    from PyQt6.QtCore import QEvent
     from PyQt6.QtWidgets import QApplication
 except Exception:  # pragma: no cover - jobs sin Qt (p. ej. windows-smoke)
     QApplication = None
@@ -38,6 +39,8 @@ def _cleanup_qt_widgets(_session_qapp):
         widget.close()
         widget.deleteLater()
     QApplication.processEvents()
+    # Fuera de un bucle de eventos, ``processEvents`` no ejecuta ``deleteLater``.
+    QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
     gc.collect()
     QApplication.processEvents()
 
