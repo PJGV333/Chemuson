@@ -124,9 +124,9 @@
 - [x] 4d: avisos en todas las salidas químicas, limitados a lo transferido.
 - [x] 4e: molécula sin comprobar, reintento, deshacer/rehacer y reapertura.
 - [x] Matriz de conservación, rendimiento, suites y manifiesto CI (3.300 IDs, +176/−0).
-- [ ] Línea ondulada única en dobles enlaces sin especificar (campaña de cuñas).
+- [x] Doble enlace sin especificar: se resolvió con el aspa de 4h, sin línea ondulada.
 - [ ] Escritorio real, paquete frozen y lectura desde otros programas.
-- [ ] Bloqueo intermitente al destruir el `QThread` del asistente (ver `validation.md`).
+- [x] Bloqueo al destruir el `QThread` del asistente: resuelto en `prepare-rust-migration-baseline`.
 
 ## Ronda 4 — secciones 4f a 4i
 - [x] 4f: dos capas, signo de `atomParity` según la norma, archivos antiguos y ajenos.
@@ -137,4 +137,4 @@
 - [x] Matriz con CML, tres versiones de RDKit y manifiesto CI.
 - [ ] Escritorio real, lector de pantalla y paquete frozen.
 - [ ] E/Z con extremos de Si, Ge, B o S.
-- [ ] Bloqueo intermitente al destruir el `QThread` del asistente.
+- [x] Bloqueo al destruir el `QThread` del asistente: resuelto en `prepare-rust-migration-baseline`.
