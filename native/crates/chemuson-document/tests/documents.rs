@@ -1,0 +1,341 @@
+//! Documentos históricos, historial transaccional y copia entre documentos.
+
+use std::path::PathBuf;
+
+use chemuson_document::annotation::*;
+use chemuson_document::persistence::{from_slice, from_value, to_string, to_value};
+use chemuson_document::richtext::{RichText, Script, TextStyle};
+use chemuson_document::*;
+use serde_json::{json, Value};
+
+fn fixtures() -> Vec<PathBuf> {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../tests/fixtures");
+    let mut files: Vec<PathBuf> = std::fs::read_dir(root)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| path.extension().is_some_and(|e| e == "cmsn"))
+        .collect();
+    files.sort();
+    assert!(files.len() >= 10);
+    files
+}
+
+/// Todo lo que había en `old` sigue igual en `new`, salvo las excepciones.
+fn assert_preserved(path: &str, old: &Value, new: &Value) {
+    match (old, new) {
+        (Value::Object(a), Value::Object(b)) => {
+            for (key, value) in a {
+                let found = b.get(key).unwrap_or(&Value::Null);
+                assert_preserved(&format!("{path}/{key}"), value, found);
+            }
+        }
+        (Value::Array(a), Value::Array(b)) => {
+            assert_eq!(a.len(), b.len(), "{path}");
+            for (i, (x, y)) in a.iter().zip(b).enumerate() {
+                assert_preserved(&format!("{path}/{i}"), x, y);
+            }
+        }
+        (Value::Number(a), Value::Number(b)) => assert_eq!(a.as_f64(), b.as_f64(), "{path}"),
+        _ => assert_eq!(old, new, "{path}"),
+    }
+}
+
+#[test]
+fn historic_documents_survive_a_round_trip() {
+    for path in fixtures() {
+        let original: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        let document = load_file(&path).unwrap();
+        assert!(!document.is_modified());
+        let saved = to_value(&document);
+        assert_preserved(path.file_name().unwrap().to_str().unwrap(), &original, &saved);
+        let again = from_slice(to_string(&document).as_bytes()).unwrap();
+        assert_eq!(to_value(&again), saved, "{path:?}");
+    }
+}
+
+fn sample() -> Value {
+    json!({
+        "application": "Chemuson", "version": "0.1.0", "futuro": {"clave": [1, 2]},
+        "model": {"atoms": [
+            {"id": 1, "element": "C", "x": 0.0, "y": 0.0, "campo_nuevo": "sí"},
+            {"id": 2, "element": "O", "x": 40, "y": 0, "charge": 0, "formal_charge": -1, "isotope": 18},
+            {"id": 7, "element": "NH2", "x": 0, "y": 40}],
+          "bonds": [{"id": 3, "a1_id": 1, "a2_id": 2, "type": "wedge", "stereo": "up"},
+                    {"id": 4, "a1_id": 1, "a2_id": 7, "order": 1}],
+          "_next_atom_id": 12, "_next_bond_id": 9},
+        "canvas": {"settings": {"bond_length": 30.0, "ajuste_futuro": true},
+          "annotations": {
+            "arrows": [{"kind": "forward", "start": {"x": 1, "y": 2}, "end": {"x": 30, "y": 2}, "opacity": 0.5, "raro": 3}],
+            "text_items": [{"text": "H2O", "x": 5, "y": 6, "font": "Arial,12,-1,5,700,1,0,0,0,0,0,0,0,0,0,1",
+                "color": "#112233", "text_width": -1.0, "rotation": 0.0,
+                "html": "<html><head><style>p{}</style></head><body style=\" font-family:'Arial'; font-size:12pt;\"><p align=\"center\"><span style=\" font-weight:700;\">H</span><span style=\" vertical-align:sub;\">2</span>O &alpha; &#945;</p>\n<p style=\"-qt-paragraph-type:empty;\"><br /></p></body></html>"}],
+            "plates": [{"type": "TLCPlateItem", "pos": [10, 20], "width": 180, "height": 220, "lanes": 3}],
+            "wavy_anchors": [{"anchor_id": 2, "angle": 0.5, "length": 20, "bond_id": 3}],
+            "hologramas": [{"x": 1}]},
+          "label_anchors": {"7": "N"}},
+        "stereo_convention": "chemuson_qt_y_down_v1", "stereo_ez_convention": "chemuson_ez_declared_v1"
+    })
+}
+
+#[test]
+fn unknown_fields_are_kept_and_simple_labels_are_normalized() {
+    let document = from_value(sample()).unwrap();
+    let graph = document.graph();
+    assert_eq!(graph.atom(2).unwrap().charge, -1);
+    let amine = graph.atom(7).unwrap();
+    assert_eq!((amine.element.as_str(), amine.group_h_cap, amine.no_implicit), ("N", Some(2), true));
+    assert_eq!(graph.bond(3).unwrap().style, BondStyle::Wedge);
+    let saved = to_value(&document);
+    assert_eq!(saved["futuro"], json!({"clave": [1, 2]}));
+    assert_eq!(saved["model"]["atoms"][0]["campo_nuevo"], "sí");
+    assert_eq!(saved["canvas"]["settings"]["ajuste_futuro"], true);
+    assert_eq!(saved["canvas"]["annotations"]["hologramas"], json!([{"x": 1}]));
+    assert_eq!(saved["canvas"]["annotations"]["arrows"][0]["raro"], 3);
+    assert_eq!(saved["model"]["_next_atom_id"], 12);
+}
+
+#[test]
+fn rich_text_is_read_from_qt_html() {
+    let document = from_value(sample()).unwrap();
+    let text = document
+        .annotations()
+        .find_map(|a| match &a.kind {
+            AnnotationKind::Text(t) => Some(t.clone()),
+            _ => None,
+        })
+        .unwrap();
+    assert_eq!(text.content.text(), "H2O &alpha; α\n");
+    let runs = &text.content.paragraphs[0].runs;
+    assert!(runs[0].style.bold);
+    assert_eq!(runs[1].style.script, Script::Sub);
+    let again = RichText::from_html(&text.content.to_html(), TextStyle::default());
+    assert_eq!(again.text(), text.content.text());
+    assert_eq!(again.paragraphs[0].runs, *runs);
+    let markup = text.content.to_markup();
+    assert_eq!(text.content.from_markup(&markup).paragraphs, text.content.paragraphs);
+}
+
+#[test]
+fn damaged_files_are_rejected_with_a_clear_message() {
+    for (bytes, expected) in [
+        (&b"{\"application\": \"Chemuson\", \"model\": {"[..], "incompleto"),
+        (b"\x00\x01", "dañado"),
+        (b"[]", "no es un documento"),
+        (b"{\"application\": \"Otra\"}", "no es un documento"),
+        (
+            br#"{"application":"Chemuson","model":{"atoms":[{"id":1,"element":"C","x":0,"y":0}],"bonds":[{"id":1,"a1_id":1,"a2_id":5}]}}"#,
+            "no existen",
+        ),
+        (
+            br#"{"application":"Chemuson","model":{"atoms":[{"id":1,"x":0,"y":0}]}}"#,
+            "element",
+        ),
+    ] {
+        let message = from_slice(bytes).unwrap_err().to_string();
+        assert!(message.contains(expected), "{message}");
+    }
+    // Un campo opcional dañado no impide abrir el documento.
+    let mut value = sample();
+    value["model"]["atoms"][0]["isotope"] = json!("trece");
+    let document = from_value(value).unwrap();
+    assert_eq!(document.graph().atom(1).unwrap().isotope, None);
+}
+
+#[test]
+fn saving_is_atomic() {
+    let dir = std::env::temp_dir().join(format!("chemuson-ñ-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("ruta sintética ⇌.cmsn");
+    let mut document = from_value(sample()).unwrap();
+    save_file(&path, &document).unwrap();
+    document.remove_atom(1);
+    save_file(&path, &document).unwrap();
+    assert_eq!(load_file(&path).unwrap().graph().atoms().len(), 2);
+    assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
+    assert!(save_file(&dir.join("no/existe.cmsn"), &document).is_err());
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// Contenido sin contadores ni historial.
+fn content(document: &Document) -> Value {
+    let mut value = to_value(document);
+    let model = value["model"].as_object_mut().unwrap();
+    model.remove("_next_atom_id");
+    model.remove("_next_bond_id");
+    value
+}
+
+#[test]
+fn undo_and_redo_restore_the_exact_content() {
+    let mut document = from_value(sample()).unwrap();
+    let mut states = vec![content(&document)];
+    let all = Selection::all(&document);
+    document.rotate(&all, Point::new(3.0, 4.0), 33.0);
+    states.push(content(&document));
+    document.remove_atom(2);
+    states.push(content(&document));
+    let id = document.add_atom(Atom::new("N", 9.0, 9.0));
+    states.push(content(&document));
+    document.add_bond(Bond::new(1, id).with_order(2)).unwrap();
+    states.push(content(&document));
+    document.edit_settings(|s| s.show_carbons = true);
+    states.push(content(&document));
+    for state in states.iter().rev().skip(1) {
+        document.undo().unwrap();
+        assert_eq!(content(&document), *state);
+    }
+    assert!(document.undo().is_none() && !document.is_modified());
+    for state in &states[1..] {
+        document.redo().unwrap();
+        assert_eq!(content(&document), *state);
+    }
+}
+
+#[test]
+fn a_gesture_is_one_step_and_cancelling_leaves_no_trace() {
+    let mut document = from_value(sample()).unwrap();
+    let before = content(&document);
+    let all = Selection::all(&document);
+    document.begin("Mover");
+    for _ in 0..50 {
+        document.translate(&all, 1.0, 0.5);
+    }
+    document.commit();
+    assert_eq!(document.undo_name(), Some("Mover"));
+    document.undo();
+    assert_eq!(content(&document), before);
+    assert!(!document.can_undo());
+
+    document.begin("Mover");
+    document.translate(&all, 10.0, 10.0);
+    document.remove_atom(1);
+    document.rollback();
+    assert_eq!(content(&document), before);
+    assert!(!document.can_undo() && !document.is_modified());
+
+    let failed: Result<(), &str> = document.transact("Falla", |doc| {
+        doc.remove_atom(1);
+        Err("no")
+    });
+    assert!(failed.is_err());
+    assert_eq!(content(&document), before);
+}
+
+#[test]
+fn modified_state_follows_the_saved_step() {
+    let mut document = Document::new();
+    document.add_atom(Atom::new("C", 0.0, 0.0));
+    document.mark_saved();
+    document.add_atom(Atom::new("C", 1.0, 0.0));
+    assert!(document.is_modified());
+    document.undo();
+    assert!(!document.is_modified());
+    document.undo();
+    assert!(document.is_modified());
+    document.add_atom(Atom::new("C", 5.0, 0.0));
+    document.undo();
+    assert!(document.is_modified(), "el estado guardado ya no es alcanzable");
+}
+
+#[test]
+fn a_pasted_copy_is_independent() {
+    let mut source = from_value(sample()).unwrap();
+    let fragment = Fragment::capture(&source, &Selection::all(&source)).unwrap();
+    let fragment = Fragment::from_json(fragment.to_json().as_bytes()).unwrap();
+    source.remove_atom(1);
+    drop(source);
+
+    let mut target = Document::new();
+    for _ in 0..5 {
+        target.add_atom(Atom::new("C", 500.0, 500.0));
+    }
+    let before = content(&target);
+    let first = fragment.insert_into(&mut target, 100.0, 0.0);
+    let second = fragment.insert_into(&mut target, 200.0, 0.0);
+    assert_eq!((first.atoms.len(), first.bonds.len(), first.annotations.len()), (3, 2, 4));
+    assert!(first.atoms.is_disjoint(&second.atoms) && first.bonds.is_disjoint(&second.bonds));
+    let ys: Vec<f64> = first.atoms.iter().map(|id| target.graph().atom(*id).unwrap().y).collect();
+    assert_eq!(ys, [0.0, 0.0, 40.0]);
+    for id in &first.annotations {
+        if let AnnotationKind::Wavy(wavy) = &target.annotation(*id).unwrap().kind {
+            assert!(first.atoms.contains(&wavy.atom) && first.bonds.contains(&wavy.bond.unwrap()));
+        }
+    }
+    assert!(first.atoms.iter().any(|id| target.label_anchors().contains_key(id)));
+    target.translate(&first, 5.0, 5.0);
+    target.undo();
+    target.undo();
+    target.undo();
+    assert_eq!(content(&target), before);
+    target.redo();
+    assert_eq!(target.graph().atoms().len(), 8);
+}
+
+#[test]
+fn a_copy_without_its_wedge_loses_the_descriptor() {
+    let mut document = Document::new();
+    let ids: Vec<AtomId> = ["C", "O", "N", "F"]
+        .iter()
+        .enumerate()
+        .map(|(i, e)| document.add_atom(Atom::new(*e, i as f64 * 40.0, 0.0)))
+        .collect();
+    for (i, id) in ids[1..].iter().enumerate() {
+        let mut bond = Bond::new(ids[0], *id);
+        if i == 0 {
+            bond.style = BondStyle::Wedge;
+            bond.stereo = BondStereo::Up;
+        }
+        document.add_bond(bond);
+    }
+    document.edit_atom(ids[0], |atom| atom.stereo_cip = Some("R".into()));
+    let copy = |keep: &[usize]| {
+        let selection = Selection { atoms: keep.iter().map(|i| ids[*i]).collect(), ..Selection::default() };
+        let fragment = Fragment::capture(&document, &selection).unwrap();
+        let cip = fragment.document().graph().atoms().next().unwrap().stereo_cip.clone();
+        cip
+    };
+    assert_eq!(copy(&[0, 1, 2, 3]).as_deref(), Some("R"));
+    assert_eq!(copy(&[0, 1, 2]).as_deref(), Some("R"));
+    assert_eq!(copy(&[0, 2, 3]), None);
+}
+
+#[test]
+fn valence_rules_match_the_python_model() {
+    let mut document = Document::new();
+    let mut place = |element: &str| document.add_atom(Atom::new(element, 0.0, 0.0));
+    let ring: Vec<AtomId> = ["N", "C", "C", "C", "C"].iter().map(|e| place(e)).collect();
+    let (ammonium, oxide, iron, sulfur) = (place("N"), place("O"), place("Fe"), place("S"));
+    for i in 0..5 {
+        let mut bond = Bond::new(ring[i], ring[(i + 1) % 5]);
+        bond.is_aromatic = true;
+        document.add_bond(bond).unwrap();
+    }
+    document.edit_atom(ammonium, |a| a.charge = 1);
+    document.edit_atom(oxide, |a| a.charge = -1);
+    let graph = document.graph();
+    let hydrogens = |id| graph.implicit_hydrogens(id);
+    assert_eq!(hydrogens(ring[0]), 1, "pirrol");
+    assert_eq!(hydrogens(ring[1]), 1);
+    assert_eq!((hydrogens(ammonium), hydrogens(oxide), hydrogens(iron), hydrogens(sulfur)), (4, 1, 0, 2));
+    assert_eq!(graph.ring_bonds().len(), 5);
+    assert_eq!(graph.components().len(), 5);
+}
+
+#[test]
+fn legacy_wedges_keep_their_pending_decision() {
+    let mut value = sample();
+    value.as_object_mut().unwrap().remove("stereo_convention");
+    let mut document = from_value(value).unwrap();
+    assert_eq!(document.stereo().pending_reviews.len(), 1);
+    assert!(!document.stereo().convention_current);
+    let saved = to_value(&document);
+    assert!(saved.get("stereo_convention").is_none());
+    assert_eq!(saved["stereo_pending"][0]["wedge_atoms"], json!([1]));
+    let copy = Fragment::capture(&document, &Selection::all(&document)).unwrap();
+    let mut target = Document::new();
+    copy.insert_into(&mut target, 0.0, 0.0);
+    assert_eq!(target.stereo().pending_reviews.len(), 1);
+    document.remove_atom(1);
+    let left = stereo::reconcile_reviews(document.graph(), &document.stereo().pending_reviews);
+    assert!(left.is_empty());
+}
