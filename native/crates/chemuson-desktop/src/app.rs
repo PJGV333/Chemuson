@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use chemuson_document::{Document, Fragment, Selection, Settings};
+use chemuson_document::{Document, Selection, Settings};
 use chemuson_editor::{DrawOptions, Editor, Request, Tool};
 use egui::{Context, TextureHandle, TextureId, Vec2};
 
@@ -52,14 +52,14 @@ pub struct App {
     untitled: u32,
     pub options: DrawOptions,
     pub last: LastTools,
-    /// Lo último copiado en esta ventana: se pega sin pasar por el sistema.
-    pub clip: Option<Clip>,
+    pub board: crate::clipboard::Board,
     pub dialog: Option<Dialog>,
     pub search: Option<crate::shell::Search>,
     pub toast: Option<Toast>,
     pub menu: Option<(chemuson_document::Point, bool)>,
     pub label: Option<crate::dialogs::LabelEdit>,
     chooser: Chooser,
+    pub keeper: files::Keeper,
     ctx: Option<Context>,
     title: String,
     shown_title: String,
@@ -72,12 +72,6 @@ pub struct App {
     pub frames: Vec<f32>,
 }
 
-#[derive(Clone)]
-pub struct Clip {
-    pub fragment: Fragment,
-    pub copies: u32,
-}
-
 impl App {
     pub fn new(folders: Folders) -> App {
         let prefs = folders.load_prefs();
@@ -88,6 +82,7 @@ impl App {
             ..DrawOptions::default()
         };
         App {
+            keeper: files::Keeper::new(&folders),
             folders,
             saved_prefs: prefs.clone(),
             prefs,
@@ -100,7 +95,7 @@ impl App {
             untitled: 0,
             options,
             last: LastTools::default(),
-            clip: None,
+            board: Default::default(),
             dialog: None,
             search: None,
             toast: None,
@@ -142,6 +137,7 @@ impl App {
         self.update_theme(&ctx);
         self.receive_paths();
         self.receive_files(&ctx);
+        self.receive_clipboard();
         crate::shell::show(self, ui);
         self.handle_requests();
         self.autosave(&ctx);
@@ -315,7 +311,7 @@ impl App {
     fn drop_recovery(&mut self, index: usize) {
         let tab = &mut self.tabs[index];
         if tab.recovered.take().is_some() {
-            files::discard(&self.folders.recovery_file(tab.id));
+            self.keeper.discard(self.folders.recovery_file(tab.id));
         }
     }
 
@@ -416,23 +412,18 @@ impl App {
 
     /// Escribe en otro hilo una copia de lo que no está guardado.
     pub fn write_recovery(&mut self) {
-        let mut jobs = Vec::new();
         for tab in &mut self.tabs {
             let revision = tab.editor.document.revisions().content;
             if tab.is_modified() && tab.recovered != Some(revision) {
                 tab.recovered = Some(revision);
                 let text = chemuson_document::persistence::to_string(&tab.editor.document);
-                jobs.push((self.folders.recovery_file(tab.id), tab.name.clone(), tab.path.clone(), text));
+                self.keeper.write(
+                    self.folders.recovery_file(tab.id),
+                    tab.name.clone(),
+                    tab.path.clone(),
+                    text,
+                );
             }
-        }
-        if !jobs.is_empty() {
-            std::thread::spawn(move || {
-                for (file, name, original, text) in jobs {
-                    if let Err(error) = files::write_recovery(&file, &name, original.as_deref(), &text) {
-                        eprintln!("No se pudo escribir la copia de recuperación: {error}");
-                    }
-                }
-            });
         }
     }
 
@@ -609,45 +600,8 @@ impl App {
         });
     }
 
-    pub fn copy(&mut self, cut: bool) {
-        let mut taken = None;
-        self.editor(|e| {
-            let text = e.text_edit().and_then(|t| t.selected());
-            if e.is_editing_text() {
-                taken = text.map(|t| (None, Some(t)));
-                if cut && taken.is_some() {
-                    e.with_text(|t| t.insert(""));
-                }
-                return;
-            }
-            let whole = e.selection.is_empty();
-            if whole && !cut {
-                e.select_all();
-                taken = e.capture().map(|f| (Some(f), None));
-                e.select(Selection::default());
-            } else {
-                taken = e.capture().map(|f| (Some(f), None));
-            }
-            if cut {
-                e.delete_selection();
-            }
-        });
-        if let Some((Some(fragment), _)) = taken {
-            // Tras cortar, la primera copia vuelve a su sitio.
-            self.clip = Some(Clip { fragment, copies: u32::from(!cut) });
-            self.say(if cut { "Cortado" } else { "Copiado" });
-        }
-    }
-
-    pub fn paste(&mut self) {
-        let Some(clip) = self.clip.clone() else { return };
-        let mut done = false;
-        self.editor(|e| done = e.paste(&clip.fragment, clip.copies, "Pegar"));
-        if done {
-            if let Some(clip) = &mut self.clip {
-                clip.copies += 1;
-            }
-        }
+    pub(crate) fn context(&self) -> Context {
+        self.ctx.clone().unwrap_or_default()
     }
 
     pub fn show_panel(&mut self, panel: Panel) {
@@ -832,22 +786,32 @@ pub fn export_bytes(
     clear: bool,
     title: &str,
 ) -> Result<Vec<u8>, String> {
-    use chemuson_render::{emf, pdf, png, scene::Color, svg};
     let scene = match editor.capture() {
         Some(part) => std::sync::Arc::new(chemuson_render::build(part.document())),
         None => editor.scene(),
     };
+    render_bytes(&scene, format, dpi, clear, title)
+}
+
+pub fn render_bytes(
+    scene: &chemuson_render::scene::Scene,
+    format: &str,
+    dpi: f64,
+    clear: bool,
+    title: &str,
+) -> Result<Vec<u8>, String> {
+    use chemuson_render::{emf, pdf, png, scene::Color, svg};
     let area = scene.bounds().ok_or("no hay nada dibujado")?.grown(6.0);
     let white = (!clear).then_some(Color { r: 255, g: 255, b: 255, a: 255 });
     Ok(match format {
         "png" => {
             let scale = png::fitting_scale(area, dpi / 96.0);
-            let image = png::image(&scene, area, scale, white).ok_or("la imagen es demasiado grande")?;
+            let image = png::image(scene, area, scale, white).ok_or("la imagen es demasiado grande")?;
             png::encode(&image, scale)?
         }
-        "svg" => svg::write(&scene, area, white).into_bytes(),
-        "pdf" => pdf::write(&scene, &[pdf::Page::fitted(area)], None, title),
-        "emf" => emf::write(&scene, area),
+        "svg" => svg::write(scene, area, white).into_bytes(),
+        "pdf" => pdf::write(scene, &[pdf::Page::fitted(area)], None, title),
+        "emf" => emf::write(scene, area),
         other => return Err(format!("formato desconocido: {other}")),
     })
 }

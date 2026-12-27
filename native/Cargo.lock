@@ -575,6 +575,18 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f079e83a288787bcd14a6aea84cee5c87a67c5a3e660c30f557a3d24761b3527"
 
 [[package]]
+name = "chemuson-clipboard"
+version = "0.1.0"
+dependencies = [
+ "clipboard-win",
+ "rustix 1.1.7",
+ "wayland-client",
+ "wayland-protocols",
+ "wayland-protocols-wlr",
+ "x11rb",
+]
+
+[[package]]
 name = "chemuson-core"
 version = "0.1.0"
 
@@ -582,6 +594,7 @@ version = "0.1.0"
 name = "chemuson-desktop"
 version = "0.1.0"
 dependencies = [
+ "chemuson-clipboard",
  "chemuson-document",
  "chemuson-editor",
  "chemuson-render",

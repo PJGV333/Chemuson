@@ -61,6 +61,10 @@ impl Folders {
         self.state.join("recuperacion")
     }
 
+    fn mark(&self, process: u32) -> PathBuf {
+        self.recovery().join(format!("{process}.abierto"))
+    }
+
     pub fn recovery_file(&self, tab: u64) -> PathBuf {
         self.recovery().join(format!("{}-{tab}.cmsn", std::process::id()))
     }
@@ -75,7 +79,7 @@ impl Folders {
             .filter_map(|file| {
                 let name = file.file_stem()?.to_str()?;
                 let process: u32 = name.split('-').next()?.parse().ok()?;
-                if process == std::process::id() || is_running(process) {
+                if process == std::process::id() || is_held(&self.mark(process)) {
                     return None;
                 }
                 let saved = std::fs::metadata(&file).and_then(|m| m.modified()).ok()?;
@@ -132,13 +136,89 @@ pub fn discard(file: &Path) {
     let _ = std::fs::remove_file(file.with_extension("json"));
 }
 
-/// El proceso sigue vivo y es otra ventana de ChemUSON.
-fn is_running(process: u32) -> bool {
-    if cfg!(target_os = "linux") {
-        std::fs::read_to_string(format!("/proc/{process}/cmdline")).is_ok_and(|c| c.contains("chemuson"))
-    } else {
-        false
+/// Escribe y retira copias de recuperación en orden y fuera del hilo de la
+/// interfaz: una copia nunca aparece después de haber guardado el documento.
+pub struct Keeper {
+    jobs: Option<Sender<Job>>,
+    worker: Option<std::thread::JoinHandle<()>>,
+}
+
+enum Job {
+    Write { file: PathBuf, name: String, original: Option<PathBuf>, text: String },
+    Discard(PathBuf),
+    Done(Sender<()>),
+}
+
+impl Keeper {
+    pub fn new(folders: &Folders) -> Keeper {
+        let (jobs, received) = std::sync::mpsc::channel();
+        let mark = folders.mark(std::process::id());
+        let worker = std::thread::spawn(move || {
+            // Mientras viva esta ventana el archivo queda bloqueado.
+            let mut lock = None;
+            for job in received {
+                match job {
+                    Job::Write { file, name, original, text } => {
+                        if lock.is_none() {
+                            lock = hold(&mark);
+                        }
+                        if let Err(error) = write_recovery(&file, &name, original.as_deref(), &text) {
+                            eprintln!("No se pudo escribir la copia de recuperación: {error}");
+                        }
+                    }
+                    Job::Discard(file) => discard(&file),
+                    Job::Done(reply) => _ = reply.send(()),
+                }
+            }
+            if lock.take().is_some() {
+                let _ = std::fs::remove_file(mark);
+            }
+        });
+        Keeper { jobs: Some(jobs), worker: Some(worker) }
     }
+
+    fn send(&self, job: Job) {
+        if let Some(jobs) = &self.jobs {
+            let _ = jobs.send(job);
+        }
+    }
+
+    pub fn write(&self, file: PathBuf, name: String, original: Option<PathBuf>, text: String) {
+        self.send(Job::Write { file, name, original, text });
+    }
+
+    pub fn discard(&self, file: PathBuf) {
+        self.send(Job::Discard(file));
+    }
+
+    /// Espera a que todo lo pedido esté en el disco.
+    pub fn wait(&self) {
+        let (reply, done) = std::sync::mpsc::channel();
+        self.send(Job::Done(reply));
+        let _ = done.recv();
+    }
+}
+
+impl Drop for Keeper {
+    fn drop(&mut self) {
+        self.jobs = None;
+        if let Some(worker) = self.worker.take() {
+            let _ = worker.join();
+        }
+    }
+}
+
+fn hold(mark: &Path) -> Option<std::fs::File> {
+    std::fs::create_dir_all(mark.parent()?).ok()?;
+    let file = std::fs::File::create(mark).ok()?;
+    file.try_lock().ok()?;
+    Some(file)
+}
+
+/// Otra ventana abierta mantiene bloqueado su archivo.
+fn is_held(mark: &Path) -> bool {
+    let Ok(file) = std::fs::File::open(mark) else { return false };
+    matches!(file.try_lock(), Err(std::fs::TryLockError::WouldBlock))
 }
 
 /// Lo que se quiere hacer con la ruta elegida.

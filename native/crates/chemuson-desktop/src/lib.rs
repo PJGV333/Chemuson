@@ -2,6 +2,7 @@
 
 pub mod app;
 pub mod canvas;
+pub mod clipboard;
 pub mod commands;
 pub mod dialogs;
 pub mod elements;

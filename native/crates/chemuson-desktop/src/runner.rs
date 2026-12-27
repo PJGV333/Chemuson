@@ -59,6 +59,7 @@ pub fn run(app: App) -> Result<(), String> {
         }
     });
     let mut runner = Runner { app, ctx, proxy, screen: None, next: None, trace: Trace::from_environment() };
+    runner.app.board.system = true;
     runner.app.start(&runner.ctx);
     event_loop.run_app(&mut runner).map_err(|e| e.to_string())
 }
@@ -67,6 +68,7 @@ impl Runner {
     fn open(&mut self, event_loop: &ActiveEventLoop) -> Result<Screen, String> {
         let (size, maximized) = self.app.window_size();
         let icon = crate::icons::application_icon();
+        #[cfg_attr(not(target_os = "linux"), allow(unused_mut))]
         let mut attributes = Window::default_attributes()
             .with_title("ChemUSON")
             .with_inner_size(winit::dpi::LogicalSize::new(size.0, size.1))

@@ -1,0 +1,242 @@
+//! Copiar y pegar. Dentro de la ventana el fragmento se pega al momento;
+//! hacia fuera se ofrecen formatos independientes calculados a petición.
+
+use std::sync::mpsc::{Receiver, Sender};
+use std::sync::{Arc, OnceLock};
+use std::time::Duration;
+
+use chemuson_clipboard::{Content, Format, Offer, Ownership};
+use chemuson_document::{AnnotationKind, Fragment, RichText, Selection};
+use chemuson_render::scene::Scene;
+
+use crate::app::App;
+
+const FRAGMENT: &str = "application/x-chemuson-fragment+json";
+const TEXT: &str = "text/plain;charset=utf-8";
+const HTML: &str = "text/html";
+const WANTED: &[&str] = &[FRAGMENT, "image/svg+xml", "image/png", "image/jpeg", TEXT];
+/// Resolución de la imagen PNG que se entrega a otras aplicaciones.
+const DPI: f64 = 300.0;
+
+#[derive(Clone)]
+pub enum Clip {
+    Fragment { fragment: Arc<Fragment>, copies: u32 },
+    Text(RichText),
+}
+
+type Read = Result<Option<Content>, String>;
+
+pub struct Board {
+    /// Sin sistema, la copia sólo existe en esta ventana: así son las pruebas.
+    pub system: bool,
+    clip: Option<Clip>,
+    held: Ownership,
+    failures: (Sender<String>, Receiver<String>),
+    reads: (Sender<Read>, Receiver<Read>),
+    reading: bool,
+}
+
+impl Default for Board {
+    fn default() -> Self {
+        Board {
+            system: false,
+            clip: None,
+            held: Ownership::default(),
+            failures: std::sync::mpsc::channel(),
+            reads: std::sync::mpsc::channel(),
+            reading: false,
+        }
+    }
+}
+
+/// Formatos de un fragmento. Comparten la escena, que se prepara una vez.
+pub fn offer(fragment: Arc<Fragment>) -> Offer {
+    let scene: Arc<OnceLock<Arc<Scene>>> = Arc::default();
+    let drawn = move |fragment: &Arc<Fragment>| {
+        let (scene, fragment) = (scene.clone(), fragment.clone());
+        move |format: &'static str| {
+            let scene = scene.get_or_init(|| Arc::new(chemuson_render::build(fragment.document())));
+            crate::app::render_bytes(scene, format, DPI, false, "ChemUSON").ok()
+        }
+    };
+    let image = |mime, format: &'static str| {
+        let draw = drawn(&fragment);
+        Format::new(mime, move || draw(format))
+    };
+    let mut formats =
+        vec![image("image/svg+xml", "svg"), image("image/png", "png"), image("image/x-emf", "emf")];
+    let own = fragment.clone();
+    formats.insert(0, Format::new(FRAGMENT, move || Some(own.to_json().into_bytes())));
+    // Un texto suelto también se ofrece como texto; un dibujo no, porque
+    // muchos procesadores lo preferirían a la imagen.
+    let texts = texts_of(&fragment);
+    if !texts.is_empty() {
+        let join = |part: fn(&RichText) -> String| texts.iter().map(part).collect::<Vec<_>>().join("\n");
+        formats.extend(text_offer(join(RichText::text), Some(join(RichText::to_html))).formats);
+    }
+    Offer { formats }
+}
+
+/// Los textos del fragmento si no contiene nada más.
+fn texts_of(fragment: &Fragment) -> Vec<RichText> {
+    let document = fragment.document();
+    if document.graph().atoms().len() > 0 {
+        return Vec::new();
+    }
+    let text = |a: &chemuson_document::Annotation| match &a.kind {
+        AnnotationKind::Text(text) => Some(text.content.clone()),
+        _ => None,
+    };
+    document.annotations().map(text).collect::<Option<_>>().unwrap_or_default()
+}
+
+pub fn text_offer(text: String, html: Option<String>) -> Offer {
+    let mut formats = vec![Format::new(TEXT, move || Some(text.clone().into_bytes()))];
+    if let Some(html) = html {
+        formats.push(Format::new(HTML, move || Some(html.clone().into_bytes())));
+    }
+    Offer { formats }
+}
+
+impl App {
+    fn publish(&mut self, clip: Clip, offer: Offer) {
+        self.board.clip = Some(clip);
+        self.board.held = Ownership::default();
+        if !self.board.system {
+            return;
+        }
+        let (failures, ctx) = (self.board.failures.0.clone(), self.context());
+        self.board.held = chemuson_clipboard::copy(offer, move |result| {
+            if let Err(error) = result {
+                let _ = failures.send(error);
+                ctx.request_repaint();
+            }
+        });
+    }
+
+    pub fn copy(&mut self, cut: bool) {
+        enum Taken {
+            Nothing,
+            Text(RichText),
+            Fragment(Arc<Fragment>),
+        }
+        let mut taken = Taken::Nothing;
+        self.editor(|e| {
+            if e.is_editing_text() {
+                if let Some(text) = e.text_edit().and_then(|t| t.selected()).filter(|t| !t.text().is_empty())
+                {
+                    taken = Taken::Text(text);
+                    if cut {
+                        e.with_text(|t| t.insert(""));
+                    }
+                }
+                return;
+            }
+            let whole = e.selection.is_empty() && !cut;
+            if whole {
+                e.select_all();
+            }
+            if let Some(fragment) = e.capture() {
+                taken = Taken::Fragment(Arc::new(fragment));
+            }
+            if whole {
+                e.select(Selection::default());
+            }
+            if cut {
+                e.delete_selection();
+            }
+        });
+        match taken {
+            Taken::Nothing => return,
+            Taken::Text(text) => {
+                let offer = text_offer(text.text(), Some(text.to_html()));
+                self.publish(Clip::Text(text), offer);
+            }
+            Taken::Fragment(fragment) => {
+                let offer = offer(fragment.clone());
+                // Tras cortar, la primera copia vuelve a su sitio.
+                self.publish(Clip::Fragment { fragment, copies: u32::from(!cut) }, offer);
+            }
+        }
+        self.say(if cut { "Cortado" } else { "Copiado" });
+    }
+
+    pub fn copy_text(&mut self, text: String) {
+        let clip = Clip::Text(RichText::plain(&text, Default::default()));
+        self.publish(clip, text_offer(text, None));
+    }
+
+    pub fn paste(&mut self) {
+        // Mientras nadie más copie, no hace falta preguntar al sistema.
+        if !self.board.system || (self.board.clip.is_some() && self.board.held.is_held()) {
+            self.paste_own();
+        } else if !self.board.reading {
+            self.board.reading = true;
+            let (sender, ctx) = (self.board.reads.0.clone(), self.context());
+            chemuson_clipboard::read(WANTED, Duration::from_secs(4), move |content| {
+                let _ = sender.send(content);
+                ctx.request_repaint();
+            });
+        }
+    }
+
+    fn paste_own(&mut self) {
+        match self.board.clip.clone() {
+            Some(Clip::Fragment { fragment, copies }) => {
+                let mut done = false;
+                self.editor(|e| done = e.paste(&fragment, copies, "Pegar"));
+                if done {
+                    self.board.clip = Some(Clip::Fragment { fragment, copies: copies + 1 });
+                }
+            }
+            Some(Clip::Text(text)) if self.editing_text() => {
+                self.editor(|e| e.with_text(|t| t.insert_rich(&text)));
+            }
+            Some(Clip::Text(text)) => self.paste_text(&text.text()),
+            None => {}
+        }
+    }
+
+    pub(crate) fn receive_clipboard(&mut self) {
+        while let Ok(error) = self.board.failures.1.try_recv() {
+            self.fail(format!("Copiado sólo dentro de ChemUSON: {error}"));
+        }
+        while let Ok(result) = self.board.reads.1.try_recv() {
+            self.board.reading = false;
+            match result {
+                Ok(Some(content)) => self.paste_content(content),
+                Ok(None) => self.say("El portapapeles no contiene nada que se pueda pegar"),
+                Err(error) => self.fail(format!("No se pudo pegar: {error}")),
+            }
+        }
+    }
+
+    pub fn paste_content(&mut self, content: Content) {
+        match &*content.mime {
+            FRAGMENT => match Fragment::from_json(&content.data) {
+                Ok(fragment) => self.editor(|e| _ = e.paste(&fragment, 0, "Pegar")),
+                Err(error) => self.fail(format!("No se pudo pegar: {error}")),
+            },
+            "image/svg+xml" | "image/png" | "image/jpeg" => {
+                self.place_image(content.data, &content.mime, None);
+            }
+            _ => self.paste_text(&String::from_utf8_lossy(&content.data)),
+        }
+    }
+
+    pub fn paste_text(&mut self, text: &str) {
+        let text = text.replace("\r\n", "\n").replace('\0', "");
+        if self.editing_text() {
+            self.editor(|e| e.with_text(|t| t.insert(&text)));
+        } else if !text.trim().is_empty() {
+            self.editor(|e| {
+                let at = e.insertion_point();
+                let content =
+                    RichText::plain(text.trim_end(), chemuson_editor::insert::text_style(&e.document));
+                let id = e.edit(|d, _| chemuson_editor::insert::centered_text(d, at, content, 0.0));
+                e.set_tool(chemuson_editor::Tool::Select);
+                e.select(Selection { annotations: [id].into(), ..Selection::default() });
+            });
+        }
+    }
+}
