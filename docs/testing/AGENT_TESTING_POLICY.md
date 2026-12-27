@@ -53,7 +53,7 @@ git diff --check                                       # higiene de diffs
 ## C. Compilación de paquetes en GitHub Actions
 
 - `test.yml` ya **no se ejecuta automáticamente en cada push ni PR**: la suite
-  completa (plan + 8 shards + summary + smokes Windows/Flatpak) se dispara solo
+  completa (plan + 12 shards + summary + smokes Windows/Flatpak) se dispara solo
   manualmente mediante `workflow_dispatch` (pestaña Actions → *test* → *Run
   workflow*). Sigue siendo una auditoría completa, falla-cerrada y sin
   enmascarar: el mismo plan externo verifica que la colección coincide con

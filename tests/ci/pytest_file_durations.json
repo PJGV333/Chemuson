@@ -1161,10 +1161,20 @@
       "observations": 44,
       "seconds_per_test": 0.267045
     },
+    "tests/test_stereo_identity_cml_round4s5.py": {
+      "measurement": "local_mean",
+      "observations": 38,
+      "seconds_per_test": 0.870263
+    },
+    "tests/test_stereo_identity_cycles_round4s4.py": {
+      "measurement": "local_mean",
+      "observations": 26,
+      "seconds_per_test": 1.595769
+    },
     "tests/test_stereo_identity_matrix_round4s4.py": {
       "measurement": "local_mean",
-      "observations": 115,
-      "seconds_per_test": 1.236783
+      "observations": 51,
+      "seconds_per_test": 1.368627
     },
     "tests/test_stereo_independent_contradictions_round4s2b.py": {
       "measurement": "local_mean",
@@ -1404,7 +1414,7 @@
     "local_supplement": {
       "commit": "8c45aae8",
       "kind": "local",
-      "method": "Files recorded as local_mean were never timed in GitHub Actions. Their rate is the wall time of one local run, one process per file and 20 at once with the isolated RDKit worker, divided by its tests. They only weight the plan until an Actions run replaces them; for the files measured in both places, Actions took about twice as long.",
+      "method": "Files recorded as local_mean were never timed in GitHub Actions. Their rate is the wall time of one local run, one process per file and 20 at once with the isolated RDKit worker, divided by its tests. They only weight the plan until an Actions run replaces them; for the files measured in both places, Actions took about twice as long. The three test_stereo_identity_* files replace one 142 s file; they were timed on f989ae98 in one process each, three at once.",
       "platform": "CachyOS / Python 3.14 / AMD Ryzen 9 7950X"
     },
     "method": "Per file, seconds_per_test is the maximum per-run mean from timing JSONL in Actions runs 39679607676 (complete assignments) and 39697199469 (all completed cases; shards 5/6 partial), retaining any higher rate from the prior pinned profile 38996089270. observations counts recorded test timings in the two recent Actions runs; unobserved current-suite files use the unchanged 0.2-second fallback. Partial samples are explicitly not a complete validation result.",

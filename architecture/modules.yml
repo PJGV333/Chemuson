@@ -138,6 +138,8 @@ modules:
   - tests/test_stereo_visual_review_round4s3.py
   - tests/test_stereo_ez_eligibility_round4s4.py
   - tests/test_stereo_identity_matrix_round4s4.py
+  - tests/test_stereo_identity_cycles_round4s4.py
+  - tests/test_stereo_identity_cml_round4s5.py
   - tests/test_stereo_transfer_and_recovery_round4s4.py
   - tests/test_cml_stereo_round4s5.py
   - tests/test_legacy_double_bond_review_round4s5.py

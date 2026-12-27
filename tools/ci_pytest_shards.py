@@ -22,7 +22,7 @@ ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_MANIFEST = ROOT / "tests" / "ci" / "expected_pytest_nodeids.txt"
 DEFAULT_DURATION_PROFILE = ROOT / "tests" / "ci" / "pytest_file_durations.json"
 PLAN_SCHEMA = 2
-DEFAULT_SHARD_COUNT = 8
+DEFAULT_SHARD_COUNT = 12
 MAX_TIMEOUT_SECONDS = 600
 
 

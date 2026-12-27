@@ -48,7 +48,7 @@ def test_pytest_matrix_executes_every_manifest_id_with_bounded_fail_closed_shard
     )
     assert "timeout" in plan_step["run"] and "5m" in plan_step["run"]
     assert "tools/ci_pytest_shards.py plan" in plan_step["run"]
-    assert "--shards 8" in plan_step["run"]
+    assert "--shards 12" in plan_step["run"]
     assert "tests/ci/expected_pytest_nodeids.txt" in plan_step["run"]
     assert "tests/ci/pytest_file_durations.json" in plan_step["run"]
     assert "estimated-durations" in plan_job["outputs"]
@@ -59,7 +59,7 @@ def test_pytest_matrix_executes_every_manifest_id_with_bounded_fail_closed_shard
     matrix = shard_job["strategy"]["matrix"]
     assert "fromJSON(needs.pytest-plan.outputs.shard-matrix)" in matrix
     assert shard_job["strategy"]["fail-fast"] == "false"
-    assert shard_job["strategy"]["max-parallel"] == "8"
+    assert shard_job["strategy"]["max-parallel"] == "12"
     run_step = next(
         step for step in shard_job["steps"]
         if step["name"] == "Execute one externally bounded shard"

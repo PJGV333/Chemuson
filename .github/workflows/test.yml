@@ -1,6 +1,6 @@
 name: test
 
-# Auditoría extraordinaria: la suite completa (8 shards) se ejecuta SOLO de forma
+# Auditoría extraordinaria: la suite completa (12 shards) se ejecuta SOLO de forma
 # manual via workflow_dispatch. El desarrollo diario usa pruebas focalizadas
 # locales (ver docs/testing/AGENT_TESTING_POLICY.md); GitHub Actions se reserva
 # para construir paquetes validados (Build Preview), no para repetir la suite.
@@ -55,7 +55,7 @@ jobs:
         run: >-
           timeout --signal=TERM --kill-after=5s 5m
           python tools/ci_pytest_shards.py plan
-          --shards 8
+          --shards 12
           --expected tests/ci/expected_pytest_nodeids.txt
           --duration-profile tests/ci/pytest_file_durations.json
           --output "${RUNNER_TEMP}/pytest-plan.json"
@@ -78,7 +78,7 @@ jobs:
       QT_QPA_PLATFORM: offscreen
     strategy:
       fail-fast: false
-      max-parallel: 8
+      max-parallel: 12
       matrix: ${{ fromJSON(needs.pytest-plan.outputs.shard-matrix) }}
     steps:
       - name: Checkout
@@ -170,7 +170,7 @@ jobs:
           --artifacts "${RUNNER_TEMP}/pytest-artifacts"
           --expected tests/ci/expected_pytest_nodeids.txt
           --duration-profile tests/ci/pytest_file_durations.json
-          --shard-count 8
+          --shard-count 12
           --plan-status "${{ needs.pytest-plan.result }}"
           --shards-status "${{ needs.pytest-shard.result }}"
 

@@ -23,7 +23,7 @@ from tools.ci_pytest_shards import (
 
 
 # Cambiar una medición histórica exige cambiar también esta huella y su procedencia.
-PROFILE_SHA256 = "69e8ac618bac8c44de101d6a6d5c45a728de70fcfa5ffb72537b06bda70ac439"
+PROFILE_SHA256 = "d253e4fdf5053f9749d34f6ca163fd3034a94dd332253bf749563b13cfcbdd90"
 
 
 def _current_nodeids() -> list[str]:
