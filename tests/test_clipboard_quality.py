@@ -118,3 +118,87 @@ def test_duplicate_matches_copy_and_paste() -> None:
             [(b.id, b.a1_id, b.a2_id, b.order) for b in canvas.model.bonds.values()],
         ))
     assert results[0] == results[1]
+
+
+def test_a_failed_smiles_does_not_discard_the_molfile(monkeypatch) -> None:
+    from chemuson.gui import canvas as canvas_api
+
+    def failing(_graph):
+        raise ValueError("sin SMILES")
+
+    monkeypatch.setattr(canvas_api, "molgraph_to_smiles", failing)
+    canvas = _canvas(1)
+    _select_all(canvas)
+    canvas.copy_to_clipboard()
+    mime = QApplication.clipboard().mimeData()
+    assert b"V2000" in bytes(mime.data("chemical/x-mdl-molfile"))
+    assert mime.hasFormat("image/png") and mime.hasFormat("image/svg+xml")
+
+
+def test_a_failed_molfile_does_not_discard_the_smiles(monkeypatch) -> None:
+    from chemuson.gui import canvas as canvas_api
+
+    def failing(_graph):
+        raise ValueError("sin MOL")
+
+    monkeypatch.setattr(canvas_api, "molgraph_to_molfile", failing)
+    canvas = _canvas(1)
+    _select_all(canvas)
+    canvas.copy_to_clipboard()
+    mime = QApplication.clipboard().mimeData()
+    assert not mime.hasFormat("chemical/x-mdl-molfile")
+    assert 'alt="' in mime.html() and 'alt=""' not in mime.html()
+
+
+def test_pasted_structure_in_a_new_tab_can_be_dragged_by_a_bond() -> None:
+    from PyQt6.QtCore import QPointF, Qt
+    from PyQt6.QtTest import QTest
+
+    from chemuson.gui.main_window import ChemusonWindow
+
+    window = ChemusonWindow()
+    window.resize(1200, 800)
+    window.show()
+    source = window.canvas
+    for x in range(4):
+        source.model.add_atom("C", 300.0 + 40.0 * x, 300.0)
+    ids = list(source.model.atoms)
+    for first, second in zip(ids[:-1], ids[1:]):
+        source.model.add_bond(first, second)
+    for atom_id in ids:
+        source.add_atom_item(source.model.atoms[atom_id])
+    for bond in source.model.bonds.values():
+        source.add_bond_item(bond)
+    _select_all(source)
+    window._on_copy()
+    window._on_file_new()
+    target = window.canvas
+    window._on_paste()
+    assert target is not source and target.current_tool == "tool_select"
+    before = {key: (atom.x, atom.y) for key, atom in target.model.atoms.items()}
+    bond = next(iter(target.model.bonds.values()))
+    first, second = target.model.atoms[bond.a1_id], target.model.atoms[bond.a2_id]
+    start = target.mapFromScene(QPointF((first.x + second.x) / 2, (first.y + second.y) / 2))
+    viewport = target.viewport()
+    QTest.mousePress(viewport, Qt.MouseButton.LeftButton, pos=start)
+    for step in range(1, 9):
+        moved = start + type(start)(5 * step, 5 * step)
+        QTest.mouseMove(viewport, moved)
+        target.mouseMoveEvent(_move_event(viewport, moved))
+    QTest.mouseRelease(viewport, Qt.MouseButton.LeftButton, pos=moved)
+    after = {key: (atom.x, atom.y) for key, atom in target.model.atoms.items()}
+    shifts = {(round(after[k][0] - before[k][0], 3), round(after[k][1] - before[k][1], 3)) for k in before}
+    assert len(shifts) == 1 and shifts != {(0.0, 0.0)}
+    window._confirm_discard_changes = lambda _canvas: True
+    window.close()
+
+
+def _move_event(viewport, position):
+    from PyQt6.QtCore import QEvent, QPointF, Qt
+    from PyQt6.QtGui import QMouseEvent
+
+    local = QPointF(position)
+    return QMouseEvent(
+        QEvent.Type.MouseMove, local, QPointF(viewport.mapToGlobal(position)),
+        Qt.MouseButton.NoButton, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier,
+    )

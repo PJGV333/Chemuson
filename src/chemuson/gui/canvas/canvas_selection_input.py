@@ -485,9 +485,9 @@ class CanvasSelectionInputMixin:
                 self._sync_selection_from_scene()
                 return
             else:
-                if not clicked_item.isSelected():
+                if not clicked_item.isSelected() and not self._joins_selected_atoms(clicked_item):
                     self.scene.clearSelection()
-                    clicked_item.setSelected(True)
+                clicked_item.setSelected(True)
             self._sync_selection_from_scene()
             if isinstance(clicked_item, (TLCSpotItem, GelBandItem)):
                 super().mousePressEvent(event)
@@ -511,6 +511,7 @@ class CanvasSelectionInputMixin:
                     clicked_item,
                     (
                         AtomItem,
+                        BondItem,
                         TextAnnotationItem,
                         ArrowItem,
                         BracketItem,
@@ -1282,6 +1283,11 @@ class CanvasSelectionInputMixin:
             return
 
         super().mouseReleaseEvent(event)
+
+    def _joins_selected_atoms(self, item: object) -> bool:
+        """Un enlace entre dos átomos seleccionados forma parte de la selección."""
+        bond = self.model.bonds.get(item.bond_id) if isinstance(item, BondItem) else None
+        return bond is not None and {bond.a1_id, bond.a2_id} <= self.state.selected_atoms
 
     def _get_item_at(self, scene_pos: QPointF):
         """Resolve the selectable item at a scene point."""

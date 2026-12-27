@@ -2756,8 +2756,11 @@ class ChemusonWindow(QMainWindow):
         self.canvas.cut_to_clipboard()
 
     def _on_paste(self) -> None:
-        """Pega en la pestaña activa."""
+        """Pega en la pestaña activa y deja lo pegado listo para moverse."""
         self.canvas.paste_from_clipboard()
+        # Cambiar de pestaña desactiva la herramienta: sin una, no se puede arrastrar.
+        if self._current_tool_id == "tool_none" and self.canvas.has_copyable_selection():
+            self.toolbar.select_action.trigger()
 
     def _on_duplicate(self) -> None:
         """Duplica la seleccion en la pestaña activa."""

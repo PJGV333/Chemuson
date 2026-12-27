@@ -1300,9 +1300,13 @@ class CanvasSelectionMixin:
                 from chemuson.gui import canvas as canvas_api
 
                 molfile = canvas_api.molgraph_to_molfile(graph)
+                mime.setData(MIME_MDL_MOLFILE, molfile.encode("utf-8"))
+            except Exception:
+                molfile = ""
+            # Aparte: un fallo del SMILES no debe descartar un MOL válido, ni al revés.
+            try:
                 if len(graph.atoms) <= CLIPBOARD_MAX_SMILES_ATOMS:
                     smiles = canvas_api.molgraph_to_smiles(graph)
-                mime.setData(MIME_MDL_MOLFILE, molfile.encode("utf-8"))
             except Exception:
                 smiles = ""
             from chemuson.gui.stereo_resolution import stereo_copy_notice
@@ -1346,7 +1350,10 @@ class CanvasSelectionMixin:
         if image is not None:
             png = self._encode_qimage_png(image)
             mime.setData(MIME_PNG, png)
-            mime.setImageData(image)
+            # En Wayland, Qt entrega cada formato desde el hilo de la ventana y la bloquea.
+            # ``setImageData`` añadiría una decena de formatos sin comprimir (TIFF, XPM…).
+            if QApplication.platformName() != "wayland":
+                mime.setImageData(image)
             try:
                 png_b64 = base64.b64encode(png).decode("ascii")
                 html = f'<img src="data:image/png;base64,{png_b64}" alt="{smiles}">'
