@@ -1,5 +1,6 @@
 //! Todas las órdenes de la aplicación: menús, atajos y buscador salen de aquí.
 
+use chemuson_chemistry::redraw::Aim;
 use chemuson_document::Selection;
 use chemuson_editor::transform::{self, Align, Axis};
 use chemuson_editor::Tool;
@@ -510,6 +511,33 @@ pub static COMMANDS: &[Command] = &[
     }),
     // Estructura
     command(
+        "structure.clean",
+        "Limpiar dibujo",
+        "Redibuja con anillos y ángulos regulares, sin tocar la estereoquímica.",
+        "clean",
+        "Ctrl+K",
+        Structure,
+        |a| a.clean(Aim::Clean),
+    ),
+    command(
+        "structure.tidy",
+        "Retocar dibujo",
+        "Iguala longitudes y ángulos conservando la disposición.",
+        "",
+        "Ctrl+Shift+K",
+        Structure,
+        |a| a.clean(Aim::Tidy),
+    ),
+    command(
+        "structure.another",
+        "Proponer otro dibujo",
+        "Cada vez muestra otra forma de dibujar la misma molécula.",
+        "",
+        "Ctrl+Alt+K",
+        Structure,
+        |a| a.clean(Aim::Another),
+    ),
+    command(
         "structure.validate",
         "Revisar la estructura",
         "Busca valencias imposibles y estereoquímica dudosa.",
@@ -691,6 +719,10 @@ pub static MENUS: &[(&str, &[Entry])] = &[
     (
         "Estructura",
         &[
+            Run("structure.clean"),
+            Run("structure.tidy"),
+            Run("structure.another"),
+            Line,
             Run("structure.import"),
             Run("panel.analysis"),
             Line,

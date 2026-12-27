@@ -311,3 +311,54 @@ fn templates_are_placed_joined_saved_and_shared() {
     other.settle();
     assert!(other.document().stereo().needs_attention());
 }
+
+#[test]
+fn cleaning_keeps_the_molecule_and_undoes_in_one_step() {
+    let mut b = bench();
+    b.insert("CC(C)[C@@H]1CC[C@@H](C)C[C@H]1O\nC/C=C/C(=O)O");
+    let key = b.copied("copy.inchikey");
+    // Se deforma como si se hubiera dibujado con mal pulso.
+    let atoms: Vec<_> = b.document().graph().atoms().map(|a| (a.id, a.x, a.y)).collect();
+    b.h.app.change(|d, _| {
+        d.begin("Deformar");
+        for (i, (id, x, y)) in atoms.iter().enumerate() {
+            let shake = |n: usize| ((i * n) % 17) as f64 - 8.0;
+            d.move_atom(*id, x + shake(7), y + shake(11));
+        }
+        d.commit();
+    });
+    b.settle();
+    let crooked: Vec<_> = b.document().graph().atoms().map(|a| (a.x, a.y)).collect();
+    let spread = |d: &Document| {
+        let lengths: Vec<f64> = d
+            .graph()
+            .bonds()
+            .map(|bond| {
+                let (a, c) = (d.graph().atom(bond.a1_id).unwrap(), d.graph().atom(bond.a2_id).unwrap());
+                (a.x - c.x).hypot(a.y - c.y)
+            })
+            .collect();
+        lengths.iter().map(|l| (l - 40.0).abs()).fold(0.0, f64::max)
+    };
+    assert!(spread(b.document()) > 5.0);
+    b.h.app.editor(|e| e.select(Default::default()));
+    for keys in ["Ctrl+K", "Ctrl+Shift+K"] {
+        b.h.key(keys);
+        b.settle();
+        assert!(spread(b.document()) < 1.0, "{keys}: {}", spread(b.document()));
+        assert_eq!(b.copied("copy.inchikey"), key, "{keys}");
+        b.h.key("Ctrl+Z");
+        b.settle();
+        let now: Vec<_> = b.document().graph().atoms().map(|a| (a.x, a.y)).collect();
+        assert_eq!(now, crooked, "{keys}");
+    }
+    let mut seen = Vec::new();
+    for _ in 0..3 {
+        b.h.key("Ctrl+Alt+K");
+        b.settle();
+        assert_eq!(b.copied("copy.inchikey"), key);
+        let shape: Vec<_> = b.document().graph().atoms().map(|a| (a.x as i64, a.y as i64)).collect();
+        assert!(!seen.contains(&shape), "propuesta repetida");
+        seen.push(shape);
+    }
+}

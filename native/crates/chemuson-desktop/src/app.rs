@@ -22,6 +22,7 @@ pub struct Tab {
     pub name: String,
     pub canvas: Canvas,
     pub sync: crate::review::Sync,
+    pub proposals: crate::clean::Proposals,
     /// Se encaja en cuanto se conoce el tamaño de la ventana.
     fit: bool,
     /// Revisión guardada en la copia de recuperación.
@@ -219,6 +220,7 @@ impl App {
             name,
             canvas: Canvas::default(),
             sync: Default::default(),
+            proposals: Default::default(),
             fit: true,
             recovered: None,
         });

@@ -13,6 +13,7 @@ mod ffi;
 pub mod formats;
 pub mod molfile;
 pub mod prepare;
+pub mod redraw;
 pub mod stereo;
 pub mod worker;
 

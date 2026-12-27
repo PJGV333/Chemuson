@@ -4,6 +4,7 @@ pub mod analysis;
 pub mod app;
 pub mod canvas;
 pub mod chemistry;
+pub mod clean;
 pub mod clipboard;
 pub mod commands;
 pub mod dialogs;

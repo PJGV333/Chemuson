@@ -1291,6 +1291,87 @@ object clean2d(const object &request) {
 
 using Targets = std::map<std::string, std::string>;
 
+/// Varias representaciones de la misma molécula, cada una con las cuñas que
+/// conservan su configuración. Las que perderían algún centro no se devuelven.
+object redraw(const object &request) {
+  const Built built = require(request);
+  RWMol &mol = *built.mol;
+  if (mol.getNumAtoms() == 0) return failure("empty_graph");
+  const std::map<unsigned, Atom::ChiralType> wanted = chiralTags(mol);
+  const std::string method = prepareDepiction(mol);
+  for (const auto &[index, tag] : wanted) mol.getAtomWithIdx(index)->setChiralTag(tag);
+  if (!mol.getRingInfo()->isInitialized()) MolOps::symmetrizeSSSR(mol);
+  const unsigned n = mol.getNumAtoms();
+  array candidates;
+  std::set<std::string> seen;
+  const auto offer = [&](const std::string &name, const std::function<void(RWMol &)> &draw) {
+    RWMol copy(mol);
+    try {
+      draw(copy);
+      if (copy.getNumConformers() == 0 || !wedgeDrawing(copy)) return;
+    } catch (const std::exception &) {
+      return;
+    }
+    const Conformer &conformer = copy.getConformer();
+    object positions;
+    std::string print;
+    for (const auto &[id, index] : built.ids) {
+      const auto p = conformer.getAtomPos(index);
+      if (!std::isfinite(p.x) || !std::isfinite(p.y)) return;
+      positions[std::to_string(id)] = array{p.x, p.y};
+      print += std::to_string(std::lround(p.x * 20)) + "," + std::to_string(std::lround(p.y * 20)) + ";";
+    }
+    if (!seen.insert(print).second) return;
+    array wedges;
+    std::map<unsigned, int> names;
+    for (const auto &[id, index] : built.ids) names[index] = id;
+    for (const Bond *bond : copy.bonds()) {
+      if (!isWedge(bond)) continue;
+      wedges.push_back(array{names[bond->getBeginAtomIdx()], names[bond->getEndAtomIdx()],
+                             bond->getBondDir() == Bond::BEGINWEDGE ? "up" : "down"});
+    }
+    candidates.push_back(object{{"name", name}, {"positions", positions}, {"wedges", wedges}});
+  };
+  const auto standard = [](RWMol &m, bool templates, unsigned flips, unsigned samples, int seed) {
+    RDDepict::Compute2DCoordParameters options;
+    options.canonOrient = true;
+    options.useRingTemplates = templates;
+    options.nFlipsPerSample = flips;
+    options.nSamples = samples;
+    options.sampleSeed = seed;
+    options.permuteDeg4Nodes = samples > 0;
+    RDDepict::compute2DCoords(m, options);
+  };
+  offer("habitual", [&](RWMol &m) { standard(m, false, 0, 0, 0); });
+  offer("anillos conocidos", [&](RWMol &m) { standard(m, true, 0, 0, 0); });
+  if (n <= 400) offer("CoordGen", [&](RWMol &m) { CoordGen::addCoords(m); });
+  // Conserva la disposición del dibujo: imita sus distancias entre átomos.
+  if (n >= 4 && n <= 250 && mol.getNumConformers()) {
+    double sum = 0;
+    const Conformer &now = mol.getConformer();
+    for (const Bond *b : mol.bonds())
+      sum += (now.getAtomPos(b->getBeginAtomIdx()) - now.getAtomPos(b->getEndAtomIdx())).length();
+    const double scale = sum > 1e-6 ? 1.5 * mol.getNumBonds() / sum : 1.0;
+    RDDepict::DOUBLE_SMART_PTR distances(new double[n * (n - 1) / 2]);
+    for (unsigned i = 1; i < n; ++i)
+      for (unsigned j = 0; j < i; ++j)
+        distances[i * (i - 1) / 2 + j] = scale * (now.getAtomPos(i) - now.getAtomPos(j)).length();
+    const unsigned samples = n <= 60 ? 100 : 30;
+    for (const bool permute : {false, true}) {
+      offer(permute ? "parecida con giros" : "parecida", [&](RWMol &m) {
+        RDDepict::compute2DCoordsMimicDistMat(m, &distances, false, true, 0.9, 3, samples, 25, permute, true);
+      });
+    }
+  }
+  if (n <= 150) {
+    for (int seed = 1; seed <= 4; ++seed) {
+      const std::string name = "variante " + std::to_string(seed);
+      offer(name, [&](RWMol &m) { standard(m, true, 2, n <= 60 ? 40 : 15, seed); });
+    }
+  }
+  return {{"ok", true}, {"candidates", candidates}, {"metadata", {{"method", method}}}};
+}
+
 std::string bondId(const Bond *b) {
   const std::string id = prop(b, "_ChemusonBondId");
   return id.empty() ? std::to_string(b->getIdx()) : id;
@@ -1839,6 +1920,7 @@ object answer(const object &request, const Emit &emit) {
   if (mode == "graph_conformer3d") return conformer3d(request, emit);
   if (mode == "graph_optimize3d") return optimize3d(request, emit);
   if (mode == "graph_clean2d") return clean2d(request);
+  if (mode == "graph_redraw") return redraw(request);
   if (mode == "chemdraw") return chemdraw(request);
   if (mode == "graph" || mode == "advanced_graph") return chainDescriptors(request, mode != "graph");
   return failure("unknown_mode");
