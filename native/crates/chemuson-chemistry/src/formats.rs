@@ -1,0 +1,227 @@
+//! Formatos químicos: lo que el usuario importa, copia y exporta.
+//!
+//! Todas las funciones pueden tardar y se llaman desde hilos de trabajo.
+
+use std::time::Duration;
+
+use chemuson_document::stereo::is_directional;
+use chemuson_document::{Atom, Bond, MolGraph};
+use serde_json::{json, Value};
+
+use crate::client::{Cancel, Service};
+use crate::prepare::{for_line_notation, has_repeated_bonds, payload, scale_to, scaled_for_mol};
+use crate::stereo::{has_annotations, losses, Losses, LIMIT};
+use crate::{abbreviations, cml, molfile};
+
+/// Longitud de enlace del lienzo, en píxeles.
+pub const BOND_LENGTH: f64 = 40.0;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Format {
+    Smiles,
+    Mol,
+    Cml,
+    Inchi,
+    InchiKey,
+}
+
+impl Format {
+    pub fn name(self) -> &'static str {
+        match self {
+            Format::Smiles => "SMILES",
+            Format::Mol => "MOL",
+            Format::Cml => "CML",
+            Format::Inchi => "InChI",
+            Format::InchiKey => "InChIKey",
+        }
+    }
+}
+
+/// Texto exportado y lo que no pudo conservar.
+#[derive(Clone, Debug)]
+pub struct Exported {
+    pub text: String,
+    pub losses: Losses,
+}
+
+type Result<T> = std::result::Result<T, String>;
+
+fn text_of(answer: &Value, key: &str) -> Result<String> {
+    match answer[key].as_str() {
+        Some(text) if !text.trim().is_empty() => Ok(text.to_owned()),
+        _ => Err("RDKit no devolvió ningún resultado.".into()),
+    }
+}
+
+fn ask(service: &Service, request: &Value) -> Result<Value> {
+    service.request(request, LIMIT).map_err(|fault| fault.to_string())
+}
+
+pub fn to_smiles(service: &Service, graph: &MolGraph) -> Result<String> {
+    text_of(&ask(service, &payload(&for_line_notation(graph), "graph_to_smiles"))?, "smiles")
+}
+
+/// InChI y su clave.
+pub fn to_inchi(service: &Service, graph: &MolGraph) -> Result<(String, String)> {
+    let answer = ask(service, &payload(&for_line_notation(graph), "graph_to_inchi"))?;
+    Ok((text_of(&answer, "inchi")?, answer["inchikey"].as_str().unwrap_or_default().to_owned()))
+}
+
+fn possible_ez(bond: &Bond, graph: &MolGraph) -> bool {
+    bond.order == 2 && graph.degree(bond.a1_id) >= 2 && graph.degree(bond.a2_id) >= 2
+}
+
+pub fn to_mol(service: &Service, graph: &MolGraph) -> Result<String> {
+    let drawn = scaled_for_mol(graph);
+    // Los grupos abreviados llegan como átomos de verdad, colocados junto al suyo.
+    let graph = abbreviations::expand(&drawn);
+    let place: Vec<i64> = graph.atoms().map(|atom| atom.id).filter(|id| drawn.atom(*id).is_none()).collect();
+    let annotated = has_annotations(&graph);
+    // V2000 numera con tres cifras.
+    let large = graph.atoms().len() > 999 || graph.bonds().len() > 999;
+    let unusual = has_repeated_bonds(&graph)
+        || graph.atoms().any(|a| a.is_coordination_center || molfile::is_pseudoatom(&a.element));
+    if unusual && (annotated || large) {
+        return Err("MOL no puede guardar a la vez las etiquetas y el R/S o E/Z de esta estructura. \
+                    Use CML o el documento de ChemUSON."
+            .into());
+    }
+    if unusual {
+        return Ok(molfile::write(&drawn));
+    }
+    let mut request = payload(&graph, "graph_to_molblock");
+    request["v3000"] = large.into();
+    request["place"] = place.into();
+    match ask(service, &request).and_then(|answer| text_of(&answer, "molblock")) {
+        Ok(text) => Ok(molfile::normalize_header(&text)),
+        Err(error) if annotated || large => Err(error),
+        // Una valencia que RDKit rechaza no impide guardar el dibujo.
+        Err(_) => Ok(molfile::write(&drawn)),
+    }
+}
+
+/// Exporta y vuelve a leer el resultado para avisar de lo que se pierde.
+pub fn export(service: &Service, graph: &MolGraph, format: Format) -> Result<Exported> {
+    if graph.is_empty() {
+        return Err("No hay ninguna estructura que exportar.".into());
+    }
+    let (text, losses) = match format {
+        Format::Smiles => {
+            let text = to_smiles(service, graph)?;
+            let losses = losses(service, &for_line_notation(graph), "smiles", Ok(&text));
+            (text, losses)
+        }
+        Format::Inchi => {
+            let text = to_inchi(service, graph)?.0;
+            let losses = losses(service, &for_line_notation(graph), "inchi", Ok(&text));
+            (text, losses)
+        }
+        Format::InchiKey => (to_inchi(service, graph)?.1, Losses::default()),
+        Format::Mol => {
+            let text = to_mol(service, graph)?;
+            let losses = losses(service, &abbreviations::expand(graph), "mol", Ok(&text));
+            (text, losses)
+        }
+        Format::Cml => {
+            let text = cml::write(service, graph);
+            // Otro programa no conoce las extensiones de ChemUSON.
+            let mut plain = String::with_capacity(text.len());
+            let mut rest = text.as_str();
+            while let Some((before, after)) = rest.split_once(" chemuson:") {
+                plain.push_str(before);
+                rest = after.splitn(3, '"').nth(2).unwrap_or("");
+            }
+            plain.push_str(rest);
+            let losses = match cml::read(service, &plain) {
+                Ok(reading) => losses(service, graph, "cml", Err(&reading.graph)),
+                Err(_) => Losses { unverified: true, ..Losses::default() },
+            };
+            (text, losses)
+        }
+    };
+    Ok(Exported { text, losses })
+}
+
+/// Guarda en el grafo los descriptores que RDKit asigna al leer un texto.
+fn apply_metadata(graph: &mut MolGraph, metadata: &Value) {
+    let ids: Vec<i64> = graph.atoms().map(|atom| atom.id).collect();
+    let id = |value: &Value| value.as_u64().and_then(|i| ids.get(i as usize)).copied().unwrap_or(0);
+    let list = |key: &str| metadata[key].as_array().map_or(&[][..], Vec::as_slice);
+    for entry in list("chiral_centers") {
+        if let (Some(atom), Some(label @ ("R" | "S"))) =
+            (graph.atom(id(&entry["atom_idx"])), entry["cip"].as_str())
+        {
+            let atom = Atom { stereo_cip: Some(label.to_owned()), ..atom.clone() };
+            graph.put_atom(atom);
+        }
+    }
+    for entry in list("stereo_bonds") {
+        let ends = (id(&entry["begin_atom_idx"]), id(&entry["end_atom_idx"]));
+        let Some(bond) = graph.bond_between(ends.0, ends.1).filter(|bond| bond.order == 2) else { continue };
+        if let Some(label @ ("E" | "Z")) = entry["stereo"].as_str() {
+            let bond = Bond { stereo_ez: Some(label.to_owned()), ..bond.clone() };
+            graph.put_bond(bond);
+        }
+    }
+}
+
+pub fn from_smiles(service: &Service, smiles: &str) -> Result<MolGraph> {
+    let answer = ask(service, &json!({"mode": "to_molblock", "value": smiles.trim(), "format": "smiles"}))?;
+    let mut graph = molfile::read(&text_of(&answer, "molblock")?)?;
+    apply_metadata(&mut graph, &answer["metadata"]);
+    Ok(scale_to(&graph, BOND_LENGTH))
+}
+
+pub fn from_mol(service: &Service, text: &str) -> Result<MolGraph> {
+    let text = molfile::normalize_header(text);
+    let graph = match molfile::read(&text) {
+        Ok(graph) => graph,
+        // RDKit entiende V3000 y otras variantes; se le pide el V2000.
+        Err(error) => {
+            let request = json!({"mode": "to_molblock", "value": text, "format": "molblock"});
+            let answer =
+                ask(service, &request).map_err(|reason| if error == "V3000" { reason } else { error })?;
+            let mut graph = molfile::read(&text_of(&answer, "molblock")?)?;
+            apply_metadata(&mut graph, &answer["metadata"]);
+            return Ok(scale_to(&graph, BOND_LENGTH));
+        }
+    };
+    let mut graph = graph;
+    let stereo = graph.bonds().any(|bond| is_directional(bond) || possible_ez(bond, &graph));
+    if stereo || molfile::has_parities(&text) {
+        let request = json!({"mode": "text", "value": text, "format": "molblock"});
+        let answer = service
+            .request(&request, LIMIT)
+            .map_err(|fault| format!("No se pudo comprobar la estereoquímica del MOL. {fault}"))?;
+        apply_metadata(&mut graph, &answer["stereo_metadata"]);
+    }
+    Ok(scale_to(&graph, BOND_LENGTH))
+}
+
+/// Estructuras de un archivo ChemDraw, en las posiciones del original.
+pub fn from_chemdraw(service: &Service, data: &[u8]) -> Result<Vec<MolGraph>> {
+    let binary = data.starts_with(b"VjCD0100");
+    let value = if binary {
+        data.iter().map(|byte| format!("{byte:02x}")).collect()
+    } else {
+        String::from_utf8_lossy(data).into_owned()
+    };
+    let request = json!({"mode": "chemdraw", "value": value, "format": if binary { "cdx" } else { "cdxml" }});
+    let answer = service
+        .request_with(&request, Duration::from_secs(30), &Cancel::new(), |_| {})
+        .map_err(|fault| fault.to_string())?;
+    let blocks = answer["molblocks"].as_array().cloned().unwrap_or_default();
+    let graphs: Vec<MolGraph> =
+        blocks.iter().filter_map(Value::as_str).filter_map(|block| from_mol(service, block).ok()).collect();
+    if graphs.is_empty() {
+        return Err("El archivo de ChemDraw no contiene estructuras que se puedan leer.".into());
+    }
+    Ok(graphs)
+}
+
+/// Propiedades calculadas de una estructura.
+pub fn summary(service: &Service, graph: &MolGraph, cancel: &Cancel) -> Result<Value> {
+    service
+        .request_with(&payload(&for_line_notation(graph), "graph_summary"), LIMIT, cancel, |_| {})
+        .map_err(|fault| fault.to_string())
+}

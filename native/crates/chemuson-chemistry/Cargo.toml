@@ -1,0 +1,31 @@
+[package]
+name = "chemuson-chemistry"
+description = "Servicios químicos nativos: RDKit en C++ aislado en un proceso auxiliar"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+links = "chemuson_rdkit"
+
+[features]
+default = ["rdkit"]
+# Enlaza RDKit. Sin ella el servicio responde que no está disponible.
+rdkit = ["dep:cc"]
+
+# El único código `unsafe` es la llamada a la interfaz C, en `ffi.rs`.
+[lints.rust]
+unsafe_code = "deny"
+
+[dependencies]
+chemuson-core = { path = "../chemuson-core" }
+chemuson-document = { path = "../chemuson-document" }
+chemuson-geometry = { path = "../chemuson-geometry" }
+roxmltree = "0.20"
+serde_json = "1"
+
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1", features = ["process"] }
+
+[build-dependencies]
+cc = { version = "1", optional = true }

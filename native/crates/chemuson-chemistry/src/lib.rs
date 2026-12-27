@@ -1,0 +1,19 @@
+//! Servicios químicos de la aplicación, sin Python.
+//!
+//! RDKit se usa desde C++ (`csrc/service.cpp`) en un proceso auxiliar: el
+//! propio ejecutable con [`worker::ARGUMENT`]. Así un fallo nativo o un cálculo
+//! interminable no afectan a la ventana.
+
+pub mod abbreviations;
+pub mod client;
+pub mod cml;
+#[cfg(feature = "rdkit")]
+mod ffi;
+pub mod formats;
+pub mod molfile;
+pub mod prepare;
+pub mod stereo;
+pub mod worker;
+
+pub use client::{Cancel, Fault, Service};
+pub use formats::{Exported, Format};
