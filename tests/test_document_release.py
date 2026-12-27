@@ -86,3 +86,29 @@ def test_closed_documents_are_released(window, use) -> None:
         gc.collect()  # Sólo para no esperar al recolector automático.
         time.sleep(0.01)
     assert [ref() for ref in closed] == [None, None, None]
+
+
+def test_a_calculation_finishing_after_the_window_closed_is_ignored(monkeypatch) -> None:
+    """Emitir desde un worker destruido lanzaba una excepción que abortaba el proceso."""
+    from PyQt6 import sip
+
+    from chemuson.chemio import rdkit_safe
+    from chemuson.gui.background_workers import _DescriptorWorker, _NameToStructureWorker
+
+    descriptors = _DescriptorWorker(1, None)
+
+    def slow(_graph, *, timeout_s):
+        sip.delete(descriptors)
+        return {"MolWt": 1.0}, None
+
+    monkeypatch.setattr(rdkit_safe, "molecular_descriptors_isolated", slow)
+    descriptors.run()
+
+    names = _NameToStructureWorker(1, "")
+
+    def failing(*_args, **_options):
+        sip.delete(names)
+        raise ValueError("sin resultado")
+
+    monkeypatch.setattr("chemuson.name2structure.resolve_name_to_structure", failing)
+    names.run()

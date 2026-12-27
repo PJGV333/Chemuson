@@ -1,6 +1,16 @@
 """Workers Qt internos para operaciones bloqueantes iniciadas por la GUI."""
 
+from PyQt6 import sip
 from PyQt6.QtCore import QObject, pyqtSignal, pyqtSlot
+
+
+def _announce(worker: QObject, *result) -> None:
+    """Comunica el resultado, salvo si la ventana ya se cerró y Qt destruyó el worker."""
+    try:
+        worker.finished.emit(*result)
+    except RuntimeError:
+        if not sip.isdeleted(worker):
+            raise
 
 
 class _DescriptorWorker(QObject):
@@ -20,11 +30,11 @@ class _DescriptorWorker(QObject):
 
             descriptors, error = molecular_descriptors_isolated(self._graph, timeout_s=5.0)
             if error:
-                self.finished.emit(self._job_id, {}, str(error))
+                _announce(self, self._job_id, {}, str(error))
                 return
-            self.finished.emit(self._job_id, dict(descriptors or {}), "")
+            _announce(self, self._job_id, dict(descriptors or {}), "")
         except Exception as exc:
-            self.finished.emit(self._job_id, {}, str(exc))
+            _announce(self, self._job_id, {}, str(exc))
 
 
 class _NameToStructureWorker(QObject):
@@ -43,6 +53,6 @@ class _NameToStructureWorker(QObject):
             from chemuson.name2structure import resolve_name_to_structure
 
             result = resolve_name_to_structure(self._query, allow_network=True, timeout_s=8.0)
-            self.finished.emit(self._job_id, result, "")
+            _announce(self, self._job_id, result, "")
         except Exception as exc:
-            self.finished.emit(self._job_id, None, str(exc))
+            _announce(self, self._job_id, None, str(exc))
