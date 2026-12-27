@@ -2786,12 +2786,20 @@ class BondItem(QGraphicsPathItem):
             e1x, e1y, e2x, e2y = self._extend_line_endpoints(
                 p1x, p1y, p2x, p2y, ux, uy, trim_start, trim_end, stroke_px
             )
-            path = _build_wavy_path(
-                QPointF(e1x, e1y),
-                QPointF(e2x, e2y),
-                amplitude,
-                wavelength,
-            )
+            if effective_order == 2:
+                # Doble de geometría desconocida: dos trazos cruzados. Una sola
+                # onda no se distinguiría de un enlace sencillo ondulado.
+                half_offset = self._style.double_offset_px * 0.5
+                for side in (half_offset, -half_offset):
+                    path.moveTo(e1x + nx * side, e1y + ny * side)
+                    path.lineTo(e2x - nx * side, e2y - ny * side)
+            else:
+                path = _build_wavy_path(
+                    QPointF(e1x, e1y),
+                    QPointF(e2x, e2y),
+                    amplitude,
+                    wavelength,
+                )
             pen = QPen(color, stroke_px)
             pen.setCapStyle(self._style.cap_style)
             pen.setJoinStyle(self._style.join_style)
