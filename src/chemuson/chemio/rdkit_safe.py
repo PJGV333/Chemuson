@@ -193,19 +193,38 @@ def cml_stereo(graph, standard: dict[str, Any] | None = None, timeout_s: float =
             atom["stereo_cip"] = None
         for bond in request["bonds"]:
             bond["stereo_ez"], bond["ez_from_drawing"] = None, False
+    return _run_stereo_mode(request, timeout_s)
+
+
+def compare_stereo(graph, format_name: str, target, timeout_s: float = 8.0) -> dict[str, Any]:
+    """Compara la estereoquímica del grafo con la de un texto ya generado.
+
+    `target` es el texto, o el grafo que otro lector obtendría de un CML.
+    """
+    request = _graph_request_payload(graph, [], "compare_stereo", flip_y=True)
+    request["format"] = format_name
+    request["target"] = (
+        target if isinstance(target, str)
+        else _graph_request_payload(target, [], "compare_stereo", flip_y=True)
+    )
+    return _run_stereo_mode(request, timeout_s)
+
+
+def _run_stereo_mode(request: dict[str, Any], timeout_s: float) -> dict[str, Any]:
+    """Ejecuta el modo en este proceso si RDKit está cargado; si no, aislado."""
     from chemuson.chemio import _rdkit_worker, rdkit_io
 
-    if rdkit_io._rdkit_available():
-        handler = (
-            _rdkit_worker._handle_cml_stereo_mode
-            if standard is None
-            else _rdkit_worker._handle_cml_stereo_read_mode
-        )
-        try:
-            return handler(rdkit_io.Chem, request)
-        except Exception as exc:
-            return {"ok": False, "error": f"{mode}_failed", "detail": str(exc)}
-    return _run_worker(request, timeout_s=timeout_s)
+    if not rdkit_io._rdkit_available():
+        return _run_worker(request, timeout_s=timeout_s)
+    handler = {
+        "cml_stereo": _rdkit_worker._handle_cml_stereo_mode,
+        "cml_stereo_read": _rdkit_worker._handle_cml_stereo_read_mode,
+        "compare_stereo": _rdkit_worker._handle_compare_stereo_mode,
+    }[request["mode"]]
+    try:
+        return handler(rdkit_io.Chem, request)
+    except Exception as exc:
+        return {"ok": False, "error": f"{request['mode']}_failed", "detail": str(exc)}
 
 
 def molgraph_to_smiles_isolated(

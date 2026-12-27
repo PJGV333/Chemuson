@@ -535,6 +535,27 @@ def drawn_wedges(graph: MolGraph, atom_ids) -> set[tuple]:
     }
 
 
+def release_cut_descriptors(source: MolGraph, part: MolGraph, contradictory=()) -> None:
+    """Quita de un recorte los R/S y E/Z que ya no describen lo recortado.
+
+    Un descriptor depende de todos los sustituyentes. Si alguno queda fuera
+    manda el dibujo: las cuñas incluidas y la geometría del doble enlace. Un
+    centro cuya cuña quedó fuera no tiene configuración conocida.
+    """
+    cut = {
+        int(atom_id)
+        for bond in source.bonds.values() if bond.id not in part.bonds
+        for atom_id in (bond.a1_id, bond.a2_id) if atom_id in part.atoms
+    }
+    for atom_id in cut - atoms_with_own_wedge(part):
+        part.atoms[atom_id].stereo_cip = None
+    for bond in part.bonds.values():
+        if bond.stereo_ez and {bond.a1_id, bond.a2_id} & cut and bond.id not in contradictory:
+            part.update_bond(bond.id, ez_from_drawing=True)
+            if bond.ez_from_drawing:
+                bond.stereo_ez = None
+
+
 def undeclared_double_bonds(graph: MolGraph, bond_ids=None) -> List[int]:
     """Dobles enlaces lisos que no declaran geometría, por ID.
 

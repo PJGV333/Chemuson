@@ -109,6 +109,7 @@ modules:
   - persistence
   - cml_io
   - stereo_sync
+  - stereo_losses
   - _rdkit_worker
   - rdkit_packaged_smoke
   name: chemio
@@ -140,6 +141,7 @@ modules:
   - tests/test_stereo_transfer_and_recovery_round4s4.py
   - tests/test_cml_stereo_round4s5.py
   - tests/test_legacy_double_bond_review_round4s5.py
+  - tests/test_export_stereo_losses_round4s5.py
   - tests/test_unknown_double_bond_rendering_round4s5.py
   - tests/test_stereo_persistence_contradictions.py
   - tests/test_cml_io.py
@@ -615,6 +617,7 @@ modules:
   - src/chemuson/gui/stereo_resolution.py
   - src/chemuson/gui/stereo_review_dialog.py
   - src/chemuson/gui/ez_review_dialog.py
+  - src/chemuson/gui/stereo_export.py
   - src/chemuson/gui/elemental_analysis_dialog.py
   - src/chemuson/gui/energy_diagrams.py
   - src/chemuson/gui/geom.py

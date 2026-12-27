@@ -23,6 +23,7 @@ from chemuson.gui.editor2d.selection.selection_clipboard import (  # noqa: E402
 )
 from chemuson.gui.commands.bond_commands import ChangeBondCommand  # noqa: E402
 from chemuson.gui.commands.transform_commands import MoveAtomsCommand  # noqa: E402
+from chemuson.gui import stereo_export  # noqa: E402
 from chemuson.gui.controllers.export_controller import ExportController  # noqa: E402
 from chemuson.gui.controllers.file_controller import FileController  # noqa: E402
 from chemuson.gui.controllers.template_controller import TemplateController  # noqa: E402
@@ -38,8 +39,14 @@ def _app():
 
 @pytest.fixture
 def warnings(monkeypatch):
-    """Diálogos mostrados; ninguno llega a abrirse."""
+    """Diálogos mostrados; ninguno llega a abrirse. Se responde «exportar»."""
     shown: list[str] = []
+
+    def ask(_parent, concerns, _format_name):
+        shown.append("\n\n".join([*concerns.paragraphs, concerns.details]))
+        return "export"
+
+    monkeypatch.setattr(stereo_export, "ask_about_export", ask)
     monkeypatch.setattr(QMessageBox, "warning", staticmethod(lambda *args: shown.append(args[2])))
     return shown
 

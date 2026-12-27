@@ -19,8 +19,35 @@ from chemuson.gui.stereo_resolution import (
     present_stereo_contradictions,
     present_stereo_convention_reviews,
     resolve_opened_document,
-    warn_if_unresolved_stereo,
 )
+from chemuson.gui.stereo_export import (
+    checked_export_text,
+    unspecified_note,
+    write_text_atomically,
+)
+
+
+def _isolated_text(name: str):
+    """Generador que usa el worker y convierte su error en excepción."""
+
+    def generate(graph) -> str:
+        from chemuson.chemio import rdkit_safe
+
+        text, error = getattr(rdkit_safe, name)(graph, timeout_s=5.0)
+        if error:
+            raise RuntimeError(error)
+        return text or ""
+
+    return generate
+
+
+# Formato de «Copiar como»: (formato que se comprueba, generador).
+_COPY_FORMATS = {
+    "smiles": ("smiles", _isolated_text("molgraph_to_smiles_isolated")),
+    "molfile": ("mol", lambda graph: molgraph_to_molfile(graph)),
+    "cml": ("cml", lambda graph: molgraph_to_cml(graph)),
+    "inchi": ("inchi", _isolated_text("molgraph_to_inchi_isolated")),
+}
 
 
 @dataclass(slots=True)
@@ -174,12 +201,19 @@ class FileController:
             )
             return
         try:
+            note = ""
             autosave_manager = context.tab_manager.autosave_manager_for(context.canvas)
             if filepath.lower().endswith(".cml") or "CML" in selected_filter:
-                warn_if_unresolved_stereo(context.parent, context.canvas)
+                text = checked_export_text(
+                    context.parent, context.canvas, context.canvas.graph, "cml",
+                    lambda graph: molgraph_to_cml(graph),
+                )
+                if text is None:
+                    context.show_status("Guardado cancelado")
+                    return
                 target_path = filepath if filepath.lower().endswith(".cml") else filepath + ".cml"
-                with open(target_path, "w", encoding="utf-8") as fh:
-                    fh.write(molgraph_to_cml(context.canvas.graph))
+                write_text_atomically(target_path, text)
+                note = unspecified_note(context.canvas.graph, "cml")
                 if not filepath.lower().endswith(".cml"):
                     filepath = target_path
             else:
@@ -191,7 +225,7 @@ class FileController:
             if autosave_manager is not None:
                 autosave_manager.cleanup_after_save()
             context.add_recent_file(filepath)
-            context.show_status(f"Guardado: {filepath}")
+            context.show_status(f"Guardado: {filepath}{note}")
         except Exception as exc:
             QMessageBox.critical(context.parent, "Error", f"No se pudo guardar:\n{exc}")
 
@@ -213,11 +247,15 @@ class FileController:
             )
             return
         target_path = filepath if filepath.lower().endswith(".mol") else filepath + ".mol"
-        warn_if_unresolved_stereo(context.parent, context.canvas)
         try:
-            molfile = molgraph_to_molfile(context.canvas.graph)
-            with open(target_path, "w", encoding="utf-8") as fh:
-                fh.write(molfile)
+            molfile = checked_export_text(
+                context.parent, context.canvas, context.canvas.graph, "mol",
+                lambda graph: molgraph_to_molfile(graph),
+            )
+            if molfile is None:
+                context.show_status("Exportación cancelada")
+                return
+            write_text_atomically(target_path, molfile)
         except Exception as exc:
             QMessageBox.critical(
                 context.parent,
@@ -236,36 +274,19 @@ class FileController:
             clipboard = QApplication.clipboard()
             graph, _bbox = context.canvas._analysis_graph_and_bbox()
             target_graph = graph if graph is not None else context.canvas.graph
-            warn_if_unresolved_stereo(context.parent, context.canvas, target_graph.atoms)
-
-            if format_name == "smiles":
-                if target_graph.atoms:
-                    from chemuson.chemio.rdkit_safe import molgraph_to_smiles_isolated
-
-                    text, error = molgraph_to_smiles_isolated(target_graph, timeout_s=5.0)
-                    if error:
-                        raise RuntimeError(error)
-                    text = text or ""
-                else:
-                    text = ""
-            elif format_name == "molfile":
-                text = molgraph_to_molfile(target_graph) if target_graph.atoms else ""
-            elif format_name == "cml":
-                text = molgraph_to_cml(target_graph) if target_graph.atoms else ""
-            elif format_name == "inchi":
-                if target_graph.atoms:
-                    from chemuson.chemio.rdkit_safe import molgraph_to_inchi_isolated
-
-                    text, error = molgraph_to_inchi_isolated(target_graph, timeout_s=5.0)
-                    if error:
-                        raise RuntimeError(error)
-                    text = text or ""
-                else:
-                    text = ""
+            text = ""
+            if target_graph.atoms and format_name in _COPY_FORMATS:
+                kind, generate = _COPY_FORMATS[format_name]
+                text = checked_export_text(
+                    context.parent, context.canvas, target_graph, kind, generate
+                )
+                if text is None:
+                    context.show_status("Copia cancelada")
+                    return
+                note = unspecified_note(target_graph, kind)
             else:
-                text = ""
-
+                note = ""
             clipboard.setText(text)
-            context.show_status(f"Copiado como {format_name.upper()}")
+            context.show_status(f"Copiado como {format_name.upper()}{note}")
         except Exception as exc:
             context.show_status(f"Error: {exc}")

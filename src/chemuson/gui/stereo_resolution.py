@@ -12,7 +12,7 @@ Opciones (OpenSpec fix-stereo-consistency-followup, punto 1):
    (`RecalculateStereoDescriptorsCommand`, con undo exacto).
 3. `defer`: decidir después; el documento queda con la contradicción y se
    vuelve a avisar antes de exportar datos químicos
-   (`warn_if_unresolved_stereo`).
+   (`gui.stereo_export`).
 """
 
 from __future__ import annotations
@@ -649,33 +649,39 @@ def stereo_transfer_problems(canvas, atom_ids=None) -> List[str]:
     return details
 
 
-def warn_if_unresolved_stereo(parent, canvas, atom_ids=None) -> bool:
-    """Avisa (sin bloquear) antes de exportar datos químicos contradictorios."""
-    details = stereo_transfer_problems(canvas, atom_ids)
-    if not details:
-        return False
-    QMessageBox.warning(
-        parent,
-        "Estereoquímica sin resolver",
-        "\n\n".join(details),
-    )
-    return True
+def pending_double_bonds(canvas, graph) -> List[int]:
+    """Dobles enlaces de `graph` cuya geometría sigue sin confirmar."""
+    pending = set(getattr(canvas, "stereo_pending_ez", None) or [])
+    return [i for i in graph.bonds if i in pending]
 
 
-def stereo_copy_notice(canvas, atom_ids, *, included: bool) -> str:
+def stereo_copy_notice(canvas, graph, *, molfile: str) -> str:
     """Mensaje no modal para Ctrl+C; vacío si no hay nada que advertir.
 
     La copia interna conserva los pendientes y no necesita aviso; el problema
     son los formatos que leerán otros programas.
     """
-    if not included:
+    if not molfile:
         return (
             "Copiado para ChemUSON y como imagen. No se pudo generar una estructura "
             "química fiable para otros programas."
         )
-    if stereo_transfer_problems(canvas, atom_ids):
+    from chemuson.chemio.stereo_losses import stereo_losses
+
+    if stereo_transfer_problems(canvas, graph.atoms):
         return (
             "Copiado. La estereoquímica de la selección no está comprobada: otros "
             "programas pueden recibir un isómero distinto."
+        )
+    if pending_double_bonds(canvas, graph):
+        return (
+            "Copiado. Otros programas recibirán sin especificar los dobles enlaces cuya "
+            "geometría no está confirmada."
+        )
+    losses = stereo_losses(graph, "mol", molfile)
+    if losses.lost or losses.uncertain:
+        return (
+            "Copiado. ChemUSON conserva toda la estereoquímica; otros programas pueden "
+            "no recibirla completa."
         )
     return ""

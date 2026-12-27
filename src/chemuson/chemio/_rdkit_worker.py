@@ -1503,6 +1503,41 @@ def _handle_cml_stereo_mode(Chem, request: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _stereo_summary(Chem, mol) -> dict[str, int]:
+    """Centros y dobles enlaces con configuración definida."""
+    Chem.GetSymmSSSR(mol)
+    centers = sum(
+        item.type == Chem.StereoType.Atom_Tetrahedral
+        and item.specified == Chem.StereoSpecified.Specified
+        for item in Chem.FindPotentialStereo(mol)
+    )
+    return {"centers": centers, "double_bonds": len(double_bond_labels(Chem, mol))}
+
+
+def _handle_compare_stereo_mode(Chem, request: dict[str, Any]) -> dict[str, Any]:
+    """Relee un texto químico y lo compara con el grafo del que salió."""
+    source, _id_map, error = _build_mol_from_graph_payload(Chem, request)
+    if source is None:
+        return {"ok": False, "error": error or "invalid_graph"}
+    kind, text = request.get("format"), request.get("target")
+    if kind == "cml":
+        target, _id_map, _error = _build_mol_from_graph_payload(Chem, text)
+    elif kind == "mol":
+        target = Chem.MolFromMolBlock(text, removeHs=False)
+    elif kind == "inchi":
+        target = Chem.MolFromInchi(text)
+    else:
+        target = Chem.MolFromSmiles(text)
+    if target is None:
+        return {"ok": False, "error": "unreadable_result"}
+    return {
+        "ok": True,
+        "source": _stereo_summary(Chem, source),
+        "target": _stereo_summary(Chem, target),
+        "same": inchi_from_configuration(source) == inchi_from_configuration(target),
+    }
+
+
 def _same_order(first: list[int], second: list[int]) -> bool | None:
     """¿Es par la permutación entre dos listas? `None` si no son los mismos."""
     if len(set(first)) != len(first) or sorted(first) != sorted(second):
@@ -2371,10 +2406,14 @@ def main(stdin: TextIO | None = None, stdout: TextIO | None = None) -> int:
         result = _handle_graph_to_inchi_mode(Chem, request)
         output_stream.write(json.dumps(result))
         return 0
-    if mode in {"cml_stereo", "cml_stereo_read"}:
-        handler = _handle_cml_stereo_mode if mode == "cml_stereo" else _handle_cml_stereo_read_mode
+    handlers = {
+        "cml_stereo": _handle_cml_stereo_mode,
+        "cml_stereo_read": _handle_cml_stereo_read_mode,
+        "compare_stereo": _handle_compare_stereo_mode,
+    }
+    if mode in handlers:
         try:
-            result = handler(Chem, request)
+            result = handlers[mode](Chem, request)
         except Exception as exc:
             result = {"ok": False, "error": f"{mode}_failed", "detail": str(exc)}
         output_stream.write(json.dumps(result))

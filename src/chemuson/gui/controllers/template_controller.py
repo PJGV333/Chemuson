@@ -8,7 +8,13 @@ from PyQt6.QtCore import QObject, QThread, pyqtSignal, pyqtSlot
 from PyQt6.QtWidgets import QApplication, QFileDialog, QInputDialog, QMessageBox, QWidget
 
 from chemuson.core.model import MolGraph
-from chemuson.gui.stereo_resolution import warn_if_unresolved_stereo
+from chemuson.chemio.stereo_losses import stereo_losses
+from chemuson.gui.stereo_export import (
+    ExportConcerns,
+    confirm_export,
+    document_concerns,
+    loss_paragraphs,
+)
 from chemuson.gui.template_library import DEFAULT_CATEGORY_USER, TemplateLibrary
 from chemuson.gui.templates import build_linear_chain_template
 
@@ -54,6 +60,8 @@ class _SmilesExportJob:
     worker: _SmilesExportWorker
     parent: QWidget
     show_status: Callable[[str], None]
+    canvas: object
+    graph: MolGraph
 
 
 class TemplateController(QObject):
@@ -398,7 +406,14 @@ class TemplateController(QObject):
             if not target_graph.atoms:
                 QMessageBox.warning(context.parent, "Aviso", "No hay estructura para exportar.")
                 return
-            warn_if_unresolved_stereo(context.parent, context.canvas, target_graph.atoms)
+            concerns = document_concerns(context.canvas, target_graph)
+            decision = confirm_export(context.parent, context.canvas, concerns, "smiles")
+            if decision == "review":
+                self.on_export_smiles(context)
+                return
+            if decision == "cancel":
+                context.show_status("Exportación cancelada")
+                return
             self._start_smiles_export_job(context, target_graph)
         except Exception as exc:
             QMessageBox.critical(
@@ -430,6 +445,8 @@ class TemplateController(QObject):
             worker=worker,
             parent=context.parent,
             show_status=context.show_status,
+            canvas=context.canvas,
+            graph=copy.deepcopy(graph),
         )
         thread.started.connect(worker.run)
         worker.finished.connect(self._on_smiles_export_finished)
@@ -452,6 +469,10 @@ class TemplateController(QObject):
                 f"No se pudo exportar SMILES:\n{error}",
             )
             job.show_status("Error al exportar SMILES")
+            return
+        lost = loss_paragraphs(stereo_losses(job.graph, "smiles", smiles), "smiles")
+        if confirm_export(job.parent, job.canvas, ExportConcerns(lost), "smiles") == "cancel":
+            job.show_status("Exportación cancelada")
             return
         QApplication.clipboard().setText(smiles)
         QMessageBox.information(job.parent, "SMILES", smiles)

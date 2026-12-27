@@ -16,6 +16,7 @@ from PyQt6.QtWidgets import (
     QGraphicsRectItem,
 )
 
+from chemuson.chemio import stereo_sync
 from chemuson.chemio.rdkit_io import (
     molfile_to_molgraph,
     smiles_to_molgraph,
@@ -502,6 +503,10 @@ class CanvasSelectionMixin:
                 ez_from_drawing=bool(getattr(bond, "ez_from_drawing", False)),
                 opacity=self.effective_bond_opacity(bond),
             )
+        stereo_sync.release_cut_descriptors(self.model, graph, {
+            int(entry["id"]) for entry in self.stereo_pending_contradictions
+            if entry.get("kind") == "ez"
+        })
         return graph
 
     def _build_selection_payload(self) -> Optional[dict]:
@@ -1306,7 +1311,7 @@ class CanvasSelectionMixin:
             and selected_payload is not None
             and self._is_large_clipboard_structure(graph)
         )
-        smiles = ""
+        smiles = molfile = ""
         notice = ""
         if graph is not None and graph.atoms and not large_structure_selection:
             try:
@@ -1320,7 +1325,7 @@ class CanvasSelectionMixin:
             from chemuson.gui.stereo_resolution import stereo_copy_notice
 
             notice = stereo_copy_notice(
-                self, graph.atoms, included=mime.hasFormat(MIME_MDL_MOLFILE)
+                self, graph, molfile=molfile if mime.hasFormat(MIME_MDL_MOLFILE) else ""
             )
         if only_text_selection:
             data = {
@@ -5093,7 +5098,6 @@ class CanvasSelectionMixin:
         # fix-stereo-consistency-followup).
         from copy import deepcopy
 
-        from chemuson.chemio import stereo_sync
 
         before_cip, before_ez, error = stereo_sync.derive_drawing_descriptors(
             self.model

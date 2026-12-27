@@ -16,12 +16,11 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-from PyQt6.QtWidgets import QMessageBox
 
 from chemuson.chemio import stereo_sync
 from chemuson.chemio.persistence import PersistenceManager
 from chemuson.core.model import BondStereo, BondStyle
-from chemuson.gui import stereo_resolution
+from chemuson.gui import stereo_export, stereo_resolution
 from chemuson.gui.canvas import ChemusonCanvas
 from chemuson.gui.commands.bond_commands import ChangeBondCommand
 from chemuson.gui.controllers import file_controller as file_module
@@ -363,7 +362,10 @@ def test_r4s2b_export_warns_about_molecules_outside_the_list(
                        origin={"B": "reflect"})
     canvas.stereo_pending_contradictions = []
     warnings = []
-    monkeypatch.setattr(QMessageBox, "warning", staticmethod(lambda *args: warnings.append(args[2])))
+    monkeypatch.setattr(
+        stereo_export, "ask_about_export",
+        lambda _parent, concerns, _format: warnings.append(concerns.details) or "export",
+    )
     context = SimpleNamespace(parent=None, canvas=canvas, show_status=lambda _message: None)
     if export == "mol":
         monkeypatch.setattr(file_module.QFileDialog, "getSaveFileName",
