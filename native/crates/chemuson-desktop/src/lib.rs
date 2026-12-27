@@ -1,0 +1,21 @@
+//! ChemUSON Desktop: editor químico nativo.
+
+pub mod app;
+pub mod canvas;
+pub mod commands;
+pub mod dialogs;
+pub mod elements;
+pub mod files;
+pub mod harness;
+pub mod icons;
+pub mod inspector;
+pub mod prefs;
+pub mod raster;
+pub mod runner;
+pub mod shell;
+pub mod theme;
+pub mod toolbox;
+pub mod widgets;
+
+pub const APP_ID: &str = "io.github.PJGV333.Chemuson";
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");

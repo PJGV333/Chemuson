@@ -109,6 +109,10 @@ struct Glyph {
 
 const FALLBACK: usize = 10;
 
+/// Fuentes incluidas que también usa la interfaz.
+pub const SANS: &[u8] = include_bytes!("../fonts/DejaVuSans.ttf");
+pub const MONO: &[u8] = include_bytes!("../fonts/LiberationMono-Regular.ttf");
+
 static FACES: LazyLock<Vec<FaceData>> = LazyLock::new(|| {
     let files: [&'static [u8]; 11] = [
         include_bytes!("../fonts/LiberationSans-Regular.ttf"),
@@ -119,9 +123,9 @@ static FACES: LazyLock<Vec<FaceData>> = LazyLock::new(|| {
         include_bytes!("../fonts/LiberationSerif-Bold.ttf"),
         include_bytes!("../fonts/LiberationSerif-Italic.ttf"),
         include_bytes!("../fonts/LiberationSerif-BoldItalic.ttf"),
-        include_bytes!("../fonts/LiberationMono-Regular.ttf"),
+        MONO,
         include_bytes!("../fonts/LiberationMono-Bold.ttf"),
-        include_bytes!("../fonts/DejaVuSans.ttf"),
+        SANS,
     ];
     files
         .into_iter()

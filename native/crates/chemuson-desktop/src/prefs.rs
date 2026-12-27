@@ -1,0 +1,121 @@
+//! Preferencias de la aplicación, separadas de las del documento.
+
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+
+use serde::{Deserialize, Serialize};
+
+use crate::theme::Appearance;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Wheel {
+    /// La rueda desplaza la hoja; con Ctrl, la amplía.
+    #[default]
+    Pan,
+    Zoom,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Panel {
+    #[default]
+    Properties,
+    Analysis,
+    Issues,
+    Templates,
+    Sheet,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Prefs {
+    pub appearance: Appearance,
+    pub interface_scale: f32,
+    pub wheel: Wheel,
+    pub window: (f64, f64),
+    pub maximized: bool,
+    pub inspector: bool,
+    pub inspector_width: f32,
+    pub panel: Panel,
+    pub recent: Vec<PathBuf>,
+    pub folder: Option<PathBuf>,
+    pub autosave_seconds: u64,
+    pub fixed_angles: bool,
+    pub fixed_lengths: bool,
+    pub angle_step: f64,
+    pub show_issues: bool,
+    /// Resolución de las imágenes copiadas y exportadas, en ppp.
+    pub image_dpi: f64,
+    pub transparent_images: bool,
+    pub check_updates: bool,
+    pub welcome_seen: bool,
+    /// Ajustes con los que nacen los documentos.
+    pub sheet: SheetDefaults,
+    /// Atajos cambiados por el usuario, por orden.
+    pub shortcuts: BTreeMap<String, String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SheetDefaults {
+    pub width: f64,
+    pub height: f64,
+    pub bond_length: f64,
+    pub font_family: String,
+    pub font_size: f64,
+    pub element_colors: bool,
+    pub show_carbons: bool,
+    pub show_hydrogens: bool,
+}
+
+impl Default for SheetDefaults {
+    fn default() -> Self {
+        let s = chemuson_document::Settings::default();
+        SheetDefaults {
+            width: s.paper_width,
+            height: s.paper_height,
+            bond_length: s.bond_length,
+            font_family: s.font_family,
+            font_size: s.font_size,
+            element_colors: s.use_element_colors,
+            show_carbons: s.show_carbons,
+            show_hydrogens: s.show_hydrogens,
+        }
+    }
+}
+
+impl Default for Prefs {
+    fn default() -> Self {
+        Prefs {
+            appearance: Appearance::System,
+            interface_scale: 1.0,
+            wheel: Wheel::Pan,
+            window: (1280.0, 820.0),
+            maximized: false,
+            inspector: true,
+            inspector_width: 288.0,
+            panel: Panel::Properties,
+            recent: Vec::new(),
+            folder: None,
+            autosave_seconds: 30,
+            fixed_angles: true,
+            fixed_lengths: true,
+            angle_step: 30.0,
+            show_issues: true,
+            image_dpi: 300.0,
+            transparent_images: false,
+            check_updates: false,
+            welcome_seen: false,
+            sheet: SheetDefaults::default(),
+            shortcuts: BTreeMap::new(),
+        }
+    }
+}
+
+impl Prefs {
+    pub fn remember(&mut self, path: PathBuf) {
+        self.folder = path.parent().map(PathBuf::from);
+        self.recent.retain(|p| *p != path);
+        self.recent.insert(0, path);
+        self.recent.truncate(12);
+    }
+}
