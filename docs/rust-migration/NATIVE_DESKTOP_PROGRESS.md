@@ -92,7 +92,7 @@ PubChem, porque no hay nombre que buscar. Probado contra un servidor levantado
 en la propia prueba.
 
 ## Validación
-`NATIVE_VALIDATION.md` recoge qué se ha comprobado y qué no: las 137 pruebas
+`NATIVE_VALIDATION.md` recoge qué se ha comprobado y qué no: las 142 pruebas
 nativas por archivo, las comparaciones con Python, la cobertura real frente a
 las 3.818 pruebas históricas, los contratos que siguen sin equivalente, la
 prueba de ausencia de Python, la sesión gráfica real y el consumo en reposo.
@@ -112,5 +112,37 @@ Lo más reciente:
   1280×800 y en 1024×600; el defecto de recorte anotado en la ronda 8 ya no se
   reproduce.
 
+## Primeras pruebas manuales del propietario
+Usada de verdad en el escritorio, el 27 de diciembre de 2026. Gustaron el
+arranque, la interfaz, Clean 2D sobre una cadena unida a un naftaleno, el
+pegado en LibreOffice y en ONLYOFFICE, el visor 3D sobre un receptor
+supramolecular y el análisis elemental. Las catorce observaciones, con su
+gravedad y su causa, están en `NATIVE_MANUAL_FEEDBACK.md`. Tres quedaron
+corregidas en el acto:
+
+- Los cuatro avisos de carbono con valencia 2,5 en el benceno dibujado con
+  cuñas: ahora se cuentan las líneas dibujadas y la fórmula coincide con el
+  InChI del propio documento (`efa4fdf8`).
+- Las preguntas de estereoquímica en las que las dos alternativas decían «sin
+  centros definidos»: ya no se preguntan (`5a505b9b`).
+- Las fórmulas del panel de análisis, que salían como C6H12O6: ahora con
+  subíndices de verdad (`76f0fa46`).
+
+Ninguna observación resultó ser crítica: no se encontró pérdida de
+información química, corrupción de documentos ni inversión de
+estereoquímica.
+
+## Rendimiento
+`NATIVE_PERFORMANCE.md` tiene las cifras propias de la versión nativa frente
+a las dos versiones de Python, medidas el mismo día en el mismo equipo, con
+las salvedades de cada fila. Lo esencial: lista para editar en 8,45 ms contra
+467 ms, 34 MiB de memoria contra 181, pegar 914 átomos en 5,16 ms contra casi
+cinco segundos; y, al revés, Clean 2D de 900 átomos tarda 3 494 ms en la
+nativa contra 2 004 ms del híbrido.
+
 ## Siguiente paso
-Espectroscopia, actualizaciones, EMF y SVG para ofimática, evidencias gráficas.
+La consolidación científica, gráfica y de experiencia de usuario: las uniones
+de las cuñas, las cargas formales, las plantillas de azúcares y proyecciones,
+las barras de desplazamiento, las unidades físicas, Clean 2D en estructuras
+grandes, la validación sistemática del visor 3D, el panel de espectroscopía y
+las actualizaciones.

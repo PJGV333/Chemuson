@@ -3,9 +3,10 @@
 Qué hacía la aplicación de PyQt6 y dónde está hoy en la versión nativa en Rust.
 Es el inventario de la fase R9 y se actualiza con cada avance.
 
-HEAD al revisar esta tabla: `4ea1f709` (rama `migration/rust-core`).
-Pruebas automáticas que la respaldan: 116 en 30 binarios de prueba del
-espacio de trabajo `native/`.
+HEAD al revisar esta tabla: `a5246a5e` (rama `migration/rust-core`), 27 de
+diciembre de 2026.
+Pruebas automáticas que la respaldan: **142 en 26 binarios de prueba** del
+espacio de trabajo `native/`, todas en verde.
 
 ## Cómo leer los estados
 
@@ -93,5 +94,27 @@ repositorio.
 | A4 | Tabla periódica | `gui/periodic_table*.py` | Elegir elemento | ninguna | media | `chemuson-desktop/src/elements.rs` | Implementado y comprobado | `interaction.rs` | `05-tabla-periodica.png` | — |
 | A5 | Guía rápida y «Acerca de» | `gui/help*.py` | Texto de ayuda | ninguna | baja | `chemuson-desktop/src/dialogs.rs` | Implementado y comprobado | `catalogue.rs` | — | — |
 | A6 | Buscar actualizaciones | `update/` | Avisa de una versión nueva | red | baja | — | Pendiente | — | — | Nada hecho; hay que decidir antes dónde se publican las versiones |
-| A7 | Empaquetado para Linux y Windows | `packaging/` | Ejecutable sin Python | ninguna | alta | — | Pendiente | — | — | Siguiente fase (R18) |
-| A8 | Funcionamiento sin Python ni PyQt6 | — | Ningún proceso ni biblioteca de Python | ninguna | alta | todo el espacio `native/` | Implementado sin prueba completa | `ldd` del ejecutable y del servicio | — | Falta la comprobación formal en un entorno limpio, prevista en R18 |
+| A7 | Empaquetado para Linux y Windows | `packaging/` | Ejecutable sin Python | ninguna | alta | `packaging/linux/build.sh`, `packaging/windows/build.ps1` | Parcial | Entrega de Linux armada y abierta: 18 MB en `.tar.gz` | — | Linux hecho y probado. **Windows ni siquiera compila aquí**: falta el objetivo en la máquina, y el guion apunta a `x86_64-pc-windows-msvc` |
+| A8 | Funcionamiento sin Python ni PyQt6 | — | Ningún proceso ni biblioteca de Python | ninguna | alta | todo el espacio `native/` | Implementado y comprobado | `sin-python.sh`: 19 comprobaciones, todas bien; `entrega.rs`: 8 controles negativos | `NATIVE_VALIDATION.md` §4 | El servicio químico mapea `libX11` y compañía aunque no las declare |
+
+## 7. Lectura según las categorías del auditor
+
+Los estados de esta tabla, traducidos a lo que pidió el auditor independiente:
+
+| Estado de la tabla | Categoría del auditor | Cuántas filas |
+|---|---|---:|
+| Implementado y comprobado | Implementado y probado automáticamente; buena parte, además, usadas por el propietario en su escritorio | 35 |
+| Implementado sin prueba completa | Implementado; probado en parte | 2 |
+| Parcial | Parcialmente implementado | 3 |
+| Pendiente | Pendiente | 2 |
+| Bloqueado | No disponible | 0 |
+
+Ninguna fila está en «Comprobado solamente mediante compilación» dentro de Linux: todo lo que
+figura como implementado se ha ejecutado. Lo que sí está sólo escrito, y ni siquiera compilado
+aquí, es la entrega de Windows (A7).
+
+Lo que la versión nativa **no** iguala todavía a la de Python, dicho sin rodeos: el panel de
+espectroscopía (T3) no existe, las actualizaciones (A6) tampoco, la nomenclatura en modo
+corregido (Q6) difiere de OPSIN en 16 nombres sin avisar, el menú contextual del lienzo (E10)
+está a medias, y las plantillas de azúcares y proyecciones tienen geometrías deficientes
+(`NATIVE_MANUAL_FEEDBACK.md`, O8). No hay equivalencia completa y no se declara.
