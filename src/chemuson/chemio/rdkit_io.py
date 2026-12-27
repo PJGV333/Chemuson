@@ -14,6 +14,7 @@ from copy import deepcopy
 from dataclasses import dataclass
 from typing import Dict, Iterable, Optional, Tuple
 
+from chemuson.core import graph_kernels
 from chemuson.chemio._rdkit_worker import (
     apply_double_bond_stereo,
     depict_with_wedges,
@@ -551,13 +552,11 @@ def _component_is_projected(
     enlaces (sistema puenteado). Ahí la proximidad 2D no indica superposición.
     """
     edges = [(a, b) for a in atoms for b in adjacency[a] if a < b]
-    for index, (a, b) in enumerate(edges):
-        for c, d in edges[index + 1 :]:
-            if len({a, b, c, d}) == 4 and _segments_cross(atoms[a], atoms[b], atoms[c], atoms[d]):
-                return True
+    if graph_kernels.count_crossings(atoms, edges, "strict_sides", limit=1):
+        return True
+    neighbors = {atom_id: sorted(adjacency[atom_id]) for atom_id in atoms}
     rings: set[frozenset[tuple[int, int]]] = set()
-    for a, b in edges:
-        path = _shortest_path_atoms(adjacency, a, b, skip_direct=True)
+    for path in graph_kernels.cycles_for_edges(neighbors, edges):
         if path:
             closed = path + [path[0]]
             rings.add(frozenset((min(p), max(p)) for p in zip(closed, closed[1:])))

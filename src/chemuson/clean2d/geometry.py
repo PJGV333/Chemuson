@@ -4,6 +4,7 @@ import copy
 import math
 from typing import Iterable
 
+from chemuson.core import graph_kernels
 from chemuson.core.model import Bond, MolGraph
 
 
@@ -65,18 +66,9 @@ def adjacency_from_bonds(atom_ids: Iterable[int], bonds: Iterable[Bond]) -> dict
 
 
 def count_crossings(coords: CoordMap, bonds: list[Bond]) -> int:
-    crossings = 0
-    for i, b1 in enumerate(bonds):
-        if b1.a1_id not in coords or b1.a2_id not in coords:
-            continue
-        for b2 in bonds[i + 1:]:
-            if {b1.a1_id, b1.a2_id} & {b2.a1_id, b2.a2_id}:
-                continue
-            if b2.a1_id not in coords or b2.a2_id not in coords:
-                continue
-            if segments_intersect(coords[b1.a1_id], coords[b1.a2_id], coords[b2.a1_id], coords[b2.a2_id]):
-                crossings += 1
-    return crossings
+    return graph_kernels.count_crossings(
+        coords, [(bond.a1_id, bond.a2_id) for bond in bonds], "any_touch"
+    )
 
 
 def segments_intersect(p1: Point2D, p2: Point2D, p3: Point2D, p4: Point2D) -> bool:
@@ -94,38 +86,6 @@ def segments_intersect(p1: Point2D, p2: Point2D, p3: Point2D, p4: Point2D) -> bo
 
 def cycle_basis(atom_ids: set[int], bonds: list[Bond], *, max_size: int) -> list[list[int]]:
     """Small cycle basis approximation used by geometric safety/scoring."""
-    adjacency = adjacency_from_bonds(atom_ids, bonds)
-    rings: list[list[int]] = []
-    seen: set[tuple[int, ...]] = set()
-    for bond in sorted(bonds, key=lambda item: item.id):
-        path = shortest_path_without_edge(adjacency, bond.a1_id, bond.a2_id)
-        if path is None or not (3 <= len(path) <= max_size):
-            continue
-        key = tuple(sorted(path))
-        if key in seen:
-            continue
-        seen.add(key)
-        rings.append(path)
-    return rings
-
-
-def shortest_path_without_edge(
-    adjacency: dict[int, set[int]],
-    start: int,
-    end: int,
-) -> list[int] | None:
-    blocked = {start, end}
-    queue: list[tuple[int, list[int]]] = [(start, [start])]
-    seen: set[int] = set()
-    while queue:
-        atom_id, path = queue.pop(0)
-        if atom_id == end and len(path) >= 3:
-            return path
-        if atom_id in seen:
-            continue
-        seen.add(atom_id)
-        for neighbor in sorted(adjacency.get(atom_id, set())):
-            if {atom_id, neighbor} == blocked or neighbor in path:
-                continue
-            queue.append((neighbor, path + [neighbor]))
-    return None
+    return graph_kernels.cycle_basis(
+        [(bond.a1_id, bond.a2_id) for bond in sorted(bonds, key=lambda item: item.id)], max_size
+    )

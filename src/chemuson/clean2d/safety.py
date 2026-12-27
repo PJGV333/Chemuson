@@ -4,6 +4,8 @@ import math
 from dataclasses import dataclass, field
 from typing import Any
 
+from chemuson.core import graph_kernels
+
 
 @dataclass
 class Clean2DQualityReport:
@@ -300,26 +302,9 @@ def _count_crossings(
     positions: dict[int, tuple[float, float]],
     bonds: list[Any],
 ) -> int:
-    crossings = 0
-    for i, b1 in enumerate(bonds):
-        a1 = _bond_a1(b1)
-        a2 = _bond_a2(b1)
-        if a1 not in positions or a2 not in positions:
-            continue
-        for b2 in bonds[i + 1:]:
-            b3 = _bond_a1(b2)
-            b4 = _bond_a2(b2)
-            if b3 not in positions or b4 not in positions:
-                continue
-            shared = {a1, a2} & {b3, b4}
-            if shared:
-                continue
-            if _segments_intersect(
-                positions[a1], positions[a2],
-                positions[b3], positions[b4],
-            ):
-                crossings += 1
-    return crossings
+    return graph_kernels.count_crossings(
+        positions, [(_bond_a1(bond), _bond_a2(bond)) for bond in bonds], "exact_endpoint"
+    )
 
 
 def _segments_intersect(
@@ -359,25 +344,10 @@ def min_nonbonded_distance(
     bonds: list[Any],
     atom_ids: set[int],
 ) -> float:
-    bonded_pairs: set[tuple[int, int]] = set()
-    for bond in bonds:
-        a1 = _bond_a1(bond)
-        a2 = _bond_a2(bond)
-        if a1 in atom_ids and a2 in atom_ids:
-            bonded_pairs.add((min(a1, a2), max(a1, a2)))
-
-    ids = sorted(atom_ids & set(positions.keys()))
-    min_dist = float("inf")
-    for i, a_id in enumerate(ids):
-        ax, ay = positions[a_id]
-        for b_id in ids[i + 1:]:
-            if (min(a_id, b_id), max(a_id, b_id)) in bonded_pairs:
-                continue
-            bx, by = positions[b_id]
-            dist = math.hypot(bx - ax, by - ay)
-            if dist < min_dist:
-                min_dist = dist
-    return min_dist if min_dist < float("inf") else float("inf")
+    return graph_kernels.min_nonbonded_distance(
+        {atom_id: positions[atom_id] for atom_id in sorted(atom_ids) if atom_id in positions},
+        [(_bond_a1(bond), _bond_a2(bond)) for bond in bonds],
+    )
 
 
 def ring_degeneracy_score(

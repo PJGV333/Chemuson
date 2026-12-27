@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 from enum import Enum
 from typing import Iterable
 
+from chemuson.core import graph_kernels
 from chemuson.core.model import (
     Bond,
     BondStereo,
@@ -716,41 +717,10 @@ def _neighbors(atom_id: int, bonds: Iterable[Bond]) -> set[int]:
 
 
 def _cycle_basis(atom_ids: Iterable[int], bonds: list[Bond], *, max_size: int) -> list[frozenset[int]]:
-    selected = set(atom_ids)
-    adjacency = {atom_id: set() for atom_id in selected}
-    for bond in bonds:
-        adjacency.setdefault(bond.a1_id, set()).add(bond.a2_id)
-        adjacency.setdefault(bond.a2_id, set()).add(bond.a1_id)
-    rings: list[frozenset[int]] = []
-    seen: set[tuple[int, ...]] = set()
-    for bond in sorted(bonds, key=lambda item: item.id):
-        path = _shortest_path_without_edge(adjacency, bond.a1_id, bond.a2_id)
-        if path is None or not (3 <= len(path) <= max_size):
-            continue
-        key = tuple(sorted(path))
-        if key in seen:
-            continue
-        seen.add(key)
-        rings.append(frozenset(path))
-    return rings
-
-
-def _shortest_path_without_edge(adjacency: dict[int, set[int]], start: int, end: int) -> list[int] | None:
-    blocked = {start, end}
-    queue: deque[tuple[int, list[int]]] = deque([(start, [start])])
-    visited: set[int] = set()
-    while queue:
-        atom_id, path = queue.popleft()
-        if atom_id == end and len(path) >= 3:
-            return path
-        if atom_id in visited:
-            continue
-        visited.add(atom_id)
-        for neighbor in sorted(adjacency.get(atom_id, set())):
-            if {atom_id, neighbor} == blocked or neighbor in path:
-                continue
-            queue.append((neighbor, path + [neighbor]))
-    return None
+    rings = graph_kernels.cycle_basis(
+        [(bond.a1_id, bond.a2_id) for bond in sorted(bonds, key=lambda item: item.id)], max_size
+    )
+    return [frozenset(ring) for ring in rings]
 
 
 def _ring_bonds(ring: Iterable[int], bonds: Iterable[Bond]) -> list[Bond]:

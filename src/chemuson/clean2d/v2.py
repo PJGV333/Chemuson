@@ -4,8 +4,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import math
+import sys
 from typing import Iterable
 
+from chemuson.core import backend
 from chemuson.core.model import Bond, MolGraph, bond_affects_valence
 
 
@@ -72,7 +74,58 @@ def optimize_clean2d_positions(
     ]
     if not bonds:
         return positions
+    return backend.compute(
+        "optimize_clean2d_positions",
+        lambda module: _optimize_native(module, positions, graph, bonds, params),
+        lambda: _optimize_python(dict(positions), graph, selected, bonds, params),
+    )
 
+
+def _optimize_native(
+    module,
+    positions: dict[int, tuple[float, float]],
+    graph: MolGraph,
+    bonds: list[Bond],
+    params: Clean2DParameters,
+) -> dict[int, tuple[float, float]]:
+    index = {atom_id: position for position, atom_id in enumerate(positions)}
+    atoms = []
+    for atom_id, (x, y) in positions.items():
+        atom = graph.atoms[atom_id]
+        atoms.append((
+            atom_id, x, y, atom.element == "C", atom.element == "H",
+            bool(getattr(atom, "is_aromatic", False)),
+        ))
+    result = module.optimize_positions(
+        atoms,
+        [
+            (index[bond.a1_id], index[bond.a2_id], int(bond.order or 1), bool(bond.is_aromatic))
+            for bond in bonds
+        ],
+        # El orden de cada conjunto decide el redondeo de su centro.
+        [[index[atom_id] for atom_id in item] for item in _connected_components(positions, bonds)],
+        iterations=max(1, int(params.iterations)),
+        target_length=float(params.target_bond_length or 0.0),
+        weights=(
+            params.length_weight, params.angle_weight,
+            params.collision_weight, params.label_bond_weight,
+        ),
+        damping=float(params.damping),
+        max_step=float(params.max_step),
+        max_component_scale=float(params.max_component_scale),
+        # `sum` compensa el redondeo desde Python 3.12.
+        compensated_sum=sys.version_info >= (3, 12),
+    )
+    return dict(zip(positions, result))
+
+
+def _optimize_python(
+    positions: dict[int, tuple[float, float]],
+    graph: MolGraph,
+    selected: set[int],
+    bonds: list[Bond],
+    params: Clean2DParameters,
+) -> dict[int, tuple[float, float]]:
     target_len = float(params.target_bond_length or _average_bond_length(positions, bonds) or 42.0)
     target_len = max(8.0, target_len)
     center_before = _center(positions)
@@ -113,25 +166,8 @@ def _normalize_component_lengths(
     max_component_scale: float,
 ) -> dict[int, tuple[float, float]]:
     """Escala cada componente de forma uniforme, preservando ángulos relativos."""
-    adjacency: dict[int, list[int]] = {atom_id: [] for atom_id in positions}
-    for bond in bonds:
-        adjacency.setdefault(bond.a1_id, []).append(bond.a2_id)
-        adjacency.setdefault(bond.a2_id, []).append(bond.a1_id)
-
     out = dict(positions)
-    visited: set[int] = set()
-    for start in sorted(positions):
-        if start in visited:
-            continue
-        stack = [start]
-        component: set[int] = set()
-        while stack:
-            atom_id = stack.pop()
-            if atom_id in component:
-                continue
-            component.add(atom_id)
-            visited.add(atom_id)
-            stack.extend(adjacency.get(atom_id, []))
+    for component in _connected_components(positions, bonds):
         comp_bonds = [bond for bond in bonds if bond.a1_id in component and bond.a2_id in component]
         if not comp_bonds:
             continue
@@ -250,19 +286,7 @@ def _rebuild_acyclic_components_if_needed(
         for bond in bonds
     }
     out = dict(positions)
-    visited: set[int] = set()
-    for start in sorted(selected):
-        if start in visited:
-            continue
-        stack = [start]
-        component: set[int] = set()
-        while stack:
-            atom_id = stack.pop()
-            if atom_id in component:
-                continue
-            component.add(atom_id)
-            visited.add(atom_id)
-            stack.extend(neigh for neigh in adjacency.get(atom_id, []) if neigh in selected)
+    for component in _connected_components(selected, bonds):
         comp_bonds = [
             bond for bond in bonds
             if bond.a1_id in component and bond.a2_id in component
@@ -279,6 +303,26 @@ def _rebuild_acyclic_components_if_needed(
         for atom_id, (x, y) in rebuilt.items():
             out[atom_id] = (x + shift_x, y + shift_y)
     return out
+
+
+def _connected_components(atom_ids: Iterable[int], bonds: list[Bond]) -> list[set[int]]:
+    adjacency = _adjacency_for_bonds(bonds)
+    components: list[set[int]] = []
+    visited: set[int] = set()
+    for start in sorted(atom_ids):
+        if start in visited:
+            continue
+        stack = [start]
+        component: set[int] = set()
+        while stack:
+            atom_id = stack.pop()
+            if atom_id in component:
+                continue
+            component.add(atom_id)
+            stack.extend(adjacency.get(atom_id, []))
+        visited |= component
+        components.append(component)
+    return components
 
 
 def _adjacency_for_bonds(bonds: list[Bond]) -> dict[int, list[int]]:

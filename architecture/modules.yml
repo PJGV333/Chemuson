@@ -378,7 +378,8 @@ modules:
   tests:
   - tests/test_iupac_ui.py
   - tests/test_chemname_packaged_smoke.py
-  - tests/test_ring_search.py
+  - tests/test_graph_kernels.py
+  - tests/test_backend_selection.py
   - tests/test_packaged_chemname_smoke.py
   title: Nomenclatura IUPAC-lite
 - circular_dependencies: []

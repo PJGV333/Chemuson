@@ -37,6 +37,7 @@ from chemuson.clean2d.safety import (
 )
 from chemuson.clean2d.v2 import Clean2DParameters, optimize_clean2d_positions
 from chemuson.core.layers import BlockEdgeKind, BlockKind, LayoutConstraint, LayoutConstraintKind, build_multilayer_chemical_graph
+from chemuson.core import graph_kernels
 from chemuson.core.model import Bond, BondStyle, MolGraph, bond_affects_valence, normalize_bond_style
 
 
@@ -4192,47 +4193,16 @@ def _cycle_basis_ordered(
     *,
     max_size: int,
 ) -> list[list[int]]:
-    adjacency = _adjacency_for_bonds(atom_ids, bonds)
-    rings: list[list[int]] = []
-    seen: set[tuple[int, ...]] = set()
-    for bond in sorted(bonds, key=lambda item: item.id):
-        path = _shortest_path_without_edge(adjacency, bond.a1_id, bond.a2_id)
-        if path is None:
-            continue
-        if not (3 <= len(path) <= max_size):
-            continue
-        key = tuple(sorted(path))
-        if key in seen:
-            continue
-        seen.add(key)
-        rings.append(path)
+    rings = graph_kernels.cycle_basis(
+        [
+            (bond.a1_id, bond.a2_id)
+            for bond in sorted(bonds, key=lambda item: item.id)
+            if bond.a1_id in atom_ids and bond.a2_id in atom_ids
+        ],
+        max_size,
+    )
     rings.sort(key=lambda ring: (len(ring), min(ring), tuple(ring)))
     return rings
-
-
-def _shortest_path_without_edge(
-    adjacency: dict[int, set[int]],
-    start: int,
-    end: int,
-) -> list[int] | None:
-    blocked = (min(start, end), max(start, end))
-    queue: list[tuple[int, list[int]]] = [(start, [start])]
-    visited: set[int] = set()
-    while queue:
-        node, path = queue.pop(0)
-        if node == end and len(path) >= 3:
-            return path
-        if node in visited:
-            continue
-        visited.add(node)
-        for neigh in sorted(adjacency.get(node, set())):
-            edge = (min(node, neigh), max(node, neigh))
-            if edge == blocked:
-                continue
-            if neigh in path:
-                continue
-            queue.append((neigh, path + [neigh]))
-    return None
 
 
 def _components_for_snapshot(atom_ids: set[int], bonds: list[Bond]) -> tuple[tuple[int, ...], ...]:
@@ -4645,18 +4615,9 @@ def _angle_distance(a1: float, a2: float) -> float:
 
 
 def _count_crossings(coords: dict[int, tuple[float, float]], bonds: list[Bond]) -> int:
-    crossings = 0
-    for idx, b1 in enumerate(bonds):
-        if b1.a1_id not in coords or b1.a2_id not in coords:
-            continue
-        for b2 in bonds[idx + 1 :]:
-            if b2.a1_id not in coords or b2.a2_id not in coords:
-                continue
-            if {b1.a1_id, b1.a2_id} & {b2.a1_id, b2.a2_id}:
-                continue
-            if _segments_intersect(coords[b1.a1_id], coords[b1.a2_id], coords[b2.a1_id], coords[b2.a2_id]):
-                crossings += 1
-    return crossings
+    return graph_kernels.count_crossings(
+        coords, [(bond.a1_id, bond.a2_id) for bond in bonds], "endpoint"
+    )
 
 
 def _segments_intersect(

@@ -6,11 +6,11 @@ de forma conservadora y construir un contexto reutilizable.
 
 from __future__ import annotations
 
-from collections import deque
 from dataclasses import dataclass
 from typing import Dict, Iterable, List, Optional, Set, Tuple
 
 from chemuson.chemcalc.valence import implicit_h_count
+from chemuson.core import graph_kernels
 
 from .molview import MolView
 
@@ -34,21 +34,11 @@ def find_rings_simple(view: MolView) -> List[frozenset[int]]:
             if a < b:
                 edges.add((a, b))
 
-    # Un puente no pertenece a ningún anillo: buscarlo recorrería toda la molécula.
-    edges -= _bridges(adjacency)
-
     rings: Dict[frozenset[int], List[int]] = {}
-    for a, b in edges:
-        # Buscamos el camino más corto ignorando la arista (a, b). Ese camino
-        # junto con la arista forma un anillo candidato.
-        path = _shortest_path_excluding_edge(adjacency, a, b, blocked_edge=(a, b))
-        if not path:
+    for path in graph_kernels.cycles_for_edges(adjacency, list(edges)):
+        if path is None or len(path) < 3:
             continue
-        ring_nodes = frozenset(path)
-        if len(ring_nodes) < 3:
-            continue
-        if ring_nodes not in rings:
-            rings[ring_nodes] = path
+        rings.setdefault(frozenset(path), path)
 
     return _sorted_rings(rings.keys())
 
@@ -432,79 +422,6 @@ def _ring_aromatic_basic(view: MolView, ring_nodes: Iterable[int]) -> bool:
 def _hetero_has_h(view: MolView, atom_id: int) -> bool:
     """Indica si un heteroátomo posee H implícitos o explícitos."""
     return implicit_h_count(view, atom_id) + view.explicit_h(atom_id) > 0
-
-
-def _bridges(adjacency: Dict[int, List[int]]) -> Set[Tuple[int, int]]:
-    """Aristas `(menor, mayor)` cuya eliminación separa la molécula."""
-    bridges: Set[Tuple[int, int]] = set()
-    order: Dict[int, int] = {}
-    low: Dict[int, int] = {}
-    for root in adjacency:
-        if root in order:
-            continue
-        order[root] = low[root] = len(order)
-        stack = [(root, None, iter(adjacency[root]))]
-        while stack:
-            node, parent, neighbors = stack[-1]
-            for nbr in neighbors:
-                if nbr == parent:
-                    continue
-                if nbr in order:
-                    low[node] = min(low[node], order[nbr])
-                elif nbr in adjacency:
-                    order[nbr] = low[nbr] = len(order)
-                    stack.append((nbr, node, iter(adjacency[nbr])))
-                    break
-            else:
-                stack.pop()
-                if parent is not None:
-                    low[parent] = min(low[parent], low[node])
-                    if low[node] > order[parent]:
-                        bridges.add((min(node, parent), max(node, parent)))
-    return bridges
-
-
-def _shortest_path_excluding_edge(
-    adjacency: Dict[int, List[int]],
-    start: int,
-    goal: int,
-    blocked_edge: Tuple[int, int],
-) -> List[int]:
-    """Busca el camino más corto evitando una arista específica.
-
-    Args:
-        adjacency: Lista de adyacencia.
-        start: Nodo inicial.
-        goal: Nodo objetivo.
-        blocked_edge: Arista a excluir (a, b).
-
-    Returns:
-        Lista de nodos del camino o lista vacía si no hay ruta.
-    """
-    blocked = {blocked_edge, (blocked_edge[1], blocked_edge[0])}
-    queue: deque[int] = deque([start])
-    parent: Dict[int, Optional[int]] = {start: None}
-    while queue:
-        node = queue.popleft()
-        if node == goal:
-            break
-        for nbr in adjacency.get(node, []):
-            if (node, nbr) in blocked:
-                continue
-            if nbr in parent:
-                continue
-            parent[nbr] = node
-            queue.append(nbr)
-
-    if goal not in parent:
-        return []
-    path: List[int] = []
-    current: Optional[int] = goal
-    while current is not None:
-        path.append(current)
-        current = parent.get(current)
-    path.reverse()
-    return path
 
 
 def _sorted_rings(rings: Iterable[frozenset[int]]) -> List[frozenset[int]]:

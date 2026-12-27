@@ -17,8 +17,7 @@ from chemuson.chemio.rdkit_io import (
     molgraph_to_smiles_isolated_or_error,
 )
 from chemuson.chemname import NameOptions, iupac_name
-from chemuson.chemname.molview import MolView
-from chemuson.chemname.rings import find_rings_simple, ring_bonds
+from chemuson.core import graph_kernels
 from chemuson.core.model import (
     Bond,
     BondStereo,
@@ -988,20 +987,17 @@ class CanvasStructureMixin:
         """
         # La clave es la propia conectividad: mover, colorear o cambiar un orden no
         # obliga a buscar anillos, y ninguna edición puede dejarla obsoleta.
-        connectivity = (
-            tuple(self.model.atoms),
-            tuple(
-                (bond.a1_id, bond.a2_id)
-                for bond in self.model.bonds.values()
-                if bond_is_structural(bond)
-            ),
-        )
+        connectivity = [
+            (bond.a1_id, bond.a2_id)
+            for bond in self.model.bonds.values()
+            if bond_is_structural(bond)
+        ]
         if self._ring_pairs_connectivity != connectivity:
-            view = MolView(self.model)
-            pairs: set[frozenset[int]] = set()
-            for ring in find_rings_simple(view):
-                pairs.update(ring_bonds(view, ring))
-            self._ring_pairs = pairs
+            self._ring_pairs = {
+                frozenset(pair)
+                for pair, in_ring in zip(connectivity, graph_kernels.ring_edges(connectivity))
+                if in_ring
+            }
             self._ring_pairs_connectivity = connectivity
         return self._ring_pairs
 
