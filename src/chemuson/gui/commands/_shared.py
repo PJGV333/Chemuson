@@ -7,7 +7,6 @@ para integrarlas con la pila de undo/redo de Qt.
 from __future__ import annotations
 
 from contextlib import contextmanager
-
 from copy import deepcopy
 from dataclasses import replace
 from typing import Callable, Optional

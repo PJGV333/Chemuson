@@ -10,15 +10,6 @@ import pytest
 pytest.importorskip("rdkit")
 
 from rdkit import Chem  # noqa: E402
-
-from chemuson.chemio import stereo_sync  # noqa: E402
-from chemuson.chemio.rdkit_io import molfile_to_molgraph, molgraph_to_molfile  # noqa: E402
-from chemuson.chemio.rdkit_safe import (  # noqa: E402
-    molgraph_to_inchi_isolated,
-    molgraph_to_smiles_isolated,
-)
-from chemuson.core.model import MolGraph  # noqa: E402
-
 from test_stereo_identity_matrix_round4s4 import (  # noqa: E402
     CASES,
     CRITICAL,
@@ -29,6 +20,15 @@ from test_stereo_identity_matrix_round4s4 import (  # noqa: E402
     _pasted,
     _reopened,
 )
+
+from chemuson.chemio import stereo_sync  # noqa: E402
+from chemuson.chemio.rdkit_io import molfile_to_molgraph, molgraph_to_molfile  # noqa: E402
+from chemuson.chemio.rdkit_safe import (  # noqa: E402
+    molgraph_to_inchi_isolated,
+    molgraph_to_smiles_isolated,
+)
+from chemuson.core.model import MolGraph  # noqa: E402
+
 
 @pytest.mark.parametrize("name", CRITICAL)
 def test_r4s4_identity_survives_five_cycles(name) -> None:

@@ -191,6 +191,7 @@ def _graph(name: str):
 
 def _fill(canvas, name: str) -> None:
     from PyQt6.QtCore import QPointF
+
     from chemuson.gui.items import TextAnnotationItem
 
     if name != "documento mixto":
@@ -220,7 +221,9 @@ class _CopyStages:
     def __init__(self, canvas) -> None:
         from PyQt6.QtCore import QMimeData
         from PyQt6.QtGui import QImage
-        from chemuson.gui import canvas as canvas_api, stereo_resolution
+
+        from chemuson.gui import canvas as canvas_api
+        from chemuson.gui import stereo_resolution
         from chemuson.gui.canvas import canvas_selection as module
 
         self.times: dict[str, float] = {}
@@ -375,6 +378,7 @@ class _Report(dict):
 def case_child(name: str) -> dict:
     """Primero las lecturas y al final las ediciones, que en documentos grandes no terminan."""
     from PyQt6.QtCore import QPointF, Qt
+
     from chemuson.chemio import rdkit_io, rdkit_safe, stereo_sync
     from chemuson.chemio.persistence import PersistenceManager
     from chemuson.gui.canvas import ChemusonCanvas
@@ -572,9 +576,8 @@ def _backend() -> dict | None:
 
 
 def _environment() -> dict:
-    from PyQt6.QtCore import qVersion
-
     import rdkit
+    from PyQt6.QtCore import qVersion
 
     commit = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True, cwd=ROOT)
     dirty = subprocess.run(

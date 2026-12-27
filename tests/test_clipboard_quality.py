@@ -10,8 +10,7 @@ from PyQt6.QtGui import QImage
 from PyQt6.QtWidgets import QApplication
 
 from chemuson.core.model import MolGraph
-from chemuson.gui.canvas import ChemusonCanvas
-from chemuson.gui.canvas import canvas_selection
+from chemuson.gui.canvas import ChemusonCanvas, canvas_selection
 
 
 @pytest.fixture(scope="module", autouse=True)
