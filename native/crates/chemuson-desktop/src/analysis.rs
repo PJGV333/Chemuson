@@ -115,15 +115,41 @@ fn peaks_text(value: &Value) -> String {
 }
 
 /// Un valor que se copia al pulsarlo.
+/// Una fórmula escrita como se escribe una fórmula: C₆H₁₂O₆, no C6H12O6.
+fn formula_job(formula: &str, color: egui::Color32, size: f32) -> egui::text::LayoutJob {
+    let mut job = egui::text::LayoutJob::default();
+    let mut previous = ' ';
+    for c in formula.chars() {
+        let under = c.is_ascii_digit() && (previous.is_ascii_alphanumeric() || previous == ')');
+        let format = egui::TextFormat {
+            font_id: egui::FontId::proportional(if under { size * 0.72 } else { size }),
+            color,
+            valign: egui::Align::BOTTOM,
+            ..Default::default()
+        };
+        job.append(&c.to_string(), 0.0, format);
+        previous = c;
+    }
+    job
+}
+
 fn value_row(app: &mut App, ui: &mut Ui, name: &str, shown: &str) {
+    value_row_as(app, ui, name, shown, false)
+}
+
+fn value_row_as(app: &mut App, ui: &mut Ui, name: &str, shown: &str, formula: bool) {
     let p = app.palette;
     row(ui, &p, name, |ui| {
         let width = ui.available_width();
-        let mut job = egui::text::LayoutJob::simple_singleline(
-            shown.to_owned(),
-            egui::FontId::proportional(13.0),
-            p.text,
-        );
+        let mut job = if formula {
+            formula_job(shown, p.text, 13.0)
+        } else {
+            egui::text::LayoutJob::simple_singleline(
+                shown.to_owned(),
+                egui::FontId::proportional(13.0),
+                p.text,
+            )
+        };
         job.wrap = egui::text::TextWrapping::truncate_at_width(width - 4.0);
         let galley = ui.painter().layout_job(job);
         let (rect, response) = ui.allocate_exact_size(Vec2::new(width, 26.0), Sense::click());
@@ -183,7 +209,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
     }
     let formula = value["formula"].as_str().unwrap_or_default().to_owned();
     section(ui, &p, "FÓRMULA Y MASA");
-    value_row(app, ui, "Fórmula", &formula);
+    value_row_as(app, ui, "Fórmula", &formula, true);
     value_row(app, ui, "Peso molecular", &format!("{:.2}", weight_of(&value, &composition)));
     value_row(app, ui, "Masa exacta", &format!("{:.4}", value["exact_mass"].as_f64().unwrap_or_default()));
     peaks(ui, app, &value);
@@ -436,5 +462,17 @@ mod tests {
         for label in ["", "Ru", "R1a", "Rn", "C"] {
             assert!(!super::is_r_group(label), "{label}");
         }
+    }
+
+    #[test]
+    fn a_formula_is_written_with_its_numbers_underneath() {
+        let job = super::formula_job("C6H12O6", egui::Color32::BLACK, 12.0);
+        let sizes: Vec<f32> = job.sections.iter().map(|part| part.format.font_id.size).collect();
+        let text: String = job.text.clone();
+        assert_eq!(text, "C6H12O6");
+        // Letras a tamaño normal y números más pequeños, abajo; el «12» va junto.
+        let small: Vec<bool> = sizes.iter().map(|size| *size < 12.0).collect();
+        assert_eq!(small, vec![false, true, false, true, false, true], "{sizes:?}");
+        assert!(job.sections.iter().all(|part| part.format.valign == egui::Align::BOTTOM));
     }
 }
