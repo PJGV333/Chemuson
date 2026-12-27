@@ -5,7 +5,7 @@
 
 use std::io::BufRead;
 
-use chemuson_chemistry::{cml, formats, molfile, prepare, stereo, Cancel, Format, Service};
+use chemuson_chemistry::{cml, formats, molfile, naming, prepare, stereo, Cancel, Format, Service};
 use chemuson_document::{Atom, Bond, MolGraph};
 use serde_json::{json, Value};
 
@@ -54,6 +54,11 @@ fn run(service: &Service, request: &Value) -> Result<Value, String> {
             }
             let drawn = stereo::derive(service, &graph, &Cancel::new()).map_err(|e| e.to_string())?;
             Ok(json!(stereo::contradictions(&graph, &drawn)))
+        }
+        "nombre_antiguo" => Ok(json!(naming::legacy_name(service, &graph, &Cancel::new()))),
+        "nombre" => {
+            let found = naming::name(service, &graph, &Cancel::new()).map_err(|e| e.to_string())?;
+            Ok(found.map_or(Value::Null, |name| json!([name.text, name.omits])))
         }
         "resumen" => formats::summary(service, &graph, &Cancel::new()),
         other => Err(format!("operación desconocida: {other}")),

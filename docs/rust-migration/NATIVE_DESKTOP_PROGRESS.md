@@ -12,8 +12,8 @@ La migración **no está completa**. La aplicación en Python sigue siendo la re
 | R13 Dibujo vectorial | Hecha (`cf9c55ba`) |
 | R14 Editor | Hecha (`17e94b47`) |
 | R15 Portapapeles | Wayland y X11 hechos (`f7382a3b`); Windows compila, sin probar |
-| R16 Química | Servicio (`9df3c53f`) y conexión con la ventana (`5f54cc15`); faltan nombres y Clean 2D |
-| R17 Resto de funciones | Pendiente |
+| R16 Química | Servicio (`9df3c53f`) y conexión con la ventana (`5f54cc15`); Clean 2D hecho (`597494fb`); nombres: motor portado, sin conectar a la ventana |
+| R17 Resto de funciones | Plantillas hechas (`ebc6746e`); lo demás, pendiente |
 | R18 Empaquetado | Pendiente |
 
 HEAD inicial de la campaña: `c8a932d8`.
@@ -39,5 +39,14 @@ cargo test -p chemuson-document -p chemuson-render -p chemuson-editor \
 - Un PNG pegado ignora su resolución.
 - Windows sólo se ha comprobado con `cargo check`.
 
+## Nombres
+`naming::legacy_name` da los mismos nombres que Python: 0 diferencias en unas
+20.000 moléculas (mitad generadas, mitad de la colección NCI que trae RDKit).
+
+`naming::name` es el modo corregido y **no está terminado**. Comparado con OPSIN,
+aún da nombres erróneos sin avisar en dos casos: un sustituyente unido por doble
+enlace se nombra como alquilo (`C(=O)C(=C)CCCCC` sale como `2-methylheptanal`) y
+los radicales de oxígeno se nombran `oxyl`. Hasta corregirlo no debe mostrarse.
+
 ## Siguiente paso
-Plantillas, Clean 2D y nombres.
+Numeración, diagramas, visor 3D, impresión, asistente y empaquetado.

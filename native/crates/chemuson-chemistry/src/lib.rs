@@ -12,6 +12,7 @@ pub mod elemental;
 mod ffi;
 pub mod formats;
 pub mod molfile;
+pub mod naming;
 pub mod prepare;
 pub mod redraw;
 pub mod stereo;
