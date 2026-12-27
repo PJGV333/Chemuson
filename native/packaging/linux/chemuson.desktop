@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=ChemUSON
+GenericName=Editor molecular
+Comment=Dibuja, analiza y nombra estructuras químicas
+Exec=chemuson-desktop %f
+Icon=chemuson
+Terminal=false
+StartupNotify=true
+Categories=Education;Science;Chemistry;Graphics;
+Keywords=química;chemistry;molécula;molecule;smiles;molfile;
+MimeType=chemical/x-mdl-molfile;chemical/x-mdl-sdfile;chemical/x-cml;chemical/x-daylight-smiles;

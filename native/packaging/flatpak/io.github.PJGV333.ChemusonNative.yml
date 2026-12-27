@@ -1,0 +1,34 @@
+# ChemUSON nativo como Flatpak. Se arma sobre la entrega que deja
+# packaging/linux/build.sh, de modo que el compilador de Rust no hace falta
+# dentro del entorno de Flatpak:
+#   native/packaging/linux/build.sh native/dist
+#   flatpak-builder --force-clean build native/packaging/flatpak/io.github.PJGV333.ChemusonNative.yml
+app-id: io.github.PJGV333.ChemusonNative
+runtime: org.freedesktop.Platform
+runtime-version: "24.08"
+sdk: org.freedesktop.Sdk
+command: chemuson-desktop
+
+finish-args:
+  - --share=ipc
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --device=dri
+  # Sólo para «Nombre a estructura» y el asistente, cuando el usuario los usa.
+  - --share=network
+  # Los archivos se abren y se guardan por el portal del escritorio.
+
+modules:
+  - name: chemuson
+    buildsystem: simple
+    build-commands:
+      - install -D -m755 bin/chemuson-desktop /app/bin/chemuson-desktop
+      - install -D -m644 share/applications/chemuson.desktop
+        /app/share/applications/io.github.PJGV333.ChemusonNative.desktop
+      - install -D -m644 share/icons/hicolor/256x256/apps/chemuson.png
+        /app/share/icons/hicolor/256x256/apps/io.github.PJGV333.ChemusonNative.png
+      - desktop-file-edit --set-icon=io.github.PJGV333.ChemusonNative
+        /app/share/applications/io.github.PJGV333.ChemusonNative.desktop
+    sources:
+      - type: dir
+        path: ../../dist/chemuson-0.1.0-linux-x86_64
