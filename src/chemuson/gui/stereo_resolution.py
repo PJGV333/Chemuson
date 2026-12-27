@@ -364,6 +364,7 @@ def resolve_opened_document(
     Devuelve True si se aplicó alguna resolución (el documento queda
     modificado).
     """
+    register_ez_reviews(canvas)
     register_load_contradictions(canvas, contradictions)
     scanned = getattr(canvas, "stereo_needs_legacy_scan", False)
     reviews = register_legacy_stereo_reviews(canvas)
@@ -381,6 +382,67 @@ def resolve_opened_document(
             parent, canvas, remaining, present_contradictions, origin_atoms=origin_atoms
         ) or resolved
     return resolved
+
+
+def register_ez_reviews(canvas) -> None:
+    """Fija los dobles enlaces por confirmar de un documento recién abierto.
+
+    No pregunta: son frecuentes y casi nunca urgentes. Se avisa en la barra de
+    estado y, antes de exportar, donde sí cambia el resultado.
+    """
+    known = None if canvas.stereo_needs_ez_scan else set(canvas.stereo_pending_ez)
+    canvas.stereo_pending_ez = stereo_sync.ez_review(canvas.model, known)["bonds"]
+    canvas.stereo_needs_ez_scan = False
+
+
+def ez_review_notice(canvas) -> str:
+    """Aviso no modal tras abrir; vacío si no hay nada que confirmar."""
+    count = len(canvas.stereo_pending_ez)
+    if not count:
+        return ""
+    subject = (
+        "Hay 1 doble enlace cuya geometría E/Z no está confirmada"
+        if count == 1
+        else f"Hay {count} dobles enlaces cuya geometría E/Z no está confirmada"
+    )
+    return f"{subject}. Puedes revisarla en Estructura › Revisar geometría de dobles enlaces."
+
+
+def review_double_bonds(parent, canvas) -> bool:
+    """Pregunta por los dobles enlaces pendientes; True si algo se decidió."""
+    review = stereo_sync.ez_review(canvas.model, set(canvas.stereo_pending_ez))
+    canvas.stereo_pending_ez = review["bonds"]
+    _capture_current(canvas)
+    if not review["bonds"]:
+        QMessageBox.information(
+            parent,
+            "Revisar geometría de dobles enlaces",
+            "No hay dobles enlaces con una geometría pendiente de confirmar.",
+        )
+        return False
+    from chemuson.gui.ez_review_dialog import EzReviewDialog
+
+    dialog = EzReviewDialog(parent, canvas, review)
+    dialog.exec()
+    choices = dialog.choices
+    dialog.deleteLater()
+    return apply_ez_choices(canvas, choices)
+
+
+def apply_ez_choices(canvas, choices: Dict[int, str]) -> bool:
+    """Aplica `{enlace: "keep"|"unspecified"}` en una sola acción deshacible."""
+    decided = {i: c for i, c in choices.items() if c in {"keep", "unspecified"}}
+    if not decided:
+        return False
+    from chemuson.gui.commands.transform_commands import ResolveDoubleBondGeometryCommand
+
+    canvas.undo_stack.push(ResolveDoubleBondGeometryCommand(
+        canvas.model,
+        canvas,
+        keep=[i for i, choice in decided.items() if choice == "keep"],
+        pending=[i for i in canvas.stereo_pending_ez if i not in decided],
+    ))
+    return True
 
 
 _RESOLVE_FIRST = (

@@ -224,6 +224,14 @@ class MoleculePreview(QWidget):
         """Sitio de cada una de `callouts()`: cerca de su centro y lejos del dibujo."""
         points = {i: self.map_point(a.x, a.y) for i, a in self.graph.atoms.items()}
         segments = [(points[b.a1_id], points[b.a2_id]) for b in self.graph.bonds.values()]
+        if self.peer is None:
+            # Vista de dobles enlaces: cuenta también su segunda línea.
+            gap = 4.5 * self.molecule_scale()
+            for bond, (start, end) in zip(list(self.graph.bonds.values()), list(segments)):
+                length = _distance(start, end)
+                if bond.order == 2 and length > 0:
+                    shift = QPointF(-(end.y() - start.y()), end.x() - start.x()) * (gap / length)
+                    segments += [(start + shift, end + shift), (start - shift, end - shift)]
         # Sólo estorban los rótulos visibles: los carbonos suelen ser vértices.
         texts = [
             points[i] for i, a in self.graph.atoms.items()
@@ -286,6 +294,12 @@ class MoleculePreview(QWidget):
             painter.drawEllipse(spot, _BADGE_RADIUS, _BADGE_RADIUS)
             painter.setPen(QColor("#FFFFFF") if label.changes else QColor("#155E75"))
             painter.drawText(box, Qt.AlignmentFlag.AlignCenter, label.tag)
+
+
+def fit_button(button) -> None:
+    """Evita que el margen del tema recorte el texto del botón."""
+    button.ensurePolished()
+    button.setMinimumWidth(button.fontMetrics().horizontalAdvance(button.text()) + 44)
 
 
 def _distance(first: QPointF, second: QPointF) -> float:
@@ -401,7 +415,7 @@ class StereoReviewDialog(QDialog):
         self.choice: Dict[str, str] = {"value": "defer"}
         self.setWindowTitle("Revisar estereoquímica")
         component = [int(i) for i in review.get("component", []) if int(i) in canvas.model.atoms]
-        current = component_graph(canvas.model, component)
+        current = stereo_sync.component_graph(canvas.model, component)
         reflected = deepcopy(current)
         for atom_id, (_x, y) in stereo_sync.reflected_component_positions(
             reflected, component
@@ -546,13 +560,3 @@ class StereoReviewDialog(QDialog):
         narrowest = max(content.minimumSizeHint().width(), buttons.minimumSizeHint().width()) + 40
         self.setMinimumSize(min(narrowest, width), min(280, available.height() - 60))
         self.resize(width, min(wanted + 90, available.height() - 60))
-
-
-def component_graph(graph, component):
-    """Copia de una sola molécula, con los mismos IDs."""
-    probe = deepcopy(graph)
-    component = {int(item) for item in component}
-    for atom_id in list(probe.atoms):
-        if int(atom_id) not in component:
-            probe.remove_atom(atom_id)
-    return probe

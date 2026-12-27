@@ -15,6 +15,7 @@ from chemuson.chemio.rdkit_io import (
 )
 from chemuson.gui.canvas import ChemusonCanvas
 from chemuson.gui.stereo_resolution import (
+    ez_review_notice,
     present_stereo_contradictions,
     present_stereo_convention_reviews,
     resolve_opened_document,
@@ -95,6 +96,7 @@ class FileController:
             inserted.stereo_ez = bond.stereo_ez
         # Igual que un `.cmsn` sin marcador: no se sabe si se dibujó o se importó.
         canvas.stereo_needs_legacy_scan = document.legacy
+        canvas.stereo_needs_ez_scan = document.undeclared_double_bonds
         return resolve_opened_document(
             canvas.window(),
             canvas,
@@ -128,7 +130,7 @@ class FileController:
             context.set_active_canvas(canvas)
             context.add_recent_file(filepath)
             context.update_total_charge_indicator()
-            context.show_status(f"Abierto: {filepath}")
+            context.show_status(ez_review_notice(canvas) or f"Abierto: {filepath}")
         except Exception as exc:
             context.before_canvas_discard(canvas)
             context.tab_manager.discard_canvas(canvas)

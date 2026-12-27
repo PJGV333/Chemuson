@@ -3265,6 +3265,12 @@ class ChemusonWindow(QMainWindow):
         """Export the canvas in the specified format."""
         self._export_controller.export(self, format)
 
+    def _on_review_double_bonds(self) -> None:
+        """Confirma la geometría E/Z que un documento antiguo no declaraba."""
+        from chemuson.gui.stereo_resolution import review_double_bonds
+
+        review_double_bonds(self, self.canvas)
+
     def _on_export_mol(self) -> None:
         """Exporta el grafo molecular sin guardar/cambiar el documento completo."""
         self._file_controller.export_mol(self._file_workflow_context())

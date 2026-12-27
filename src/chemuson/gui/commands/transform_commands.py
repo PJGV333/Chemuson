@@ -639,6 +639,35 @@ class RecalculateStereoDescriptorsCommand(QUndoCommand):
         _validate_view_structure(self._view)
 
 
+class ResolveDoubleBondGeometryCommand(QUndoCommand):
+    """Registra qué dobles enlaces declaran la geometría que ya muestran.
+
+    No mueve átomos ni cambia trazos: los conservados pasan a declarar su
+    dibujo y los demás dejan de estar pendientes.
+    """
+
+    skip_stereo_sync = True
+
+    def __init__(self, model: MolGraph, view, *, keep, pending) -> None:
+        super().__init__("Revisar geometría de dobles enlaces")
+        self._model = model
+        self._view = view
+        self._keep = list(keep)
+        self._before = list(view.stereo_pending_ez)
+        self._after = list(pending)
+
+    def redo(self) -> None:
+        self._apply(True, self._after)
+
+    def undo(self) -> None:
+        self._apply(False, self._before)
+
+    def _apply(self, declared: bool, pending) -> None:
+        for bond_id in self._keep:
+            self._model.update_bond(bond_id, ez_from_drawing=declared)
+        self._view.stereo_pending_ez = list(pending)
+
+
 class ResolveLegacyStereoCommand(QUndoCommand):
     """Resuelve una componente heredada como una acción undoable atómica.
 

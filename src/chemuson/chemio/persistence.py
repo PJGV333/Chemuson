@@ -194,6 +194,12 @@ class PersistenceManager:
             data[stereo_sync.STEREO_PENDING_CONTRADICTIONS_KEY] = deepcopy(
                 pending_contradictions
             )
+        # Sin registrar aún los pendientes, el documento sigue siendo ambiguo.
+        if not getattr(document, "stereo_needs_ez_scan", False):
+            data[stereo_sync.EZ_CONVENTION_KEY] = stereo_sync.CURRENT_EZ_CONVENTION
+            pending_ez = list(getattr(document, "stereo_pending_ez", []) or [])
+            if pending_ez:
+                data[stereo_sync.EZ_PENDING_KEY] = pending_ez
         return data
 
     @staticmethod
@@ -334,6 +340,13 @@ class PersistenceManager:
             convention != stereo_sync.CURRENT_STEREO_CONVENTION
         )
         
+        document.stereo_needs_ez_scan = (
+            data.get(stereo_sync.EZ_CONVENTION_KEY) != stereo_sync.CURRENT_EZ_CONVENTION
+        )
+        document.stereo_pending_ez = stereo_sync.undeclared_double_bonds(
+            document.model, set(data.get(stereo_sync.EZ_PENDING_KEY) or [])
+        )
+
         # 3. Reconstrucción visual de moléculas en el lienzo
         document.rebuild_persistence_view()
 

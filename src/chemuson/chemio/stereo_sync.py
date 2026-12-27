@@ -244,6 +244,12 @@ STEREO_PENDING_CONTRADICTIONS_KEY = "stereo_pending_contradictions"
 # Las coordenadas del canvas son Qt (+Y hacia abajo). Este valor describe la
 # convención completa (coordenadas y cuñas), no una versión del archivo CMSN.
 CURRENT_STEREO_CONVENTION = "chemuson_qt_y_down_v1"
+# Independiente de la anterior: el documento distingue la geometría E/Z declarada
+# de la que sólo resulta del dibujo. Sin esta marca, un doble enlace liso y sin
+# declarar pudo dibujarse a propósito.
+EZ_CONVENTION_KEY = "stereo_ez_convention"
+CURRENT_EZ_CONVENTION = "chemuson_ez_declared_v1"
+EZ_PENDING_KEY = "stereo_pending_ez"
 
 
 def connected_components(graph: MolGraph, seeds=None) -> List[frozenset]:
@@ -267,6 +273,16 @@ def connected_components(graph: MolGraph, seeds=None) -> List[frozenset]:
             stack.extend(adjacency.get(node, []))
         components.append(frozenset(component))
     return components
+
+
+def component_graph(graph: MolGraph, component) -> MolGraph:
+    """Copia de una sola molécula, con los mismos IDs."""
+    probe = deepcopy(graph)
+    component = {int(item) for item in component}
+    for atom_id in list(probe.atoms):
+        if int(atom_id) not in component:
+            probe.remove_atom(atom_id)
+    return probe
 
 
 def directional_stereo_components(graph: MolGraph) -> List[frozenset]:
@@ -517,6 +533,66 @@ def drawn_wedges(graph: MolGraph, atom_ids) -> set[tuple]:
         for bond in graph.bonds.values()
         if _bond_is_directional(bond) and bond.a1_id in atom_ids and bond.a2_id in atom_ids
     }
+
+
+def undeclared_double_bonds(graph: MolGraph, bond_ids=None) -> List[int]:
+    """Dobles enlaces lisos que no declaran geometría, por ID.
+
+    Los importados sin especificar y los marcados como desconocidos llevan otro
+    trazo, así que no aparecen. No usa RDKit: puede incluir enlaces que no
+    admiten E/Z.
+    """
+    return sorted(
+        int(bond.id)
+        for bond in graph.bonds.values()
+        if (bond_ids is None or int(bond.id) in bond_ids)
+        and bond.order == 2
+        and not bond.is_aromatic
+        and _style_of(bond) == BondStyle.PLAIN
+        and _stereo_of(bond) == BondStereo.NONE
+        and not declares_ez(bond)
+    )
+
+
+def ez_review(graph: MolGraph, bond_ids=None) -> Dict[str, Any]:
+    """Dobles enlaces cuya geometría E/Z conviene confirmar.
+
+    Devuelve `bonds` (IDs), `observed` (`{id: "E"|"Z"}`) y `error`. Sin
+    `bond_ids` busca en todo el documento y sólo cuenta los que muestran una
+    geometría definida; con él, repasa esos pendientes. Si no se pudo comprobar
+    una molécula, sus candidatos se conservan sin geometría observada.
+    """
+    candidates = undeclared_double_bonds(graph, bond_ids)
+    result: Dict[str, Any] = {"bonds": [], "observed": {}, "error": ""}
+    if not candidates:
+        return result
+    atoms = {a for i in candidates for a in (graph.bonds[i].a1_id, graph.bonds[i].a2_id)}
+    details: Dict[str, Any] = {}
+    _cip, observed, error = derive_drawing_descriptors(graph, details)
+    molecules = connected_components(graph, atoms)
+    if not error:
+        checked = [(candidates, observed, details, "")]
+    else:
+        # Una molécula que RDKit no admite no debe impedir comprobar las demás.
+        checked = []
+        for molecule in molecules:
+            own = [i for i in candidates if graph.bonds[i].a1_id in molecule]
+            details = {}
+            if len(molecules) > 1 or len(molecule) < len(graph.atoms):
+                _cip, observed, error = derive_drawing_descriptors(
+                    component_graph(graph, molecule), details
+                )
+            checked.append((own, observed, details, error))
+    for own, observed, details, error in checked:
+        if error:
+            result["error"] = error
+            result["bonds"] += own
+            continue
+        allowed = observed if bond_ids is None else details.get("ez_applicable", ())
+        result["bonds"] += [i for i in own if i in allowed]
+        result["observed"].update({i: observed[i] for i in own if i in observed})
+    result["bonds"].sort()
+    return result
 
 
 def pending_for_copy(graph: MolGraph, reviews, contradictions, atom_ids, bonds) -> Dict[str, Any]:

@@ -299,6 +299,10 @@ class MainWindowUiBuilder:
         )
         window.action_export_smiles = QAction("Exportar SMILES...", window)
         window.action_export_smiles.triggered.connect(window._on_export_smiles)
+        window.action_review_double_bonds = QAction(
+            "Revisar geometría de dobles enlaces...", window
+        )
+        window.action_review_double_bonds.triggered.connect(window._on_review_double_bonds)
         window.action_draw_smiles = QAction("Dibujar desde SMILES...", window)
         window.action_draw_smiles.triggered.connect(window._on_import_smiles)
         window.action_scale_selection = QAction("Redimensionar selección...", window)
@@ -555,6 +559,7 @@ class MainWindowUiBuilder:
         structure_menu.addAction(window.action_ai_molecular_transform)
         structure_menu.addAction(window.action_import_smiles)
         structure_menu.addAction(window.action_export_smiles)
+        structure_menu.addAction(window.action_review_double_bonds)
         structure_menu.addSeparator()
         analysis_menu = structure_menu.addMenu("Análisis")
         analysis_menu.addAction(window.action_analysis_name)

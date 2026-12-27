@@ -24,6 +24,7 @@ from chemuson.chemio.persistence import PersistenceManager
 import chemuson.resilience.recovery as recovery_policy
 from chemuson.resilience.autosave import AutosaveManager
 from chemuson.gui.stereo_resolution import (
+    ez_review_notice,
     present_stereo_contradictions,
     present_stereo_convention_reviews,
     resolve_opened_document,
@@ -63,6 +64,7 @@ class RecoveryController:
             window.tabs.setCurrentWidget(canvas)
             window._set_active_canvas(canvas)
             window._update_total_charge_indicator()
+            canvas._show_status_message(ez_review_notice(canvas))
             return True
         except Exception as exc:
             if hasattr(window, "_before_canvas_discard"):

@@ -121,6 +121,9 @@ class ChemusonCanvas(
         self.stereo_convention = stereo_sync.CURRENT_STEREO_CONVENTION
         # Sólo al abrir un archivo sin marcador ni lista de pendientes.
         self.stereo_needs_legacy_scan = False
+        # Dobles enlaces cuya geometría nadie ha confirmado (sólo IDs).
+        self.stereo_pending_ez: list = []
+        self.stereo_needs_ez_scan = False
         self._stereo_join_request: set[int] = set()
         self._stereo_journal = StereoSyncJournal(
             self.model,
@@ -307,6 +310,7 @@ class ChemusonCanvas(
             "pending_contradictions": deepcopy(
                 getattr(self, "stereo_pending_contradictions", []) or []
             ),
+            "pending_ez": list(self.stereo_pending_ez),
         }
 
     def _restore_stereo_document_state(self, state) -> None:
@@ -318,6 +322,7 @@ class ChemusonCanvas(
         self.stereo_pending_contradictions = deepcopy(
             state.get("pending_contradictions", []) or []
         )
+        self.stereo_pending_ez = list(state.get("pending_ez", []) or [])
 
     def _protected_stereo_components(self) -> set:
         """Componentes con contradicción estereoquímica pendiente de resolver.
@@ -466,6 +471,10 @@ class ChemusonCanvas(
 
     def settle_stereo_pending(self) -> None:
         """Adapta los pendientes a lo borrado, dividido o pegado."""
+        if self.stereo_pending_ez:
+            self.stereo_pending_ez = stereo_sync.undeclared_double_bonds(
+                self.model, set(self.stereo_pending_ez)
+            )
         if not self.stereo_pending_reviews and not self.stereo_pending_contradictions:
             return
         self.stereo_pending_reviews = stereo_sync.reconcile_convention_reviews(
@@ -505,13 +514,16 @@ class ChemusonCanvas(
 
     def _selection_stereo_pending(self, atom_ids, bonds) -> dict:
         """Pendientes de la selección, para que la copia también lo esté."""
-        return stereo_sync.pending_for_copy(
+        copied = stereo_sync.pending_for_copy(
             self.model,
             self.stereo_pending_reviews,
             self.stereo_pending_contradictions,
             atom_ids,
             bonds,
         )
+        pending = set(self.stereo_pending_ez)
+        copied["ez"] = [[int(b.a1_id), int(b.a2_id)] for b in bonds if b.id in pending]
+        return copied
 
     def _register_pasted_stereo_pending(self, copied, id_map) -> None:
         """Marca como pendiente la copia de una molécula pendiente."""
@@ -519,8 +531,13 @@ class ChemusonCanvas(
             return
         try:
             reviews, entries = stereo_sync.pending_from_copy(self.model, copied, id_map)
+            pasted = [
+                self.model.find_bond_between(id_map[int(a1)], id_map[int(a2)])
+                for a1, a2 in copied.get("ez", []) or []
+            ]
         except (KeyError, TypeError, ValueError):
             return
+        self.stereo_pending_ez = [*self.stereo_pending_ez, *(int(b.id) for b in pasted if b)]
         if reviews or entries:
             self.stereo_pending_reviews = [*self.stereo_pending_reviews, *reviews]
             self.stereo_pending_contradictions = [

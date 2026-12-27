@@ -848,6 +848,8 @@ class CanvasStructureMixin:
         self.stereo_pending_reviews = []
         self.stereo_convention = stereo_sync.CURRENT_STEREO_CONVENTION
         self.stereo_needs_legacy_scan = False
+        self.stereo_pending_ez = []
+        self.stereo_needs_ez_scan = False
         self.undo_stack.clear()
         self.undo_stack.blockSignals(False)
         self.atom_items.clear()
