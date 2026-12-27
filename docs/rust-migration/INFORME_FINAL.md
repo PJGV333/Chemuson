@@ -5,10 +5,10 @@ Rama `migration/rust-core`. Nada publicado: ni *push*, ni *merge*, ni *releases*
 
 ## 1. HEAD inicial y final
 - Inicial: `c8a932d800b87796b1e1f3d75dc83c6136fbb387`.
-- Final: `f7b99020` (y el que añada esta entrega).
+- Final: `e56a56a2` (y el que añada esta entrega).
 
 ## 2. Commits
-Treinta commits propios, en orden:
+Cuarenta y un commits propios, en orden:
 
 `d5ef43fe` editor: estructuras pegadas movibles y portapapeles que no bloquea ·
 `65d896a9` documento y `.cmsn` compatible · `cf9c55ba` dibujo vectorial ·
@@ -28,7 +28,16 @@ medido de `chemuson-geometry` · `307ecefd` receptor supramolecular de principio
 a fin · `4291baed` los 38 casos de identidad · `b1e25a1d` documentos históricos
 de estereoquímica · `d9b6c26a` documento de validación · `b907ae8a` transformar
 la selección con el modelo · `285e8dfa` progreso al día · `f7b99020` tamaño de
-hoja sin decimales.
+hoja sin decimales · `39eddf48` el banco de pruebas atiende la química en vez
+de volver a medirse · `efa4fdf8` contar las líneas dibujadas cuando la
+valencia aromática se rompe · `5a505b9b` no preguntar por el convenio cuando
+no hay nada que decidir · `76f0fa46` la fórmula molecular con subíndices de
+verdad · `ed2a1c2d` cada medida en su proceso y Clean 2D con trabajo real ·
+`d9ca87b2` la primera sesión manual del propietario · `73b64db4` cada formato
+del portapapeles por separado · `c2aad040` la comparación con las dos
+versiones de Python · `eaef1fff` sin avisos nuevos de clippy · `a5246a5e` la
+validación con los números reales · `012ad128` inventario y progreso al día ·
+`e56a56a2` la resolución real del PNG pegado.
 
 ## 3. Tecnología gráfica y por qué
 `egui` 0.38 sobre `winit` y `softbuffer`, dibujado por CPU con `tiny-skia`. Se eligió porque no
@@ -117,49 +126,99 @@ heredada: 0 diferencias en ~22 000 estructuras. Todo el detalle, con lo que falt
 `NATIVE_VALIDATION.md`.
 
 ## 17. Pruebas Rust
-137 pruebas en 34 binarios, todas en verde con `cargo test` desde `native/`. Incluye `cargo check`
-cruzado para `x86_64-pc-windows-gnu` sin errores.
+**142 pruebas en 26 binarios de prueba**, todas en verde con `cargo test --workspace` desde
+`native/`, el 27 de diciembre de 2026. Además: `cargo fmt --all --check` sin diferencias,
+`cargo clippy --workspace --all-targets` con cinco avisos, todos anteriores y en `naming/`, y
+`pytest tests/architecture/ -q` del paquete en Python con 283 pruebas en verde.
+
+La compilación cruzada a Windows **no se puede comprobar en esta máquina**: falta el objetivo
+`x86_64-pc-windows-gnu`. Donde antes se dijo que pasaba, el código de salida venía de una tubería
+y era el de `tail`, no el de `cargo`; pedida en limpio, falla con `can't find crate for core`.
 
 ## 18. Pruebas de interacción
-Veintinueve pruebas de gestos e interacción, más dos recorridos completos: el de la ventana y el
+Veintiocho pruebas de gestos e interacción (19 de gestos y 9 de la ventana), más dos recorridos completos: el de la ventana y el
 del receptor supramolecular (macrociclo, tiourea, urea, grupos R, etiquetas propias, resina,
 corchetes de repetición, flecha y nota) con lazo parcial, copiar, documento nuevo, pegar, mover,
 reseleccionar, girar, deshacer, guardar y reabrir, vigilando que ningún fotograma se atasque.
 
 ## 19. Documentos históricos
-Seis pruebas sobre los archivos de `tests/fixtures`: contradicciones avisadas con su centro y su
+Siete pruebas sobre los archivos de `tests/fixtures`: contradicciones avisadas con su centro y su
 descriptor, convención de cuñas preguntada en los archivos antiguos, silencio donde el archivo
-calla, archivo intacto al abrirlo e identidad conservada al guardarlo de nuevo y al pasar por MOL.
+calla, archivo intacto al abrirlo, identidad conservada al guardarlo de nuevo y al pasar por MOL, y
+—añadida en esta tanda— ninguna pregunta cuando la cuña no implica ningún centro.
 
 ## 20. Rendimiento comparado
-Medido antes en este mismo equipo (R0 contra Python optimizado contra el híbrido con Rust) y
-recogido en `performance-results.md`. De la versión nativa están medidos el arranque, la memoria,
-el reposo y la latencia de la ventana real (puntos 21 y 22). La tabla operación por operación de
-la versión nativa frente a las tres anteriores está pendiente de una última pasada de medición.
-Lo ya medido: Clean 2D nativo entre 2 y 35 ms en moléculas corrientes y 323 ms en un péptido de
-276 átomos; en Python, con 365 átomos, pegar costaba entre 525 y 560 ms y rehacer unos 750 ms.
+Medido entero el 27 de diciembre de 2026: las tres columnas, el mismo día y el mismo equipo. El
+detalle y las salvedades, en `NATIVE_PERFORMANCE.md`. Medianas, en milisegundos:
+
+| Operación | Python puro | Híbrido con Rust | Nativa |
+|---|---:|---:|---:|
+| Lista para editar | 478,3 | 467,0 | **8,45** |
+| Insertar colesterol | 26,74 | 26,05 | **7,51** |
+| Repintar, 914 átomos | 16,09 | 14,11 | **4,41** |
+| Seleccionar todo, 914 átomos | 11,40 | 11,15 | **0,03** |
+| Copiar, 914 átomos | 678,55 | 592,52 | **1,21** |
+| Pegar, 914 átomos | 5 605,34 | 4 946,26 | **5,16** |
+| Abrir CMSN, 914 átomos | 1 460,68 | 1 446,24 | **7,35** |
+| Guardar CMSN, 914 átomos | 24,50 | 22,86 | **3,98** |
+| Arrastrar, por fotograma, 914 átomos | 106,91 | 107,11 | **15,30** |
+| Clean 2D, 914 átomos | 9 123,13 | **2 003,70** | 3 493,95 |
+
+Tres advertencias, porque sin ellas la tabla miente:
+
+1. **Casi todo lo que separa R0 de hoy se ganó en Python, no en Rust.** Insertar ácido láctico
+   pasó de 170,87 ms en R0 a 7,27 ms con el intérprete puro y sin extensión ninguna.
+2. **La última fila la pierde la versión nativa.** Clean 2D de 914 átomos tarda 3 494 ms en la
+   nativa contra 2 004 ms del híbrido. Parte se explica porque la nativa parte de un dibujo
+   estirado a propósito —sobre uno recién insertado no tendría nada que hacer— pero no toda.
+3. Donde el trabajo no es el mismo (rotar 15° contra 90°, deshacer cambios distintos, Clean 2D con
+   algoritmos distintos) está dicho fila por fila en `NATIVE_PERFORMANCE.md`. **Ninguna de estas
+   cifras vale para el i3-3220 del aula**, que no se ha medido.
 
 ## 21. Memoria
-Ventana vacía: 46,1 MiB. Con un documento abierto: 48,9 MiB. Con dos documentos y 76 átomos en una
-sesión gráfica real: 68–74 MiB. La versión en Python, recién abierta con un documento: unos
-300 MiB. El proceso químico se limita a 4 GiB y sólo arranca cuando hace falta.
+Sin ventana, cada medida en su propio proceso: ventana vacía **34,25 MiB**, con un documento
+43,05 MiB, y tras cincuenta aperturas y cierres 49,97 MiB, es decir **estable**. Las dos versiones
+de Python, medidas hoy: 180,3 MiB la ventana vacía y 256,5 MiB tras veinticinco ciclos, subiendo.
+
+Con documentos grandes, el proceso principal llega a 120,33 MiB de RSS y 117,10 de PSS con 914
+átomos, más un proceso químico de 30,46 / 27,61. **La memoria no baja al cerrar los documentos**:
+el asignador no la devuelve. No es una fuga —los cincuenta ciclos lo demuestran— pero conviene
+saberlo antes de mirar el RSS.
+
+Con ventana real, en sesión aislada: 58,4 MiB en Wayland y 63,9 MiB en X11 con dos documentos,
+frente a los 304,8 MiB de la versión en Python en la misma sesión. El proceso químico se limita a
+4 GiB y sólo arranca cuando hace falta.
 
 ## 22. Latencia de la ventana
 Sesión real en Wayland y en X11, recorrido completo de edición: mediana de 4 ms por fotograma,
 percentil 99 de 7 ms, máximo de 8 ms, **ningún fotograma por encima de 100 ms**. En reposo, con la
 ventana abierta y un documento cargado, quince segundos sin tocar nada no consumen CPU medible: el
-ritmo de 8 ms sólo marca el paso de los fotogramas que de verdad hay que dibujar.
+ritmo de 8 ms sólo marca el paso de los fotogramas que de verdad hay que dibujar. Contado en
+ticks del reloj del núcleo, con ventana real: 0 en reposo diez segundos, 0 tapada por otra
+ventana, 0–1 con la rueda y el zoom, 29–30 arrastrando una selección. Minimizada no se pudo medir
+aparte: en la sesión virtual no hay desde dónde minimizar.
 
 ## 23. Portapapeles
-Publica y lee texto, PNG, SVG, MOL, CML y SMILES, y el fragmento propio de ChemUSON. No bloquea la
-ventana al publicar imágenes grandes, y leer una imagen de 20 MB cuesta entre 9 y 32 ms. La calidad
-no se reduce por número de átomos.
+Ofrece cinco tipos, siempre en este orden: el fragmento propio de ChemUSON,
+`chemical/x-mdl-molfile`, `image/svg+xml`, `image/png` e `image/x-emf`. Comprobado desde fuera con
+`wl-paste` en Wayland y en X11, y comprobado también que **un segundo proceso independiente de
+ChemUSON pega lo copiado por el primero**: 12 átomos y 12 enlaces, en los dos protocolos.
+
+Generar cada formato cuesta de 0,02 ms (EMF del ácido láctico) a 23,14 ms (PNG de 496 átomos). El
+PNG sale a **300 ppp declarados en el propio archivo**, leídos del trozo `pHYs`, en los cinco casos
+medidos. La calidad no se reduce por número de átomos.
+
+Lo que falla: **WordCraft pega el JSON interno**, porque es el primer tipo de la lista y un receptor
+que coja el primero se lleva eso. Causa y alternativas en `NATIVE_MANUAL_FEEDBACK.md` (O10). No se
+ha tocado el orden, que es lo que hoy hace que LibreOffice y ONLYOFFICE queden excelentes.
 
 ## 24. Linux y Windows
-Linux es la plataforma de desarrollo y de prueba. Para Windows se compila con
-`x86_64-pc-windows-gnu` sin funciones opcionales, y pasa `cargo check` sin errores; el instalador
-está escrito (Inno Setup, con asociación de `.cmsn`), pero **no se ha ejecutado ni probado en
-Windows**.
+Linux es la plataforma de desarrollo y de prueba. De Windows **no hay nada comprobado**: el
+objetivo `x86_64-pc-windows-gnu` no está instalado en esta máquina, así que ni siquiera se puede
+repetir `cargo check` (hoy falla con `can't find crate for core`), y el guion de empaquetado apunta
+además a `x86_64-pc-windows-msvc`. El instalador está escrito (Inno Setup, con asociación de
+`.cmsn`), pero no se ha ejecutado ni probado. Lo que antes figuraba como «pasa `cargo check` sin
+errores» era un código de salida leído de una tubería.
 
 ## 25. Renderizado por software
 Todo el dibujo es por CPU, incluido el visor 3D. No hace falta OpenGL ni Vulkan. Comprobado en una
@@ -171,10 +230,21 @@ ejecutable, el `.desktop`, los iconos y un `LÉEME.txt`, y su `.tar.gz` (18 MB);
 `appimagetool`; receta de Flatpak; instalador de Windows. Probado el camino de Linux.
 
 ## 27. Limitaciones conocidas
-Texto de la barra de estado y título de hoja en blanco ya correctos; EMF con marco y escala mal en
-LibreOffice; PNG pegado sin dpi; nomenclatura corregida fuera de la ventana y con 16 nombres
-discutibles; sin espectroscopia ni actualizaciones; el proceso químico carga bibliotecas de X11 que
-no declara y no necesita; el instalador de Windows sin probar.
+EMF con marco y escala mal en LibreOffice; nomenclatura corregida fuera de la ventana y con 16
+nombres discutibles; sin espectroscopia ni actualizaciones; el proceso químico carga bibliotecas de
+X11 que no declara y no necesita; de Windows no hay nada comprobado; Clean 2D de estructuras
+grandes más lento que el del híbrido; la memoria no vuelve al cerrar documentos; WordCraft pega el
+JSON interno.
+
+Lo que el propietario encontró usándola, con su gravedad y su causa, está en
+**`NATIVE_MANUAL_FEEDBACK.md`**: catorce observaciones, ninguna crítica, tres ya corregidas (los
+avisos de valencia 2,5 del benceno con cuñas, las preguntas de estereoquímica sin nada que decidir
+y las fórmulas sin subíndices). Quedan pendientes las uniones de las cuñas, las cargas formales,
+las unidades físicas, las plantillas de azúcares y proyecciones, las barras de desplazamiento y la
+validación a fondo del visor 3D.
+
+Lo que ya no es limitación: el texto de la barra de estado y el título de la hoja en blanco se ven
+correctos, y el PNG pegado sí lleva su resolución.
 
 ## 28. Capturas
 `~/Documentos/ChemUSON-evidencias/native-desktop/`: `00-hoja-de-contactos.png` y las dieciséis
@@ -208,10 +278,19 @@ dependencias descargadas ni documentos privados en el repositorio. Los documento
 usaron sólo en copia y no se modificaron.
 
 ## 33. Próximas acciones
-1. Completar la tabla de rendimiento operación por operación frente a R0, Python optimizado y el
-   híbrido.
-2. Espectroscopia y comprobación de actualizaciones.
-3. EMF y SVG para ofimática, y el dpi del PNG pegado.
-4. Nomenclatura en modo corregido dentro de la ventana, con los 16 nombres revisados.
-5. Registrar los *crates* en `architecture/modules.yml` y pasar `tests/architecture/`.
-6. Probar el instalador en Windows de verdad.
+Por orden de importancia, para la campaña de consolidación científica, gráfica y de experiencia de
+usuario:
+
+1. Las uniones de las cuñas con los enlaces normales y los remates que sobresalen
+   (`NATIVE_MANUAL_FEEDBACK.md`, O3 y O4), que es lo que se ve al publicar.
+2. Las plantillas de azúcares, Haworth y caballete (O8), recordando que Clean 2D las deja como
+   están a propósito.
+3. Clean 2D en estructuras grandes, hoy más lento que el del híbrido.
+4. Cargas formales legibles (O5), unidades físicas en los paneles (O7) y barras de desplazamiento
+   en el lienzo (O9).
+5. Validación sistemática del visor 3D contra geometrías conocidas (O11).
+6. Decidir qué hacer con el orden del portapapeles por lo de WordCraft (O10) y con el halógeno
+   suelto que avisa de valencia (E1).
+7. Espectroscopia y comprobación de actualizaciones, que siguen sin portar.
+8. Nomenclatura en modo corregido dentro de la ventana, con los 16 nombres revisados.
+9. Instalar el objetivo de Windows y comprobar de verdad la compilación cruzada y el instalador.
