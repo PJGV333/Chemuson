@@ -15,6 +15,10 @@ use crate::app::App;
 use crate::inspector::title;
 use crate::widgets::section;
 
+/// Lo que trae el análisis de un documento recién abierto: el veredicto, los
+/// enlaces dudosos y las moléculas que no tienen estereoquímica que decidir.
+type Opening = Result<(Verdict, BTreeSet<BondId>, Vec<BTreeSet<AtomId>>), Fault>;
+
 /// Comprobación estereoquímica de una pestaña.
 #[derive(Default)]
 pub struct Sync {
@@ -224,7 +228,7 @@ impl App {
                 }
                 Ok((verdict, unsure, quiet))
             },
-            move |app, result: Result<(Verdict, BTreeSet<BondId>, Vec<BTreeSet<AtomId>>), Fault>| {
+            move |app, result: Opening| {
                 let Some(tab) = app.tabs.iter_mut().find(|tab| tab.id == id) else { return };
                 tab.sync.job = None;
                 let busy = tab.editor.is_busy();

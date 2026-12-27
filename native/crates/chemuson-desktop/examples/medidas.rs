@@ -474,12 +474,12 @@ fn case(name: &str, smiles: &str) -> Value {
                 painted.set(b.h.times.len());
             },
             |b| b.h.drag(&corners),
-            |b| match {
+            |b| {
                 frames.set(b.h.times.len() - painted.get());
-                b.chosen() == size
-            } {
-                true => Ok(()),
-                false => Err(format!("el lazo cogió {} de {size} átomos", b.chosen())),
+                match b.chosen() == size {
+                    true => Ok(()),
+                    false => Err(format!("el lazo cogió {} de {size} átomos", b.chosen())),
+                }
             },
             |b| b.deselect(),
         ),
@@ -569,12 +569,12 @@ fn case(name: &str, smiles: &str) -> Value {
                 painted.set(b.h.times.len());
             },
             |b| b.h.drag(&path),
-            |b| match {
+            |b| {
                 frames.set(b.h.times.len() - painted.get());
-                b.places() != *was.borrow()
-            } {
-                true => Ok(()),
-                false => Err("nada se movió".into()),
+                match b.places() != *was.borrow() {
+                    true => Ok(()),
+                    false => Err("nada se movió".into()),
+                }
             },
             |b| {
                 b.finish("edit.undo");
