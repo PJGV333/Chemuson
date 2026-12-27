@@ -27,6 +27,13 @@ pub enum Dialog {
         text: String,
         error: Option<String>,
     },
+    /// Nombre y grupo de una plantilla; con `fragment`, es nueva.
+    Template {
+        id: Option<String>,
+        name: String,
+        category: String,
+        fragment: Option<std::sync::Arc<chemuson_document::Fragment>>,
+    },
     BondLength {
         bond: BondId,
         length: f64,
@@ -71,6 +78,13 @@ pub fn show(app: &mut App, ctx: &Context) {
                 Dialog::Preferences => preferences(app, ui),
                 Dialog::PeriodicTable => periodic_table(app, ui),
                 Dialog::Import { text, error } => import(app, ui, text, error),
+                Dialog::Template { id, name, category, fragment } => {
+                    let done = template(ui, &p, name, category);
+                    if done == Some(true) {
+                        app.save_template(id.as_deref(), name, category, fragment.take());
+                    }
+                    done.is_none()
+                }
                 Dialog::BondLength { bond, length } => bond_length(app, ui, *bond, length),
                 Dialog::Scale { percent, styles } => scale(app, ui, percent, styles),
                 Dialog::Guide => guide(app, ui, &p),
@@ -359,6 +373,24 @@ fn import(app: &mut App, ui: &mut Ui, text: &mut String, error: &mut Option<Stri
             return false;
         }
         !secondary(ui, "Cancelar").clicked()
+    })
+}
+
+/// `Some(true)` guarda y `Some(false)` cancela.
+fn template(ui: &mut Ui, p: &Palette, name: &mut String, category: &mut String) -> Option<bool> {
+    heading(ui, p, "Plantilla");
+    row(ui, p, "Nombre", |ui| {
+        let field = ui.add(egui::TextEdit::singleline(name).desired_width(f32::INFINITY));
+        if ui.memory(|m| m.focused().is_none()) {
+            field.request_focus();
+        }
+    });
+    row(ui, p, "Grupo", |ui| ui.add(egui::TextEdit::singleline(category).desired_width(f32::INFINITY)));
+    buttons(ui, |ui| {
+        if primary(ui, p, "Guardar").clicked() || ui.input(|i| i.key_pressed(Key::Enter)) {
+            return Some(true);
+        }
+        secondary(ui, "Cancelar").clicked().then_some(false)
     })
 }
 

@@ -4,9 +4,12 @@ use chemuson_document::elements::{hydrogen_group, is_element};
 use chemuson_document::Atom;
 
 /// Abreviaturas que ChemUSON sabe convertir en estructura.
-pub const GROUPS: [&str; 27] = [
-    "Me", "CH3", "Et", "C2H5", "iPr", "tBu", "OMe", "MeO", "OCH3", "CH3O", "OEt", "EtO", "Ph", "CN", "CHO",
-    "COOH", "CO2H", "NO2", "SO3H", "Ac", "Boc", "Ts", "TBS", "NH2", "OH", "SH", "R",
+pub const GROUPS: [&str; 60] = [
+    "Me", "CH3", "Et", "C2H5", "nPr", "iPr", "nBu", "iBu", "tBu", "Cy", "Ph", "Bn", "CH2OH", "CF3", "CN",
+    "CHO", "COOH", "CO2H", "CO2Me", "CO2Et", "CONH2", "Ac", "Bz", "Boc", "Cbz", "Bpin", "NO2", "NH2", "NHMe",
+    "NMe2", "NHAc", "NHBoc", "N3", "OH", "OMe", "MeO", "OCH3", "CH3O", "OEt", "EtO", "OtBu", "OPh", "OBn",
+    "OAc", "OMs", "OTs", "OTf", "OTMS", "OTBS", "SH", "SO3H", "Ms", "Ts", "Tf", "TMS", "TBS", "TIPS", "MOM",
+    "PMB", "R",
 ];
 
 pub const COMMON_ELEMENTS: [&str; 12] = ["C", "N", "O", "S", "P", "F", "Cl", "Br", "I", "H", "B", "Si"];

@@ -33,6 +33,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
     let p = app.palette;
     let panels = [
         (Panel::Properties, "sliders", "Propiedades"),
+        (Panel::Templates, "template", "Plantillas"),
         (Panel::Analysis, "flask", "Análisis"),
         (Panel::Issues, "check", "Avisos"),
         (Panel::Sheet, "doc", "Hoja"),
@@ -54,7 +55,8 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         egui::Frame::new().inner_margin(egui::Margin { left: 14, right: 14, top: 4, bottom: 16 }).show(
             ui,
             |ui| match app.prefs.panel {
-                Panel::Properties | Panel::Templates => properties(app, ui),
+                Panel::Properties => properties(app, ui),
+                Panel::Templates => crate::templates::show(app, ui),
                 Panel::Analysis => crate::analysis::show(app, ui),
                 Panel::Issues => issues(app, ui),
                 Panel::Sheet => sheet(app, ui),

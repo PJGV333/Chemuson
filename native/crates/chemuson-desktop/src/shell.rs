@@ -351,7 +351,7 @@ fn tabs(app: &mut App, ui: &mut Ui) {
 fn status(app: &mut App, ui: &mut Ui) {
     let p = app.palette;
     ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-        ui.set_min_height(24.0);
+        ui.set_min_height(30.0);
         ui.style_mut().override_font_id = Some(egui::FontId::proportional(12.0));
         let Some(tab) = app.tabs.get_mut(app.active) else { return };
         let issues = tab.editor.issues().len();

@@ -16,9 +16,9 @@ use crate::shell::plural;
 pub struct Import {
     pub graphs: Vec<MolGraph>,
     /// Las posiciones del original tienen sentido entre sí.
-    placed: bool,
-    legacy: bool,
-    undeclared_double_bonds: bool,
+    pub(crate) placed: bool,
+    pub(crate) legacy: bool,
+    pub(crate) undeclared_double_bonds: bool,
     pub warnings: Vec<String>,
 }
 
@@ -145,7 +145,7 @@ fn is_structure(text: &str) -> bool {
 }
 
 /// Reúne lo leído en un documento: en sus sitios si los tiene, o en filas.
-fn arrange(import: &Import, width: f64, bond_length: f64) -> Document {
+pub(crate) fn arrange(import: &Import, width: f64, bond_length: f64) -> Document {
     let factor = bond_length / formats::BOND_LENGTH;
     let mut document = Document::new();
     document.begin("Importar");

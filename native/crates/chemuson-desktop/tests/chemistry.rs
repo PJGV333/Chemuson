@@ -249,3 +249,65 @@ fn a_large_molecule_moves_while_a_calculation_runs() {
     assert!(b.document().is_empty() && !b.document().is_modified());
     assert!(b.h.app.jobs.running.is_empty());
 }
+
+#[test]
+fn templates_are_placed_joined_saved_and_shared() {
+    let mut b = bench();
+    let list = chemuson_desktop::templates::included();
+    assert!(list.len() > 80);
+    let expected = [
+        ("β-D-Glucosa, Haworth", "C6H12O6"),
+        ("D-Glucosa, Fischer", "C6H12O6"),
+        ("β-D-Ribosa, Haworth", "C5H10O5"),
+        ("Ciclohexano en silla", "C6H12"),
+        ("Colesterol", "C27H46O"),
+        ("L-Triptófano", "C11H12N2O2"),
+    ];
+    for (name, formula) in expected {
+        let template = list.iter().find(|t| t.name == name).unwrap();
+        let graph = template.fragment.document().graph().clone();
+        let service = b.h.app.jobs.service.clone();
+        let value = chemuson_chemistry::formats::summary(&service, &graph, &Default::default()).unwrap();
+        assert_eq!(value["formula"], formula, "{name}");
+    }
+
+    // Se coloca con un clic y otra se une a uno de sus átomos.
+    let benzene = list.iter().find(|t| t.name == "Benceno").unwrap();
+    b.h.app.use_template(benzene);
+    b.h.click(b.h.at(300.0, 300.0));
+    assert_eq!(b.document().graph().atoms().len(), 6);
+    let atom = b.document().graph().atoms().next().unwrap().clone();
+    b.h.app.use_template(benzene);
+    b.h.click(b.h.at(atom.x, atom.y));
+    let graph = b.document().graph();
+    assert_eq!((graph.atoms().len(), graph.bonds().len()), (12, 13), "bifenilo");
+
+    // Se guarda, se exporta y se importa en otra instalación.
+    b.h.key("Ctrl+A");
+    b.run("template.save");
+    b.h.text("Mi bifenilo");
+    b.h.key("Enter");
+    let file = b.folder.join("biblioteca.json");
+    b.h.app.export_templates(&file);
+    b.settle();
+    let mut other = bench();
+    other.h.app.import_templates(&file);
+    other.settle();
+    assert_eq!(other.h.app.library.own[0].name, "Mi bifenilo");
+    assert_eq!(other.h.app.library.own[0].fragment.document().graph().atoms().len(), 12);
+    // Repetir la importación no duplica nada.
+    other.h.app.import_templates(&file);
+    other.settle();
+    assert_eq!(other.h.app.library.own.len(), 1);
+
+    // La biblioteca de la versión en Python se lee, y su R/S queda por decidir.
+    other.h.app.import_templates(&fixture("template_library_beta4_handdrawn.json"));
+    other.settle();
+    let pending =
+        |t: &&chemuson_desktop::templates::Template| t.fragment.document().stereo().needs_attention();
+    let doubtful = other.h.app.library.own.iter().find(pending).unwrap().clone();
+    other.h.app.use_template(&doubtful);
+    other.h.click(other.h.at(300.0, 300.0));
+    other.settle();
+    assert!(other.document().stereo().needs_attention());
+}

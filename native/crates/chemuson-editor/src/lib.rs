@@ -10,6 +10,7 @@ pub mod kekule;
 pub mod labels;
 pub mod overlay;
 pub mod placement;
+pub mod projections;
 pub mod text_edit;
 pub mod tool;
 pub mod transform;

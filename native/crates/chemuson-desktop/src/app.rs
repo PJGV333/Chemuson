@@ -56,6 +56,7 @@ pub struct App {
     pub board: crate::clipboard::Board,
     pub jobs: crate::jobs::Jobs,
     pub analysis: crate::analysis::Analysis,
+    pub library: crate::templates::Library,
     pub dialog: Option<Dialog>,
     pub search: Option<crate::shell::Search>,
     pub toast: Option<Toast>,
@@ -101,6 +102,7 @@ impl App {
             board: Default::default(),
             jobs: Default::default(),
             analysis: Default::default(),
+            library: Default::default(),
             dialog: None,
             search: None,
             toast: None,
@@ -491,6 +493,16 @@ impl App {
         self.choose(Purpose::Export { tab: id, format }, "Exportar", vec![filter], Some(name));
     }
 
+    pub fn ask_templates(&mut self, export: bool) {
+        let filter = vec![("Biblioteca de plantillas", &["json"][..])];
+        if export {
+            let name = Some("plantillas.json".to_owned());
+            self.choose(Purpose::ExportTemplates, "Exportar plantillas", filter, name);
+        } else {
+            self.choose(Purpose::ImportTemplates, "Importar plantillas", filter, None);
+        }
+    }
+
     fn receive_paths(&mut self) {
         while let Ok((purpose, paths)) = self.chooser.chosen.try_recv() {
             self.chooser.busy = false;
@@ -514,7 +526,8 @@ impl App {
                 self.export(tab, format, &path);
             }
             Purpose::Image => paths.iter().for_each(|p| self.insert_image(p)),
-            Purpose::ImportTemplates | Purpose::ExportTemplates => {}
+            Purpose::ImportTemplates => self.import_templates(&paths[0]),
+            Purpose::ExportTemplates => self.export_templates(&with_extension(&paths[0], "json")),
         }
     }
 

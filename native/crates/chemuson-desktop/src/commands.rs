@@ -479,6 +479,15 @@ pub static COMMANDS: &[Command] = &[
         |a| a.show_panel(Panel::Properties),
     ),
     command(
+        "panel.templates",
+        "Plantillas",
+        "Anillos, aminoácidos, azúcares y las tuyas.",
+        "template",
+        "F7",
+        Sheet,
+        |a| a.show_panel(Panel::Templates),
+    ),
+    command(
         "panel.analysis",
         "Análisis",
         "Fórmula, masas, análisis elemental, SMILES e InChI.",
@@ -513,6 +522,33 @@ pub static COMMANDS: &[Command] = &[
     command("structure.previous_issue", "Aviso anterior", "", "", "Shift+F8", Structure, |a| {
         a.step_issue(-1)
     }),
+    command(
+        "template.save",
+        "Guardar como plantilla…",
+        "Guarda la selección para volver a usarla.",
+        "template",
+        "",
+        Need::Selection,
+        App::ask_save_template,
+    ),
+    command(
+        "template.import",
+        "Importar plantillas…",
+        "Añade una biblioteca, también de la versión anterior.",
+        "import",
+        "",
+        Nothing,
+        |a| a.ask_templates(false),
+    ),
+    command(
+        "template.export",
+        "Exportar plantillas…",
+        "Guarda tus plantillas en un archivo.",
+        "export",
+        "",
+        Nothing,
+        |a| a.ask_templates(true),
+    ),
     // Ayuda
     command("help.guide", "Guía rápida", "Lo imprescindible en una página.", "info", "F1", Nothing, |a| {
         a.dialog = Some(Dialog::Guide)
@@ -608,7 +644,13 @@ pub static MENUS: &[(&str, &[Entry])] = &[
             Run("view.inspector"),
             Sub(
                 "Paneles",
-                &[Run("panel.properties"), Run("panel.analysis"), Run("panel.issues"), Run("panel.sheet")],
+                &[
+                    Run("panel.properties"),
+                    Run("panel.templates"),
+                    Run("panel.analysis"),
+                    Run("panel.issues"),
+                    Run("panel.sheet"),
+                ],
             ),
             Run("view.fullscreen"),
         ],
@@ -651,6 +693,17 @@ pub static MENUS: &[(&str, &[Entry])] = &[
         &[
             Run("structure.import"),
             Run("panel.analysis"),
+            Line,
+            Sub(
+                "Plantillas",
+                &[
+                    Run("panel.templates"),
+                    Line,
+                    Run("template.save"),
+                    Run("template.import"),
+                    Run("template.export"),
+                ],
+            ),
             Line,
             Run("structure.validate"),
             Run("structure.next_issue"),

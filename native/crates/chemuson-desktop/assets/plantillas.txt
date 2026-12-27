@@ -1,0 +1,79 @@
+Anillos aromáticos|Benceno|c1ccccc1
+Anillos aromáticos|Naftaleno|c1ccc2ccccc2c1
+Anillos aromáticos|Antraceno|c1ccc2cc3ccccc3cc2c1
+Anillos aromáticos|Fenantreno|c1ccc2c(c1)ccc1ccccc12
+Anillos aromáticos|Pireno|c1cc2ccc3cccc4ccc(c1)c2c34
+Anillos aromáticos|Bifenilo|c1ccc(-c2ccccc2)cc1
+Anillos aromáticos|Fluoreno|C1c2ccccc2-c2ccccc21
+Anillos aromáticos|Azuleno|c1ccc2cccc-2cc1
+Heterociclos|Piridina|c1ccncc1
+Heterociclos|Pirimidina|c1cncnc1
+Heterociclos|Pirazina|c1cnccn1
+Heterociclos|Piridazina|c1ccnnc1
+Heterociclos|Pirrol|c1cc[nH]c1
+Heterociclos|Furano|c1ccoc1
+Heterociclos|Tiofeno|c1ccsc1
+Heterociclos|Imidazol|c1c[nH]cn1
+Heterociclos|Pirazol|c1cn[nH]c1
+Heterociclos|Oxazol|c1cocn1
+Heterociclos|Isoxazol|c1cnoc1
+Heterociclos|Tiazol|c1cscn1
+Heterociclos|1,2,3-Triazol|c1c[nH]nn1
+Heterociclos|Tetrazol|c1nnn[nH]1
+Heterociclos|Indol|c1ccc2[nH]ccc2c1
+Heterociclos|Benzimidazol|c1ccc2[nH]cnc2c1
+Heterociclos|Benzofurano|c1ccc2occc2c1
+Heterociclos|Benzotiofeno|c1ccc2sccc2c1
+Heterociclos|Quinolina|c1ccc2ncccc2c1
+Heterociclos|Isoquinolina|c1ccc2cnccc2c1
+Heterociclos|Carbazol|c1ccc2c(c1)[nH]c1ccccc12
+Heterociclos|Acridina|c1ccc2nc3ccccc3cc2c1
+Heterociclos|Cumarina|O=c1ccc2ccccc2o1
+Heterociclos|Pirrolidina|C1CCNC1
+Heterociclos|Piperidina|C1CCNCC1
+Heterociclos|Piperazina|C1CNCCN1
+Heterociclos|Morfolina|C1COCCN1
+Aminoácidos|Glicina|NCC(=O)O
+Aminoácidos|L-Alanina|C[C@H](N)C(=O)O|QNAYBMKLOCPYGJ-REOHCLBHSA-N
+Aminoácidos|L-Valina|CC(C)[C@H](N)C(=O)O|KZSNJWFQEVHDMF-BYPYZUCNSA-N
+Aminoácidos|L-Leucina|CC(C)C[C@H](N)C(=O)O|ROHFNLRQFUQHCH-YFKPBYRVSA-N
+Aminoácidos|L-Isoleucina|CC[C@H](C)[C@H](N)C(=O)O|AGPKZVBTJJNPAG-WHFBIAKZSA-N
+Aminoácidos|L-Prolina|OC(=O)[C@@H]1CCCN1|ONIBWKKTOPOVIA-BYPYZUCNSA-N
+Aminoácidos|L-Fenilalanina|N[C@@H](Cc1ccccc1)C(=O)O|COLNVLDHVKWLRT-QMMMGPOBSA-N
+Aminoácidos|L-Tirosina|N[C@@H](Cc1ccc(O)cc1)C(=O)O|OUYCCCASQSFEME-QMMMGPOBSA-N
+Aminoácidos|L-Triptófano|N[C@@H](Cc1c[nH]c2ccccc12)C(=O)O|QIVBCDIJIAJPQS-VIFPVBQESA-N
+Aminoácidos|L-Serina|N[C@@H](CO)C(=O)O|MTCFGRXMJLQNBG-REOHCLBHSA-N
+Aminoácidos|L-Treonina|C[C@@H](O)[C@H](N)C(=O)O|AYFVYJQAPQTCCC-GBXIJSLDSA-N
+Aminoácidos|L-Cisteína|N[C@@H](CS)C(=O)O|XUJNEKJLAYXESH-REOHCLBHSA-N
+Aminoácidos|L-Metionina|CSCC[C@H](N)C(=O)O|FFEARJCKVFRZRR-BYPYZUCNSA-N
+Aminoácidos|L-Asparagina|NC(=O)C[C@H](N)C(=O)O|DCXYFEDJOCDNAF-REOHCLBHSA-N
+Aminoácidos|L-Glutamina|NC(=O)CC[C@H](N)C(=O)O|ZDXPYRJPNDTMRX-VKHMYHEASA-N
+Aminoácidos|Ácido L-aspártico|N[C@@H](CC(=O)O)C(=O)O|CKLJMWTZIZZHCS-REOHCLBHSA-N
+Aminoácidos|Ácido L-glutámico|N[C@@H](CCC(=O)O)C(=O)O|WHUUTDBJXJRKMK-VKHMYHEASA-N
+Aminoácidos|L-Lisina|NCCCC[C@H](N)C(=O)O|KDXKERNSBIXSRK-YFKPBYRVSA-N
+Aminoácidos|L-Arginina|NC(=N)NCCC[C@H](N)C(=O)O|ODKSFYDXXFIFQN-BYPYZUCNSA-N
+Aminoácidos|L-Histidina|N[C@@H](Cc1c[nH]cn1)C(=O)O|HNDVDQJCIGZPNO-YFKPBYRVSA-N
+Ácidos nucleicos|Adenina|Nc1ncnc2[nH]cnc12
+Ácidos nucleicos|Guanina|Nc1nc2[nH]cnc2c(=O)[nH]1
+Ácidos nucleicos|Citosina|Nc1cc[nH]c(=O)n1
+Ácidos nucleicos|Timina|Cc1c[nH]c(=O)[nH]c1=O
+Ácidos nucleicos|Uracilo|O=c1cc[nH]c(=O)[nH]1
+Ácidos nucleicos|Adenosina|Nc1ncnc2c1ncn2[C@@H]1O[C@H](CO)[C@@H](O)[C@H]1O|OIRDTQYFTABQOQ-KQYNXXCUSA-N
+Ácidos nucleicos|Timidina|Cc1cn([C@H]2C[C@H](O)[C@@H](CO)O2)c(=O)[nH]c1=O|IQFYYKKMVGJFEH-XLPZGREQSA-N
+Azúcares|β-D-Glucopiranosa|OC[C@H]1O[C@@H](O)[C@H](O)[C@@H](O)[C@@H]1O|WQZGKKKJIJFFOK-VFUOTHLCSA-N
+Esqueletos|Decalina|C1CCC2CCCCC2C1
+Esqueletos|Norbornano|C1CC2CCC1C2
+Esqueletos|Biciclo[2.2.2]octano|C1CC2CCC1CC2
+Esqueletos|Adamantano|C1C2CC3CC1CC(C2)C3
+Esqueletos|Cubano|C12C3C4C1C5C2C3C45
+Esqueletos|Esterano|C1CCC2C(C1)CCC1C2CCC2CCCC12
+Esqueletos|Colesterol|C[C@H](CCCC(C)C)[C@H]1CC[C@H]2[C@@H]3CC=C4C[C@@H](O)CC[C@]4(C)[C@H]3CC[C@]12C|HVYWMOMLDIMFJA-DPAQBDIFSA-N
+Esqueletos|Bencilpenicilina|CC1(C)S[C@@H]2[C@H](NC(=O)Cc3ccccc3)C(=O)N2[C@H]1C(=O)O|JGSARLDLIJGVTE-MBNYWOFBSA-N
+Ligandos|2,2'-Bipiridina|c1ccc(-c2ccccn2)nc1
+Ligandos|1,10-Fenantrolina|c1cnc2c(c1)ccc1cccnc12
+Ligandos|Etilendiamina|NCCN
+Ligandos|Acetilacetona|CC(=O)CC(C)=O
+Ligandos|EDTA|OC(=O)CN(CCN(CC(=O)O)CC(=O)O)CC(=O)O
+Ligandos|Trifenilfosfina|c1ccc(P(c2ccccc2)c2ccccc2)cc1
+Ligandos|18-Corona-6|C1COCCOCCOCCOCCOCCO1
+Ligandos|Porfina|C1=Cc2cc3ccc(cc4nc(cc5ccc(cc1n2)[nH]5)C=C4)[nH]3

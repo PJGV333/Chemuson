@@ -267,3 +267,59 @@ fn damaged_files_are_refused() {
     assert!(formats::from_smiles(&service, "C1CC").is_err());
     assert!(formats::from_chemdraw(&service, b"VjCD0100basura").is_err());
 }
+
+/// Fórmula de cada grupo unido a un metilo, comprobada a mano.
+#[test]
+fn abbreviations_mean_what_chemists_write() {
+    let service = service();
+    let cases = [
+        ("CH2OH", "C2H6O"),
+        ("nPr", "C4H10"),
+        ("nBu", "C5H12"),
+        ("iBu", "C5H12"),
+        ("Cy", "C7H14"),
+        ("CF3", "C2H3F3"),
+        ("Bn", "C8H10"),
+        ("Bz", "C8H8O"),
+        ("CO2Me", "C3H6O2"),
+        ("CO2Et", "C4H8O2"),
+        ("CONH2", "C2H5NO"),
+        ("OAc", "C3H6O2"),
+        ("OBn", "C8H10O"),
+        ("OPh", "C7H8O"),
+        ("OtBu", "C5H12O"),
+        ("NMe2", "C3H9N"),
+        ("NHMe", "C2H7N"),
+        ("NHAc", "C3H7NO"),
+        ("NHBoc", "C6H13NO2"),
+        ("N3", "CH3N3"),
+        ("Ms", "C2H6O2S"),
+        ("Tf", "C2H3F3O2S"),
+        ("OMs", "C2H6O3S"),
+        ("OTf", "C2H3F3O3S"),
+        ("OTs", "C8H10O3S"),
+        ("Cbz", "C9H10O2"),
+        ("TMS", "C4H12Si"),
+        ("OTMS", "C4H12OSi"),
+        ("OTBS", "C7H18OSi"),
+        ("TIPS", "C10H24Si"),
+        ("MOM", "C3H8O"),
+        ("PMB", "C9H12O"),
+        ("Bpin", "C7H15BO2"),
+        ("Boc", "C6H12O2"),
+        ("Ts", "C8H10O2S"),
+        ("TBS", "C7H18Si"),
+        ("Ph", "C7H8"),
+        ("NO2", "CH3NO2"),
+        ("CN", "C2H3N"),
+        ("SO3H", "CH4O3S"),
+    ];
+    for (label, formula) in cases {
+        let mut graph = MolGraph::new();
+        let a = graph.put_atom(Atom::new("C", 0.0, 0.0));
+        let b = graph.put_atom(Atom::new(label, 40.0, 0.0));
+        graph.put_bond(Bond::new(a, b));
+        let value = formats::summary(&service, &graph, &Cancel::new()).unwrap();
+        assert_eq!(value["formula"], formula, "{label}");
+    }
+}
