@@ -279,6 +279,7 @@ def test_startup_success_order(tmp_path: Path) -> None:
             or tmp_path / "unexpected-crash.log",
         ),
         "get_app_version": lambda: "1.2.3",
+        "sip": SimpleNamespace(delete=lambda item: events.append(("destroy", type(item)))),
         "sys": SimpleNamespace(
             argv=["chemuson"],
             exit=lambda code: (_ for _ in ()).throw(_ExitObserved(code)),
@@ -305,6 +306,7 @@ def test_startup_success_order(tmp_path: Path) -> None:
         ("check_autosaves", ANY),
         "show_window",
         "event_loop",
+        ("destroy", FakeWindow),
     ]
     assert len(loaded_icons) == 1
     assert events[8][1] is loaded_icons[0]
