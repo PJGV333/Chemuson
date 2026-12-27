@@ -131,3 +131,28 @@ def test_main_window_shows_chemname_and_approved_about_copy(monkeypatch) -> None
         "visualizar y analizar estructuras químicas, diagramas y anotaciones científicas."
     ) in captured["text"]
     assert window.windowTitle() == "ChemUSON 0.3.0-beta.4 — Editor Molecular Libre"
+
+
+def test_name_is_reused_only_while_the_structure_is_the_same(monkeypatch) -> None:
+    from chemuson.gui.canvas import canvas_structure
+
+    calls = []
+    original = canvas_structure.iupac_name
+    monkeypatch.setattr(
+        canvas_structure, "iupac_name", lambda *args: calls.append(1) or original(*args)
+    )
+    canvas = ChemusonCanvas()
+    canvas.model = _ethane_graph()
+    canvas.rebuild_persistence_view()
+    assert canvas.current_iupac_name() == "ethane"
+    for atom in canvas.model.atoms.values():
+        atom.x += 500.0
+        atom.y -= 40.0
+    assert canvas.current_iupac_name() == "ethane"
+    assert len(calls) == 1
+    bond = next(iter(canvas.model.bonds.values()))
+    canvas.model.update_bond(bond.id, order=2)
+    assert canvas.current_iupac_name() == "eth-1-ene"
+    canvas.model.update_atom_element(bond.a1_id, "O")
+    assert canvas.current_iupac_name() != "eth-1-ene"
+    assert len(calls) == 3

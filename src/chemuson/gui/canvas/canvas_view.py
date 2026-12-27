@@ -147,6 +147,8 @@ class ChemusonCanvas(
         self._ring_pairs: set[frozenset[int]] = set()
         self._ring_pairs_connectivity: Optional[tuple] = None
         self._ring_flags_deferred = False
+        self._iupac_name_key: Optional[tuple] = None
+        self._iupac_name = ""
         self.atom_items: dict[int, AtomItem] = {}
         self.bond_items: dict[int, BondItem] = {}
         self.aromatic_circles: list[AromaticCircleItem] = []

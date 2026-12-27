@@ -3518,10 +3518,35 @@ class CanvasStructureMixin:
         )
         if len(getattr(target, "atoms", {})) > ANALYSIS_IUPAC_ATOM_LIMIT:
             return "N/D"
+        options = self.current_name_options()
+        key = self._naming_key(target, options)
+        if key is not None and key == self._iupac_name_key:
+            return self._iupac_name
         try:
-            return iupac_name(target, self.current_name_options())
+            name = iupac_name(target, options)
         except Exception:
             return "N/D"
+        if name and name != "N/D":  # Un fallo puede ser pasajero: no se recuerda.
+            self._iupac_name_key, self._iupac_name = key, name
+        return name
+
+    @staticmethod
+    def _naming_key(graph: MolGraph, options: object) -> Optional[tuple]:
+        """Todo lo que puede influir en el nombre, salvo la posición absoluta."""
+        try:
+            origin = next(iter(graph.atoms.values()), None)
+            atoms = [
+                {
+                    **vars(atom),
+                    "x": round(atom.x - origin.x, 6),
+                    "y": round(atom.y - origin.y, 6),
+                    "implicit_h": None,  # Lo recalcula el propio nombre.
+                }
+                for atom in graph.atoms.values()
+            ]
+            return atoms, [dict(vars(bond)) for bond in graph.bonds.values()], repr(options)
+        except (AttributeError, TypeError):
+            return None
 
     def _insert_analysis_text(
         self,
