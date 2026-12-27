@@ -375,6 +375,15 @@ impl Bond {
             f64::from(self.order)
         }
     }
+
+    /// Lo que suma contando las líneas dibujadas, sin repartir la aromaticidad.
+    fn kekule_contribution(&self) -> f64 {
+        if self.style.affects_valence() {
+            f64::from(self.order.max(1))
+        } else {
+            0.0
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -602,7 +611,17 @@ impl MolGraph {
     }
 
     pub fn bond_order_sum(&self, atom: AtomId) -> f64 {
-        self.bonds_of(atom).map(Bond::valence_contribution).sum()
+        let shared: f64 = self.bonds_of(atom).map(Bond::valence_contribution).sum();
+        if shared.fract().abs() < 1e-6 {
+            return shared;
+        }
+        // Una suma rota quiere decir un número impar de enlaces aromáticos, y
+        // eso no es un sistema aromático cerrado: suele ser un anillo de
+        // Kekulé en el que algún enlace perdió la marca, como una cuña en un
+        // dibujo en perspectiva. Ahí valen más las líneas dibujadas que 1,5
+        // por enlace: si no, el átomo se queda sin hidrógenos implícitos y la
+        // fórmula sale mal.
+        self.bonds_of(atom).map(Bond::kekule_contribution).sum()
     }
 
     /// Hidrógenos que faltan para la valencia preferida, si el hueco es entero.

@@ -416,3 +416,30 @@ fn numbers_survive_copying_and_saving() {
     assert!(copied.structures.values().all(|n| *n == 2));
     assert!(chemuson_document::persistence::to_value(&d).to_string().contains("\"numbering\":\"both\""));
 }
+
+#[test]
+fn a_benzene_drawn_with_wedges_keeps_its_hydrogens() {
+    // Dibujo en perspectiva: dos de los seis enlaces son cuñas y, como tales,
+    // llegaron sin la marca aromática que llevan los demás.
+    let mut document = Document::new();
+    let ring: Vec<AtomId> =
+        (0..6).map(|i| document.add_atom(Atom::new("C", f64::from(i) * 40.0, 0.0))).collect();
+    for i in 0..6 {
+        let mut bond = Bond::new(ring[i], ring[(i + 1) % 6]).with_order(if i % 2 == 0 { 2 } else { 1 });
+        if i == 3 || i == 5 {
+            bond.style = BondStyle::Wedge;
+            bond.stereo = BondStereo::Up;
+        } else {
+            bond.is_aromatic = true;
+        }
+        document.add_bond(bond).unwrap();
+    }
+    let graph = document.graph();
+    for (i, id) in ring.iter().enumerate() {
+        assert_eq!(graph.bond_order_sum(*id), 3.0, "la valencia del carbono {i} no es entera");
+        assert_eq!(graph.implicit_hydrogens(*id), 1, "el carbono {i} se quedó sin hidrógeno");
+    }
+    let issues: Vec<String> =
+        graph.valence_issues().iter().map(|issue| format!("{:?}", issue.problem)).collect();
+    assert_eq!(issues, Vec::<String>::new(), "avisos de valencia en un benceno correcto");
+}
