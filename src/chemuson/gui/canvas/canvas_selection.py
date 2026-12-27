@@ -93,9 +93,9 @@ from chemuson.gui.style import DrawingStyle
 from .canvas_constants import (
     ANGLE_OCCUPIED_TOLERANCE_DEG,
     BRANCH_ROTATION_NOOP_TOLERANCE_DEG,
-    CLIPBOARD_LARGE_SELECTION_ATOM_THRESHOLD,
-    CLIPBOARD_LARGE_SELECTION_BOND_THRESHOLD,
-    CLIPBOARD_LARGE_SELECTION_RENDER_SCALE,
+    CLIPBOARD_MAX_IMAGE_PIXELS,
+    CLIPBOARD_MAX_SMILES_ATOMS,
+    CLIPBOARD_MAX_SVG_BYTES,
     CLIPBOARD_RENDER_SCALE,
     ELECTRON_ANCHOR_ROLE,
     MIN_ATOM_DIST_SCALE,
@@ -143,7 +143,7 @@ from chemuson.gui.editor2d.selection.selection_clipboard import (
     bond_copy_priority,
     decode_selection_payload,
     encode_selection_payload,
-    is_large_clipboard_structure,
+    clipboard_render_scale,
     mime_has_pasteable_format,
     unique_bonds_for_copy,
 )
@@ -423,16 +423,6 @@ class CanvasSelectionMixin:
     def _unique_bonds_for_copy(self, bonds: Iterable[Bond]) -> list[Bond]:
         """Elimina pares duplicados al copiar/exportar selección."""
         return unique_bonds_for_copy(bonds)
-
-    @staticmethod
-    def _is_large_clipboard_structure(graph: Optional[MolGraph]) -> bool:
-        """Determina si una selección es suficientemente grande para exportación ligera."""
-        return is_large_clipboard_structure(
-            len(graph.atoms) if graph is not None else None,
-            len(graph.bonds) if graph is not None else None,
-            atom_threshold=CLIPBOARD_LARGE_SELECTION_ATOM_THRESHOLD,
-            bond_threshold=CLIPBOARD_LARGE_SELECTION_BOND_THRESHOLD,
-        )
 
     def _build_selection_graph(self, atom_ids: set[int], bonds: list[Bond]) -> MolGraph:
         """Método auxiliar para  build selection graph.
@@ -1306,19 +1296,15 @@ class CanvasSelectionMixin:
             graph = self.model if self.model.atoms and not only_text_selection else None
         else:
             graph = None
-        large_structure_selection = bool(
-            has_structure_selection
-            and selected_payload is not None
-            and self._is_large_clipboard_structure(graph)
-        )
         smiles = molfile = ""
         notice = ""
-        if graph is not None and graph.atoms and not large_structure_selection:
+        if graph is not None and graph.atoms:
             try:
                 from chemuson.gui import canvas as canvas_api
 
                 molfile = canvas_api.molgraph_to_molfile(graph)
-                smiles = canvas_api.molgraph_to_smiles(graph)
+                if len(graph.atoms) <= CLIPBOARD_MAX_SMILES_ATOMS:
+                    smiles = canvas_api.molgraph_to_smiles(graph)
                 mime.setData(MIME_MDL_MOLFILE, molfile.encode("utf-8"))
             except Exception:
                 smiles = ""
@@ -1349,11 +1335,13 @@ class CanvasSelectionMixin:
             )
 
         has_selection = self.has_copyable_selection()
+        bounds = self._render_scene_bounds(selected_only=has_selection)
         image = self._render_scene_image(
-            scale=(
-                CLIPBOARD_LARGE_SELECTION_RENDER_SCALE
-                if large_structure_selection
-                else CLIPBOARD_RENDER_SCALE
+            scale=clipboard_render_scale(
+                bounds.width() if bounds is not None else 0.0,
+                bounds.height() if bounds is not None else 0.0,
+                preferred=CLIPBOARD_RENDER_SCALE,
+                max_pixels=CLIPBOARD_MAX_IMAGE_PIXELS,
             ),
             selected_only=has_selection,
             background=Qt.GlobalColor.white,
@@ -1372,10 +1360,9 @@ class CanvasSelectionMixin:
                 pass
         elif smiles:
             mime.setText(smiles)
-        if not large_structure_selection:
-            svg_data = self._render_scene_svg(selected_only=has_selection)
-            if svg_data:
-                mime.setData(MIME_SVG, svg_data)
+        svg_data = self._render_scene_svg(selected_only=has_selection)
+        if svg_data and len(svg_data) <= CLIPBOARD_MAX_SVG_BYTES:
+            mime.setData(MIME_SVG, svg_data)
 
         QApplication.clipboard().setMimeData(mime)
         self._show_status_message(notice)
@@ -1444,22 +1431,18 @@ class CanvasSelectionMixin:
         self.delete_selection()
 
     def duplicate_selection(self) -> None:
-        """Duplicate selected items by copying to clipboard and pasting with offset."""
-        if not self.has_copyable_selection():
+        """Duplica la selección con desplazamiento, sin tocar el portapapeles."""
+        payload = self._build_selection_payload()
+        if payload is None:
             return
-        self.copy_to_clipboard()
-        clipboard = QApplication.clipboard()
-        mime = clipboard.mimeData()
-        if mime is None:
+        # El paso por JSON da la misma copia independiente que copiar y pegar.
+        payload = decode_selection_payload(encode_selection_payload(payload))
+        if payload is None:
             return
-        if mime.hasFormat(MIME_SELECTION):
-            try:
-                payload = decode_selection_payload(bytes(mime.data(MIME_SELECTION)))
-                if payload is None:
-                    raise ValueError("invalid selection payload")
-                self._paste_selection_payload(payload)
-            except Exception:
-                pass
+        try:
+            self._paste_selection_payload(payload)
+        except Exception:
+            pass
 
     def _paste_text_items(self, payload: dict) -> None:
         """Método auxiliar para  paste text items.

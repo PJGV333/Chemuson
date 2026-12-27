@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 from collections.abc import Iterable
 
 MIME_SELECTION = "application/x-chemuson-selection"
@@ -40,17 +41,14 @@ def decode_selection_payload(data: bytes) -> dict | None:
     return payload if isinstance(payload, dict) else None
 
 
-def is_large_clipboard_structure(
-    atom_count: int | None,
-    bond_count: int | None,
-    *,
-    atom_threshold: int,
-    bond_threshold: int,
-) -> bool:
-    """Apply the existing lightweight-export thresholds to structure counts."""
-    if atom_count is None or bond_count is None:
-        return False
-    return atom_count >= atom_threshold or bond_count >= bond_threshold
+def clipboard_render_scale(
+    width: float, height: float, *, preferred: float, max_pixels: int
+) -> float:
+    """Escala preferida, reducida sólo si la imagen superaría `max_pixels`."""
+    area = float(width) * float(height)
+    if area * preferred * preferred <= max_pixels:
+        return preferred
+    return math.sqrt(max_pixels / area)
 
 
 def bond_copy_priority(bond: object) -> int:

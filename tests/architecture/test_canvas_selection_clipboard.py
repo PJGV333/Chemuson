@@ -25,7 +25,7 @@ def test_clipboard_module_owns_policy_and_codec_functions() -> None:
     names = {node.name for node in _tree(CLIPBOARD).body if isinstance(node, ast.FunctionDef)}
     assert names >= {
         "mime_has_pasteable_format", "encode_selection_payload", "decode_selection_payload",
-        "is_large_clipboard_structure", "bond_copy_priority", "unique_bonds_for_copy",
+        "clipboard_render_scale", "bond_copy_priority", "unique_bonds_for_copy",
     }
 
 

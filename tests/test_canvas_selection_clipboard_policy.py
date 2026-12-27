@@ -12,9 +12,9 @@ from chemuson.gui.canvas.selection_clipboard import (
     MIME_SVG,
     MIME_TEXT_ITEMS,
     bond_copy_priority,
+    clipboard_render_scale,
     decode_selection_payload,
     encode_selection_payload,
-    is_large_clipboard_structure,
     mime_has_pasteable_format,
     unique_bonds_for_copy,
 )
@@ -69,11 +69,13 @@ def test_payload_codec_roundtrips_json_and_rejects_invalid_data() -> None:
     assert decode_selection_payload(b"[]") is None
 
 
-def test_large_clipboard_policy_preserves_threshold_boundaries() -> None:
-    assert not is_large_clipboard_structure(17, 19, atom_threshold=18, bond_threshold=20)
-    assert is_large_clipboard_structure(18, 0, atom_threshold=18, bond_threshold=20)
-    assert is_large_clipboard_structure(0, 20, atom_threshold=18, bond_threshold=20)
-    assert not is_large_clipboard_structure(None, None, atom_threshold=18, bond_threshold=20)
+def test_render_scale_only_drops_when_the_image_would_be_too_large() -> None:
+    """El límite son los píxeles: el número de átomos no rebaja la calidad."""
+    limit = {"preferred": 5.0, "max_pixels": 1_000_000}
+    assert clipboard_render_scale(200.0, 200.0, **limit) == 5.0
+    assert clipboard_render_scale(0.0, 0.0, **limit) == 5.0
+    reduced = clipboard_render_scale(400.0, 400.0, **limit)
+    assert reduced == 2.5 and 400 * reduced * 400 * reduced == 1_000_000
 
 
 def test_duplicate_bond_policy_keeps_highest_priority_pair() -> None:

@@ -37,7 +37,7 @@ def test_selected_structure_copy_dedupes_duplicate_bond_pairs() -> None:
     assert len(payload["bonds"]) == 1
 
 
-def test_copy_to_clipboard_large_selection_uses_lightweight_export(monkeypatch) -> None:
+def test_copy_to_clipboard_large_selection_keeps_every_format(monkeypatch) -> None:
     canvas = ChemusonCanvas()
     previous = None
     first = None
@@ -84,8 +84,6 @@ def test_copy_to_clipboard_large_selection_uses_lightweight_export(monkeypatch) 
     canvas.copy_to_clipboard()
 
     mime = QApplication.clipboard().mimeData()
-    assert calls["molfile"] == 0
-    assert calls["smiles"] == 0
-    assert calls["svg"] == 0
+    assert calls == {"molfile": 1, "smiles": 1, "svg": 1}
     assert mime is not None
     assert mime.hasFormat("application/x-chemuson-selection")
