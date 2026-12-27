@@ -8,8 +8,8 @@ use std::io::{BufRead, BufReader, Write};
 use std::path::PathBuf;
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
 use serde_json::Value;
@@ -100,6 +100,28 @@ fn explanation(code: &str) -> String {
     }
 }
 
+/// Lanza un proceso desde un hilo que dura tanto como la aplicación.
+///
+/// Linux avisa al auxiliar de la muerte del *hilo* que lo creó, no de la del
+/// proceso: creado desde el hilo de un cálculo, moriría al terminar este.
+fn launch(command: Command) -> std::io::Result<Child> {
+    type Order = (Command, Sender<std::io::Result<Child>>);
+    static LAUNCHER: OnceLock<Mutex<Sender<Order>>> = OnceLock::new();
+    let launcher = LAUNCHER.get_or_init(|| {
+        let (sender, orders) = mpsc::channel::<Order>();
+        let _ = std::thread::Builder::new().name("lanzador".into()).spawn(move || {
+            for (mut command, reply) in orders {
+                let _ = reply.send(command.spawn());
+            }
+        });
+        Mutex::new(sender)
+    });
+    let gone = || std::io::Error::other("no se pudo crear el proceso auxiliar");
+    let (reply, child) = mpsc::channel();
+    launcher.lock().unwrap_or_else(PoisonError::into_inner).send((command, reply)).map_err(|_| gone())?;
+    child.recv().map_err(|_| gone())?
+}
+
 struct Helper {
     child: Child,
     input: ChildStdin,
@@ -152,7 +174,7 @@ impl Service {
             const CREATE_NO_WINDOW: u32 = 0x0800_0000;
             command.creation_flags(CREATE_NO_WINDOW);
         }
-        let mut child = command.spawn().map_err(failed)?;
+        let mut child = launch(command).map_err(failed)?;
         let (Some(input), Some(output)) = (child.stdin.take(), child.stdout.take()) else {
             return Err(Fault::Crashed);
         };
@@ -170,6 +192,11 @@ impl Service {
             })
             .map_err(failed)?;
         Ok(helper)
+    }
+
+    /// Procesos en espera, para comprobar que se reutilizan.
+    pub fn waiting(&self) -> Vec<u32> {
+        self.idle().iter().map(|helper| helper.child.id()).collect()
     }
 
     /// Cierra los procesos que llevan un rato sin usarse.
@@ -203,12 +230,14 @@ impl Service {
         }
         let line = format!("{request}\n");
         let waiting = self.idle().pop();
+        // Uno que estaba en espera pudo morir por su cuenta: merece otro intento.
+        let mut spare = waiting.is_some();
         let mut helper = match waiting {
             Some(helper) => helper,
             None => self.start()?,
         };
         if helper.input.write_all(line.as_bytes()).and_then(|()| helper.input.flush()).is_err() {
-            // El proceso en espera pudo terminar solo: se intenta con otro.
+            spare = false;
             helper = self.start()?;
             helper
                 .input
@@ -224,12 +253,20 @@ impl Service {
             if left.is_zero() {
                 return Err(Fault::Timeout);
             }
-            let line = match helper.lines.recv_timeout(left.min(POLL)) {
+            let received = match helper.lines.recv_timeout(left.min(POLL)) {
                 Ok(line) => line,
                 Err(RecvTimeoutError::Timeout) => continue,
+                Err(RecvTimeoutError::Disconnected) if spare => {
+                    spare = false;
+                    helper = self.start()?;
+                    let sent = helper.input.write_all(line.as_bytes()).and_then(|()| helper.input.flush());
+                    sent.map_err(|_| Fault::Crashed)?;
+                    continue;
+                }
                 Err(RecvTimeoutError::Disconnected) => return Err(Fault::Crashed),
             };
-            let Ok(answer) = serde_json::from_str::<Value>(&line) else { return Err(Fault::Crashed) };
+            let Ok(answer) = serde_json::from_str::<Value>(&received) else { return Err(Fault::Crashed) };
+            spare = false;
             if answer.get("event").is_some() {
                 event(answer);
                 continue;

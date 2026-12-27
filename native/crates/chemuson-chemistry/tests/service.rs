@@ -385,3 +385,24 @@ fn a_model_is_built_adjusted_and_relaxed() {
         }
     }
 }
+
+/// Cada cálculo usa un hilo distinto: el proceso no puede morir con el primero.
+#[test]
+fn the_process_outlives_the_thread_that_asked_first() {
+    let service = service();
+    let ask = || {
+        let own = service.clone();
+        std::thread::spawn(move || {
+            own.request(&json!({"mode": "diagnostics"}), Duration::from_secs(20)).unwrap();
+        })
+        .join()
+        .unwrap();
+        std::thread::sleep(Duration::from_millis(60));
+        service.waiting()
+    };
+    let first = ask();
+    assert_eq!(first.len(), 1);
+    for _ in 0..3 {
+        assert_eq!(ask(), first);
+    }
+}
