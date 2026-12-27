@@ -3,7 +3,7 @@ from __future__ import annotations
 import math
 from typing import Iterable, Optional
 
-from PyQt6.QtCore import QPointF, Qt
+from PyQt6.QtCore import QPointF, QRectF, Qt
 from PyQt6.QtGui import (
     QBrush,
     QColor,
@@ -1646,40 +1646,17 @@ class CanvasTextMixin:
         )
         clearance = max(1.0, float(self.drawing_style.stroke_px) * 0.5)
         ranked: list[tuple[int, float, int, str]] = []
-        for index, position in enumerate(candidates):
-            local_rect = item.implicit_hydrogen_candidate_rect(position)
-            scene_rect = item.mapRectToScene(local_rect).adjusted(
+        candidate_rects = [
+            item.mapRectToScene(item.implicit_hydrogen_candidate_rect(position)).adjusted(
                 -clearance, -clearance, clearance, clearance
             )
+            for position in candidates
+        ]
+        obstacles = self._implicit_hydrogen_obstacles(atom_id, candidate_rects, clearance)
+        for index, position in enumerate(candidates):
             occupied = QPainterPath()
-            occupied.addRect(scene_rect)
-            collisions = 0
-
-            for bond in self.model.bonds.values():
-                if not bond_is_structural(bond):
-                    continue
-                first = self.model.atoms.get(bond.a1_id)
-                second = self.model.atoms.get(bond.a2_id)
-                if first is None or second is None:
-                    continue
-                centerline = QPainterPath()
-                centerline.moveTo(first.x, first.y)
-                centerline.lineTo(second.x, second.y)
-                stroker = QPainterPathStroker()
-                stroker.setWidth(float(self.drawing_style.stroke_px) + 2.0 * clearance)
-                stroker.setCapStyle(Qt.PenCapStyle.RoundCap)
-                if occupied.intersects(stroker.createStroke(centerline)):
-                    collisions += 1
-
-            for other_id, other_item in self.atom_items.items():
-                if other_id == atom_id or not other_item.label.isVisible():
-                    continue
-                label_path = other_item.label.mapToScene(other_item.label.shape())
-                if occupied.intersects(label_path):
-                    collisions += 1
-                charge = other_item.charge_label
-                if charge.isVisible() and occupied.intersects(charge.mapToScene(charge.shape())):
-                    collisions += 1
+            occupied.addRect(candidate_rects[index])
+            collisions = sum(occupied.intersects(path) for path in obstacles)
 
             candidate_angle = candidate_angles[position]
             if open_angle is not None:
@@ -1695,6 +1672,54 @@ class CanvasTextMixin:
             ranked.append((collisions, direction_cost, index, position))
 
         return min(ranked)[-1] if ranked else "right"
+
+    def _implicit_hydrogen_obstacles(
+        self, atom_id: int, candidate_rects: list[QRectF], clearance: float
+    ) -> list[QPainterPath]:
+        """Trazos y etiquetas cercanos a alguna posición candidata del H.
+
+        El descarte por distancia es holgado: sólo evita construir contornos que
+        no podrían tocar ningún rectángulo.
+        """
+        area = QRectF(candidate_rects[0])
+        for rect in candidate_rects[1:]:
+            area = area.united(rect)
+        width = float(self.drawing_style.stroke_px) + 2.0 * clearance
+        left, right = area.left() - width, area.right() + width
+        top, bottom = area.top() - width, area.bottom() + width
+        obstacles: list[QPainterPath] = []
+        stroker = QPainterPathStroker()
+        stroker.setWidth(width)
+        stroker.setCapStyle(Qt.PenCapStyle.RoundCap)
+        atoms = self.model.atoms
+        for bond in self.model.bonds.values():
+            first = atoms.get(bond.a1_id)
+            second = atoms.get(bond.a2_id)
+            if (
+                first is None or second is None
+                or (first.x < left and second.x < left)
+                or (first.x > right and second.x > right)
+                or (first.y < top and second.y < top)
+                or (first.y > bottom and second.y > bottom)
+                or not bond_is_structural(bond)
+            ):
+                continue
+            centerline = QPainterPath()
+            centerline.moveTo(first.x, first.y)
+            centerline.lineTo(second.x, second.y)
+            obstacles.append(stroker.createStroke(centerline))
+
+        for other_id, other_item in self.atom_items.items():
+            if other_id == atom_id or not other_item.label.isVisible():
+                continue
+            for text_item in (other_item.label, other_item.charge_label):
+                if not text_item.isVisible():
+                    continue
+                bounds = text_item.mapRectToScene(text_item.boundingRect())
+                margin = bounds.width() + bounds.height()
+                if bounds.adjusted(-margin, -margin, margin, margin).intersects(area):
+                    obstacles.append(text_item.mapToScene(text_item.shape()))
+        return obstacles
 
     def _assigned_hydrogen_count(self, atom_id: int) -> int:
         """Devuelve H asignados al átomo excluyendo H como nodos separados."""

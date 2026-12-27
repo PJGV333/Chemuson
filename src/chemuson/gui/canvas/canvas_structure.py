@@ -19,7 +19,14 @@ from chemuson.chemio.rdkit_io import (
 from chemuson.chemname import NameOptions, iupac_name
 from chemuson.chemname.molview import MolView
 from chemuson.chemname.rings import find_rings_simple, ring_bonds
-from chemuson.core.model import Bond, BondStereo, BondStyle, MolGraph, normalize_opacity
+from chemuson.core.model import (
+    Bond,
+    BondStereo,
+    BondStyle,
+    MolGraph,
+    bond_is_structural,
+    normalize_opacity,
+)
 from chemuson.geometry3d.model import CoordinateSet3D
 from chemuson.gui.commands import (
     AddAtomCommand,
@@ -979,14 +986,24 @@ class CanvasStructureMixin:
         Side Effects:
             Puede modificar el estado interno o la escena.
         """
-        view = MolView(self.model)
-        rings = find_rings_simple(view)
-        if not rings:
-            return set()
-        pairs: set[frozenset[int]] = set()
-        for ring in rings:
-            pairs.update(ring_bonds(view, ring))
-        return pairs
+        # La clave es la propia conectividad: mover, colorear o cambiar un orden no
+        # obliga a buscar anillos, y ninguna edición puede dejarla obsoleta.
+        connectivity = (
+            tuple(self.model.atoms),
+            tuple(
+                (bond.a1_id, bond.a2_id)
+                for bond in self.model.bonds.values()
+                if bond_is_structural(bond)
+            ),
+        )
+        if self._ring_pairs_connectivity != connectivity:
+            view = MolView(self.model)
+            pairs: set[frozenset[int]] = set()
+            for ring in find_rings_simple(view):
+                pairs.update(ring_bonds(view, ring))
+            self._ring_pairs = pairs
+            self._ring_pairs_connectivity = connectivity
+        return self._ring_pairs
 
     @staticmethod
     def _bond_in_ring_for_pairs(bond: Bond, ring_pairs: set[frozenset[int]]) -> bool:
@@ -1021,6 +1038,8 @@ class CanvasStructureMixin:
         Side Effects:
             Puede modificar el estado interno o la escena.
         """
+        if self._ring_flags_deferred:
+            return
         if ring_pairs is None:
             ring_pairs = self._compute_ring_bond_pairs()
         for bond in self.model.bonds.values():
@@ -2408,9 +2427,15 @@ class CanvasStructureMixin:
             Puede modificar el estado interno o la escena.
         """
         self._clear_trackball_reference_if_desynced(atom_ids)
-        for bond in self.model.bonds.values():
-            if bond.a1_id in atom_ids or bond.a2_id in atom_ids:
-                self.update_bond_item(bond.id)
+        # Las marcas de anillo se refrescan una vez, con todos los enlaces ya movidos.
+        self._ring_flags_deferred = True
+        try:
+            for bond in self.model.bonds.values():
+                if bond.a1_id in atom_ids or bond.a2_id in atom_ids:
+                    self.update_bond_item(bond.id)
+        finally:
+            self._ring_flags_deferred = False
+        self._refresh_bond_ring_flags()
         self._refresh_implicit_h_overlays(atom_ids)
         self._update_aromatic_circles_for_atoms(atom_ids)
         self.recompute_numbering()
@@ -3863,6 +3888,10 @@ class CanvasStructureMixin:
 
     def current_validation_issues(self) -> dict[int, object]:
         """Devuelve el último diagnóstico detallado de validación."""
+        if self._validation_dirty:
+            # Hay un lote abierto: quien consulta necesita el resultado actual.
+            self._validation_dirty = False
+            self.validate_structure()
         return dict(getattr(self, "_validation_issues", {}))
 
     def navigate_validation_issue(self, step: int = 1) -> Optional[object]:

@@ -850,12 +850,16 @@ class AtomItem(QGraphicsEllipseItem):
         Side Effects:
             Modifica el estado del item o la escena.
         """
+        if self._valence_error == has_error:
+            return
         self._valence_error = has_error
         self._apply_label_style()
 
     def set_valence_error_message(self, message: str) -> None:
         """Actualiza tooltip contextual para errores de valencia."""
         tip = (message or "").strip()
+        if self.toolTip() == tip == self.label.toolTip() == self.charge_label.toolTip():
+            return
         self.setToolTip(tip)
         self.label.setToolTip(tip)
         self.charge_label.setToolTip(tip)

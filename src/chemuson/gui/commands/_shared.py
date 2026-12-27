@@ -6,6 +6,8 @@ para integrarlas con la pila de undo/redo de Qt.
 
 from __future__ import annotations
 
+from contextlib import contextmanager
+
 from copy import deepcopy
 from dataclasses import replace
 from typing import Callable, Optional
@@ -459,20 +461,36 @@ class StereoSyncUndoStack(QUndoStack):
             if self._pending_guard is not None:
                 self._pending_before = self._pending_guard.stereo_pending_state()
 
+    @contextmanager
+    def _validation_batch(self):
+        """Valida una vez por operación, aunque deshaga cientos de comandos."""
+        canvas = self.parent()
+        if not hasattr(canvas, "begin_validation_batch"):
+            yield
+            return
+        canvas.begin_validation_batch()
+        try:
+            yield
+        finally:
+            canvas.end_validation_batch()
+
     def undo(self) -> None:
         self.capture_current()
         # QUndoStack.undo() es void en PyQt6: se restaura por índice.
-        super().undo()
+        with self._validation_batch():
+            super().undo()
         self._restore_at(self.index())
 
     def redo(self) -> None:
         self.capture_current()
-        super().redo()
+        with self._validation_batch():
+            super().redo()
         self._restore_at(self.index())
 
     def setIndex(self, index: int) -> None:
         self.capture_current()
-        super().setIndex(index)
+        with self._validation_batch():
+            super().setIndex(index)
         self._restore_at(self.index())
 
     def clear(self) -> None:
