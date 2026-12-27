@@ -4,15 +4,41 @@
 
 | Crate | Contenido | Depende de |
 | --- | --- | --- |
-| `chemuson-document` | Grafo, anotaciones, estilos, `.cmsn`, historial, selección, estereoquímica guardada | — |
-| `chemuson-render` | Escena vectorial, texto, SVG/PNG/PDF/EMF | document |
-| `chemuson-editor` | Herramientas, gestos, atajos de dibujo, transformaciones | document, render |
-| `chemuson-chemistry` | RDKit por C++, MOL, SMILES, InChI, CML, ChemDraw, R/S y E/Z, análisis elemental | document |
+| `chemuson-core` | Grafos abstractos: componentes, anillos y base de ciclos (primera migración) | — |
+| `chemuson-geometry` | Cruces de trazos, distancia mínima, pulido de posiciones, suma compensada (primera migración) | — |
+| `chemuson-io` | Codificación PNG con resolución (primera migración) | — |
+| `chemuson-document` | Grafo, anotaciones, estilos, `.cmsn`, historial, selección, estereoquímica guardada | core |
+| `chemuson-render` | Escena vectorial, texto, SVG/PNG/PDF/EMF | core, document, io |
+| `chemuson-editor` | Herramientas, gestos, atajos de dibujo, transformaciones | document, render, geometry |
+| `chemuson-chemistry` | RDKit por C++, MOL, SMILES, InChI, CML, ChemDraw, R/S y E/Z, análisis elemental, Clean 2D, nomenclatura | core, document, geometry |
 | `chemuson-clipboard` | Wayland, X11 y Windows con formatos perezosos | — |
-| `chemuson-desktop` | Ventana, paneles, archivos, trabajos en segundo plano | todos |
+| `chemuson-assistant` | Nombre a estructura, asistente molecular, única salida a la red | — |
+| `chemuson-desktop` | Ventana, paneles, archivos, trabajos en segundo plano | todos menos `-py` |
 
-Ninguno depende de `chemuson-py` ni de PyO3. `chemuson-core`, `-geometry`, `-io` y
-`-py` son los de la migración anterior y sirven a la aplicación en Python.
+Ninguno depende de `chemuson-py` ni de PyO3: el ejecutable entregado no contiene
+ni una mención a PyO3, y `packaging/comprobaciones/sin-python.sh` lo comprueba.
+`chemuson-py` es sólo el puente que usaba la aplicación en Python.
+
+### Qué se reutiliza de la primera migración
+
+Los tres crates que se midieron y validaron entonces siguen siendo los que hacen
+el trabajo, ahora también para la aplicación nativa:
+
+| Algoritmo | Dónde vive | Quién lo usa en la versión nativa |
+| --- | --- | --- |
+| Anillos y base de ciclos | `chemuson-core` | `chemuson-document` (enlaces de anillo), `chemuson-render` (círculos aromáticos), `chemuson-chemistry` |
+| Cruces de enlaces | `chemuson-geometry` | `chemuson-chemistry` (Clean 2D y preparación), `chemuson-editor` (colocación y transformaciones) |
+| Distancia mínima entre no enlazados | `chemuson-geometry` | disponible; Clean 2D usa en su lugar una penalización por pares que tiene en cuenta el ancho de cada etiqueta, que es más exigente |
+| Pulido de posiciones | `chemuson-geometry::polish` | `chemuson-chemistry::redraw` (Clean 2D) |
+| Codificación PNG | `chemuson-io` | `chemuson-render::png`, y por él la exportación y el portapapeles |
+
+La auditoría encontró una sola duplicación real: `chemuson-editor` llevaba su
+propia copia del cálculo de cruces. Ahora llama a `chemuson-geometry` con la
+regla `TolerantSides`, que reproduce exactamente lo que el editor hacía (un roce
+dentro de `1e-9` no cuenta como cruce), de modo que no hay dos versiones del
+mismo cálculo. Las funciones de anillos de `chemuson-chemistry::naming` sí son
+distintas a propósito: trabajan sobre la vista de nomenclatura, con átomos
+agrupados, y no sobre el grafo del documento.
 
 ## Interfaz: egui con ventana propia y pintado por CPU
 

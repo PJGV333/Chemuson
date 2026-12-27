@@ -16,6 +16,10 @@ pub enum CrossingRule {
     ExactEndpointExcluded,
     /// Los extremos de cada segmento quedan a lados estrictamente opuestos.
     StrictSides,
+    /// Como `StrictSides`, pero un roce dentro de `1e-9` no cuenta como cruce.
+    /// Es lo que necesita el editor: dos trazos que apenas se tocan en un
+    /// vértice no son un cruce que haya que evitar.
+    TolerantSides,
 }
 
 fn orient(a: Point, b: Point, c: Point) -> f64 {
@@ -38,6 +42,7 @@ pub fn segments_cross(p1: Point, p2: Point, p3: Point, p4: Point, rule: Crossing
     };
     let excluded = match rule {
         CrossingRule::StrictSides => return o1 * o2 < 0.0 && o3 * o4 < 0.0,
+        CrossingRule::TolerantSides => return o1 * o2 < -EPS && o3 * o4 < -EPS,
         CrossingRule::AnyTouchExcluded => [o1, o2, o3, o4].iter().any(|o| o.abs() < EPS),
         CrossingRule::EndpointExcluded => touches(EPS),
         CrossingRule::ExactEndpointExcluded => touches(0.0),
@@ -101,12 +106,25 @@ pub fn min_nonbonded_distance(points: &[Point], bonds: &[Segment]) -> f64 {
 mod tests {
     use super::*;
 
-    const ALL: [CrossingRule; 4] = [
+    const ALL: [CrossingRule; 5] = [
         CrossingRule::AnyTouchExcluded,
         CrossingRule::EndpointExcluded,
         CrossingRule::ExactEndpointExcluded,
         CrossingRule::StrictSides,
+        CrossingRule::TolerantSides,
     ];
+
+    /// El editor usaba su propia copia de este cálculo; ésta es la que heredó.
+    #[test]
+    fn a_graze_is_not_a_crossing_for_the_editor() {
+        let graze = |rule| segments_cross((0., 0.), (2., 0.), (1., -1e-11), (1., 1.), rule);
+        assert!(!graze(CrossingRule::TolerantSides));
+        assert!(graze(CrossingRule::StrictSides));
+        // Un cruce de verdad lo ven los dos igual.
+        for rule in [CrossingRule::TolerantSides, CrossingRule::StrictSides] {
+            assert!(segments_cross((0., 0.), (2., 0.), (1., -1.), (1., 1.), rule));
+        }
+    }
 
     #[test]
     fn a_plain_cross_and_a_miss() {

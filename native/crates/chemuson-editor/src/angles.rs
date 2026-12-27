@@ -71,11 +71,16 @@ pub fn widest_gap(existing: &[f64]) -> f64 {
     }
 }
 
+/// Si dos trazos se cruzan. El cálculo es el de `chemuson-geometry`, que ya
+/// estaba medido y probado en la primera migración.
 pub fn segments_cross(a: Point, b: Point, c: Point, d: Point) -> bool {
-    let side = |p: Point, q: Point, r: Point| (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x);
-    let (d1, d2) = (side(c, d, a), side(c, d, b));
-    let (d3, d4) = (side(a, b, c), side(a, b, d));
-    d1 * d2 < -1e-9 && d3 * d4 < -1e-9
+    chemuson_geometry::segments_cross(
+        (a.x, a.y),
+        (b.x, b.y),
+        (c.x, c.y),
+        (d.x, d.y),
+        chemuson_geometry::CrossingRule::TolerantSides,
+    )
 }
 
 pub fn point_to_segment(p: Point, a: Point, b: Point) -> f64 {

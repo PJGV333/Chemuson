@@ -662,6 +662,7 @@ name = "chemuson-editor"
 version = "0.1.0"
 dependencies = [
  "chemuson-document",
+ "chemuson-geometry",
  "chemuson-render",
  "serde",
  "serde_json",
