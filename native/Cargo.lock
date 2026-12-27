@@ -607,6 +607,7 @@ version = "0.1.0"
 name = "chemuson-desktop"
 version = "0.1.0"
 dependencies = [
+ "ashpd",
  "chemuson-chemistry",
  "chemuson-clipboard",
  "chemuson-document",
@@ -614,6 +615,7 @@ dependencies = [
  "chemuson-render",
  "egui",
  "egui-winit",
+ "pollster",
  "resvg",
  "rfd",
  "serde",

@@ -35,6 +35,7 @@ pub enum Dialog {
         fragment: Option<std::sync::Arc<chemuson_document::Fragment>>,
     },
     Diagram(Box<crate::diagrams::Builder>),
+    Print(Box<crate::print::Job>),
     BondLength {
         bond: BondId,
         length: f64,
@@ -64,7 +65,7 @@ pub fn show(app: &mut App, ctx: &Context) {
     let p = app.palette;
     let width: f32 = match &dialog {
         Dialog::PeriodicTable => 700.0,
-        Dialog::Diagram(_) => 640.0,
+        Dialog::Diagram(_) | Dialog::Print(_) => 640.0,
         Dialog::Guide | Dialog::Preferences | Dialog::Import { .. } => 560.0,
         _ => 420.0,
     };
@@ -88,6 +89,7 @@ pub fn show(app: &mut App, ctx: &Context) {
                     done.is_none()
                 }
                 Dialog::Diagram(builder) => crate::diagrams::dialog(app, ui, builder),
+                Dialog::Print(job) => crate::print::dialog(app, ui, job),
                 Dialog::BondLength { bond, length } => bond_length(app, ui, *bond, length),
                 Dialog::Scale { percent, styles } => scale(app, ui, percent, styles),
                 Dialog::Guide => guide(app, ui, &p),

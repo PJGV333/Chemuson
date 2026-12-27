@@ -17,6 +17,7 @@ pub mod icons;
 pub mod inspector;
 pub mod jobs;
 pub mod prefs;
+pub mod print;
 pub mod raster;
 pub mod review;
 pub mod runner;

@@ -253,6 +253,32 @@ fn one_atom(app: &mut App, ui: &mut Ui, atom: &Atom) {
             }
         });
     }
+    if atom.element.strip_prefix('R').is_some_and(|rest| rest.bytes().all(|b| b.is_ascii_digit())) {
+        row(ui, &p, "Puede ser", |ui| {
+            let key = egui::Id::unique(("sustituyentes", id));
+            let saved = atom.r_group_substituents.join(", ");
+            let mut text = ui.data(|d| d.get_temp::<String>(key)).unwrap_or_else(|| saved.clone());
+            let field = egui::TextEdit::singleline(&mut text).id(key.with("campo")).hint_text("Me, Et, Ph");
+            let response = ui.add(field.desired_width(f32::INFINITY));
+            if response.has_focus() {
+                ui.data_mut(|d| d.insert_temp(key, text.clone()));
+            }
+            if response.lost_focus() {
+                ui.data_mut(|d| d.remove::<String>(key));
+                if text != saved && !ui.input(|i| i.key_pressed(Key::Escape)) {
+                    let mut list: Vec<String> = Vec::new();
+                    for item in text.split([',', ';']) {
+                        let allowed = |c: &char| c.is_alphanumeric() || "-+_".contains(*c);
+                        let item: String = item.chars().filter(allowed).collect();
+                        if !item.is_empty() && !list.contains(&item) {
+                            list.push(item);
+                        }
+                    }
+                    atom_edit(app, id, "sustituyentes", |a| a.r_group_substituents = list);
+                }
+            }
+        });
+    }
     row(ui, &p, "Tamaño", |ui| {
         let mut percent = atom.label_scale.unwrap_or(1.0) * 100.0;
         if ui.add(DragValue::new(&mut percent).range(20.0..=400.0).suffix(" %").max_decimals(0)).changed() {

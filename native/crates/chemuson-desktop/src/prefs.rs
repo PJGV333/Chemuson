@@ -51,6 +51,7 @@ pub struct Prefs {
     pub welcome_seen: bool,
     /// Ajustes con los que nacen los documentos.
     pub sheet: SheetDefaults,
+    pub print: crate::print::Setup,
     /// Atajos cambiados por el usuario, por orden.
     pub shortcuts: BTreeMap<String, String>,
 }
@@ -107,6 +108,7 @@ impl Default for Prefs {
             check_updates: false,
             welcome_seen: false,
             sheet: SheetDefaults::default(),
+            print: crate::print::Setup::default(),
             shortcuts: BTreeMap::new(),
         }
     }

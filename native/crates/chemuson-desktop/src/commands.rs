@@ -106,6 +106,15 @@ pub static COMMANDS: &[Command] = &[
         |a| a.save(true),
     ),
     command(
+        "file.print",
+        "Imprimir…",
+        "Imprime la hoja, lo dibujado o la selección.",
+        "printer",
+        "Ctrl+Alt+P",
+        Content,
+        App::ask_print,
+    ),
+    command(
         "file.recover",
         "Recuperar documentos…",
         "Copias automáticas de sesiones interrumpidas.",
@@ -660,6 +669,7 @@ pub static MENUS: &[(&str, &[Entry])] = &[
             Run("file.save"),
             Run("file.save_as"),
             Line,
+            Run("file.print"),
             Sub(
                 "Exportar",
                 &[

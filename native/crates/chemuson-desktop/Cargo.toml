@@ -30,6 +30,11 @@ softbuffer = "0.4.8"
 resvg = { version = "0.50", default-features = false, features = ["raster-images"] }
 rfd = { version = "0.15", default-features = false, features = ["xdg-portal", "async-std"] }
 
+[target.'cfg(target_os = "linux")'.dependencies]
+# Las mismas versiones que ya usa rfd para los diálogos de archivo.
+ashpd = { version = "0.11", default-features = false, features = ["async-std"] }
+pollster = "0.4"
+
 [features]
 default = ["rdkit"]
 # Sin ella compila, pero ningún cálculo químico funciona: sólo para comprobar

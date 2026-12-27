@@ -67,5 +67,11 @@ elementos, también iones), orbitales moleculares de diatómicas, campo ligando,
 placas CCF y geles; el panel lateral los corrige. Los cationes de metales de
 transición pierden antes los electrones *ns*; Python quitaba los *(n−1)d*.
 
+## Impresión
+«Archivo > Imprimir» (Ctrl+Alt+P) reparte la hoja, el dibujo o la selección en
+páginas y entrega un PDF vectorial al diálogo de impresión del escritorio. Python
+no imprimía. Comprobado con un portal simulado en una sesión aislada, aceptando y
+cancelando; falta probarlo con una impresora. En Windows abre el lector de PDF.
+
 ## Siguiente paso
-Impresión, asistente y empaquetado.
+Nombre a estructura, asistente y empaquetado.
