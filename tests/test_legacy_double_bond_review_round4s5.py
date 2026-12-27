@@ -337,3 +337,28 @@ def test_r4s5_dialog_uses_letters_and_draws_each_molecule_on_demand() -> None:
     assert dialog.position.text() == "Molécula 2 de 2"
     assert ["preview" in page for page in dialog._pages] == [True, True]
     assert {a.element for a in dialog.previews.currentWidget().graph.atoms.values()} == {"C", "F"}
+
+
+def test_r4s5_a_recovered_session_keeps_the_question(tmp_path) -> None:
+    from types import SimpleNamespace
+
+    from chemuson.gui.controllers.recovery_controller import RecoveryController
+
+    canvas = _hand_drawn("C/C=C/C/C=C\\C")
+    first, second = canvas.stereo_pending_ez
+    stereo_resolution.apply_ez_choices(canvas, {first: "keep"})
+    path = tmp_path / "autosave.cmsn"
+    PersistenceManager.save_to_file(str(path), canvas)
+    recovered = ChemusonCanvas()
+    notices = []
+    recovered._show_status_message = lambda text, *_a: notices.append(text)
+    window = SimpleNamespace(
+        _create_document_tab=lambda make_current: recovered,
+        _apply_toolbar_defaults_to_canvas=lambda _c: None,
+        _set_canvas_file_path=lambda *_a: None, _set_active_canvas=lambda _c: None,
+        _update_total_charge_indicator=lambda: None,
+        tabs=SimpleNamespace(setCurrentWidget=lambda _c: None),
+    )
+    assert RecoveryController().open_autosave_document(window, str(path))
+    assert recovered.stereo_pending_ez == [second] and _inchi(recovered) == _inchi(canvas)
+    assert "1 doble enlace" in notices[0]

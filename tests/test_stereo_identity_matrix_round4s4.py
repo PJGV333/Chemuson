@@ -339,3 +339,15 @@ def test_r4s4_template_insertion_at_a_point_keeps_the_mark() -> None:
     canvas = ChemusonCanvas()
     canvas._insert_molgraph_at(source.model, QPointF(300.0, 300.0))
     _assert_identity(canvas.model, CASES["(E)-1,2-difluoroeteno"][1], "plantilla")
+
+
+# --- CML dentro de la matriz (sección 4f) ----------------------------------------
+
+
+@pytest.mark.parametrize("name", CASES)
+def test_r4s5_cmsn_cml_cmsn_keeps_the_molecule(name) -> None:
+    from chemuson.chemio.cml_io import cml_to_molgraph, molgraph_to_cml
+
+    opened = _reopened(_canvas(_import(CASES[name][0])))
+    converted = _canvas(cml_to_molgraph(molgraph_to_cml(opened.model)))
+    _assert_identity(_reopened(converted).model, _expected(name), "CMSN → CML → CMSN")
