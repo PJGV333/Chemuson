@@ -320,3 +320,46 @@ Este addendum supersede únicamente los estados de “builds reales NOT BUILT”
 - Validación focal en ese SHA: startup + branding + packaged icon smoke **22 passed**; compileall, Ruff focal, OpenSpec strict y `git diff --check` PASS. No se ejecutó la suite completa.
 - Al verificar la colección completa sin ejecutar tests (2.653 node IDs), el manifiesto del SHA base tenía 2.630; se incorporó sólo el nuevo node ID del caso solicitado (2.631). La colección contiene además 22 IDs ya presentes en otros archivos previos y ausentes del manifiesto. No se amplió el manifiesto con esos IDs fuera de alcance ni se alteraron snapshots/catálogos para enmascarar la discrepancia. El full-suite `test.yml` no se ejecutó; si la colección completa es un check obligatorio, solicitar al propietario una decisión separada para reconciliar esa deuda preexistente.
 - `gh auth status` sigue sin sesión. El push normal de prueba (`git push --dry-run`) falló antes de escribir remoto con `could not read Username for 'https://github.com'`. No se abrió PR ni se inició Build Preview nuevo; los cuatro paquetes corregidos no se han construido. No crear tag/Release ni integrar hasta disponer de push autorizado, confirmar todos los jobs/artifacts y recibir aceptación manual de los paquetes exactos.
+
+## Cierre de la campaña de migración nativa a Rust — 2026-12-27
+
+- Rama `migration/rust-core`, sin publicar nada: ni *push*, ni *merge*, ni etiquetas, ni
+  *releases*. `main` intacta. HEAD al empezar la sesión: `f7b99020`; al cerrarla, `2243c4b5`.
+  Los cambios de esta sesión tocan sólo `native/`, `docs/rust-migration/` y
+  `openspec/changes/native-rust-desktop/tasks.md`; **no se tocó `src/chemuson/`**.
+- **Defecto grave del propio banco de pruebas, corregido antes de ejecutarlo.**
+  `examples/medidas.rs` apuntaba el servicio químico a su propio ejecutable sin atender el
+  argumento `--servicio-quimico`, de modo que cada petición volvía a lanzar el banco entero.
+  Comprobado dentro de `systemd-run --user --scope -p TasksMax=24 -p MemoryMax=3G -p
+  CPUQuota=200%` con límite de 18 s: 0 bytes en la salida y pánico en la inserción, con el árbol
+  de procesos contenido sólo por el tope del ámbito. Corregido en `39eddf48` y vigilado por
+  `crates/chemuson-desktop/tests/servicio.rs`, que exige respuesta en modo servicio, ningún hijo,
+  ninguna escritura y cierre limpio.
+- **Controles pasados, con sus órdenes exactas** (equipo del propietario, Ryzen 9 7950X,
+  CachyOS, Wayland, `rustc 1.97.1`):
+  - `cargo test --workspace` desde `native/`: **142 pruebas, 0 fallos** (eran 137 al empezar).
+  - `cargo fmt --all --check`: sin diferencias.
+  - `cargo clippy --workspace --all-targets`: 5 avisos, **todos anteriores** y en
+    `chemuson-chemistry/src/naming/`. Los tres que trajo esta tanda se corrigieron (`eaef1fff`).
+  - `native/packaging/comprobaciones/sin-python.sh`: **19 comprobaciones, todas bien**.
+  - `chem/bin/python -m pytest tests/architecture/ -q`: **283 pruebas, 0 fallos**.
+  - `tools/benchmark_python_baseline.py --backend python|rust --mode directo`: las dos columnas
+    de Python, medidas hoy en el mismo equipo que la nativa.
+- **Desviación que hay que declarar.** La compilación cruzada a Windows, que figuraba como «pasa
+  `cargo check` sin errores», **no estaba comprobada**: el código de salida se había leído de una
+  tubería (`cargo … | tail`), que devuelve el de `tail`. Pedida en limpio, falla con `can't find
+  crate for core` porque el objetivo `x86_64-pc-windows-gnu` no está instalado en esta máquina.
+  **No se instaló** —tocaría la configuración del propietario— y la afirmación se corrigió en
+  `NATIVE_VALIDATION.md`, `NATIVE_FEATURE_MATRIX.md` e `INFORME_FINAL.md`.
+- **Divergencia química deliberada, documentada y probada.** El benceno dibujado con cuñas daba
+  cuatro carbonos con valencia 2,5 y la fórmula C12H14, en contra del InChI del propio documento.
+  Ahora, cuando la suma de valencias sale fraccionaria, se cuentan las líneas dibujadas: C12H18 y
+  ningún aviso. La versión en Python sigue dando 2,5 y C12H14, así que es una **diferencia a
+  favor de la química**, no una regresión disimulada (`efa4fdf8`, prueba
+  `a_benzene_drawn_with_wedges_keeps_its_hydrogens`).
+- **Catálogo de módulos.** `architecture/modules.yml` describe el paquete de Python; los *crates*
+  nativos no tienen entrada en él y no la necesitan mientras nada de `src/chemuson/` los importe.
+  No se añadió ninguna excepción temporal ni se modificó el catálogo.
+- **Documentos privados.** Los catorce `.cmsn` del propietario se analizaron en copia, fuera del
+  repositorio; los originales no se modificaron y su contenido no se publica. No hay ninguno en
+  los commits, ni binarios, ni entornos, ni dependencias descargadas.
