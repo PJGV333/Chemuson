@@ -16,7 +16,8 @@ proceso padre y no crea una segunda raíz de composición.
 M19 conserva `src/chemuson/__main__.py` y `src/chemuson/app/`. La composición
 conoce los adaptadores GUI, M22 y el worker aislado de M01 por diseño; no se mueve
 lógica de dominio ni se crea una segunda raíz de composición. M19 registra M01
-como dependencia de packaging/worker en `architecture/modules.yml`.
+como dependencia de packaging/worker en `architecture/modules.yml`, y M02 sólo para
+`--backend-diagnostics`, que comprueba la extensión Rust dentro de un paquete.
 
 ## M24
 

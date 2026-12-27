@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import gc
+import itertools
 import time
 import weakref
 
@@ -26,7 +27,7 @@ def window(monkeypatch):
 def _chain(size: int) -> MolGraph:
     graph = MolGraph()
     ids = [graph.add_atom("C", 40.0 * i, 20.0 * (i % 2)).id for i in range(size)]
-    for first, second in zip(ids, ids[1:]):
+    for first, second in itertools.pairwise(ids):
         graph.add_bond(first, second)
     return graph
 
@@ -93,7 +94,10 @@ def test_a_calculation_finishing_after_the_window_closed_is_ignored(monkeypatch)
     from PyQt6 import sip
 
     from chemuson.chemio import rdkit_safe
-    from chemuson.gui.background_workers import _DescriptorWorker, _NameToStructureWorker
+    from chemuson.gui.background_workers import (
+        _DescriptorWorker,
+        _NameToStructureWorker,
+    )
 
     descriptors = _DescriptorWorker(1, None)
 
