@@ -620,6 +620,15 @@ pub static COMMANDS: &[Command] = &[
         App::ask_assistant,
     ),
     command(
+        "structure.transform",
+        "Transformar la selección…",
+        "Pide a tu modelo que cambie lo seleccionado y lo sustituya.",
+        "spark",
+        "",
+        Need::Selection,
+        App::ask_transform,
+    ),
+    command(
         "insert.diagram",
         "Insertar diagrama…",
         "Configuración electrónica, orbitales moleculares, campo ligando, placas CCF y geles.",
@@ -810,6 +819,7 @@ pub static MENUS: &[(&str, &[Entry])] = &[
             Run("structure.import"),
             Run("structure.name"),
             Run("structure.assistant"),
+            Run("structure.transform"),
             Run("insert.diagram"),
             Run("panel.analysis"),
             Line,

@@ -46,6 +46,8 @@ pub struct Assistant {
     pub found: Option<Ready>,
     /// Lo que dijo la comprobación con PubChem, si se pidió.
     pub verdict: Option<Verdict>,
+    /// SMILES de la selección, cuando lo que se pide es transformarla.
+    pub source: Option<String>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -64,6 +66,33 @@ impl App {
     pub fn ask_assistant(&mut self) {
         let setup = self.prefs.assistant.clone();
         self.dialog = Some(Dialog::Assistant(Box::new(Assistant { setup, ..Assistant::default() })));
+    }
+
+    /// Pide al modelo que transforme lo que hay seleccionado.
+    pub fn ask_transform(&mut self) {
+        let Some(tab) = self.tab() else { return };
+        if tab.editor.selection.atoms.is_empty() {
+            return self.fail("Selecciona antes la parte que quieras transformar.".to_owned());
+        }
+        let graph = crate::chemistry::chosen(&tab.editor.document, &tab.editor.selection);
+        let setup = self.prefs.assistant.clone();
+        self.work(
+            "Leyendo la selección",
+            move |service, _| {
+                chemuson_chemistry::formats::to_smiles(service, &graph)
+                    .map_err(|_| "La selección no se pudo leer como molécula.".to_owned())
+            },
+            move |app, result: Result<String, String>| match result {
+                Ok(smiles) => {
+                    app.dialog = Some(Dialog::Assistant(Box::new(Assistant {
+                        setup,
+                        source: Some(smiles),
+                        ..Assistant::default()
+                    })));
+                }
+                Err(error) => app.fail(error),
+            },
+        );
     }
 
     /// Busca el nombre y dibuja lo que encuentre.
@@ -101,9 +130,20 @@ impl App {
     fn start_assistant(&mut self, ask: &mut Assistant) {
         let (what, key, setup) = (ask.what.trim().to_owned(), ask.key.clone(), ask.setup.clone());
         if what.is_empty() {
-            ask.error = Some("Escribe qué molécula quieres.".to_owned());
+            ask.error = Some(match &ask.source {
+                Some(_) => "Escribe qué cambio quieres en la selección.".to_owned(),
+                None => "Escribe qué molécula quieres.".to_owned(),
+            });
             return;
         }
+        // Al transformar, lo que viaja es el SMILES de la selección y el cambio
+        // pedido; el modelo devuelve la molécula completa de reemplazo.
+        let name = what.clone();
+        let transform = ask.source.is_some();
+        let what = match &ask.source {
+            Some(smiles) => model::transformation(smiles, &what),
+            None => what,
+        };
         if let Err(error) = model::ready(&setup, &key) {
             ask.error = Some(error);
             return;
@@ -125,10 +165,10 @@ impl App {
                 // sólo con el nombre que él mismo escribió.
                 let mut verdict = Verdict::Unchecked;
                 let mut note = String::new();
-                if setup.check {
+                if setup.check && !transform {
                     let mut cache = names::Cache::at(&folder);
                     let timeout = Duration::from_secs(10);
-                    if let Ok(found) = names::find(&what, true, &mut cache, PUBCHEM, timeout) {
+                    if let Ok(found) = names::find(&name, true, &mut cache, PUBCHEM, timeout) {
                         let reference = chemuson_chemistry::formats::from_smiles(service, &found.smiles);
                         let key_of = |graph: &MolGraph| {
                             chemuson_chemistry::formats::to_inchi(service, graph).map(|pair| pair.1).ok()
@@ -156,7 +196,7 @@ impl App {
                             Verdict::Different => {
                                 format!("No coincide con la referencia{note}. Revísala antes de usarla.")
                             }
-                            Verdict::Unchecked if ask.setup.check => {
+                            Verdict::Unchecked if ask.setup.check && ask.source.is_none() => {
                                 "No se pudo comprobar con una referencia.".to_owned()
                             }
                             Verdict::Unchecked => "Sin comprobar con ninguna referencia.".to_owned(),
@@ -174,6 +214,22 @@ impl App {
                 }
             },
         );
+    }
+
+    /// Sustituye la selección por lo propuesto, en un solo paso de deshacer.
+    fn replace_selection(&mut self, ready: &Ready) {
+        let Some(old) = self.tab().map(|tab| tab.editor.selection.clone()) else { return };
+        self.place(ready);
+        self.change(move |document, _| {
+            document.amend(|document| {
+                for id in &old.bonds {
+                    document.remove_bond(*id);
+                }
+                for id in &old.atoms {
+                    document.remove_atom(*id);
+                }
+            });
+        });
     }
 
     /// Inserta lo resuelto en la hoja, como una estructura más.
@@ -278,19 +334,24 @@ pub fn name_dialog(app: &mut App, ui: &mut Ui, search: &mut Search) -> bool {
 
 pub fn assistant_dialog(app: &mut App, ui: &mut Ui, ask: &mut Assistant) -> bool {
     let p = app.palette;
-    heading(ui, &p, "Asistente molecular");
-    ui.label(
-        egui::RichText::new(
-            "Describe la molécula y la pedirá al modelo que tú configures. \
-             Nada se envía a ningún sitio que no indiques aquí.",
-        )
-        .color(p.soft),
-    );
+    let transform = ask.source.is_some();
+    heading(ui, &p, if transform { "Transformar la selección" } else { "Asistente molecular" });
+    let explanation = if transform {
+        "Describe el cambio y se lo pedirá al modelo que tú configures. Viajan el SMILES de la \
+         selección y tu descripción, y nada más."
+    } else {
+        "Describe la molécula y la pedirá al modelo que tú configures. \
+         Nada se envía a ningún sitio que no indiques aquí."
+    };
+    ui.label(egui::RichText::new(explanation).color(p.soft));
+    if let Some(smiles) = &ask.source {
+        ui.add_space(4.0);
+        ui.label(egui::RichText::new(smiles).monospace().size(12.0).color(p.faint));
+    }
     ui.add_space(6.0);
-    let field = egui::TextEdit::multiline(&mut ask.what)
-        .desired_rows(3)
-        .desired_width(f32::INFINITY)
-        .hint_text("la cafeína con un grupo metilo menos");
+    let hint = if transform { "quítale un metilo" } else { "la cafeína con un grupo metilo menos" };
+    let field =
+        egui::TextEdit::multiline(&mut ask.what).desired_rows(3).desired_width(f32::INFINITY).hint_text(hint);
     ui.add(field);
     section(ui, &p, "MODELO");
     let provider = ask.setup.provider.min(PROVIDERS.len() - 1);
@@ -325,8 +386,11 @@ pub fn assistant_dialog(app: &mut App, ui: &mut Ui, ask: &mut Assistant) -> bool
     row(ui, &p, "Espera", |ui| {
         ui.add(DragValue::new(&mut ask.setup.seconds).range(10..=600).suffix(" s"));
     });
-    ui.checkbox(&mut ask.setup.check, "Comprobar la propuesta con PubChem")
-        .on_hover_text("Busca el mismo nombre en PubChem y compara las dos estructuras.");
+    // Al transformar no hay nombre que buscar: la comparación no se ofrece.
+    if !transform {
+        ui.checkbox(&mut ask.setup.check, "Comprobar la propuesta con PubChem")
+            .on_hover_text("Busca el mismo nombre en PubChem y compara las dos estructuras.");
+    }
     if let Some(error) = &ask.error {
         ui.add_space(6.0);
         ui.colored_label(p.danger, error);
@@ -348,10 +412,17 @@ pub fn assistant_dialog(app: &mut App, ui: &mut Ui, ask: &mut Assistant) -> bool
     }
     buttons(ui, |ui| {
         if let Some(ready) = &ask.found {
-            let name =
-                if ask.verdict == Some(Verdict::Different) { "Insertar de todos modos" } else { "Insertar" };
+            let name = match (transform, ask.verdict == Some(Verdict::Different)) {
+                (true, _) => "Sustituir la selección",
+                (false, true) => "Insertar de todos modos",
+                (false, false) => "Insertar",
+            };
             if primary(ui, &p, name).clicked() {
-                app.place(ready);
+                if transform {
+                    app.replace_selection(ready);
+                } else {
+                    app.place(ready);
+                }
                 return false;
             }
             if secondary(ui, "Pedir otra").clicked() {
