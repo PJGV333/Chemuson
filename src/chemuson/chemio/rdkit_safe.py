@@ -179,6 +179,35 @@ def drawing_stereo_metadata_isolated(
     }, None
 
 
+def cml_stereo(graph, standard: dict[str, Any] | None = None, timeout_s: float = 8.0) -> dict[str, Any]:
+    """Estereoquímica entre el grafo y CML estándar, en directo o aislado.
+
+    Sin `standard`, describe el grafo con `atomParity` y `bondStereo`. Con él,
+    interpreta esas indicaciones y las devuelve junto a lo que muestra el dibujo.
+    """
+    mode = "cml_stereo" if standard is None else "cml_stereo_read"
+    request = _graph_request_payload(graph, [], mode, flip_y=True)
+    if standard is not None:
+        request.update(standard)
+        for atom in request["atoms"]:
+            atom["stereo_cip"] = None
+        for bond in request["bonds"]:
+            bond["stereo_ez"], bond["ez_from_drawing"] = None, False
+    from chemuson.chemio import _rdkit_worker, rdkit_io
+
+    if rdkit_io._rdkit_available():
+        handler = (
+            _rdkit_worker._handle_cml_stereo_mode
+            if standard is None
+            else _rdkit_worker._handle_cml_stereo_read_mode
+        )
+        try:
+            return handler(rdkit_io.Chem, request)
+        except Exception as exc:
+            return {"ok": False, "error": f"{mode}_failed", "detail": str(exc)}
+    return _run_worker(request, timeout_s=timeout_s)
+
+
 def molgraph_to_smiles_isolated(
     graph,
     timeout_s: float = 5.0,

@@ -6,7 +6,8 @@ from typing import Callable
 
 from PyQt6.QtWidgets import QApplication, QFileDialog, QMessageBox, QWidget
 
-from chemuson.chemio.cml_io import cml_to_molgraph, molgraph_to_cml
+from chemuson.chemio import stereo_sync
+from chemuson.chemio.cml_io import molgraph_to_cml, read_cml
 from chemuson.chemio.persistence import PersistenceManager
 from chemuson.chemio.rdkit_io import (
     molfile_to_molgraph,
@@ -66,13 +67,41 @@ class FileController:
 
         with open(filepath, "r", encoding="utf-8") as fh:
             text = fh.read()
-        graph = (
-            cml_to_molgraph(text)
-            if filepath.lower().endswith(".cml")
-            else molfile_to_molgraph(text)
-        )
+        if filepath.lower().endswith(".cml"):
+            return self._load_cml(text, canvas)
+        graph = molfile_to_molgraph(text)
         canvas.clear_canvas()
         canvas._insert_molgraph(graph)
+
+    def _load_cml(self, text: str, canvas: ChemusonCanvas) -> bool:
+        """Abre un CML con las mismas preguntas que un documento nativo."""
+        document = read_cml(text)
+        canvas.clear_canvas()
+        canvas._insert_molgraph(document.graph)
+        if document.unread_stereo:
+            QMessageBox.warning(
+                canvas.window(),
+                "Estereoquímica no reconocida",
+                "Este archivo CML contiene indicaciones estereoquímicas incompletas o que "
+                "ChemUSON no reconoce. No se han aplicado: compara la estructura con el original.",
+            )
+        # Insertar sincroniza los descriptores con el dibujo; los del archivo son
+        # los que permiten detectar una contradicción.
+        ids = dict(zip(document.graph.atoms, canvas.model.atoms))
+        for atom in document.graph.atoms.values():
+            canvas.model.atoms[ids[atom.id]].stereo_cip = atom.stereo_cip
+        for bond in document.graph.bonds.values():
+            inserted = canvas.model.find_bond_between(ids[bond.a1_id], ids[bond.a2_id])
+            inserted.stereo_ez = bond.stereo_ez
+        # Igual que un `.cmsn` sin marcador: no se sabe si se dibujó o se importó.
+        canvas.stereo_needs_legacy_scan = document.legacy
+        return resolve_opened_document(
+            canvas.window(),
+            canvas,
+            stereo_sync.current_contradictions(canvas.model),
+            present_reviews=present_stereo_convention_reviews,
+            present_contradictions=present_stereo_contradictions,
+        )
 
     def open_recent_file(self, context: FileWorkflowContext, filepath: str) -> None:
         """Abre una entrada reciente si el archivo sigue existiendo."""

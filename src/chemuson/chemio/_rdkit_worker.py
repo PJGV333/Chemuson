@@ -1470,6 +1470,144 @@ def _handle_graph_to_inchi_mode(Chem, request: dict[str, Any]) -> dict[str, Any]
     return {"ok": True, "inchi": inchi}
 
 
+def _cml_parities(Chem, mol) -> dict[int, tuple[list[int], int]]:
+    """`atomParity` de cada centro: átomos de referencia y signo.
+
+    La norma define el signo como el del determinante `|1; x; y; z|` de los
+    cuatro átomos, con el propio centro en lugar de un sustituyente que falte.
+    No se usa `Chem.MolToCMLBlock`: escribe el signo contrario.
+    """
+    signs = {Chem.ChiralType.CHI_TETRAHEDRAL_CCW: -1, Chem.ChiralType.CHI_TETRAHEDRAL_CW: 1}
+    parities = {}
+    for atom in mol.GetAtoms():
+        sign = signs.get(atom.GetChiralTag())
+        neighbors = [bond.GetOtherAtomIdx(atom.GetIdx()) for bond in atom.GetBonds()]
+        if sign is not None and len(neighbors) in {3, 4}:
+            parities[atom.GetIdx()] = ((neighbors + [atom.GetIdx()])[:4], sign)
+    return parities
+
+
+def _handle_cml_stereo_mode(Chem, request: dict[str, Any]) -> dict[str, Any]:
+    """Configuración del grafo en los términos de CML estándar."""
+    mol, _id_map, error = _build_mol_from_graph_payload(Chem, request)
+    if mol is None:
+        return {"ok": False, "error": error or "invalid_graph"}
+    double_bonds = []
+    for index, (first, second, cis) in sorted(_perceived_double_bonds(Chem, mol).items()):
+        bond = mol.GetBondWithIdx(index)
+        double_bonds.append([first, bond.GetBeginAtomIdx(), bond.GetEndAtomIdx(), second, cis])
+    return {
+        "ok": True,
+        "parities": [[index, *value] for index, value in sorted(_cml_parities(Chem, mol).items())],
+        "double_bonds": double_bonds,
+    }
+
+
+def _same_order(first: list[int], second: list[int]) -> bool | None:
+    """¿Es par la permutación entre dos listas? `None` si no son los mismos."""
+    if len(set(first)) != len(first) or sorted(first) != sorted(second):
+        return None
+    positions = [second.index(item) for item in first]
+    inversions = sum(
+        positions[i] > positions[j]
+        for i in range(len(positions)) for j in range(i + 1, len(positions))
+    )
+    return inversions % 2 == 0
+
+
+def _handle_cml_stereo_read_mode(Chem, request: dict[str, Any]) -> dict[str, Any]:
+    """Traduce `atomParity` y `bondStereo` C/T a R/S, E/Z y cuñas.
+
+    Devuelve también lo que muestra el dibujo, para poder compararlos. El grafo
+    llega sin descriptores. `invalid` son las indicaciones que no se entienden.
+    """
+    drawn, _id_map, error = _build_mol_from_graph_payload(Chem, request)
+    if drawn is None:
+        return {"ok": False, "error": error or "invalid_graph"}
+    mol = Chem.Mol(drawn)
+    for atom in mol.GetAtoms():
+        atom.SetChiralTag(Chem.ChiralType.CHI_UNSPECIFIED)
+        atom.ClearProp("_CIPCode")
+    for bond in mol.GetBonds():
+        bond.SetBondDir(Chem.BondDir.NONE)
+    invalid = 0
+    wanted = {}
+    for index, references, sign in request.get("parities", []):
+        atom = mol.GetAtomWithIdx(int(index))
+        if atom.GetDegree() not in {3, 4} or not sign:
+            invalid += 1
+            continue
+        wanted[int(index)] = ([int(item) for item in references], int(sign))
+        atom.SetChiralTag(Chem.ChiralType.CHI_TETRAHEDRAL_CCW)
+    reference = _cml_parities(Chem, mol) if wanted else {}
+    for index, (references, sign) in wanted.items():
+        atom = mol.GetAtomWithIdx(index)
+        known, known_sign = reference.get(index, ([], 0))
+        same = _same_order(references, known)
+        if same is None:
+            atom.SetChiralTag(Chem.ChiralType.CHI_UNSPECIFIED)
+            invalid += 1
+        elif (sign == known_sign) != same:
+            atom.InvertChirality()
+    configured = {}
+    for first, begin, end, second, cis in request.get("double_bonds", []):
+        bond = mol.GetBondBetweenAtoms(int(begin), int(end))
+        if (
+            bond is None
+            or mol.GetBondBetweenAtoms(int(first), int(begin)) is None
+            or mol.GetBondBetweenAtoms(int(second), int(end)) is None
+            or _double_bond_ends(Chem, mol, bond) is None
+        ):
+            invalid += 1
+            continue
+        if bond.GetBeginAtomIdx() != int(begin):
+            first, second = second, first
+        configured[bond.GetIdx()] = (int(first), int(second), bool(cis))
+        bond.SetStereoAtoms(int(first), int(second))
+        bond.SetStereo(Chem.BondStereo.STEREOCIS if cis else Chem.BondStereo.STEREOTRANS)
+    if configured:
+        Chem.SetDoubleBondNeighborDirections(mol)
+    _assign_cip_labels(Chem, mol)
+    ez = _cip_double_bond_labels(Chem, mol, configured) if configured else {}
+    result = {"ok": True, "invalid": invalid}
+    if request.get("depict"):
+        result["unspecified"] = [
+            [bond.GetBeginAtomIdx(), bond.GetEndAtomIdx()] for bond in mol.GetBonds()
+            if bond.GetIdx() not in configured and _double_bond_ends(Chem, mol, bond) is not None
+        ]
+        depict_with_wedges(Chem, mol)
+        conformer = mol.GetConformer()
+        result["positions"] = [
+            [conformer.GetAtomPosition(index).x, conformer.GetAtomPosition(index).y]
+            for index in range(mol.GetNumAtoms())
+        ]
+    else:
+        wedge_drawing(Chem, mol)
+    styles = {Chem.BondDir.BEGINWEDGE: "wedge", Chem.BondDir.BEGINDASH: "hashed"}
+    return {
+        **result,
+        "cip": _cip_codes(mol),
+        "ez": [
+            [mol.GetBondWithIdx(i).GetBeginAtomIdx(), mol.GetBondWithIdx(i).GetEndAtomIdx(), label]
+            for i, label in ez.items()
+        ],
+        "wedges": [
+            [bond.GetBeginAtomIdx(), bond.GetEndAtomIdx(), styles[bond.GetBondDir()]]
+            for bond in mol.GetBonds() if bond.GetBondDir() in styles
+        ],
+        "drawn_cip": _cip_codes(drawn),
+        "drawn_ez": drawn_double_bond_descriptors(Chem, drawn),
+    }
+
+
+def _cip_codes(mol) -> list[list[Any]]:
+    return [
+        [atom.GetIdx(), atom.GetProp("_CIPCode").upper()]
+        for atom in mol.GetAtoms()
+        if atom.HasProp("_CIPCode") and atom.GetProp("_CIPCode").upper() in {"R", "S"}
+    ]
+
+
 def inchi_from_configuration(mol) -> str:
     """InChI de la configuración ya percibida, sin reinterpretar el dibujo.
 
@@ -2231,6 +2369,14 @@ def main(stdin: TextIO | None = None, stdout: TextIO | None = None) -> int:
         return 0
     if mode == "graph_to_inchi":
         result = _handle_graph_to_inchi_mode(Chem, request)
+        output_stream.write(json.dumps(result))
+        return 0
+    if mode in {"cml_stereo", "cml_stereo_read"}:
+        handler = _handle_cml_stereo_mode if mode == "cml_stereo" else _handle_cml_stereo_read_mode
+        try:
+            result = handler(Chem, request)
+        except Exception as exc:
+            result = {"ok": False, "error": f"{mode}_failed", "detail": str(exc)}
         output_stream.write(json.dumps(result))
         return 0
     if mode == "graph_descriptors":
