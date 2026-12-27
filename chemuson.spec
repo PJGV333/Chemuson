@@ -1,5 +1,7 @@
 """PyInstaller spec para Chemuson con recolección automática de Qt/RDKit."""
 
+import importlib.util
+import os
 from pathlib import Path
 import sys
 
@@ -99,6 +101,13 @@ hiddenimports = sorted(
         ]
     )
 )
+
+# La extensión Rust es opcional: sin ella se usa el backend Python. Un paquete que
+# deba llevarla se construye con CHEMUSON_REQUIRE_NATIVE=1.
+if importlib.util.find_spec("chemuson_native") is not None:
+    hiddenimports.append("chemuson_native")
+elif os.environ.get("CHEMUSON_REQUIRE_NATIVE") == "1":
+    raise SystemExit("CHEMUSON_REQUIRE_NATIVE=1, but chemuson_native is not installed.")
 
 entry_script = str(Path("src") / "chemuson" / "__main__.py")
 

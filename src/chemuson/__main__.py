@@ -20,6 +20,10 @@ def _build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Muestra la versión de Chemuson y termina.",
     )
+    parser.add_argument(
+        "--backend-diagnostics", type=Path, metavar="ARCHIVO",
+        help="escribe qué backend de cálculo se usa, lo compara con Python y termina",
+    )
     parser.add_argument("--icon-smoke-test", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--rdkit-packaged-smoke-test", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--rdkit-smoke-report", type=Path, help=argparse.SUPPRESS)
@@ -79,6 +83,14 @@ def main() -> int:
 
     parser = _build_parser()
     args = parser.parse_args()
+    if args.backend_diagnostics is not None:
+        from chemuson.core.backend_smoke import run_smoke as run_backend_smoke
+
+        report = run_backend_smoke()
+        args.backend_diagnostics.write_text(
+            json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+        )
+        return 0 if report["ok"] else 1
     if args.icon_smoke_test:
         if os.environ.get("CHEMUSON_ICON_SMOKE_TEST") != "1":
             parser.error("--icon-smoke-test is reserved for the packaging smoke workflow.")
