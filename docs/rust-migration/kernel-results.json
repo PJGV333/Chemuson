@@ -1,0 +1,214 @@
+{
+  "backend": {
+    "requested": "rust",
+    "active": "rust",
+    "reason": "",
+    "native_version": "0.1.0",
+    "native_profile": "release",
+    "api_version": 1,
+    "checking": false
+  },
+  "python": "3.14.10",
+  "rows": [
+    {
+      "atoms": 10,
+      "operation": "enlaces en anillo",
+      "python_ms": 0.0046,
+      "rust_ms": 0.002,
+      "exchange_ms": 0.0009,
+      "speedup": 2.3
+    },
+    {
+      "atoms": 10,
+      "operation": "anillos",
+      "python_ms": 0.0139,
+      "rust_ms": 0.0028,
+      "exchange_ms": 0.0009,
+      "speedup": 5.0
+    },
+    {
+      "atoms": 10,
+      "operation": "cruces",
+      "python_ms": 0.0196,
+      "rust_ms": 0.0029,
+      "exchange_ms": 0.0009,
+      "speedup": 6.8
+    },
+    {
+      "atoms": 10,
+      "operation": "distancia mínima",
+      "python_ms": 0.0059,
+      "rust_ms": 0.0024,
+      "exchange_ms": 0.0009,
+      "speedup": 2.5
+    },
+    {
+      "atoms": 10,
+      "operation": "pulido Clean 2D",
+      "python_ms": 0.7136,
+      "rust_ms": 0.0265,
+      "exchange_ms": 0.0009,
+      "speedup": 26.9
+    },
+    {
+      "atoms": 50,
+      "operation": "enlaces en anillo",
+      "python_ms": 0.0234,
+      "rust_ms": 0.0075,
+      "exchange_ms": 0.0038,
+      "speedup": 3.1
+    },
+    {
+      "atoms": 50,
+      "operation": "anillos",
+      "python_ms": 0.0904,
+      "rust_ms": 0.0122,
+      "exchange_ms": 0.0038,
+      "speedup": 7.4
+    },
+    {
+      "atoms": 50,
+      "operation": "cruces",
+      "python_ms": 0.7168,
+      "rust_ms": 0.0174,
+      "exchange_ms": 0.0038,
+      "speedup": 41.2
+    },
+    {
+      "atoms": 50,
+      "operation": "distancia mínima",
+      "python_ms": 0.1245,
+      "rust_ms": 0.0084,
+      "exchange_ms": 0.0038,
+      "speedup": 14.8
+    },
+    {
+      "atoms": 50,
+      "operation": "pulido Clean 2D",
+      "python_ms": 10.1445,
+      "rust_ms": 0.1997,
+      "exchange_ms": 0.0038,
+      "speedup": 50.8
+    },
+    {
+      "atoms": 100,
+      "operation": "enlaces en anillo",
+      "python_ms": 0.0439,
+      "rust_ms": 0.0145,
+      "exchange_ms": 0.0078,
+      "speedup": 3.0
+    },
+    {
+      "atoms": 100,
+      "operation": "anillos",
+      "python_ms": 0.1827,
+      "rust_ms": 0.024,
+      "exchange_ms": 0.0078,
+      "speedup": 7.6
+    },
+    {
+      "atoms": 100,
+      "operation": "cruces",
+      "python_ms": 2.9071,
+      "rust_ms": 0.0521,
+      "exchange_ms": 0.0078,
+      "speedup": 55.8
+    },
+    {
+      "atoms": 100,
+      "operation": "distancia mínima",
+      "python_ms": 0.4971,
+      "rust_ms": 0.0174,
+      "exchange_ms": 0.0078,
+      "speedup": 28.6
+    },
+    {
+      "atoms": 100,
+      "operation": "pulido Clean 2D",
+      "python_ms": 35.6549,
+      "rust_ms": 0.5938,
+      "exchange_ms": 0.0078,
+      "speedup": 60.0
+    },
+    {
+      "atoms": 500,
+      "operation": "enlaces en anillo",
+      "python_ms": 0.2312,
+      "rust_ms": 0.0695,
+      "exchange_ms": 0.043,
+      "speedup": 3.3
+    },
+    {
+      "atoms": 500,
+      "operation": "anillos",
+      "python_ms": 0.9897,
+      "rust_ms": 0.1213,
+      "exchange_ms": 0.043,
+      "speedup": 8.2
+    },
+    {
+      "atoms": 500,
+      "operation": "cruces",
+      "python_ms": 77.9248,
+      "rust_ms": 0.9407,
+      "exchange_ms": 0.043,
+      "speedup": 82.8
+    },
+    {
+      "atoms": 500,
+      "operation": "distancia mínima",
+      "python_ms": 12.6334,
+      "rust_ms": 0.1281,
+      "exchange_ms": 0.043,
+      "speedup": 98.6
+    },
+    {
+      "atoms": 500,
+      "operation": "pulido Clean 2D",
+      "python_ms": 796.6157,
+      "rust_ms": 10.5019,
+      "exchange_ms": 0.043,
+      "speedup": 75.9
+    },
+    {
+      "atoms": 1000,
+      "operation": "enlaces en anillo",
+      "python_ms": 0.4866,
+      "rust_ms": 0.139,
+      "exchange_ms": 0.0885,
+      "speedup": 3.5
+    },
+    {
+      "atoms": 1000,
+      "operation": "anillos",
+      "python_ms": 2.0281,
+      "rust_ms": 0.2408,
+      "exchange_ms": 0.0885,
+      "speedup": 8.4
+    },
+    {
+      "atoms": 1000,
+      "operation": "cruces",
+      "python_ms": 327.7426,
+      "rust_ms": 3.5792,
+      "exchange_ms": 0.0885,
+      "speedup": 91.6
+    },
+    {
+      "atoms": 1000,
+      "operation": "distancia mínima",
+      "python_ms": 52.513,
+      "rust_ms": 0.3737,
+      "exchange_ms": 0.0885,
+      "speedup": 140.5
+    },
+    {
+      "atoms": 1000,
+      "operation": "pulido Clean 2D",
+      "python_ms": 3182.9554,
+      "rust_ms": 39.5507,
+      "exchange_ms": 0.0885,
+      "speedup": 80.5
+    }
+  ]
+}

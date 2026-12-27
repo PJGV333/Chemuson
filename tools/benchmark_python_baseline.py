@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
-"""Mide la implementación Python de referencia: arranque, memoria, portapapeles y edición.
+"""Mide la aplicación: arranque, memoria, portapapeles y edición.
 
     python tools/benchmark_python_baseline.py --output resultados.json
+    python tools/benchmark_python_baseline.py --quick --backend rust
+    python tools/benchmark_python_baseline.py --compare antes.json después.json
 
 Cada estructura y modo de RDKit usa su propio proceso, uno tras otro. No hay
 umbrales: los tiempos dependen del equipo y sólo se comparan en el mismo. Las
@@ -43,6 +45,7 @@ CASES = {
 }
 LARGE = ("500 átomos", "900 átomos")
 DIRECT = ("láctico", "colesterol", "morfina", "documento mixto")  # También en proceso.
+QUICK = ("láctico", "colesterol", "100 átomos", "500 átomos")
 MIXED = ("colesterol", "morfina", "artemisinina", "láctico")
 SAMPLE_LIMIT, SAMPLE_BUDGET_S, SLOW_BUDGET_S = 15, 0.5, 4.0
 
@@ -258,6 +261,8 @@ class _CopyStages:
              self._wrap("dibujo raster", lambda **options: self._timed(TimedImage, render(**options)))),
             (canvas, "_trim_transparent_image",
              self._wrap("recorte de bordes", canvas._trim_transparent_image)),
+            (canvas, "_encode_qimage_png",
+             self._wrap("compresión PNG", canvas._encode_qimage_png)),
             (canvas, "_render_scene_svg", self._wrap("SVG", canvas._render_scene_svg)),
             (module, "QMimeData", TimedMime),
             (module, "base64", TimedBase64),
@@ -557,6 +562,15 @@ def _worker_overhead(home: Path) -> dict:
     return json.loads(process.stdout)
 
 
+def _backend() -> dict | None:
+    sys.path.insert(0, str(ROOT / "src"))
+    try:
+        from chemuson.core import backend
+    except ImportError:  # Versiones anteriores a la extensión.
+        return None
+    return backend.diagnostics()
+
+
 def _environment() -> dict:
     from PyQt6.QtCore import qVersion
 
@@ -574,8 +588,34 @@ def _environment() -> dict:
         "commit": commit.stdout.strip(), "src_modificado": bool(dirty.stdout.strip()),
         "python": platform.python_version(), "qt": qVersion(), "rdkit": rdkit.__version__,
         "sistema": platform.platform(), "procesador": cpu,
+        "backend": _backend(),
         "plataforma_qt": os.environ.get("QT_QPA_PLATFORM", "offscreen"),
     }
+
+
+def compare(paths: list[Path]) -> None:
+    """Tabla Markdown con el tiempo de cada operación en cada archivo."""
+    reports = [json.loads(path.read_text(encoding="utf-8"))["casos"] for path in paths]
+    names = [path.stem for path in paths]
+    for mode in MODES:
+        for case in CASES:
+            columns = [report.get(mode, {}).get(case, {}) for report in reports]
+            if sum(bool(column) for column in columns) < 2:
+                continue
+            print(f"\n### {case} ({mode})\n\n| Operación (ms) | {' | '.join(names)} |")
+            print("| --- |" + " ---: |" * len(names))
+            for operation in dict.fromkeys(name for column in columns for name in column):
+                times = [_time(column.get(operation)) for column in columns]
+                if any(time is not None for time in times):
+                    cells = ["—" if time is None else f"{time:,.1f}" for time in times]
+                    print(f"| {operation} | {' | '.join(cells)} |")
+
+
+def _time(value) -> float | None:
+    """Mediana o tiempo único; de un arrastre, el de cada paso."""
+    if not isinstance(value, dict):
+        return None
+    return value.get("median_ms", value.get("first_ms", _time(value.get("paso"))))
 
 
 def main() -> int:
@@ -583,6 +623,13 @@ def main() -> int:
     parser.add_argument("--output", type=Path)
     parser.add_argument("--case", action="append", choices=list(CASES), help="por defecto, todas")
     parser.add_argument("--mode", action="append", choices=list(MODES), help="por defecto, ambos")
+    parser.add_argument("--quick", action="store_true",
+                        help="cuatro estructuras aisladas, sin arranque ni memoria; unos 3 minutos")
+    parser.add_argument("--backend", choices=["auto", "python", "rust"], help="CHEMUSON_BACKEND")
+    parser.add_argument("--time-limit", type=int, default=75, metavar="S",
+                        help="segundos por estructura; al agotarse conserva lo medido y continúa")
+    parser.add_argument("--compare", type=Path, nargs="+", metavar="JSON",
+                        help="sólo compara resultados guardados")
     parser.add_argument("--child", choices=["startup", "memory", "case"], help=argparse.SUPPRESS)
     args = parser.parse_args()
     if args.child:
@@ -593,12 +640,23 @@ def main() -> int:
         print(json.dumps(result, ensure_ascii=False), flush=True)
         os._exit(0)  # Sin medir ni depender del cierre de Qt.
 
+    if args.compare:
+        compare(args.compare)
+        return 0
+    if args.backend:
+        os.environ["CHEMUSON_BACKEND"] = args.backend
+    if args.quick:
+        args.case = args.case or list(QUICK)
+        args.mode = args.mode or ["aislado"]
+
     begin = time.perf_counter()
     with tempfile.TemporaryDirectory() as folder:
         home = Path(folder)
-        report = {"entorno": _environment(), "arranque": _median_startup(home),
-                  "proceso auxiliar": _worker_overhead(home),
-                  "memoria": _spawn(["--child", "memory"], "aislado", home), "casos": {}}
+        report = {"entorno": _environment()}
+        if not args.quick:
+            report.update({"arranque": _median_startup(home), "proceso auxiliar": _worker_overhead(home),
+                           "memoria": _spawn(["--child", "memory"], "aislado", home)})
+        report["casos"] = {}
 
         def save() -> None:
             report["duración_s"] = round(time.perf_counter() - begin, 1)
@@ -612,7 +670,7 @@ def main() -> int:
                     continue
                 print(f"{time.perf_counter() - begin:6.1f} s  {mode}: {name}", file=sys.stderr)
                 report["casos"].setdefault(mode, {})[name] = _spawn(
-                    ["--child", "case", "--case", name], mode, home
+                    ["--child", "case", "--case", name], mode, home, args.time_limit
                 )
                 save()
     if not args.output:

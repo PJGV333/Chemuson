@@ -47,9 +47,8 @@ def test_automatic_mode_uses_python_when_the_extension_is_missing(monkeypatch, c
 ])
 def test_rust_mode_fails_when_it_cannot_be_used(monkeypatch, outcome) -> None:
     _install(monkeypatch, outcome)
-    with pytest.raises(backend.BackendError, match="CHEMUSON_BACKEND=rust"):
-        with backend.using("rust"):
-            pass
+    with pytest.raises(backend.BackendError, match="CHEMUSON_BACKEND=rust"), backend.using("rust"):
+        pass
 
 
 @pytest.mark.parametrize("outcome", [
@@ -70,9 +69,8 @@ def test_python_mode_does_not_load_the_extension(monkeypatch) -> None:
 
 
 def test_unknown_mode() -> None:
-    with pytest.raises(backend.BackendError, match="no es válido"):
-        with backend.using("fortran"):
-            pass
+    with pytest.raises(backend.BackendError, match="no es válido"), backend.using("fortran"):
+        pass
 
 
 def test_errors_inside_rust_are_not_hidden(monkeypatch) -> None:
@@ -81,9 +79,8 @@ def test_errors_inside_rust_are_not_hidden(monkeypatch) -> None:
     def broken(_module):
         raise ValueError("fallo nativo")
 
-    with backend.using("auto"):
-        with pytest.raises(ValueError, match="fallo nativo"):
-            backend.compute("prueba", broken, lambda: "resultado de Python")
+    with backend.using("auto"), pytest.raises(ValueError, match="fallo nativo"):
+        backend.compute("prueba", broken, lambda: "resultado de Python")
 
 
 def test_checking_mode_detects_a_difference(monkeypatch) -> None:
@@ -103,7 +100,7 @@ def test_importing_the_application_does_not_load_the_extension() -> None:
     source = str(Path(__file__).resolve().parents[1] / "src")
     path = os.pathsep.join([source, os.environ.get("PYTHONPATH", "")])
     result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True,
-                            timeout=60, env={**os.environ, "PYTHONPATH": path})
+                            timeout=60, check=False, env={**os.environ, "PYTHONPATH": path})
     assert json.loads(result.stdout) is False, result.stderr
 
 
