@@ -1,0 +1,13 @@
+[package]
+name = "chemuson-io"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+png = "0.18"
+
+[lints]
+workspace = true

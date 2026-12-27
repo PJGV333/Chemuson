@@ -14,6 +14,7 @@ try:
 except Exception:  # Optional Qt module at runtime
     QSvgGenerator = None
 
+from chemuson.core import backend
 from chemuson.chemname.molview import MolView
 from chemuson.chemname.rings import find_rings_simple, ring_bonds
 from chemuson.core.model import Bond, BondStyle, normalize_opacity, normalize_optional_opacity
@@ -854,7 +855,16 @@ class CanvasRenderMixin:
 
     @staticmethod
     def _encode_qimage_png(image: QImage) -> bytes:
-        """Serializa un QImage a PNG para persistencia interna."""
+        """Serializa un QImage a PNG, sin pérdida y con su resolución."""
+        module = backend.native()
+        if module is not None and not image.isNull():
+            source = image.convertToFormat(QImage.Format.Format_RGBA8888)
+            pixels = source.constBits()
+            pixels.setsize(source.sizeInBytes())
+            return module.encode_png(
+                bytes(pixels), source.width(), source.height(), source.bytesPerLine(),
+                (source.dotsPerMeterX(), source.dotsPerMeterY()),
+            )
         buffer = QBuffer()
         buffer.open(QBuffer.OpenModeFlag.WriteOnly)
         image.save(buffer, "PNG")

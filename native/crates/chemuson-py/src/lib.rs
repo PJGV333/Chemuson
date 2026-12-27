@@ -5,6 +5,7 @@ use chemuson_core::{cycle_basis, ring_edges, AtomId, Edge, Graph};
 use chemuson_geometry::{polish, CrossingRule, Point, Segment};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
+use pyo3::types::PyBytes;
 
 /// Cambia cuando una función deja de ser compatible con el código Python.
 const API_VERSION: u32 = 1;
@@ -76,10 +77,33 @@ mod chemuson_native {
         Ok(chemuson_geometry::min_nonbonded_distance(&points, &bonds))
     }
 
+    /// Recibe y devuelve los datos sin calcular: mide el coste del paso de Python a Rust.
+    #[pyfunction]
+    fn exchange(points: Vec<Point>, segments: Vec<Segment>) -> (Vec<Point>, Vec<Segment>) {
+        (points, segments)
+    }
+
     /// `math.hypot` de CPython, para comprobar que el redondeo coincide.
     #[pyfunction]
     fn hypot(x: f64, y: f64) -> f64 {
         chemuson_geometry::rounding::hypot(x, y)
+    }
+
+    /// PNG de una imagen RGBA de 8 bits sin premultiplicar.
+    #[pyfunction]
+    fn encode_png<'py>(
+        py: Python<'py>,
+        rgba: &[u8],
+        width: u32,
+        height: u32,
+        stride: usize,
+        dots_per_meter: (u32, u32),
+    ) -> PyResult<Bound<'py, PyBytes>> {
+        let image = chemuson_io::Image { rgba, width, height, stride, dots_per_meter };
+        let data = py
+            .detach(|| chemuson_io::encode_png(&image))
+            .map_err(|error| PyValueError::new_err(error.to_string()))?;
+        Ok(PyBytes::new(py, &data))
     }
 
     /// Pulido de Clean 2D.
