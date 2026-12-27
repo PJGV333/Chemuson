@@ -304,6 +304,21 @@ pub struct Reading {
     pub smiles: Option<String>,
 }
 
+impl Reading {
+    /// No dice nada de estereoquímica: ni descriptores, ni dobles enlaces
+    /// declarados, ni centros pendientes de resolver.
+    pub fn is_bare(&self) -> bool {
+        self.cip.is_empty() && self.ez.is_empty() && self.unspecified.is_empty() && self.unlabeled.is_empty()
+    }
+}
+
+/// Esa parte no tiene estereoquímica que decidir. Reflejar una molécula no
+/// crea ni destruye centros, sólo cambia sus descriptores, así que con la
+/// lectura de como está dibujada basta para saberlo.
+pub fn nothing_to_decide(graph: &MolGraph, component: &BTreeSet<AtomId>, drawn: &Drawn) -> bool {
+    reading(graph, component, drawn).is_bare()
+}
+
 fn reading(graph: &MolGraph, component: &BTreeSet<AtomId>, drawn: &Drawn) -> Reading {
     let declared = |id: &BondId| {
         graph.bond(*id).is_some_and(|bond| component.contains(&bond.a1_id) && declares_ez(bond))
@@ -336,6 +351,13 @@ pub struct Choice {
 }
 
 impl Choice {
+    /// Ninguna de las dos lecturas tiene estereoquímica: la molécula llegó con
+    /// cuñas heredadas, pero no hay ningún centro ni ningún doble enlace que
+    /// decidir, así que la pregunta no tiene contenido químico.
+    pub fn says_nothing(&self) -> bool {
+        self.current.is_bare() && self.reflected.as_ref().is_none_or(Reading::is_bare)
+    }
+
     /// Ambas lecturas son el mismo compuesto: da igual cuál se elija.
     pub fn same_compound(&self) -> bool {
         let other = self.reflected.as_ref().and_then(|reading| reading.smiles.as_ref());

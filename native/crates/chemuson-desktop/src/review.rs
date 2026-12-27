@@ -199,14 +199,32 @@ impl App {
             move |service, cancel| {
                 let verdict = stereo::verify(service, &graph, &state.contradictions, cancel)?;
                 let mut unsure = state.pending_ez.clone();
+                let mut drawn = None;
                 if state.needs_ez_scan {
-                    let drawn = stereo::derive(service, &graph, cancel)?;
+                    let reading = stereo::derive(service, &graph, cancel)?;
                     let plain = stereo::undeclared_double_bonds(&graph);
-                    unsure = plain.into_iter().filter(|id| drawn.ez.contains_key(id)).collect();
+                    unsure = plain.into_iter().filter(|id| reading.ez.contains_key(id)).collect();
+                    drawn = Some(reading);
                 }
-                Ok((verdict, unsure))
+                // Una molécula heredada sin ningún centro ni doble enlace que
+                // decidir no plantea pregunta: elegir convenio no cambiaría
+                // nada. Pasa con las cuñas de perspectiva de un anillo.
+                let mut quiet = Vec::new();
+                if !state.pending_reviews.is_empty() {
+                    let reading = match drawn {
+                        Some(reading) => reading,
+                        None => stereo::derive(service, &graph, cancel)?,
+                    };
+                    quiet = state
+                        .pending_reviews
+                        .iter()
+                        .map(review_atoms)
+                        .filter(|component| stereo::nothing_to_decide(&graph, component, &reading))
+                        .collect();
+                }
+                Ok((verdict, unsure, quiet))
             },
-            move |app, result: Result<(Verdict, BTreeSet<BondId>), Fault>| {
+            move |app, result: Result<(Verdict, BTreeSet<BondId>, Vec<BTreeSet<AtomId>>), Fault>| {
                 let Some(tab) = app.tabs.iter_mut().find(|tab| tab.id == id) else { return };
                 tab.sync.job = None;
                 let busy = tab.editor.is_busy();
@@ -217,10 +235,12 @@ impl App {
                 }
                 let mut state = document.stereo().clone();
                 match result {
-                    Ok((verdict, unsure)) => {
+                    Ok((verdict, unsure, quiet)) => {
                         state.contradictions = verdict.contradictions;
                         state.pending_ez = unsure;
                         state.needs_ez_scan = false;
+                        state.pending_reviews.retain(|review| !quiet.contains(&review_atoms(review)));
+                        state.convention_current = state.pending_reviews.is_empty();
                         document.set_review(state);
                         if !verdict.corrections.is_empty() {
                             document.amend(|document| apply_changes(document, &verdict.corrections));
@@ -267,7 +287,27 @@ impl App {
             move |app, result| {
                 let Some(tab) = app.tabs.iter_mut().find(|tab| tab.id == id) else { return };
                 match result {
-                    Ok(choices) => tab.sync.choices = Some((revision, choices)),
+                    Ok(choices) => {
+                        // Una molécula sin ningún centro ni doble enlace que
+                        // decidir no plantea pregunta: las dos lecturas dicen
+                        // lo mismo, y preguntar por su convenio sólo estorba.
+                        // Pasa con las cuñas de perspectiva de un anillo.
+                        let quiet: Vec<BTreeSet<AtomId>> = choices
+                            .iter()
+                            .filter(|choice| choice.says_nothing())
+                            .map(|choice| choice.component.clone())
+                            .collect();
+                        if !quiet.is_empty() {
+                            tab.editor.document.amend(|document| {
+                                settle(document, |state| {
+                                    state
+                                        .pending_reviews
+                                        .retain(|review| !quiet.contains(&review_atoms(review)));
+                                });
+                            });
+                        }
+                        tab.sync.choices = Some((revision, choices));
+                    }
                     Err(fault) => app.fail(fault.to_string()),
                 }
             },

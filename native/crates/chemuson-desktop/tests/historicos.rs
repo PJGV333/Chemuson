@@ -190,3 +190,83 @@ fn what_the_file_does_not_say_stays_unsaid() {
     let after: Vec<Option<String>> = b.document().graph().atoms().map(|a| a.stereo_cip.clone()).collect();
     assert_eq!(before, after, "se completó algún descriptor por su cuenta");
 }
+
+/// Un archivo con el formato antiguo: sin convenio escrito, se tiene por
+/// heredado y sus cuñas se preguntan.
+fn legacy_file(
+    folder: &Path,
+    name: &str,
+    atoms: &[(&str, f64, f64)],
+    bonds: &[(i64, i64, i32, &str)],
+) -> PathBuf {
+    let atoms: Vec<Value> = atoms
+        .iter()
+        .enumerate()
+        .map(|(i, (element, x, y))| {
+            serde_json::json!({"id": i as i64 + 1, "element": element, "x": x, "y": y, "charge": 0})
+        })
+        .collect();
+    let bonds: Vec<Value> = bonds
+        .iter()
+        .enumerate()
+        .map(|(i, (a, b, order, style))| {
+            serde_json::json!({
+                "id": i as i64 + 1, "a1_id": a, "a2_id": b, "order": order,
+                "style": style, "stereo": if *style == "wedge" { "up" } else { "none" },
+            })
+        })
+        .collect();
+    let path = folder.join(name);
+    let text = serde_json::json!({
+        "application": "Chemuson",
+        "version": "0.1.0",
+        "model": {"atoms": atoms, "bonds": bonds},
+        "canvas": {},
+    });
+    std::fs::write(&path, serde_json::to_vec_pretty(&text).unwrap()).expect("escribir");
+    path
+}
+
+#[test]
+fn a_wedge_without_any_stereocenter_asks_nothing() {
+    let mut b = bench();
+    // Un ciclohexano dibujado en perspectiva: tiene cuñas, pero ningún centro.
+    let ring: Vec<(&str, f64, f64)> = (0..6)
+        .map(|i| {
+            let angle = f64::from(i) * std::f64::consts::TAU / 6.0;
+            ("C", 300.0 + 40.0 * angle.cos(), 300.0 + 40.0 * angle.sin())
+        })
+        .collect();
+    let mut bonds: Vec<(i64, i64, i32, &str)> =
+        (0..6).map(|i| (i + 1, (i + 1) % 6 + 1, 1, "plain")).collect();
+    bonds[3].3 = "wedge";
+    let folder = b.folder.clone();
+    let path = legacy_file(&folder, "ciclohexano.cmsn", &ring, &bonds);
+    b.h.app.open_path(&path);
+    b.settle();
+    assert_eq!(b.document().graph().atoms().len(), 6, "no se abrió el dibujo");
+    assert!(
+        b.document().stereo().pending_reviews.is_empty(),
+        "preguntó por el convenio de una molécula sin ningún centro"
+    );
+    assert!(b.document().stereo().contradictions.is_empty(), "y tampoco contradice nada");
+
+    // En cambio, una cuña sobre un centro de verdad sí se pregunta.
+    let centre = [
+        ("C", 300.0, 300.0),
+        ("F", 340.0, 300.0),
+        ("Cl", 260.0, 300.0),
+        ("Br", 300.0, 340.0),
+        ("O", 300.0, 260.0),
+    ];
+    let arms: Vec<(i64, i64, i32, &str)> =
+        vec![(1, 2, 1, "plain"), (1, 3, 1, "plain"), (1, 4, 1, "wedge"), (1, 5, 1, "plain")];
+    let path = legacy_file(&folder, "centro.cmsn", &centre, &arms);
+    b.h.app.open_path(&path);
+    b.settle();
+    assert_eq!(
+        b.document().stereo().pending_reviews.len(),
+        1,
+        "una cuña sobre un centro de verdad sí debe preguntarse"
+    );
+}
