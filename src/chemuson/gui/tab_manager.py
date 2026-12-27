@@ -108,6 +108,7 @@ class CanvasTabManager:
         self.file_paths: dict[ChemusonCanvas, Optional[str]] = {}
         self.tab_titles: dict[ChemusonCanvas, str] = {}
         self.autosave_managers: dict[ChemusonCanvas, AutosaveController] = {}
+        self._clean_connections: dict[ChemusonCanvas, object] = {}
         self._untitled_counter = 1
 
     def tabs_alive(self) -> bool:
@@ -178,7 +179,7 @@ class CanvasTabManager:
         autosave_manager.start()
         self.autosave_managers[canvas] = autosave_manager
         callback = clean_state_changed or self.on_canvas_clean_state_changed
-        canvas.undo_stack.cleanChanged.connect(
+        self._clean_connections[canvas] = canvas.undo_stack.cleanChanged.connect(
             lambda clean, c=canvas: callback(c, bool(clean))
         )
         self.update_tab_title(canvas)
@@ -251,9 +252,16 @@ class CanvasTabManager:
         if index < 0:
             return False
         self.tabs.removeTab(index)
+        connection = self._clean_connections.pop(canvas, None)
+        if connection is not None:
+            # Al destruirse, una pila con cambios emite ``cleanChanged``.
+            canvas.undo_stack.cleanChanged.disconnect(connection)
         autosave_manager = self.autosave_managers.pop(canvas, None)
         if autosave_manager is not None:
             autosave_manager.stop()
+            if isinstance(autosave_manager, QObject):
+                # Es hijo de la ventana: sin esto retendría el documento cerrado.
+                autosave_manager.deleteLater()
         self.file_paths.pop(canvas, None)
         self.tab_titles.pop(canvas, None)
         canvas.deleteLater()

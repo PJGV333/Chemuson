@@ -153,13 +153,13 @@ def startup_child() -> dict:
 
 
 def memory_child() -> dict:
-    """Abre y cierra diez veces un documento con cuatro moléculas."""
+    """Abre y cierra cincuenta veces un documento con cuatro moléculas."""
     from PyQt6.QtCore import QEvent
     from PyQt6.QtWidgets import QApplication
 
     app, window = _window()
     result = {"ventana vacía": _memory()}
-    for cycle in range(1, 11):
+    for cycle in range(1, 51):
         canvas = window._create_document_tab(make_current=True)
         _fill(canvas, "documento mixto")
         app.processEvents()
@@ -170,7 +170,7 @@ def memory_child() -> dict:
         del canvas
         QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
         app.processEvents()
-        if cycle in {1, 5, 10}:
+        if cycle in {1, 5, 10, 25, 50}:
             result[f"tras {cycle} aperturas y cierres"] = _memory()
     peak = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss
     result["proceso auxiliar de RDKit, máximo"] = {"rss_mib": round(peak / 1024, 1)}

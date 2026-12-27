@@ -740,6 +740,7 @@ modules:
   - tests/test_ui_tool_rail.py
   - tests/test_command_palette.py
   - tests/test_worker_thread_lifetime.py
+  - tests/test_document_release.py
   - tests/test_molecular_assistant_ui.py
   title: Orquestación de interfaz PyQt6
 - circular_dependencies: []
