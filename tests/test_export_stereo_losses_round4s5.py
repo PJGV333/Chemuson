@@ -110,11 +110,12 @@ def test_r4s5_losses_come_from_reading_the_actual_text() -> None:
 
 
 def test_r4s5_inchi_loses_the_geometry_of_a_mobile_double_bond() -> None:
-    """InChI estándar no fija E/Z en un C=N con hidrógeno móvil."""
-    graph = _import("C/C(F)=N/C(C)=N")
+    """InChI estándar no fija E/Z en una amidina con hidrógeno móvil."""
+    graph = _import("CC(/N)=N/C")
     text = GENERATORS["inchi"](graph)
-    kept = "/b" in text
-    assert stereo_losses(graph, "inchi", text).double_bonds == (0 if kept else 1)
+    assert "/b" not in text
+    assert stereo_losses(graph, "inchi", text) == StereoLosses(double_bonds=1)
+    assert stereo_losses(graph, "smiles", GENERATORS["smiles"](graph)) == StereoLosses()
 
 
 def test_r4s5_silicon_double_bonds_cannot_be_checked() -> None:

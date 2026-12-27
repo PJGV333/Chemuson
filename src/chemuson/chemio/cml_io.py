@@ -319,11 +319,18 @@ def _merge_standard_stereo(
     if external and not parities:
         # Las cuñas de otro programa definen el centro, como al importar un MOL.
         standard = dict(drawn)
+    # Un archivo ajeno que se contradice no es fiable donde no hay cuña con que
+    # contrastarlo: esos centros quedan sin especificar y se declaran.
+    unreliable = external and any(
+        drawn.get(atom_id, label) != label for atom_id, label in standard.items()
+    )
     redrawn = set()
     for atom_id, label in standard.items():
         atom = graph.atoms[atom_id]
         shown = drawn.get(atom_id)
-        if shown is None:
+        if shown is None and unreliable:
+            unread += 1
+        elif shown is None:
             redrawn.add(atom_id)
             atom.stereo_cip = atom.stereo_cip or label
         elif external or label != shown:

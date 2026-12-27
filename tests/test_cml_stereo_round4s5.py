@@ -173,11 +173,13 @@ def test_r4s5_reads_rdkit_files(name) -> None:
 
     Su `atomParity` tiene el signo contrario al de la norma y sus cuñas pueden
     empezar en el átomo que no es el centro. El archivo se contradice: se
-    pregunta por cada centro en lugar de elegir.
+    pregunta por cada centro en lugar de elegir. Donde no hay cuña con que
+    contrastar, el centro queda sin especificar y se cuenta como no leído.
     """
     molecule = Chem.MolFromSmiles(REFERENCES[name][0])
     rdDepictor.Compute2DCoords(molecule)
-    graph = read_cml(Chem.MolToCMLBlock(molecule)).graph
+    document = read_cml(Chem.MolToCMLBlock(molecule))
+    graph = document.graph
     centers = {atom.id for atom in graph.atoms.values() if atom.stereo_cip}
     expected = Chem.Mol(molecule)
     for bond in expected.GetBonds():
@@ -186,7 +188,9 @@ def test_r4s5_reads_rdkit_files(name) -> None:
     expected.RemoveAllConformers()
     found = stereo_sync.contradictions_on_load(graph)
     assert {entry["id"] for entry in found} == centers
-    if "artemisinina" not in name:  # Su dibujo pierde un centro (sección 4c).
+    total = len(Chem.FindMolChiralCenters(molecule, useLegacyImplementation=False))
+    assert len(centers) + document.unread_stereo == total
+    if not document.unread_stereo:
         for atom in graph.atoms.values():
             atom.stereo_cip = None
         assert _inchi(graph) == Chem.MolToInchi(expected)
