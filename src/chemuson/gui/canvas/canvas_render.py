@@ -4,6 +4,7 @@ import math
 import os
 from typing import Iterable, Optional
 
+import numpy as np
 from PyQt6.QtCore import QBuffer, QMimeData, QPointF, QRect, QRectF, QSize, Qt
 from PyQt6.QtGui import QColor, QImage, QPainter, QPixmap
 from PyQt6.QtWidgets import QGraphicsItem
@@ -775,44 +776,34 @@ class CanvasRenderMixin:
         image.setDotsPerMeterX(dpm_x)
         image.setDotsPerMeterY(dpm_y)
 
-    def _trim_transparent_image(self, image: QImage) -> Optional[QImage]:
-        """Método auxiliar para  trim transparent image.
-
-        Args:
-            image: Descripción del parámetro.
-
-        Returns:
-            Resultado de la operación o None.
-
-        Side Effects:
-            Puede modificar el estado interno o la escena.
-        """
+    @staticmethod
+    def _trim_transparent_image(image: QImage) -> Optional[QImage]:
+        """Recorta los bordes transparentes y deja un píxel de margen."""
         width = image.width()
         height = image.height()
         if width <= 0 or height <= 0:
             return None
-        left = width
-        right = -1
-        top = height
-        bottom = -1
-        for y in range(height):
-            for x in range(width):
-                if (image.pixel(x, y) >> 24) & 0xFF:
-                    if x < left:
-                        left = x
-                    if x > right:
-                        right = x
-                    if y < top:
-                        top = y
-                    if y > bottom:
-                        bottom = y
-        if right < left or bottom < top:
+        if image.format() not in (
+            QImage.Format.Format_ARGB32,
+            QImage.Format.Format_ARGB32_Premultiplied,
+        ):
+            pixels = image.convertToFormat(QImage.Format.Format_ARGB32)
+        else:
+            pixels = image
+        data = pixels.constBits()
+        data.setsize(pixels.sizeInBytes())
+        # Cada píxel es un entero 0xAARRGGBB en el orden de bytes de la máquina.
+        rows = np.frombuffer(data, np.uint32).reshape(height, pixels.bytesPerLine() // 4)
+        opaque = rows[:, :width] > 0x00FFFFFF
+        used_rows = np.flatnonzero(opaque.any(axis=1))
+        if not used_rows.size:
             return None
+        used_columns = np.flatnonzero(opaque.any(axis=0))
         pad = 1
-        left = max(0, left - pad)
-        top = max(0, top - pad)
-        right = min(width - 1, right + pad)
-        bottom = min(height - 1, bottom + pad)
+        left = max(0, int(used_columns[0]) - pad)
+        top = max(0, int(used_rows[0]) - pad)
+        right = min(width - 1, int(used_columns[-1]) + pad)
+        bottom = min(height - 1, int(used_rows[-1]) + pad)
         return image.copy(QRect(left, top, right - left + 1, bottom - top + 1))
 
     def _render_scene_svg(self, selected_only: bool = False) -> Optional[bytes]:
