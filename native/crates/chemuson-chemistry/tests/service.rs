@@ -323,3 +323,65 @@ fn abbreviations_mean_what_chemists_write() {
         assert_eq!(value["formula"], formula, "{label}");
     }
 }
+
+/// El modelo 3D respeta la configuración, se ajusta donde se pide y se relaja.
+#[test]
+fn a_model_is_built_adjusted_and_relaxed() {
+    use chemuson_chemistry::model3d::{generate, Field};
+    let service = service();
+    let cancel = Cancel::new();
+    let mut graph = MolGraph::new();
+    let places = [("C", 0.0, 0.0), ("C", 35.0, -20.0), ("C", 70.0, 0.0), ("O", 105.0, -20.0)];
+    for (element, x, y) in places {
+        let atom = Atom::new(element, x, y);
+        graph.put_atom(atom);
+    }
+    for a in 1..4 {
+        graph.put_bond(Bond::new(a, a + 1));
+    }
+    let mut model = generate(&service, &graph, Field::Mmff94, &cancel).unwrap();
+    assert_eq!((model.atoms.len(), model.bonds.len()), (12, 11));
+    assert!((model.measure(&[0, 1]).unwrap() - 1.52).abs() < 0.03);
+    assert_eq!(model.xyz("propanol").lines().count(), 14);
+    assert!(model.molfile("propanol").unwrap().contains(" 12 11  0"));
+    let best = model.energy.unwrap();
+
+    for (picked, target) in [(&[0, 1, 2, 3][..], -60.0), (&[1, 2, 3], 120.0), (&[2, 3], 1.6)] {
+        model.adjust(picked, target).unwrap();
+        assert!((model.measure(picked).unwrap() - target).abs() < 1e-6);
+    }
+    assert!((model.measure(&[0, 1, 2, 3]).unwrap() + 60.0).abs() < 1e-6);
+    assert_eq!(model.energy, None);
+    assert!(model.adjust(&[0, 3], 2.0).is_err());
+
+    let mut frames = 0;
+    let relaxed = model.relax(&service, &graph, Field::Mmff94, &cancel, |_| frames += 1).unwrap();
+    assert!(frames > 1);
+    assert!((relaxed.measure(&[2, 3]).unwrap() - 1.42).abs() < 0.03);
+    // Sigue en el confórmero elegido, no salta al inicial.
+    assert!((relaxed.measure(&[0, 1, 2, 3]).unwrap() + 62.0).abs() < 8.0);
+    assert!((relaxed.energy.unwrap() - best).abs() < 5.0);
+
+    // Aunque se fuerce un ángulo, relajar devuelve el mismo enantiómero o avisa.
+    let mut drawn = MolGraph::new();
+    for (element, x, y) in [("C", 0.0, 0.0), ("F", 0.0, -40.0), ("Cl", 35.0, 20.0), ("Br", -35.0, 20.0)] {
+        drawn.put_atom(Atom::new(element, x, y));
+    }
+    for a in 2..5 {
+        let mut bond = Bond::new(1, a);
+        if a == 2 {
+            (bond.style, bond.stereo) = (BondStyle::Wedge, BondStereo::Up);
+        }
+        drawn.put_bond(bond);
+    }
+    let start = generate(&service, &drawn, Field::Mmff94, &cancel).unwrap();
+    let side = |model: &chemuson_chemistry::model3d::Model| model.measure(&[1, 2, 3, 4]).unwrap() > 0.0;
+    for angle in [25.0, 60.0, 150.0, 179.0] {
+        let mut forced = start.clone();
+        forced.adjust(&[1, 0, 2], angle).unwrap();
+        match forced.relax(&service, &drawn, Field::Mmff94, &cancel, |_| {}) {
+            Ok(model) => assert_eq!(side(&model), side(&start), "{angle}"),
+            Err(fault) => assert_eq!(fault.code(), "configuration_changed"),
+        }
+    }
+}

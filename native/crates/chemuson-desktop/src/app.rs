@@ -57,6 +57,7 @@ pub struct App {
     pub board: crate::clipboard::Board,
     pub jobs: crate::jobs::Jobs,
     pub analysis: crate::analysis::Analysis,
+    pub viewer: crate::viewer3d::Viewer,
     pub library: crate::templates::Library,
     pub dialog: Option<Dialog>,
     pub search: Option<crate::shell::Search>,
@@ -103,6 +104,7 @@ impl App {
             board: Default::default(),
             jobs: Default::default(),
             analysis: Default::default(),
+            viewer: Default::default(),
             library: Default::default(),
             dialog: None,
             search: None,
@@ -453,7 +455,7 @@ impl App {
 
     // --- Archivos ------------------------------------------------------
 
-    fn choose(
+    pub(crate) fn choose(
         &mut self,
         purpose: Purpose,
         title: &'static str,
@@ -528,6 +530,7 @@ impl App {
                 self.export(tab, format, &path);
             }
             Purpose::Image => paths.iter().for_each(|p| self.insert_image(p)),
+            Purpose::Model { format } => self.export_model(format, &paths[0]),
             Purpose::ImportTemplates => self.import_templates(&paths[0]),
             Purpose::ExportTemplates => self.export_templates(&with_extension(&paths[0], "json")),
         }
@@ -826,7 +829,7 @@ fn with_extension(path: &Path, extension: &str) -> PathBuf {
     }
 }
 
-fn files_write(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+pub(crate) fn files_write(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     chemuson_document::persistence::write_atomic(path, bytes)
 }
 

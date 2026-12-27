@@ -305,3 +305,44 @@ fn random_clicks_and_keys_never_panic() {
         }
     }
 }
+
+/// El panel 3D sigue a la molécula elegida, mide al pulsar y no toca el dibujo.
+#[cfg(feature = "rdkit")]
+#[test]
+fn the_model_panel_follows_the_molecule_and_leaves_the_drawing_alone() {
+    let mut b = bench();
+    let program = env!("CARGO_BIN_EXE_chemuson-desktop").into();
+    b.h.app.jobs.service =
+        chemuson_chemistry::Service::new(program, vec![chemuson_chemistry::worker::ARGUMENT.to_owned()]);
+    b.open(route());
+    let before = b.atoms();
+    b.h.key("F9");
+    let settle = |b: &mut Bench| {
+        for _ in 0..4 {
+            b.h.frame();
+            b.h.app.wait_for_jobs();
+        }
+        b.h.settle();
+    };
+    settle(&mut b);
+    let model = b.h.app.viewer.model.clone().expect("modelo");
+    assert_eq!(model.atoms.len(), 12);
+    b.lasso(400.0, 180.0, 140.0, 60.0);
+    settle(&mut b);
+    let other = b.h.app.viewer.model.clone().expect("modelo");
+    assert_ne!(model.atoms[0].source, other.atoms[0].source);
+    assert!(b.h.press_button("Relajar"));
+    settle(&mut b);
+    assert!(b.h.app.viewer.model.as_ref().unwrap().energy.is_some());
+    let folder = b.folder.clone();
+    for (format, name, start) in [
+        ("xyz", "a.xyz", "12\n"),
+        ("mol", "a.mol", "a\n"),
+        ("gaussian", "a.gjf", "%mem"),
+        ("orca", "a.inp", "! B3LYP"),
+    ] {
+        b.h.app.export_model(format, &folder.join(name));
+        assert!(std::fs::read_to_string(folder.join(name)).unwrap().starts_with(start), "{name}");
+    }
+    assert_eq!(b.atoms(), before);
+}

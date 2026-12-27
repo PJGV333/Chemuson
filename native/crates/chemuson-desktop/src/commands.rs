@@ -498,6 +498,15 @@ pub static COMMANDS: &[Command] = &[
         |a| a.show_panel(Panel::Analysis),
     ),
     command(
+        "panel.model",
+        "Modelo 3D",
+        "Forma de la molécula en el espacio, medidas y energía.",
+        "cube",
+        "F9",
+        Sheet,
+        |a| a.show_panel(Panel::Model),
+    ),
+    command(
         "panel.issues",
         "Avisos",
         "Errores de valencia y estereoquímica por decidir.",
@@ -676,6 +685,7 @@ pub static MENUS: &[(&str, &[Entry])] = &[
                     Run("panel.properties"),
                     Run("panel.templates"),
                     Run("panel.analysis"),
+                    Run("panel.model"),
                     Run("panel.issues"),
                     Run("panel.sheet"),
                 ],

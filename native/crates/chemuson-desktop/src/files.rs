@@ -228,6 +228,7 @@ pub enum Purpose {
     SaveAs { tab: u64, then: AfterSave },
     Export { tab: u64, format: &'static str },
     Image,
+    Model { format: &'static str },
     ImportTemplates,
     ExportTemplates,
 }

@@ -35,6 +35,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         (Panel::Properties, "sliders", "Propiedades"),
         (Panel::Templates, "template", "Plantillas"),
         (Panel::Analysis, "flask", "Análisis"),
+        (Panel::Model, "cube", "Modelo 3D"),
         (Panel::Issues, "check", "Avisos"),
         (Panel::Sheet, "doc", "Hoja"),
     ];
@@ -58,6 +59,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
                 Panel::Properties => properties(app, ui),
                 Panel::Templates => crate::templates::show(app, ui),
                 Panel::Analysis => crate::analysis::show(app, ui),
+                Panel::Model => crate::viewer3d::show(app, ui),
                 Panel::Issues => issues(app, ui),
                 Panel::Sheet => sheet(app, ui),
             },

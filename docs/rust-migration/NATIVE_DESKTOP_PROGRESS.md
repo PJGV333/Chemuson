@@ -48,5 +48,14 @@ aún da nombres erróneos sin avisar en dos casos: un sustituyente unido por dob
 enlace se nombra como alquilo (`C(=O)C(=C)CCCCC` sale como `2-methylheptanal`) y
 los radicales de oxígeno se nombran `oxyl`. Hasta corregirlo no debe mostrarse.
 
+## Modelo 3D
+Panel «Modelo 3D» (F9): genera la geometría con RDKit, la relaja mostrando los
+pasos, mide y ajusta distancias, ángulos y diedros, y exporta XYZ, molfile 3D y
+entradas de Gaussian, ORCA y NWChem. Se dibuja en la CPU, sin OpenGL. Un ajuste o
+una relajación que invierta un centro se rechaza.
+
+Falta respecto a Python: construir y mover átomos dentro del visor, y guardar el
+confórmero en el documento (el que ya traiga un archivo se conserva).
+
 ## Siguiente paso
-Numeración, diagramas, visor 3D, impresión, asistente y empaquetado.
+Numeración, diagramas, impresión, asistente y empaquetado.

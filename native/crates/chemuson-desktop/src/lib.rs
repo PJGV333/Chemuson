@@ -2,6 +2,7 @@
 
 pub mod analysis;
 pub mod app;
+pub mod ballstick;
 pub mod canvas;
 pub mod chemistry;
 pub mod clean;
@@ -22,6 +23,7 @@ pub mod shell;
 pub mod templates;
 pub mod theme;
 pub mod toolbox;
+pub mod viewer3d;
 pub mod widgets;
 
 pub const APP_ID: &str = "io.github.PJGV333.Chemuson";

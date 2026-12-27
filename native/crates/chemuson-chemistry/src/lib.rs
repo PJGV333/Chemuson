@@ -11,6 +11,7 @@ pub mod elemental;
 #[cfg(feature = "rdkit")]
 mod ffi;
 pub mod formats;
+pub mod model3d;
 pub mod molfile;
 pub mod naming;
 pub mod prepare;

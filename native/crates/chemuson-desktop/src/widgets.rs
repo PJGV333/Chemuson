@@ -148,7 +148,7 @@ pub fn segmented<T: Copy + PartialEq>(
 ) -> Option<T> {
     let mut chosen = None;
     let width = (ui.available_width() / options.len() as f32).min(96.0);
-    ui.spacing_mut().item_spacing.x = 0.0;
+    let spacing = std::mem::take(&mut ui.spacing_mut().item_spacing.x);
     let start = ui.cursor().min;
     let total = Rect::from_min_size(start, Vec2::new(width * options.len() as f32, 28.0));
     ui.painter().rect(total, 6, p.field, Stroke::new(1.0, p.line), StrokeKind::Inside);
@@ -170,6 +170,7 @@ pub fn segmented<T: Copy + PartialEq>(
             }
         }
     });
+    ui.spacing_mut().item_spacing.x = spacing;
     chosen
 }
 

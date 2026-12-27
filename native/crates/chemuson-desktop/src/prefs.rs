@@ -22,6 +22,7 @@ pub enum Panel {
     Analysis,
     Issues,
     Templates,
+    Model,
     Sheet,
 }
 
