@@ -1,18 +1,28 @@
 //! Medidas de la aplicación nativa, con las mismas estructuras y operaciones
 //! que `tools/benchmark_python_baseline.py` usó para la versión en Python.
 //!
-//!   cargo run --release -p chemuson-desktop --example medidas -- [salida.json]
+//!   cargo run --release -p chemuson-desktop --example medidas -- salida.json [caso …]
 //!
 //! Trabaja sin ventana, con la misma lógica y el mismo pintado que la ventana
 //! real. Los tiempos sólo valen comparados en la misma máquina.
+//!
+//! Cada operación se cronometra aparte de lo que hace falta para prepararla y
+//! para restablecer el documento, y se comprueba que de verdad ocurrió: una
+//! operación que no cambió nada detiene la medida en lugar de dar un número
+//! bonito. Las que calculan en segundo plano se miden dos veces: lo que tarda
+//! la ventana en responder y lo que tarda el cálculo en terminar.
 
+use std::cell::{Cell, RefCell};
+use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use chemuson_desktop::app::App;
+use chemuson_desktop::commands::Need;
 use chemuson_desktop::files::Folders;
 use chemuson_desktop::harness::Harness;
+use chemuson_editor::Tool;
 use egui::vec2;
-use serde_json::{json, Value};
+use serde_json::{json, Map, Value};
 
 const PEPTIDE: &str = "N[C@@H](Cc1ccccc1)C(=O)";
 
@@ -31,21 +41,39 @@ fn cases() -> Vec<(String, String)> {
     all.into_iter().map(|(name, smiles)| (name.to_owned(), smiles)).collect()
 }
 
+/// Quién atiende los cálculos: el programa de verdad, compilado al lado, y si
+/// no está, este mismo ejecutable, que también sabe servir.
+fn service_program() -> PathBuf {
+    let own = std::env::current_exe().expect("ejecutable");
+    let real = own.with_file_name("../chemuson-desktop");
+    if real.exists() {
+        real
+    } else {
+        own
+    }
+}
+
 struct Bench {
     h: Harness,
-    folder: std::path::PathBuf,
+    folder: PathBuf,
 }
 
 impl Bench {
     fn new() -> Bench {
+        let (app, folder) = Bench::app();
+        Bench { h: Harness::new(app, 1600.0, 900.0, 1.0), folder }
+    }
+
+    /// La aplicación sin ventana todavía, para cronometrar el arranque.
+    fn app() -> (App, PathBuf) {
         let folder = std::env::temp_dir().join(format!("chemuson-medidas-{}", std::process::id()));
         let _ = std::fs::create_dir_all(&folder);
         let mut app = App::new(Folders { config: folder.join("config"), state: folder.join("estado") });
         app.jobs.service = chemuson_chemistry::Service::new(
-            std::env::current_exe().unwrap_or_default(),
+            service_program(),
             vec![chemuson_chemistry::worker::ARGUMENT.to_owned()],
         );
-        Bench { h: Harness::new(app, 1600.0, 900.0, 1.0), folder }
+        (app, folder)
     }
 
     fn settle(&mut self) {
@@ -56,262 +84,719 @@ impl Bench {
         self.h.settle();
     }
 
+    fn atoms(&self) -> usize {
+        self.h.app.tab().map_or(0, |tab| tab.editor.document.graph().atoms().len())
+    }
+
+    fn bonds(&self) -> usize {
+        self.h.app.tab().map_or(0, |tab| tab.editor.document.graph().bonds().len())
+    }
+
+    fn chosen(&self) -> usize {
+        self.h.app.tab().map_or(0, |tab| tab.editor.selection.atoms.len())
+    }
+
+    fn places(&self) -> Vec<(f64, f64)> {
+        self.h
+            .app
+            .tab()
+            .map(|tab| tab.editor.document.graph().atoms().map(|a| (a.x, a.y)).collect())
+            .unwrap_or_default()
+    }
+
+    /// Rectángulo que ocupa el dibujo, en coordenadas del documento.
+    fn extent(&self) -> (f64, f64, f64, f64) {
+        let (mut x0, mut y0, mut x1, mut y1) = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
+        for (x, y) in self.places() {
+            x0 = x0.min(x);
+            y0 = y0.min(y);
+            x1 = x1.max(x);
+            y1 = y1.max(y);
+        }
+        (x0, y0, x1, y1)
+    }
+
+    fn run(&mut self, id: &str) {
+        self.h.app.run(chemuson_desktop::commands::find(id));
+    }
+
+    /// Una orden y además lo que haga falta para verla y para terminarla.
+    fn finish(&mut self, id: &str) {
+        self.run(id);
+        self.h.frame();
+        self.h.app.wait_for_jobs();
+        self.h.frame();
+    }
+
     fn insert(&mut self, smiles: &str) {
         self.h.app.insert_structure(smiles.as_bytes().to_vec(), |_, error| panic!("{error}"));
         self.settle();
     }
 
-    fn atoms(&self) -> usize {
-        self.h.app.tab().map_or(0, |tab| tab.editor.document.graph().atoms().count())
+    fn tool(&mut self, tool: Tool) {
+        self.h.app.editor(|e| e.set_tool(tool));
+        self.h.frame();
     }
 
-    fn run(&mut self, id: &str) {
-        self.h.app.run(chemuson_desktop::commands::find(id));
-        self.settle();
+    fn deselect(&mut self) {
+        self.h.app.editor(|e| e.select(Default::default()));
+        self.h.frame();
+    }
+
+    /// Lo que la aplicación tenga que decir si algo salió mal.
+    fn complaint(&self) -> Option<String> {
+        self.h.app.toast.as_ref().filter(|toast| toast.error).map(|toast| toast.text.clone())
+    }
+
+    fn says(&self) -> Option<String> {
+        self.h.app.toast.as_ref().map(|toast| toast.text.clone())
     }
 }
 
-/// Mediana en milisegundos de repetir una operación.
-fn median(mut once: impl FnMut(), budget: Duration, most: usize) -> f64 {
+impl Drop for Bench {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.folder);
+    }
+}
+
+fn round(value: f64) -> f64 {
+    (value * 100.0).round() / 100.0
+}
+
+/// Mediana, extremos y, con bastantes muestras, el percentil 95.
+fn stat(mut times: Vec<f64>) -> Value {
+    times.sort_by(f64::total_cmp);
+    let n = times.len();
+    let pick = |q: f64| times[((n - 1) as f64 * q).round() as usize];
+    let mut out = Map::new();
+    out.insert("repeticiones".into(), json!(n));
+    out.insert("mediana (ms)".into(), json!(round(pick(0.5))));
+    out.insert("mín (ms)".into(), json!(round(times[0])));
+    out.insert("máx (ms)".into(), json!(round(times[n - 1])));
+    if n >= 20 {
+        out.insert("p95 (ms)".into(), json!(round(pick(0.95))));
+    }
+    Value::Object(out)
+}
+
+/// Cronometra sólo `act`: ni preparar ni restablecer cuentan. Si `check` dice
+/// que la operación no hizo nada, o la aplicación se queja, la medida se para.
+#[allow(clippy::too_many_arguments)]
+fn gauge(
+    b: &mut Bench,
+    what: &str,
+    budget: Duration,
+    most: usize,
+    mut prepare: impl FnMut(&mut Bench),
+    mut act: impl FnMut(&mut Bench),
+    mut check: impl FnMut(&mut Bench) -> Result<(), String>,
+    mut restore: impl FnMut(&mut Bench),
+) -> Value {
     let mut times = Vec::new();
     let begin = Instant::now();
     while times.len() < 3 || (begin.elapsed() < budget && times.len() < most) {
+        prepare(b);
+        b.h.app.toast = None;
         let start = Instant::now();
-        once();
-        times.push(start.elapsed().as_secs_f64() * 1000.0);
+        act(b);
+        let elapsed = start.elapsed().as_secs_f64() * 1000.0;
+        if let Err(why) = check(b) {
+            panic!("«{what}» no hizo lo que debía: {why}");
+        }
+        if let Some(bad) = b.complaint() {
+            panic!("«{what}» acabó en un aviso de error: {bad}");
+        }
+        times.push(elapsed);
+        restore(b);
     }
-    times.sort_by(f64::total_cmp);
-    times[times.len() / 2]
+    stat(times)
 }
 
-fn rss_mib() -> f64 {
-    let status = std::fs::read_to_string("/proc/self/status").unwrap_or_default();
-    status
+/// Igual, pero exigiendo además que la orden estuviera disponible.
+fn gauge_command(
+    b: &mut Bench,
+    id: &'static str,
+    budget: Duration,
+    most: usize,
+    prepare: impl FnMut(&mut Bench),
+    check: impl FnMut(&mut Bench) -> Result<(), String>,
+    restore: impl FnMut(&mut Bench),
+) -> Value {
+    let need = chemuson_desktop::commands::find(id).need;
+    gauge(
+        b,
+        id,
+        budget,
+        most,
+        prepare,
+        move |b| {
+            assert!(b.h.app.can(need), "la orden {id} estaba deshabilitada");
+            b.run(id);
+        },
+        check,
+        restore,
+    )
+}
+
+fn kb(path: &str, field: &str) -> f64 {
+    std::fs::read_to_string(path)
+        .unwrap_or_default()
         .lines()
-        .find_map(|line| line.strip_prefix("VmRSS:"))
-        .and_then(|value| value.trim().split_whitespace().next()?.parse::<f64>().ok())
+        .find(|line| line.starts_with(field))
+        .and_then(|line| line.split_whitespace().nth(1)?.parse::<f64>().ok())
         .unwrap_or(0.0)
         / 1024.0
 }
 
-fn helper_rss_mib(pids: &[u32]) -> f64 {
-    pids.iter()
-        .filter_map(|pid| std::fs::read_to_string(format!("/proc/{pid}/status")).ok())
-        .filter_map(|status| {
-            let line = status.lines().find(|line| line.starts_with("VmRSS:"))?;
-            line.split_whitespace().nth(1)?.parse::<f64>().ok()
-        })
-        .sum::<f64>()
-        / 1024.0
+fn rss_mib() -> f64 {
+    kb("/proc/self/status", "VmRSS:")
+}
+
+fn peak_mib() -> f64 {
+    kb("/proc/self/status", "VmHWM:")
+}
+
+fn pss_mib() -> f64 {
+    kb("/proc/self/smaps_rollup", "Pss:")
+}
+
+fn helpers_mib(pids: &[u32], field: &str, file: &str) -> f64 {
+    pids.iter().map(|pid| kb(&format!("/proc/{pid}/{file}"), field)).sum()
+}
+
+/// Los procesos que cuelgan de este, por si queda alguno suelto.
+fn children() -> Vec<u32> {
+    let mut found = Vec::new();
+    let own = std::process::id();
+    let Ok(entries) = std::fs::read_dir("/proc") else { return found };
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let Some(pid) = name.to_str().and_then(|n| n.parse::<u32>().ok()) else { continue };
+        let status = std::fs::read_to_string(format!("/proc/{pid}/status")).unwrap_or_default();
+        let parent = status
+            .lines()
+            .find_map(|line| line.strip_prefix("PPid:"))
+            .and_then(|v| v.trim().parse::<u32>().ok());
+        if parent == Some(own) {
+            found.push(pid);
+        }
+    }
+    found
+}
+
+/// Lo que tarda la aplicación en estar en marcha, repetido varias veces.
+fn startup() -> Value {
+    let (mut make, mut window, mut editable, mut chemistry) =
+        (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    let mut empty = 0.0;
+    for _ in 0..5 {
+        let start = Instant::now();
+        let (app, folder) = Bench::app();
+        make.push(start.elapsed().as_secs_f64() * 1000.0);
+        let begin = Instant::now();
+        let mut b = Bench { h: Harness::new(app, 1600.0, 900.0, 1.0), folder };
+        window.push(begin.elapsed().as_secs_f64() * 1000.0);
+        assert!(b.h.app.can(Need::Sheet), "no había hoja donde dibujar");
+        editable.push(start.elapsed().as_secs_f64() * 1000.0);
+        empty = rss_mib();
+        // Primera petición química: incluye arrancar el proceso auxiliar.
+        let begin = Instant::now();
+        b.insert("C");
+        chemistry.push(begin.elapsed().as_secs_f64() * 1000.0);
+        assert_eq!(b.atoms(), 1, "el servicio químico no dibujó nada");
+    }
+    json!({
+        "crear la aplicación": stat(make),
+        "primera ventana dibujada": stat(window),
+        "lista para editar": stat(editable),
+        "primera respuesta del servicio químico": stat(chemistry),
+        "ventana vacía RSS (MiB)": round(empty),
+    })
 }
 
 fn case(name: &str, smiles: &str) -> Value {
     let mut b = Bench::new();
-    let budget = Duration::from_millis(500);
-    let mut result = serde_json::Map::new();
+    let quick = Duration::from_millis(600);
+    let slow = Duration::from_secs(6);
+    let mut out = Map::new();
 
-    let insert = median(
-        || {
-            b.insert(smiles);
-            b.h.key("Ctrl+Z");
-            b.settle();
-        },
-        budget,
-        9,
+    // Insertar, con la química incluida.
+    let before = Cell::new(0usize);
+    out.insert(
+        "insertar".into(),
+        gauge(
+            &mut b,
+            "insertar",
+            quick,
+            9,
+            |b| before.set(b.atoms()),
+            |b| b.insert(smiles),
+            |b| match b.atoms() > before.get() {
+                true => Ok(()),
+                false => Err("no apareció ningún átomo".into()),
+            },
+            |b| {
+                b.finish("edit.undo");
+                b.settle();
+            },
+        ),
     );
+
     b.insert(smiles);
-    let size = b.atoms();
-    result.insert("insertar".into(), json!(insert));
-    result.insert("átomos".into(), json!(size));
+    let (size, links) = (b.atoms(), b.bonds());
+    out.insert("átomos".into(), json!(size));
+    out.insert("enlaces".into(), json!(links));
+    assert!(size > 0 && links > 0, "{name} no llegó a dibujarse");
 
-    result.insert("repintar la vista".into(), json!(median(|| b.h.frame(), budget, 60)));
-
-    // Selección: con el lazo sobre toda la hoja y con Ctrl+A.
-    let lazo = median(
-        || {
-            b.h.key("Escape");
-            let from = b.h.at(0.0, 0.0);
-            let to = b.h.at(2000.0, 2000.0);
-            b.h.drag(&[from, to]);
-        },
-        budget,
-        9,
+    // Repintar: lo que cuesta un fotograma con ese dibujo delante.
+    let painted = Cell::new(0usize);
+    out.insert(
+        "repintar la vista".into(),
+        gauge(
+            &mut b,
+            "repintar",
+            quick,
+            120,
+            |b| painted.set(b.h.times.len()),
+            |b| b.h.frame(),
+            |b| match b.h.times.len() > painted.get() {
+                true => Ok(()),
+                false => Err("no se pintó nada".into()),
+            },
+            |_| {},
+        ),
     );
-    result.insert("lazo sobre todo".into(), json!(lazo));
-    result.insert("seleccionar todo".into(), json!(median(|| b.h.key("Ctrl+A"), budget, 30)));
 
-    b.h.key("Ctrl+A");
-    result.insert("copiar".into(), json!(median(|| b.h.key("Ctrl+C"), budget, 9)));
-    b.h.key("Ctrl+C");
-    result.insert(
+    // Seleccionar todo con la orden, y con el lazo encerrando el dibujo.
+    out.insert(
+        "seleccionar todo".into(),
+        gauge_command(
+            &mut b,
+            "edit.select_all",
+            quick,
+            60,
+            |b| b.deselect(),
+            |b| match b.chosen() == size {
+                true => Ok(()),
+                false => Err(format!("quedaron {} de {size} átomos", b.chosen())),
+            },
+            |b| b.deselect(),
+        ),
+    );
+
+    let (x0, y0, x1, y1) = b.extent();
+    let corners: Vec<egui::Pos2> = [
+        (x0 - 40.0, y0 - 40.0),
+        (x1 + 40.0, y0 - 40.0),
+        (x1 + 40.0, y1 + 40.0),
+        (x0 - 40.0, y1 + 40.0),
+        (x0 - 40.0, y0 - 40.0),
+    ]
+    .iter()
+    .map(|(x, y)| b.h.at(*x, *y))
+    .collect();
+    b.tool(Tool::Lasso);
+    out.insert(
+        "seleccionar con el lazo".into(),
+        gauge(
+            &mut b,
+            "lazo",
+            quick,
+            20,
+            |b| b.deselect(),
+            |b| b.h.drag(&corners),
+            |b| match b.chosen() == size {
+                true => Ok(()),
+                false => Err(format!("el lazo cogió {} de {size} átomos", b.chosen())),
+            },
+            |b| b.deselect(),
+        ),
+    );
+    b.tool(Tool::Select);
+
+    // Copiar: sólo dentro de ChemUSON, sin tocar el portapapeles del sistema.
+    out.insert(
+        "copiar".into(),
+        gauge_command(
+            &mut b,
+            "edit.copy",
+            quick,
+            30,
+            |b| {
+                b.h.app.forget_clip();
+                b.run("edit.select_all");
+            },
+            |b| match b.h.app.clip_atoms() == size {
+                true => Ok(()),
+                false => Err(format!("se copiaron {} de {size} átomos", b.h.app.clip_atoms())),
+            },
+            |_| {},
+        ),
+    );
+
+    b.run("edit.select_all");
+    b.run("edit.copy");
+    out.insert(
         "pegar".into(),
-        json!(median(
-            || {
-                b.h.key("Ctrl+V");
-                b.h.key("Ctrl+Z");
+        gauge_command(
+            &mut b,
+            "edit.paste",
+            quick,
+            12,
+            |b| before.set(b.atoms()),
+            |b| match b.atoms() == before.get() + size {
+                true => Ok(()),
+                false => Err(format!("aparecieron {} átomos", b.atoms() - before.get())),
+            },
+            |b| {
+                b.finish("edit.undo");
                 b.settle();
             },
-            budget,
-            9,
-        )),
+        ),
     );
-    b.h.key("Ctrl+A");
-    result.insert(
+
+    out.insert(
         "duplicar".into(),
-        json!(median(
-            || {
-                b.h.key("Ctrl+D");
-                b.h.key("Ctrl+Z");
+        gauge_command(
+            &mut b,
+            "edit.duplicate",
+            quick,
+            12,
+            |b| {
+                b.run("edit.select_all");
+                before.set(b.atoms());
+            },
+            |b| match b.atoms() == before.get() + size {
+                true => Ok(()),
+                false => Err(format!("aparecieron {} átomos", b.atoms() - before.get())),
+            },
+            |b| {
+                b.finish("edit.undo");
                 b.settle();
             },
-            budget,
-            9,
-        )),
+        ),
     );
 
-    // Mover todo lo seleccionado, arrastrando como lo haría una persona.
-    b.h.key("Ctrl+A");
-    let first = {
-        let tab = b.h.app.tab().unwrap();
-        let atom = tab.editor.document.graph().atoms().next().unwrap();
-        (atom.x, atom.y)
-    };
-    let grab = b.h.at(first.0, first.1);
-    let mover = median(
-        || {
-            b.h.drag(&[grab, grab + vec2(12.0, 12.0), grab]);
-        },
-        budget,
-        9,
+    // Mover: arrastrando la selección como lo haría una persona.
+    b.run("edit.select_all");
+    let (ax, ay) = b.places()[0];
+    let grab = b.h.at(ax, ay);
+    let path = [grab, grab + vec2(14.0, 14.0), grab + vec2(28.0, 28.0)];
+    let was = RefCell::new(Vec::new());
+    out.insert(
+        "mover la selección".into(),
+        gauge(
+            &mut b,
+            "mover",
+            quick,
+            12,
+            |b| {
+                b.run("edit.select_all");
+                *was.borrow_mut() = b.places();
+            },
+            |b| b.h.drag(&path),
+            |b| match b.places() != *was.borrow() {
+                true => Ok(()),
+                false => Err("nada se movió".into()),
+            },
+            |b| {
+                b.finish("edit.undo");
+                b.settle();
+            },
+        ),
     );
-    result.insert("mover todo".into(), json!(mover));
 
-    b.h.key("Ctrl+A");
-    result.insert(
+    out.insert(
         "rotar 90°".into(),
-        json!(median(
-            || {
-                b.run("arrange.left_90");
-                b.h.key("Ctrl+Z");
+        gauge_command(
+            &mut b,
+            "arrange.left_90",
+            quick,
+            12,
+            |b| {
+                b.run("edit.select_all");
+                *was.borrow_mut() = b.places();
+            },
+            |b| match b.places() != *was.borrow() {
+                true => Ok(()),
+                false => Err("el dibujo no giró".into()),
+            },
+            |b| {
+                b.finish("edit.undo");
                 b.settle();
             },
-            budget,
-            7,
-        )),
+        ),
     );
 
-    b.h.key("Ctrl+A");
-    result.insert(
-        "Clean 2D".into(),
-        json!(median(
-            || {
-                b.run("structure.clean");
-                b.h.key("Ctrl+Z");
-                b.settle();
-            },
-            Duration::from_secs(4),
+    // Clean 2D calcula fuera de la ventana: se mide responder y terminar.
+    out.insert(
+        "Clean 2D (responder)".into(),
+        gauge_command(
+            &mut b,
+            "structure.clean",
+            slow,
             5,
-        )),
+            |b| {
+                b.run("edit.select_all");
+                *was.borrow_mut() = b.places();
+            },
+            |b| match b.h.app.jobs.running.is_empty() {
+                false => Ok(()),
+                true => Err(format!("no se puso a calcular; dijo {:?}", b.says())),
+            },
+            |b| {
+                b.h.app.wait_for_jobs();
+                b.settle();
+                assert_ne!(b.places(), *was.borrow(), "Clean 2D no movió nada");
+                b.finish("edit.undo");
+                b.settle();
+            },
+        ),
+    );
+    out.insert(
+        "Clean 2D (terminar)".into(),
+        gauge_command(
+            &mut b,
+            "structure.clean",
+            slow,
+            5,
+            |b| {
+                b.run("edit.select_all");
+                *was.borrow_mut() = b.places();
+            },
+            |b| {
+                b.h.app.wait_for_jobs();
+                b.h.frame();
+                match b.places() != *was.borrow() {
+                    true => Ok(()),
+                    false => Err(format!("no cambió el dibujo; dijo {:?}", b.says())),
+                }
+            },
+            |b| {
+                b.finish("edit.undo");
+                b.settle();
+            },
+        ),
     );
 
-    // Guardar, cerrar y volver a abrir el mismo documento.
+    // Deshacer y rehacer, cada uno por su lado.
+    out.insert(
+        "deshacer".into(),
+        gauge_command(
+            &mut b,
+            "edit.undo",
+            quick,
+            12,
+            |b| {
+                b.run("edit.select_all");
+                b.run("edit.duplicate");
+                before.set(b.atoms());
+                assert!(b.h.app.can(Need::Undo), "no había nada que deshacer");
+            },
+            |b| match b.atoms() < before.get() {
+                true => Ok(()),
+                false => Err("el documento no volvió atrás".into()),
+            },
+            |_| {},
+        ),
+    );
+    out.insert(
+        "rehacer".into(),
+        gauge_command(
+            &mut b,
+            "edit.redo",
+            quick,
+            12,
+            |b| {
+                b.run("edit.select_all");
+                b.run("edit.duplicate");
+                b.run("edit.undo");
+                before.set(b.atoms());
+                assert!(b.h.app.can(Need::Redo), "no había nada que rehacer");
+            },
+            |b| match b.atoms() > before.get() {
+                true => Ok(()),
+                false => Err("el documento no volvió adelante".into()),
+            },
+            |b| {
+                b.finish("edit.undo");
+            },
+        ),
+    );
+
+    // Guardar y abrir el mismo documento.
     let file = b.folder.join("medida.cmsn");
-    b.h.app.tab_mut().unwrap().path = Some(file.clone());
-    result.insert(
+    b.h.app.tab_mut().expect("hay documento").path = Some(file.clone());
+    out.insert(
         "guardar".into(),
-        json!(median(
-            || {
-                b.h.key("Ctrl+S");
-                b.settle();
+        gauge_command(
+            &mut b,
+            "file.save",
+            quick,
+            12,
+            |_| {
+                let _ = std::fs::remove_file(&file);
             },
-            budget,
-            9,
-        )),
-    );
-    result.insert(
-        "abrir".into(),
-        json!(median(
-            || {
-                b.h.app.open_path(&file);
-                b.settle();
-                b.run("tab.close");
+            |b| {
+                let written = std::fs::metadata(&file).map(|m| m.len()).unwrap_or(0);
+                match written > 0 && !b.h.app.tab().expect("hay documento").is_modified() {
+                    true => Ok(()),
+                    false => Err(format!("el archivo quedó en {written} bytes")),
+                }
             },
-            Duration::from_secs(2),
-            7,
-        )),
+            |_| {},
+        ),
     );
 
-    // Cambiar de documento con dos abiertos.
+    let tabs = Cell::new(0usize);
+    out.insert(
+        "abrir".into(),
+        gauge(
+            &mut b,
+            "abrir",
+            slow,
+            7,
+            |b| tabs.set(b.h.app.tabs.len()),
+            |b| b.h.app.open_path(&file),
+            |b| match b.h.app.tabs.len() == tabs.get() + 1 && b.atoms() == size {
+                true => Ok(()),
+                false => Err(format!("se abrió con {} átomos de {size}", b.atoms())),
+            },
+            |b| {
+                b.h.app.wait_for_jobs();
+                b.settle();
+                b.finish("tab.close");
+            },
+        ),
+    );
+
+    // Con dos documentos abiertos: pasar de uno a otro y cerrar.
     b.h.app.open_path(&file);
     b.settle();
-    result.insert(
+    let which = Cell::new(0usize);
+    out.insert(
         "cambiar de documento".into(),
-        json!(median(
-            || {
-                b.run("tab.next");
+        gauge_command(
+            &mut b,
+            "tab.next",
+            quick,
+            60,
+            |b| which.set(b.h.app.active),
+            |b| match b.h.app.active != which.get() {
+                true => Ok(()),
+                false => Err("siguió en el mismo documento".into()),
+            },
+            |b| {
                 b.h.frame();
             },
-            budget,
-            30,
-        )),
+        ),
+    );
+    out.insert(
+        "cerrar documento".into(),
+        gauge_command(
+            &mut b,
+            "tab.close",
+            quick,
+            12,
+            |b| {
+                while b.h.app.tabs.len() < 2 {
+                    b.h.app.open_path(&file);
+                    b.h.app.wait_for_jobs();
+                    b.settle();
+                }
+                tabs.set(b.h.app.tabs.len());
+            },
+            |b| match b.h.app.tabs.len() == tabs.get() - 1 {
+                true => Ok(()),
+                false => Err("el documento siguió abierto".into()),
+            },
+            |_| {},
+        ),
     );
 
-    result.insert("memoria RSS (MiB)".into(), json!((rss_mib() * 10.0).round() / 10.0));
+    // Memoria con ese dibujo delante, en dos documentos abiertos.
+    while b.h.app.tabs.len() < 2 {
+        b.h.app.open_path(&file);
+        b.h.app.wait_for_jobs();
+        b.settle();
+    }
     let helpers = b.h.app.jobs.service.waiting();
-    result
-        .insert("memoria del servicio (MiB)".into(), json!((helper_rss_mib(&helpers) * 10.0).round() / 10.0));
+    out.insert(
+        "memoria".into(),
+        json!({
+            "proceso principal RSS (MiB)": round(rss_mib()),
+            "proceso principal PSS (MiB)": round(pss_mib()),
+            "máximo del proceso principal (MiB)": round(peak_mib()),
+            "procesos químicos": helpers.len(),
+            "procesos químicos RSS (MiB)": round(helpers_mib(&helpers, "VmRSS:", "status")),
+            "procesos químicos PSS (MiB)": round(helpers_mib(&helpers, "Pss:", "smaps_rollup")),
+            "total RSS (MiB)": round(rss_mib() + helpers_mib(&helpers, "VmRSS:", "status")),
+            "total PSS (MiB)": round(pss_mib() + helpers_mib(&helpers, "Pss:", "smaps_rollup")),
+        }),
+    );
+    while b.h.app.tabs.len() > 1 {
+        b.h.app.tab_mut().expect("hay documento").editor.document.mark_saved();
+        b.finish("tab.close");
+    }
+    b.h.app.tab_mut().expect("hay documento").editor.document.mark_saved();
+    b.settle();
+    out.insert("memoria tras cerrar (MiB)".into(), json!(round(rss_mib())));
+
     let worst = b.h.times.iter().copied().max().unwrap_or_default();
-    result.insert("fotograma más lento (ms)".into(), json!((worst.as_secs_f64() * 10_000.0).round() / 10.0));
-    let _ = std::fs::remove_dir_all(&b.folder);
-    eprintln!("  {name}: {size} átomos");
-    Value::Object(result)
+    out.insert("fotograma más lento (ms)".into(), json!(round(worst.as_secs_f64() * 1000.0)));
+    eprintln!("  {name}: {size} átomos, {links} enlaces");
+    Value::Object(out)
 }
 
 /// Abrir y cerrar documentos muchas veces, mirando si la memoria crece.
 fn repeated_opening(smiles: &str) -> Value {
     let mut b = Bench::new();
-    let mut result = serde_json::Map::new();
-    result.insert("ventana vacía".into(), json!((rss_mib() * 10.0).round() / 10.0));
+    let mut out = Map::new();
+    out.insert("ventana vacía".into(), json!(round(rss_mib())));
     for cycle in 1..=50 {
         b.h.app.new_tab();
         b.insert(smiles);
-        b.h.app.tab_mut().unwrap().editor.document.mark_saved();
-        b.run("tab.close");
+        b.h.app.tab_mut().expect("hay documento").editor.document.mark_saved();
+        b.finish("tab.close");
         if [1, 5, 10, 25, 50].contains(&cycle) {
-            result.insert(
-                format!("tras {cycle} aperturas y cierres"),
-                json!((rss_mib() * 10.0).round() / 10.0),
-            );
+            out.insert(format!("tras {cycle} aperturas y cierres"), json!(round(rss_mib())));
         }
     }
-    let _ = std::fs::remove_dir_all(&b.folder);
-    Value::Object(result)
+    out.insert("procesos químicos al final".into(), json!(b.h.app.jobs.service.waiting().len()));
+    Value::Object(out)
 }
 
 fn main() {
-    let start = Instant::now();
-    let mut b = Bench::new();
-    b.settle();
-    let ready = start.elapsed().as_secs_f64() * 1000.0;
-    let empty = rss_mib();
-    let _ = std::fs::remove_dir_all(&b.folder);
-    drop(b);
+    // El mismo ejecutable atiende los cálculos químicos en un proceso aparte,
+    // igual que hace `chemuson-desktop`. Sin esto, cada petición química
+    // volvería a lanzar el banco de pruebas entero, una y otra vez.
+    if std::env::args_os().nth(1).is_some_and(|a| a == chemuson_chemistry::worker::ARGUMENT) {
+        return chemuson_chemistry::worker::serve();
+    }
 
-    let mut cases_out = serde_json::Map::new();
+    let start = Instant::now();
+    let mut arguments = std::env::args().skip(1);
+    let output = arguments.next();
+    let wanted: Vec<String> = arguments.collect();
+
+    let mut cases_out = Map::new();
     for (name, smiles) in cases() {
-        cases_out.insert(name.clone(), case(&name, &smiles));
+        if wanted.is_empty() || wanted.contains(&name) {
+            cases_out.insert(name.clone(), case(&name, &smiles));
+        }
     }
     let all = json!({
-        "arranque": {
-            "lista para editar (ms)": (ready * 10.0).round() / 10.0,
-            "ventana vacía RSS (MiB)": (empty * 10.0).round() / 10.0,
-        },
-        "aperturas y cierres": repeated_opening("C[C@H](CCCC(C)C)[C@H]1CC[C@@H]2[C@@]1(CC[C@H]3[C@H]2CC=C4[C@@]3(CC[C@@H](C4)O)C)C"),
+        "programa del servicio": service_program().to_string_lossy(),
+        "arranque": startup(),
+        "aperturas y cierres": repeated_opening(
+            "C[C@H](CCCC(C)C)[C@H]1CC[C@@H]2[C@@]1(CC[C@H]3[C@H]2CC=C4[C@@]3(CC[C@@H](C4)O)C)C",
+        ),
         "casos": cases_out,
-        "duración_s": (start.elapsed().as_secs_f64() * 10.0).round() / 10.0,
+        "procesos auxiliares sueltos al terminar": children().len(),
+        "duración_s": round(start.elapsed().as_secs_f64()),
     });
     let text = serde_json::to_string_pretty(&all).unwrap_or_default();
-    match std::env::args().nth(1) {
+    match output {
         Some(path) => {
             std::fs::write(&path, &text).expect("escribir");
             eprintln!("medidas en {path}");

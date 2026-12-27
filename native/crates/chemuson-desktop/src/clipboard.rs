@@ -181,6 +181,19 @@ impl App {
         }
     }
 
+    /// Cuántos átomos tiene lo último copiado en esta ventana.
+    pub fn clip_atoms(&self) -> usize {
+        match &self.board.clip {
+            Some(Clip::Fragment { fragment, .. }) => fragment.document().graph().atoms().len(),
+            _ => 0,
+        }
+    }
+
+    /// Olvida lo copiado, para medir y para probar desde cero.
+    pub fn forget_clip(&mut self) {
+        self.board.clip = None;
+    }
+
     pub fn paste(&mut self) {
         // Mientras nadie más copie, no hace falta preguntar al sistema.
         if !self.board.system || (self.board.clip.is_some() && self.board.held.is_held()) {
