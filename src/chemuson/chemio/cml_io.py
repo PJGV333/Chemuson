@@ -335,6 +335,14 @@ def _merge_standard_stereo(
             atom.stereo_cip = atom.stereo_cip or label
         elif external or label != shown:
             atom.stereo_cip = label
+    for index, count in response["conflicts"]:
+        # Una de las declaraciones contradice por fuerza al dibujo: se pregunta.
+        # Sin dibujo no hay nada que comparar y el centro queda sin especificar.
+        atom = graph.atoms[ids[index]]
+        shown = drawn.get(atom.id)
+        atom.stereo_cip = {"R": "S", "S": "R"}.get(shown)
+        if shown is None:
+            unread += count
     for begin, end, kind in response["wedges"]:
         bond = graph.find_bond_between(ids[begin], ids[end])
         if ids[begin] in redrawn and bond.style == BondStyle.PLAIN and bond.order == 1:

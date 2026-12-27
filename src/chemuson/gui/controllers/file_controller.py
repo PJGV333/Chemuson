@@ -110,8 +110,8 @@ class FileController:
             QMessageBox.warning(
                 canvas.window(),
                 "Estereoquímica no reconocida",
-                "Este archivo CML contiene indicaciones estereoquímicas incompletas o que "
-                "ChemUSON no reconoce. No se han aplicado: compara la estructura con el original.",
+                "Este archivo CML contiene indicaciones estereoquímicas incompletas, "
+                "contradictorias o que ChemUSON no reconoce. No se han aplicado: compara la estructura con el original.",
             )
         # Insertar sincroniza los descriptores con el dibujo; los del archivo son
         # los que permiten detectar una contradicción.

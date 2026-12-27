@@ -372,3 +372,144 @@ def test_r4s5_copy_as_cml_recovers_the_structure() -> None:
         SimpleNamespace(parent=None, canvas=canvas, show_status=lambda _text: None), "cml"
     )
     _assert_identity(cml_to_molgraph(QApplication.clipboard().text()), _expected("R/S y E"), "copiado")
+
+
+# --- Varias paridades para el mismo centro (R0.4) -----------------------------------
+
+
+def _parity(cml: str) -> tuple[list[str], int]:
+    references, sign = re.search(r'<cml:atomParity atomRefs4="([^"]+)">(-?1)<', cml).groups()
+    return references.split(), int(sign)
+
+
+def _with_parities(cml: str, *declarations) -> str:
+    """Sustituye la única paridad de `cml` por las indicadas."""
+    text = "".join(
+        f'<cml:atomParity atomRefs4="{" ".join(references)}">{sign}</cml:atomParity>'
+        for references, sign in declarations
+    )
+    changed, count = re.subn(r"<cml:atomParity[^>]*>[^<]*</cml:atomParity>", text, cml)
+    assert count == 1
+    return changed
+
+
+def _without_wedges(cml: str) -> str:
+    return re.sub(r"<cml:bondStereo>[WH]</cml:bondStereo>", "", _standard_only(cml))
+
+
+def _even(references: list[str]) -> list[str]:
+    a, b, c, d = references
+    return [b, c, a, d]
+
+
+def _odd(references: list[str]) -> list[str]:
+    a, b, c, d = references
+    return [b, a, c, d]
+
+
+@pytest.mark.parametrize("case", [
+    "idénticas", "permutación par, mismo signo", "permutación impar, signo opuesto", "tres equivalentes",
+])
+def test_r4s5_equivalent_parities_are_one_declaration(case) -> None:
+    cml = _without_wedges(molgraph_to_cml(_import(CASES["ácido L-láctico"][0])))
+    references, sign = _parity(cml)
+    extra = {
+        "idénticas": [(references, sign)],
+        "permutación par, mismo signo": [(_even(references), sign)],
+        "permutación impar, signo opuesto": [(_odd(references), -sign)],
+        "tres equivalentes": [(_odd(references), -sign), (_even(references), sign)],
+    }[case]
+    document = read_cml(_with_parities(cml, (references, sign), *extra))
+    assert document.unread_stereo == 0
+    assert stereo_sync.contradictions_on_load(document.graph) == []
+    _assert_identity(document.graph, _expected("ácido L-láctico"), case)
+
+
+def _conflicts(cml: str) -> dict[str, str]:
+    references, sign = _parity(cml)
+    first = (references, sign)
+    pairs = {
+        "signos opuestos": (first, (references, -sign)),
+        "signos opuestos, orden inverso": ((references, -sign), first),
+        "permutación par, signo opuesto": (first, (_even(references), -sign)),
+        # Mismo signo y, aun así, incompatibles.
+        "permutación impar, mismo signo": (first, (_odd(references), sign)),
+        "dos contra una": (first, (_even(references), sign), (_odd(references), sign)),
+    }
+    return {name: _with_parities(cml, *pair) for name, pair in pairs.items()}
+
+
+CONFLICTS = list(_conflicts('<cml:atomParity atomRefs4="a1 a2 a3 a4">1</cml:atomParity>'))
+
+
+@pytest.mark.parametrize("case", CONFLICTS)
+def test_r4s5_incompatible_parities_never_choose_an_isomer(case) -> None:
+    cml = _without_wedges(molgraph_to_cml(_import(CASES["R/S y E"][0])))
+    document = read_cml(_conflicts(cml)[case])
+    assert document.unread_stereo == (3 if case == "dos contra una" else 2)
+    assert [atom.stereo_cip for atom in document.graph.atoms.values() if atom.stereo_cip] == []
+    assert all(bond.style not in {BondStyle.WEDGE, BondStyle.HASHED}
+               for bond in document.graph.bonds.values())
+    # El resto de la molécula conserva su configuración.
+    assert [bond.stereo_ez for bond in document.graph.bonds.values() if bond.stereo_ez] == ["E"]
+    assert "/m" not in _inchi(document.graph) and "/b" in _inchi(document.graph)
+
+
+@pytest.mark.parametrize("layer", ["estándar", "completo"])
+@pytest.mark.parametrize("case", CONFLICTS)
+def test_r4s5_incompatible_parities_on_a_wedge_are_asked(case, layer, tmp_path, monkeypatch) -> None:
+    cml = molgraph_to_cml(_import(CASES["ácido L-láctico"][0]))
+    cml = _standard_only(cml) if layer == "estándar" else cml
+    path = tmp_path / "paridades.cml"
+    path.write_text(_conflicts(cml)[case], encoding="utf-8")
+    canvas, asked = _load(path, monkeypatch)
+    assert len(asked["contradictions"]) == 1 and asked["warnings"] == []
+    assert [(e["saved"], e["drawn"]) for e in canvas.stereo_pending_contradictions] == [("R", "S")]
+    canvas, _asked = _load(path, monkeypatch, ["recalculate"])
+    assert canvas.stereo_pending_contradictions == []
+    _assert_identity(canvas.model, _expected("ácido L-láctico"), case)
+
+
+def test_r4s5_incompatible_parities_override_the_extension_without_drawing(tmp_path, monkeypatch) -> None:
+    graph = _import(CASES["ácido L-láctico"][0])
+    for bond in graph.bonds.values():
+        bond.style, bond.stereo = BondStyle.PLAIN, BondStereo.NONE
+    cml = molgraph_to_cml(graph)
+    assert 'stereoCip="S"' in cml
+    path = tmp_path / "extension.cml"
+    path.write_text(_conflicts(cml)["signos opuestos"], encoding="utf-8")
+    canvas, asked = _load(path, monkeypatch)
+    assert len(asked["warnings"]) == 1 and "contradictorias" in asked["warnings"][0]
+    assert not any(atom.stereo_cip for atom in canvas.model.atoms.values())
+
+
+@pytest.mark.parametrize("broken", ["incompletas", "átomo inexistente", "átomo repetido"])
+@pytest.mark.parametrize("position", ["antes", "después"])
+def test_r4s5_an_unusable_parity_does_not_hide_the_valid_one(broken, position) -> None:
+    cml = _without_wedges(molgraph_to_cml(_import(CASES["ácido L-láctico"][0])))
+    references, sign = _parity(cml)
+    wrong = {
+        "incompletas": references[:3],
+        "átomo inexistente": [*references[:3], "a99"],
+        "átomo repetido": [*references[:3], references[0]],
+    }[broken]
+    declarations = [(references, sign), (wrong, -sign)]
+    document = read_cml(_with_parities(cml, *declarations[:: -1 if position == "antes" else 1]))
+    assert document.unread_stereo == 1
+    _assert_identity(document.graph, _expected("ácido L-láctico"), broken)
+
+
+def test_r4s5_one_conflicting_center_leaves_the_others_alone() -> None:
+    cml = _without_wedges(molgraph_to_cml(_import(CASES["L-mentol"][0])))
+    parities = list(re.finditer(r'<cml:atomParity atomRefs4="([^"]+)">(-?1)</cml:atomParity>', cml))
+    assert len(parities) == 3
+    first = parities[0]
+    opposite = f'<cml:atomParity atomRefs4="{first[1]}">{-int(first[2])}</cml:atomParity>'
+    original = read_cml(cml).graph
+    document = read_cml(cml[: first.end()] + opposite + cml[first.end():])
+    before = {a.id: a.stereo_cip for a in original.atoms.values() if a.stereo_cip}
+    after = {a.id: a.stereo_cip for a in document.graph.atoms.values() if a.stereo_cip}
+    assert document.unread_stereo == 2 and len(before) == 3 and len(after) == 2
+    assert _inchi(document.graph) != _inchi(original)
+    # Los dos centros restantes mantienen su orientación en el espacio.
+    assert after.items() <= before.items()

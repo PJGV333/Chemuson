@@ -1554,7 +1554,8 @@ def _handle_cml_stereo_read_mode(Chem, request: dict[str, Any]) -> dict[str, Any
     """Traduce `atomParity` y `bondStereo` C/T a R/S, E/Z y cuñas.
 
     Devuelve también lo que muestra el dibujo, para poder compararlos. El grafo
-    llega sin descriptores. `invalid` son las indicaciones que no se entienden.
+    llega sin descriptores. `invalid` son las indicaciones que no se entienden y
+    `conflicts`, los centros con paridades incompatibles y cuántas tienen.
     """
     drawn, _id_map, error = _build_mol_from_graph_payload(Chem, request)
     if drawn is None:
@@ -1566,23 +1567,33 @@ def _handle_cml_stereo_read_mode(Chem, request: dict[str, Any]) -> dict[str, Any
     for bond in mol.GetBonds():
         bond.SetBondDir(Chem.BondDir.NONE)
     invalid = 0
-    wanted = {}
+    wanted: dict[int, list[tuple[list[int], int]]] = {}
     for index, references, sign in request.get("parities", []):
         atom = mol.GetAtomWithIdx(int(index))
         if atom.GetDegree() not in {3, 4} or not sign:
             invalid += 1
             continue
-        wanted[int(index)] = ([int(item) for item in references], int(sign))
+        wanted.setdefault(int(index), []).append(([int(item) for item in references], int(sign)))
         atom.SetChiralTag(Chem.ChiralType.CHI_TETRAHEDRAL_CCW)
     reference = _cml_parities(Chem, mol) if wanted else {}
-    for index, (references, sign) in wanted.items():
+    conflicts = []
+    for index, declarations in wanted.items():
         atom = mol.GetAtomWithIdx(index)
         known, known_sign = reference.get(index, ([], 0))
-        same = _same_order(references, known)
-        if same is None:
+        # El signo depende del orden de las referencias: sólo se pueden comparar
+        # dos declaraciones después de llevarlas al mismo orden.
+        inverted = set()
+        for references, sign in declarations:
+            same = _same_order(references, known)
+            if same is None:
+                invalid += 1
+            else:
+                inverted.add((sign == known_sign) != same)
+        if len(inverted) != 1:
             atom.SetChiralTag(Chem.ChiralType.CHI_UNSPECIFIED)
-            invalid += 1
-        elif (sign == known_sign) != same:
+            if inverted:
+                conflicts.append([index, len(declarations)])
+        elif inverted.pop():
             atom.InvertChirality()
     configured = {}
     for first, begin, end, second, cis in request.get("double_bonds", []):
@@ -1604,7 +1615,7 @@ def _handle_cml_stereo_read_mode(Chem, request: dict[str, Any]) -> dict[str, Any
         Chem.SetDoubleBondNeighborDirections(mol)
     _assign_cip_labels(Chem, mol)
     ez = _cip_double_bond_labels(Chem, mol, configured) if configured else {}
-    result = {"ok": True, "invalid": invalid}
+    result = {"ok": True, "invalid": invalid, "conflicts": conflicts}
     if request.get("depict"):
         result["unspecified"] = [
             [bond.GetBeginAtomIdx(), bond.GetEndAtomIdx()] for bond in mol.GetBonds()
