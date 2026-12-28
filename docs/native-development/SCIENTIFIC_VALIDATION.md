@@ -55,8 +55,8 @@ pruebas en `nombres.rs` y en `estereo.rs`.
 
 ## 3. Resultado por familia
 
-Tras las correcciones de esta campaña: **100 de 120 casos dan exactamente el
-nombre de referencia**, 15 dan un nombre distinto y 5 no dan nombre. En 63
+Tras las correcciones de esta campaña: **102 de 120 casos dan exactamente el
+nombre de referencia**, 15 dan un nombre distinto y 3 no dan nombre. En 63
 de los 120 el modo corregido ya no coincide con el antiguo.
 
 | Familia | Casos | Igual | Distinto | Sin nombre |
@@ -76,7 +76,7 @@ de los 120 el modo corregido ya no coincide con el antiguo.
 | Ésteres | 3 | 2 | 0 | 1 |
 | Amidas | 5 | 4 | 1 | 0 |
 | Nitrilos | 2 | 2 | 0 | 0 |
-| Aminas | 6 | 3 | 1 | 2 |
+| Aminas | 6 | 5 | 1 | 0 |
 | Nitrocompuestos | 2 | 2 | 0 | 0 |
 | Azufrados | 4 | 2 | 2 | 0 |
 | Ureas y tioureas | 5 | 5 | 0 | 0 |
@@ -106,6 +106,7 @@ Y cuatro familias que no tenían nombre y ahora lo tienen:
 | Ureas y tioureas sustituidas | N-metilurea, N,N-dimetilurea, N,N'-dimetilurea, N,N'-difenilurea, **N,N'-difeniltiourea**, N-metil-N'-feniltiourea, N-bencilurea | Módulo propio: busca el núcleo N–C(=X)–N, nombra las ramas con el catálogo de sustituyentes de siempre y reparte los localizadores N y N'. |
 | Un solo carbono con carbonilo | metanal, ácido metanoico, metanamida | En una cadena de un átomo no hay vecino dentro de la cadena, así que el extremo estaba a cero y el sufijo nunca se ponía. |
 | Tioles | metanotiol, etanotiol | La elisión de la «e». |
+| Aminas secundarias y terciarias | N-metilmetanamina, N,N-dimetilmetanamina, N-etiletan-1-amina (dietilamina), N,N-dietiletan-1-amina (trietilamina) | El sufijo «amina» sólo se ponía con el nitrógeno libre; ahora también con el sustituido, cuando lo que lleva se sabe citar. |
 
 ## 5. Diferencias que quedan, clasificadas
 
@@ -146,16 +147,18 @@ de algún sustituyente») y el panel lo enseña.
   aviso: el sustituyente queda sin identificar. La prueba exige que, si da
   un nombre, avise, y que no lo llame urea.
 
-### No soportada (5 casos)
+### No soportada (3 casos en el corpus)
 El motor calla, que es lo correcto mientras no sepa.
 
 - `C=Cc1ccccc1` (etenilbenceno) y los sustituyentes insaturados sobre anillo.
 - `CC(=O)c1ccccc1` (1-feniletan-1-ona) y las cetonas aril-alquílicas.
 - `COC(=O)c1ccccc1` (benzoato de metilo) y los ésteres de ácidos aromáticos.
-- `CNC`, `CN(C)C`: aminas secundarias y terciarias. El motor sólo pone el
-  sufijo «amina» cuando el nitrógeno lleva hidrógeno y nada más, así que la
-  dimetilamina y la trietilamina se quedan fuera. Es la laguna más molesta
-  de las que quedan.
+- `CC(C)NC(C)C` (diisopropilamina): las aminas secundarias y terciarias ya
+  tienen nombre —`N-methylmethanamine`, `N,N-diethylethan-1-amine`—, pero
+  sólo cuando lo que cuelga del nitrógeno son cadenas lineales. Con dos
+  nitrógenos sustituidos en la misma cadena (la TMEDA) el motor también
+  calla, porque el nombre sólo sabría citar lo que cuelga del primero y
+  antes de decir media verdad se queda como estaba.
 
 ### Error de la referencia (1 caso)
 Al escribir el corpus puse `OC(=O)CCC(=O)O` como ácido pentanodioico. Son

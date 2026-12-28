@@ -147,12 +147,30 @@ fn the_families_that_were_missing_have_a_name_now() {
         // En dos carbonos el motor escribe el localizador, como en
         // «ethan-1-ol»: sobra, pero no es falso.
         ("CCS", "ethane-1-thiol"),
+        // Aminas secundarias y terciarias: el sufijo sólo se ponía con el
+        // nitrógeno libre, así que la dimetilamina y la trietilamina se
+        // quedaban sin nombre.
+        ("CNC", "N-methylmethanamine"),
+        ("CN(C)C", "N,N-dimethylmethanamine"),
+        ("CCNCC", "N-ethylethan-1-amine"),
+        ("CCN(CC)CC", "N,N-diethylethan-1-amine"),
+        ("CCN(C)C", "N,N-dimethylethan-1-amine"),
         // Y los nombres retenidos que ninguna regla deduce.
         ("C1COCCN1", "morpholine"),
         ("c1cc2ccc3ccc4ccc5ccc6ccc1c1c2c3c4c5c61", "coronene"),
     ] {
         assert_eq!(named(&service, smiles).as_deref(), Some(name), "{smiles}");
     }
+}
+
+#[test]
+fn an_amine_the_engine_cannot_finish_says_nothing() {
+    // Con dos nitrógenos sustituidos, el nombre sólo sabría citar lo que
+    // cuelga del primero: antes de decir media verdad, el motor calla.
+    let service = service();
+    assert_eq!(named(&service, "CN(C)CCN(C)C"), None);
+    // Y la diisopropilamina, cuyas ramas no son cadenas lineales, tampoco.
+    assert_eq!(named(&service, "CC(C)NC(C)C"), None);
 }
 
 #[test]

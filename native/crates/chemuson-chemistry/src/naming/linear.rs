@@ -149,6 +149,19 @@ pub fn functional_group(view: &View, chain: &[AtomId]) -> Option<Functional> {
     // extremo está a cero. Sin esto, el metanal y el ácido metanoico se
     // quedaban sin nombre. En modo antiguo se conserva lo que daba Python.
     let terminal = usize::from(chain.len() > 1 || view.legacy);
+    // Con dos nitrógenos sustituidos en la misma cadena, el nombre sólo
+    // sabría citar lo que cuelga del primero, así que no se pone el sufijo
+    // de amina: antes de decir media verdad, el motor se queda como estaba.
+    let substituted_amines = chain
+        .iter()
+        .flat_map(|atom| view.heavy(*atom))
+        .filter(|other| {
+            !set.contains(other)
+                && view.is(*other, "N")
+                && view.charge(*other) == 0
+                && view.heavy(*other).len() > 1
+        })
+        .count();
     let mut found: Vec<Occurrence> = Vec::new();
     let mut add = |kind, atom, aux: Vec<AtomId>, prefix, suffix| {
         let same = |o: &Occurrence| (o.kind, o.atom, o.prefix, o.suffix) == (kind, atom, prefix, suffix);
@@ -227,7 +240,18 @@ pub fn functional_group(view: &View, chain: &[AtomId]) -> Option<Functional> {
                 "S" => ("thiol", "mercapto", "thiol"),
                 _ => continue,
             };
-            if view.hydrogens(next) >= 1 && view.heavy(next).len() == 1 {
+            // Una amina secundaria o terciaria también es una amina: la
+            // dimetilamina y la trietilamina se quedaban sin nombre porque el
+            // sufijo sólo se ponía con el nitrógeno libre. Se acepta cuando
+            // lo que lleva el nitrógeno se sabe nombrar; si no, se deja como
+            // estaba.
+            let substituted = !view.legacy
+                && kind == "amine"
+                && substituted_amines == 1
+                && view.charge(next) == 0
+                && view.heavy(next).len() > 1
+                && nameable_rest(view, next, atom);
+            if (view.hydrogens(next) >= 1 && view.heavy(next).len() == 1) || substituted {
                 add(kind, atom, vec![next], prefix, suffix);
             }
         }
@@ -399,6 +423,23 @@ pub fn parent_name(
     })
 }
 
+/// Si lo que cuelga del nitrógeno de una amina se sabe citar como `N-metilo`
+/// o `N,N-dimetilo`. Es lo mismo que sabe hacer `unnamed_rest`.
+fn nameable_rest(view: &View, nitrogen: AtomId, atom: AtomId) -> bool {
+    let blocked = Set::from([nitrogen]);
+    let lengths: Option<Vec<usize>> = view
+        .heavy(nitrogen)
+        .into_iter()
+        .filter(|other| *other != atom)
+        .map(|other| linear_alkyl(view, other, &blocked).ok())
+        .collect();
+    match lengths.as_deref() {
+        Some([one]) => subs::alkyl(*one).is_some(),
+        Some([one, other]) => one == other && subs::alkyl(*one).is_some(),
+        _ => false,
+    }
+}
+
 /// Átomos del sufijo que no son de la cadena.
 fn suffix_size(suffix: &str) -> usize {
     match suffix {
@@ -414,7 +455,7 @@ fn unnamed_rest(view: &View, func: &Functional, chain: &[AtomId]) -> Option<(Str
     let atom = func.atoms[0];
     let element = match func.kind {
         "ester" => "O",
-        "amide" => "N",
+        "amide" | "amine" => "N",
         _ => return None,
     };
     let outside: Vec<AtomId> = view.heavy(atom).into_iter().filter(|n| !chain.contains(n)).collect();

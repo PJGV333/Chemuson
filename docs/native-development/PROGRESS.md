@@ -112,15 +112,15 @@ escribe en la hoja).
 **Pruebas.** `nombres_retenidos.rs` (3), `nomenclatura.rs` (8), dos nuevas en
 `nombres.rs` y una en la biblioteca. Suite completa: 254 en verde, 0 fallos.
 
-**Resultado.** 100 de 120 casos dan exactamente el nombre de referencia. De
-las 20 diferencias que quedan: 9 alternativas válidas, 2 incompletas pero
-avisadas, 3 incorrectas pero avisadas como vagas, 5 no soportadas (el motor
-calla) y 1 error del propio corpus, corregido.
+**Resultado.** 102 de 120 casos dan exactamente el nombre de referencia. De
+las 18 diferencias que quedan: 9 alternativas válidas, 2 incompletas pero
+avisadas, 3 incorrectas pero avisadas como vagas y 3 no soportadas, donde el
+motor calla. Hubo además un error del propio corpus, que puse yo.
 
-**Limitaciones.** Las aminas secundarias y terciarias (dimetilamina,
-trietilamina) siguen sin nombre: es la laguna más molesta. También los
-ésteres y cetonas aromáticos, los sustituyentes insaturados sobre anillo y
-las diamidas. OPSIN no está instalado; usarlo para leer los nombres del
+**Limitaciones.** Siguen sin nombre los ésteres y las cetonas de ácidos
+aromáticos, los sustituyentes insaturados sobre anillo, las diamidas, las
+aminas con ramas no lineales (diisopropilamina) y las cadenas con dos
+nitrógenos sustituidos (TMEDA), donde el motor calla a propósito. OPSIN no está instalado; usarlo para leer los nombres del
 motor y reconstruir la estructura queda pendiente de autorización por ser
 dependencia externa nueva.
 
