@@ -216,3 +216,57 @@ Y otra vez lo mismo: **estos números son de un Ryzen 9 7950X**. En el
 Core i3 de destino habrá que sumar un disco más lento, núcleos más lentos, y
 el antivirus de Windows mirando un ejecutable de 41 MB la primera vez.
 
+## C13 — la ventana de verdad, en una sesión aislada
+
+Lo que faltaba de C12 ya está medido. No hacía falta tocar el escritorio del
+propietario: se levanta un compositor aparte —`kwin_wayland --virtual`, con
+su propio `XDG_RUNTIME_DIR`— y la aplicación se abre ahí dentro. Al terminar
+se apaga el compositor, que es lo único que se había arrancado.
+
+La marca es la primera línea del diario (`CHEMUSON_DIARIO`), que la
+aplicación escribe justo después de pintar el primer fotograma. Quien
+cronometra es otro proceso, desde antes de lanzarla.
+
+| | Primer fotograma en pantalla | De eso, dentro del bucle de interfaz |
+| --- | ---: | ---: |
+| Primera vez | 63,7 ms | 25 ms |
+| Las cinco siguientes | 12,8–13,9 ms | 8–9 ms |
+
+La primera vez cuesta cinco veces más: el compositor todavía está
+negociando y nada está en la caché. A partir de ahí, **la ventana aparece
+en trece milisegundos**, servidor gráfico incluido.
+
+### Memoria con la ventana abierta de verdad
+
+| Momento | Memoria residente |
+| --- | ---: |
+| Documento recién abierto | 46,7 MiB |
+| Después de copiar al portapapeles | 49,5 MiB |
+| Después de seis arrastres | 58,4 MiB |
+
+Un proceso auxiliar, el de la química. En una máquina de 4 GB sobra sitio.
+
+### El portapapeles, de verdad y en los dos sentidos
+
+En la misma sesión aislada, con otro programa al otro lado (`wl-paste` y
+`wl-copy`, que no tienen nada que ver con ChemUSON):
+
+**Copiando desde ChemUSON** —Ctrl+A, Ctrl+C— otro programa ve los cinco
+formatos, en el orden de siempre, y recibe los bytes:
+
+| Formato | Bytes | Tiempo en llegar | Empieza por |
+| --- | ---: | ---: | --- |
+| `application/x-chemuson-fragment+json` | 2880 | 1,48 ms | `{"application":"` |
+| `chemical/x-mdl-molfile` | 557 | 1,35 ms | `\n     RDKit` |
+| `image/svg+xml` | 2340 | 1,13 ms | `<?xml version="1` |
+| `image/png` | 11 597 | 1,90 ms | `\x89PNG\r\n\x1a\n` |
+| `image/x-emf` | 3584 | 1,28 ms | `\x01\x00\x00\x00l\x00\x00\x00` |
+
+**Pegando en ChemUSON** desde otro programa: un molfile de etanol escrito a
+mano, puesto en el portapapeles con `wl-copy`, entra con Ctrl+V y aparece
+con **3 átomos y 2 enlaces**.
+
+Esto es una transferencia real entre procesos, no una comprobación interna.
+Lo que sigue sin poderse comprobar aquí es **Microsoft Office**, que no
+existe en esta máquina: de eso no se afirma nada.
+

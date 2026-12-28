@@ -136,3 +136,42 @@ alternado y los dos juegos de sustituyentes van girados 30°.
 de delante; dibujado literalmente no se ve ninguno de los seis, y un caballete
 sirve justamente para verlos. La longitud del enlace central de un caballete
 es convenio gráfico, no una medida, así que alargarlo no afirma nada falso.
+
+## C13 — qué dicen las convenciones editoriales, y en qué nos apartamos
+
+Consultado en fuentes públicas, no de memoria:
+
+- **IUPAC**, *Graphical representation of stereochemical configuration*
+  (Pure Appl. Chem. 78(10), 1897–1970, 2006) y el capítulo P-9 del Libro
+  Azul: el extremo **estrecho** de la cuña va en el átomo del plano; la cuña
+  sólida va hacia el lector y la rayada se aleja; una configuración
+  desconocida se dibuja con una línea ondulada de amplitud constante; y la
+  recomendación de 1996 desaconseja la «cuña de líneas paralelas» por
+  ambigua.
+- **ACS Document 1996**, que es el ajuste que piden casi todas las revistas:
+  longitud de enlace 14,4 pt, grosor de línea 0,6 pt, grosor de trazo grueso
+  2 pt, separación de rayas 2,5 pt, separación entre las líneas de un doble
+  el 18 % de la longitud, ángulo de cadena 120°.
+
+**Lo que ya cumplimos**: la punta estrecha en el estereocentro, la cuña
+sólida hacia el lector, la rayada alejándose, la ondulada de amplitud
+constante para lo desconocido, y las rayas del rayado **ensanchándose** —no
+paralelas—, que es justo lo que IUPAC recomienda.
+
+**En qué nos apartamos de ACS 1996**, medido sobre un enlace de 40 px:
+
+| Medida | ACS 1996 | ChemUSON | |
+| --- | ---: | ---: | --- |
+| Grosor de línea / longitud | 4,2 % | 6,5 % | más gruesa |
+| Grueso / línea | 3,3× | 2,2× | menos contraste |
+| Separación del doble / longitud | 18 % | 10,5 % | más juntas |
+| Separación de rayas / longitud | 17,4 % | 16,7 % | prácticamente igual |
+| Ancho de la cuña / longitud | 13,9 % | 22,5 % | más ancha |
+
+No se ha cambiado nada de esto. Son las proporciones con las que están
+dibujados todos los documentos del propietario, y tocarlas cambiaría el
+aspecto de todos a la vez: es precisamente lo que pasó en C3 y lo que el
+propietario pidió no repetir. Queda anotado, con los números medidos, para
+que lo decida él —y, si quiere, se puede añadir como un ajuste editorial
+elegible en vez de cambiar lo que hay.
+

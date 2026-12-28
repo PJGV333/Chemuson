@@ -144,19 +144,16 @@ permiso:
 Hasta entonces, A7 del inventario sigue siendo «Parcial» con razón, y nadie
 debería decir que ChemUSON nativo funciona en Windows.
 
-## Falta medir la ventana de verdad y el portapapeles de verdad
+## Microsoft Office sigue sin comprobarse, y no se puede comprobar aquí
 
-Dos cosas necesitan una sesión gráfica aislada y en esta máquina no hay con
-qué montarla: no están instalados Xvfb, weston ni nada parecido, y usar el
-escritorio del propietario para una prueba automática sería meterse donde no
-se debe.
+La ventana de verdad y el portapapeles de verdad **ya están medidos**: se
+levanta un KWin virtual con su propio directorio de ejecución, se abre ahí
+la aplicación y se copia y se pega contra otro programa. Está en
+[PERFORMANCE.md](PERFORMANCE.md).
 
-1. **Cuánto tarda la ventana en aparecer.** Lo medido llega hasta el primer
-   fotograma dibujado en memoria; falta lo que tardan winit, el compositor y
-   el servidor gráfico en enseñarlo.
-2. **La transferencia real del portapapeles.** Está medido lo que cuesta
-   preparar y publicar la oferta, y comprobado qué formatos se ofrecen y en
-   qué orden, pero no se ha pegado de verdad en otra aplicación desde una
-   sesión aislada. Lo de Microsoft Office sigue sin poderse comprobar aquí
-   en absoluto.
+Lo que queda sin comprobar es **Microsoft Office**: Word y PowerPoint no
+existen en esta máquina ni pueden instalarse aquí. El EMF se genera, se
+ofrece y llega íntegro a otro programa; que Word lo pegue como imagen
+editable es algo que sólo puede decir quien lo pruebe en Windows con Office
+instalado. Mientras tanto, nadie debe afirmarlo.
 
