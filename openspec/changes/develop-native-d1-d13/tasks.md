@@ -10,18 +10,26 @@ Estado: `[x]` hecho y comprobado, `[~]` empezado, `[ ]` pendiente.
 - [x] Hidrógenos de heteroátomos y átomos con carga hacia el servicio.
 - [x] Carbono con carga dentro de un aromático: valencia y kekulización.
 - [x] Corpus de trece aromáticos y los dos casos experimentales.
-- [ ] Avisar en español cuando quede una ambigüedad real, señalando átomos.
+- [x] Avisar en español cuando quede una ambigüedad real, señalando átomos.
 
 ## D2 — Auditoría del motor de nomenclatura
-- [ ] Inventario de los motores y sus modos.
-- [ ] Clasificación del corpus histórico por familias.
-- [ ] Las 16 discrepancias con OPSIN, una por una.
-- [ ] Matriz de cobertura por familia química.
+- [x] Inventario de los motores y sus modos.
+- [x] Clasificación por familias: corpus de 120 casos en 21 familias, con los
+      nombres de referencia escritos desde las reglas.
+- [~] Las 16 discrepancias con OPSIN: la lista no se guardó en el
+      repositorio. Las dos clases documentadas sí: una corregida, la otra
+      clasificada. OPSIN no está instalado y traerlo es dependencia nueva,
+      pendiente de autorización.
+- [x] Matriz de cobertura por familia química (`SCIENTIFIC_VALIDATION.md`).
 
 ## D3 — Ampliación del motor de nomenclatura
-- [ ] Prioridades 1–20 del encargo, con corpus demostrable.
-- [ ] Salida estructurada: progenitor, localizadores, mapeo, avisos.
-- [ ] Integración en el panel de análisis y como anotación.
+- [x] Nombres retenidos por identidad estructural: 23, con el coroneno.
+- [x] Ureas y tioureas sustituidas, la familia del propietario.
+- [x] Aminas secundarias y terciarias; carbonilos de un solo carbono; tioles.
+- [x] Cadena principal por jerarquía química, no por orden de dibujo.
+- [ ] Salida estructurada: progenitor, localizadores, mapeo, avisos. El
+      mapeo átomo↔localizador se hace en D4, que lo necesita igual.
+- [x] Integración en el panel de análisis, al copiar y como anotación.
 
 ## D4 — Numeración química
 - [ ] Modalidades: química, gráfica, personalizada y de estructuras.
