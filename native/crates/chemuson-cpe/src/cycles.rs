@@ -1,0 +1,518 @@
+//! Ciclos y sistemas de anillos.
+//!
+//! Aquí se distinguen cosas que a menudo se confunden:
+//!
+//! * **Estar en un ciclo** es una propiedad de cada enlace, y se sabe de una
+//!   pasada: un enlace está en un ciclo si y sólo si no es un puente.
+//! * La **base de ciclos** es un conjunto de μ = E − V + C ciclos
+//!   independientes que genera todo el espacio de ciclos. No es «todos los
+//!   anillos»: en el cubano hay seis caras y la base tiene cinco.
+//! * La **base mínima** es la base cuya suma de longitudes es la menor
+//!   posible. Se calcula con el método de Horton dentro de cada bloque.
+//! * El conjunto de anillos químicamente relevantes **no tiene por qué ser
+//!   único**, y este módulo no finge que lo sea: cuando hay empate entre
+//!   ciclos del mismo tamaño, se dice.
+
+use std::collections::VecDeque;
+
+use crate::graph::Molecule;
+use crate::topology::{self, Blocks};
+
+/// Un ciclo: sus átomos en orden de recorrido y sus enlaces.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Ring {
+    pub atoms: Vec<usize>,
+    pub bonds: Vec<usize>,
+}
+
+impl Ring {
+    pub fn size(&self) -> usize {
+        self.atoms.len()
+    }
+}
+
+/// Qué clase de sistema de anillos es un bloque.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RingKind {
+    /// Un solo anillo, de menos de doce miembros.
+    Simple,
+    /// Un solo anillo de doce miembros o más.
+    Macrocycle,
+    /// Varios anillos que comparten **un** enlace cada dos: naftaleno,
+    /// pireno, coroneno.
+    Fused,
+    /// Dos anillos que comparten un camino de dos enlaces o más:
+    /// norbornano, adamantano.
+    Bridged,
+    /// Jaula: todos los átomos del sistema tienen tres o más enlaces dentro
+    /// de él. El cubano.
+    Cage,
+}
+
+impl RingKind {
+    pub fn name(self) -> &'static str {
+        match self {
+            RingKind::Simple => "anillo simple",
+            RingKind::Macrocycle => "macrociclo",
+            RingKind::Fused => "fusionado",
+            RingKind::Bridged => "puenteado",
+            RingKind::Cage => "jaula",
+        }
+    }
+}
+
+/// Un sistema de anillos: lo que en el grafo es un bloque biconexo con más
+/// de un enlace.
+#[derive(Debug, Clone)]
+pub struct RingSystem {
+    /// Índices dentro de [`Perception::rings`].
+    pub rings: Vec<usize>,
+    pub atoms: Vec<usize>,
+    pub bonds: Vec<usize>,
+    pub kind: RingKind,
+}
+
+/// Lo que el motor ve de los ciclos de una molécula.
+#[derive(Debug, Clone, Default)]
+pub struct Perception {
+    /// Base mínima de ciclos, de menor a mayor.
+    pub rings: Vec<Ring>,
+    /// Sistemas de anillos.
+    pub systems: Vec<RingSystem>,
+    /// Para cada enlace, si está en algún ciclo.
+    pub bond_in_ring: Vec<bool>,
+    /// Para cada átomo, si está en algún ciclo.
+    pub atom_in_ring: Vec<bool>,
+    /// Átomos espiránicos: un solo átomo compartido por dos sistemas.
+    pub spiro: Vec<usize>,
+    /// Número ciclomático, μ = E − V + C.
+    pub cyclomatic: usize,
+    /// Hubo empates de tamaño al elegir la base: el conjunto de anillos no
+    /// es único y conviene no presentarlo como si lo fuera.
+    pub ambiguous: bool,
+}
+
+impl Perception {
+    /// Anillos a los que pertenece un átomo.
+    pub fn rings_of_atom(&self, atom: usize) -> Vec<usize> {
+        self.rings
+            .iter()
+            .enumerate()
+            .filter(|(_, ring)| ring.atoms.contains(&atom))
+            .map(|(index, _)| index)
+            .collect()
+    }
+
+    /// Tamaño del anillo más pequeño al que pertenece un átomo.
+    pub fn smallest_ring_of_atom(&self, atom: usize) -> Option<usize> {
+        self.rings_of_atom(atom).into_iter().map(|index| self.rings[index].size()).min()
+    }
+}
+
+/// Cuántos ciclos independientes tiene la molécula: μ = E − V + C.
+pub fn cyclomatic(m: &Molecule) -> usize {
+    let components = topology::component_count(m);
+    (m.bond_count() + components).saturating_sub(m.atom_count())
+}
+
+/// La percepción completa de ciclos.
+pub fn perceive(m: &Molecule) -> Perception {
+    let found: Blocks = topology::blocks(m);
+    let bond_in_ring: Vec<bool> = found.bridge.iter().map(|b| !b).collect();
+    let mut atom_in_ring = vec![false; m.atom_count()];
+    for (bond, yes) in bond_in_ring.iter().enumerate() {
+        if *yes {
+            let (a, b) = m.ends(bond);
+            atom_in_ring[a] = true;
+            atom_in_ring[b] = true;
+        }
+    }
+
+    let mut rings: Vec<Ring> = Vec::new();
+    let mut systems: Vec<RingSystem> = Vec::new();
+    let mut ambiguous = false;
+    for block in &found.blocks {
+        if block.len() < 2 {
+            continue; // un bloque de un enlace es un puente, no un sistema
+        }
+        let (basis, tied) = minimal_basis(m, block);
+        ambiguous |= tied;
+        let first = rings.len();
+        rings.extend(basis);
+        let indices: Vec<usize> = (first..rings.len()).collect();
+        let mut atoms: Vec<usize> = Vec::new();
+        for bond in block {
+            let (a, b) = m.ends(*bond);
+            atoms.push(a);
+            atoms.push(b);
+        }
+        atoms.sort_unstable();
+        atoms.dedup();
+        let kind = classify(m, block, &atoms, &rings[first..]);
+        systems.push(RingSystem { rings: indices, atoms, bonds: block.clone(), kind });
+    }
+    // De menor a mayor, para que el primero sea el más pequeño.
+    let mut order: Vec<usize> = (0..rings.len()).collect();
+    order.sort_by_key(|index| (rings[*index].size(), rings[*index].atoms.clone()));
+    let place: Vec<usize> = {
+        let mut place = vec![0; order.len()];
+        for (new, old) in order.iter().enumerate() {
+            place[*old] = new;
+        }
+        place
+    };
+    let sorted: Vec<Ring> = order.iter().map(|index| rings[*index].clone()).collect();
+    for system in &mut systems {
+        system.rings = system.rings.iter().map(|index| place[*index]).collect();
+        system.rings.sort_unstable();
+    }
+
+    let spiro: Vec<usize> = found
+        .articulation
+        .iter()
+        .copied()
+        .filter(|atom| {
+            let touching: Vec<usize> = m
+                .neighbors(*atom)
+                .iter()
+                .filter(|n| bond_in_ring[n.bond])
+                .map(|n| found.block_of[n.bond])
+                .collect();
+            let mut unique = touching.clone();
+            unique.sort_unstable();
+            unique.dedup();
+            unique.len() > 1
+        })
+        .collect();
+
+    Perception {
+        rings: sorted,
+        systems,
+        bond_in_ring,
+        atom_in_ring,
+        spiro,
+        cyclomatic: cyclomatic(m),
+        ambiguous,
+    }
+}
+
+/// Base mínima de ciclos de un bloque, por el método de Horton: se reúnen
+/// los candidatos «camino más corto de v a x, más la arista (x,y), más el
+/// camino más corto de y a v», se ordenan por longitud y se van tomando los
+/// que son independientes sobre GF(2) hasta completar μ.
+fn minimal_basis(m: &Molecule, block: &[usize]) -> (Vec<Ring>, bool) {
+    let inside: Vec<bool> = {
+        let mut flags = vec![false; m.bond_count()];
+        for bond in block {
+            flags[*bond] = true;
+        }
+        flags
+    };
+    let mut atoms: Vec<usize> = Vec::new();
+    for bond in block {
+        let (a, b) = m.ends(*bond);
+        atoms.push(a);
+        atoms.push(b);
+    }
+    atoms.sort_unstable();
+    atoms.dedup();
+    let need = block.len() + 1 - atoms.len(); // μ del bloque: E − V + 1
+
+    // Un candidato: el conjunto de enlaces, en forma de mapa de bits sobre
+    // las posiciones del bloque.
+    let position: std::collections::HashMap<usize, usize> =
+        block.iter().enumerate().map(|(index, bond)| (*bond, index)).collect();
+    let words = block.len().div_ceil(64);
+    let mut candidates: Vec<(usize, Vec<u64>, Vec<usize>)> = Vec::new();
+    let mut seen: std::collections::HashSet<Vec<u64>> = std::collections::HashSet::new();
+
+    for root in &atoms {
+        let (dist, prev) = tree(m, *root, &inside);
+        for bond in block {
+            let (x, y) = m.ends(*bond);
+            let (Some(dx), Some(dy)) = (dist[x], dist[y]) else { continue };
+            let left = climb(&prev, x);
+            let right = climb(&prev, y);
+            // Los dos caminos sólo pueden tocarse en la raíz.
+            let shared = left.iter().filter(|atom| right.contains(atom)).count();
+            if shared != 1 {
+                continue;
+            }
+            let mut edges: Vec<usize> = vec![*bond];
+            edges.extend(path_bonds(m, &left));
+            edges.extend(path_bonds(m, &right));
+            edges.sort_unstable();
+            edges.dedup();
+            if edges.len() != (dx + dy + 1) as usize {
+                continue;
+            }
+            let mut bits = vec![0u64; words];
+            for edge in &edges {
+                let Some(at) = position.get(edge) else { continue };
+                bits[at / 64] |= 1 << (at % 64);
+            }
+            if seen.insert(bits.clone()) {
+                candidates.push((edges.len(), bits, edges));
+            }
+        }
+    }
+    candidates.sort_by_key(|(size, _, edges)| (*size, edges.clone()));
+
+    // Independencia sobre GF(2) por eliminación: cada ciclo tomado deja su
+    // pivote, y un candidato que se anula ya estaba generado.
+    let mut pivots: Vec<(usize, Vec<u64>)> = Vec::new();
+    let mut basis: Vec<Ring> = Vec::new();
+    let mut largest = 0;
+    for (size, bits, edges) in &candidates {
+        if basis.len() == need {
+            break;
+        }
+        let reduced = reduce(bits, &pivots);
+        let Some(pivot) = first_bit(&reduced) else { continue };
+        pivots.push((pivot, reduced));
+        largest = *size;
+        if let Some(ring) = walk_ring(m, edges) {
+            basis.push(ring);
+        }
+    }
+    // Si hay más ciclos candidatos del tamaño de los elegidos que sitios en
+    // la base, **la base no es única**: en el cubano hay seis caras de
+    // cuatro y sólo caben cinco. Decirlo es parte de la respuesta.
+    let small = candidates.iter().filter(|(size, _, _)| *size <= largest).count();
+    let tied = small > need;
+    (basis, tied)
+}
+
+/// Árbol de caminos más cortos dentro del bloque.
+fn tree(m: &Molecule, root: usize, inside: &[bool]) -> (Vec<Option<u32>>, Vec<Option<usize>>) {
+    let mut dist: Vec<Option<u32>> = vec![None; m.atom_count()];
+    let mut prev: Vec<Option<usize>> = vec![None; m.atom_count()];
+    let mut queue = VecDeque::from([root]);
+    dist[root] = Some(0);
+    while let Some(atom) = queue.pop_front() {
+        let step = dist[atom].unwrap_or(0);
+        for next in m.neighbors(atom) {
+            if !inside[next.bond] || dist[next.atom].is_some() {
+                continue;
+            }
+            dist[next.atom] = Some(step + 1);
+            prev[next.atom] = Some(atom);
+            queue.push_back(next.atom);
+        }
+    }
+    (dist, prev)
+}
+
+/// Del átomo a la raíz, siguiendo el árbol.
+fn climb(prev: &[Option<usize>], mut atom: usize) -> Vec<usize> {
+    let mut path = vec![atom];
+    while let Some(before) = prev[atom] {
+        path.push(before);
+        atom = before;
+    }
+    path
+}
+
+fn path_bonds(m: &Molecule, path: &[usize]) -> Vec<usize> {
+    path.windows(2).filter_map(|pair| m.bond_between(pair[0], pair[1])).collect()
+}
+
+/// Suma módulo dos contra los pivotes ya tomados.
+fn reduce(bits: &[u64], pivots: &[(usize, Vec<u64>)]) -> Vec<u64> {
+    let mut value = bits.to_vec();
+    for (pivot, row) in pivots {
+        if value[pivot / 64] & (1 << (pivot % 64)) != 0 {
+            for (word, other) in value.iter_mut().zip(row) {
+                *word ^= other;
+            }
+        }
+    }
+    value
+}
+
+fn first_bit(bits: &[u64]) -> Option<usize> {
+    bits.iter()
+        .enumerate()
+        .find(|(_, word)| **word != 0)
+        .map(|(index, word)| index * 64 + word.trailing_zeros() as usize)
+}
+
+/// Pone los átomos del ciclo en orden de recorrido.
+fn walk_ring(m: &Molecule, edges: &[usize]) -> Option<Ring> {
+    let mut atoms: Vec<usize> = Vec::new();
+    for bond in edges {
+        let (a, b) = m.ends(*bond);
+        atoms.push(a);
+        atoms.push(b);
+    }
+    atoms.sort_unstable();
+    atoms.dedup();
+    if atoms.len() != edges.len() {
+        return None; // no es un ciclo simple
+    }
+    let start = *atoms.iter().min()?;
+    let mut order = vec![start];
+    let mut used: Vec<usize> = Vec::new();
+    let mut current = start;
+    while order.len() < atoms.len() {
+        let next = m
+            .neighbors(current)
+            .iter()
+            .find(|n| edges.contains(&n.bond) && !used.contains(&n.bond) && !order.contains(&n.atom))?;
+        used.push(next.bond);
+        order.push(next.atom);
+        current = next.atom;
+    }
+    Some(Ring { atoms: order, bonds: edges.to_vec() })
+}
+
+/// De qué clase es un sistema de anillos.
+fn classify(m: &Molecule, block: &[usize], atoms: &[usize], rings: &[Ring]) -> RingKind {
+    if rings.len() <= 1 {
+        let size = rings.first().map_or(atoms.len(), Ring::size);
+        return if size >= 12 { RingKind::Macrocycle } else { RingKind::Simple };
+    }
+    let inside: Vec<bool> = {
+        let mut flags = vec![false; m.bond_count()];
+        for bond in block {
+            flags[*bond] = true;
+        }
+        flags
+    };
+    let caged = atoms.iter().all(|atom| m.neighbors(*atom).iter().filter(|n| inside[n.bond]).count() >= 3);
+    if caged && rings.len() >= 3 {
+        return RingKind::Cage;
+    }
+    let bridged = rings.iter().enumerate().any(|(index, ring)| {
+        rings[index + 1..]
+            .iter()
+            .any(|other| ring.bonds.iter().filter(|bond| other.bonds.contains(bond)).count() >= 2)
+    });
+    if bridged {
+        RingKind::Bridged
+    } else {
+        RingKind::Fused
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::examples::*;
+
+    fn sizes(p: &Perception) -> Vec<usize> {
+        p.rings.iter().map(Ring::size).collect()
+    }
+
+    #[test]
+    fn the_cycle_space_has_the_dimension_the_formula_says() {
+        for (name, m) in [
+            ("benceno", benzene()),
+            ("naftaleno", naphthalene()),
+            ("antraceno", anthracene()),
+            ("fenantreno", phenanthrene()),
+            ("pireno", pyrene()),
+            ("coroneno", coronene()),
+            ("cubano", cubane()),
+            ("adamantano", adamantane()),
+            ("norbornano", norbornane()),
+            ("espiro", spiro()),
+            ("bifenilo", biphenyl()),
+            ("corona", crown_ether()),
+            ("dos piezas", two_pieces()),
+        ] {
+            let components = topology::component_count(&m);
+            let mu = m.bond_count() + components - m.atom_count();
+            let p = perceive(&m);
+            assert_eq!(p.cyclomatic, mu, "{name}: μ = E − V + C");
+            assert_eq!(p.rings.len(), mu, "{name}: la base tiene μ ciclos");
+        }
+    }
+
+    #[test]
+    fn the_sizes_are_the_ones_a_chemist_would_say() {
+        assert_eq!(sizes(&perceive(&benzene())), vec![6]);
+        assert_eq!(sizes(&perceive(&naphthalene())), vec![6, 6]);
+        assert_eq!(sizes(&perceive(&anthracene())), vec![6, 6, 6]);
+        assert_eq!(sizes(&perceive(&pyrene())), vec![6, 6, 6, 6]);
+        assert_eq!(sizes(&perceive(&coronene())), vec![6; 7]);
+        assert_eq!(sizes(&perceive(&cubane())), vec![4; 5]);
+        assert_eq!(sizes(&perceive(&norbornane())), vec![5, 5]);
+        assert_eq!(sizes(&perceive(&adamantane())), vec![6, 6, 6]);
+        assert_eq!(sizes(&perceive(&spiro())), vec![5, 6]);
+        assert_eq!(sizes(&perceive(&biphenyl())), vec![6, 6]);
+        assert_eq!(sizes(&perceive(&crown_ether())), vec![18], "el macrociclo entero");
+    }
+
+    #[test]
+    fn a_macrocycle_is_not_lost_for_being_big() {
+        let p = perceive(&crown_ether());
+        assert_eq!(p.systems.len(), 1);
+        assert_eq!(p.systems[0].kind, RingKind::Macrocycle);
+        assert_eq!(p.rings[0].size(), 18);
+        assert_eq!(p.rings[0].atoms.len(), 18);
+    }
+
+    #[test]
+    fn the_kind_of_system_is_told_apart() {
+        assert_eq!(perceive(&benzene()).systems[0].kind, RingKind::Simple);
+        assert_eq!(perceive(&naphthalene()).systems[0].kind, RingKind::Fused);
+        assert_eq!(perceive(&coronene()).systems[0].kind, RingKind::Fused);
+        assert_eq!(perceive(&norbornane()).systems[0].kind, RingKind::Bridged);
+        assert_eq!(perceive(&adamantane()).systems[0].kind, RingKind::Bridged);
+        assert_eq!(perceive(&cubane()).systems[0].kind, RingKind::Cage);
+    }
+
+    #[test]
+    fn spiro_is_two_systems_sharing_one_atom() {
+        let p = perceive(&spiro());
+        assert_eq!(p.systems.len(), 2, "en espiro hay dos sistemas, no uno");
+        assert_eq!(p.spiro.len(), 1);
+        assert!(p.systems.iter().all(|s| s.kind == RingKind::Simple));
+    }
+
+    #[test]
+    fn biphenyl_is_two_rings_and_a_bridge() {
+        let m = biphenyl();
+        let p = perceive(&m);
+        assert_eq!(p.systems.len(), 2);
+        assert!(p.spiro.is_empty(), "no hay átomo compartido");
+        assert_eq!(p.bond_in_ring.iter().filter(|r| **r).count(), 12);
+        let link = m.bond_index_of(2000).expect("el enlace entre anillos");
+        assert!(!p.bond_in_ring[link], "el enlace entre los dos anillos no está en ningún ciclo");
+    }
+
+    #[test]
+    fn what_is_in_a_ring_and_what_hangs_from_it() {
+        // Tolueno: el anillo y un metilo.
+        let mut m = benzene();
+        let mut atoms = m.atoms().to_vec();
+        let mut bonds = m.bonds().to_vec();
+        atoms.push(crate::graph::Atom::new(99, "C"));
+        bonds.push(crate::graph::Bond::new(999, atoms[0].id, 99, 1));
+        m = Molecule::new(atoms, bonds, crate::graph::Policy::Covalent);
+        let p = perceive(&m);
+        assert_eq!(p.rings.len(), 1);
+        let methyl = m.index_of(99).expect("el metilo");
+        assert!(!p.atom_in_ring[methyl]);
+        assert_eq!(p.atom_in_ring.iter().filter(|r| **r).count(), 6);
+        assert_eq!(p.smallest_ring_of_atom(methyl), None);
+        assert_eq!(p.smallest_ring_of_atom(0), Some(6));
+    }
+
+    #[test]
+    fn an_acyclic_molecule_has_no_rings_and_says_so() {
+        let p = perceive(&chain(&["C", "C", "O", "C"]));
+        assert_eq!(p.cyclomatic, 0);
+        assert!(p.rings.is_empty() && p.systems.is_empty());
+        assert!(p.bond_in_ring.iter().all(|r| !r));
+        assert!(!p.ambiguous);
+    }
+
+    #[test]
+    fn the_engine_admits_when_the_ring_set_is_not_unique() {
+        // Cubano: seis caras, cinco en la base. Hay empate, y se dice.
+        assert!(perceive(&cubane()).ambiguous, "en el cubano la base no es única");
+        assert!(!perceive(&naphthalene()).ambiguous, "en el naftaleno no hay duda");
+    }
+}

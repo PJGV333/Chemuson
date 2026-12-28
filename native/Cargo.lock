@@ -637,6 +637,10 @@ name = "chemuson-core"
 version = "0.1.0"
 
 [[package]]
+name = "chemuson-cpe"
+version = "0.1.0"
+
+[[package]]
 name = "chemuson-desktop"
 version = "0.1.0"
 dependencies = [
