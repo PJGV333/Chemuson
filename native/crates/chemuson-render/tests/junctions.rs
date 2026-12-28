@@ -214,7 +214,6 @@ fn the_same_junction_comes_out_of_every_output() {
         chemuson_render::png::image(&scene, area, 8.0, Some(chemuson_render::Color::WHITE)).expect("png");
     let mut other = resvg::tiny_skia::Pixmap::new(direct.width(), direct.height()).expect("mapa");
     resvg::render(&tree, resvg::tiny_skia::Transform::from_scale(8.0, 8.0), &mut other.as_mut());
-    let different = direct.data().iter().zip(other.data()).filter(|(a, b)| a.abs_diff(**b) > 60).count();
     // Las diferencias que deja el suavizado de bordes están en el borde: un
     // punto distinto tiene al lado alguno que coincide. Si el dibujo fuera
     // otro habría manchas enteras distintas.
@@ -227,7 +226,11 @@ fn the_same_junction_comes_out_of_every_output() {
     let mut inside = 0;
     for y in 1..h - 1 {
         for x in 1..w - 1 {
-            if differs(x, y) && differs(x - 1, y) && differs(x + 1, y) && differs(x, y - 1) && differs(x, y + 1)
+            if differs(x, y)
+                && differs(x - 1, y)
+                && differs(x + 1, y)
+                && differs(x, y - 1)
+                && differs(x, y + 1)
             {
                 inside += 1;
             }

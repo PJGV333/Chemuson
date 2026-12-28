@@ -597,15 +597,33 @@ fn add_electrons(graph: &MolGraph, builder: &mut Builder<'_>, visible: bool, col
         taken.push(*best);
         *best
     };
-    if atom.charge != 0 {
+    let radius = font.size * 0.085;
+    // Un radical con carga se escribe de una pieza, el punto delante del
+    // signo: NH₂•⁺. Separados, el punto se queda sobre un hidrógeno y parece
+    // suyo, cuando el electrón es del nitrógeno.
+    let together = atom.charge != 0 && (1..=2).contains(&atom.radical_electrons);
+    if together {
+        let text = charge_text(atom.charge);
+        let bounds = small.ink(&text);
+        let dots = atom.radical_electrons;
+        let width = radius * 2.0 + f64::from(dots - 1) * radius * 3.4;
+        let gap = radius * 1.2;
+        let height = bounds.height().max(bounds.width().min(small.size * 0.5)).max(radius * 2.0);
+        let rect = place((width + gap + bounds.width(), height));
+        for i in 0..dots {
+            let center = (rect.x0 + radius + f64::from(i) * radius * 3.4, rect.center().y);
+            builder.prims.push((kurbo::Circle::new(center, radius).to_path(0.01), color));
+        }
+        let y = rect.center().y - bounds.center().y;
+        builder.put(&text, small, rect.x0 + width + gap - bounds.x0, y, color);
+    } else if atom.charge != 0 {
         let text = charge_text(atom.charge);
         let bounds = small.ink(&text);
         let rect = place((bounds.width(), bounds.height().max(bounds.width().min(small.size * 0.5))));
         let y = rect.center().y - bounds.center().y;
         builder.put(&text, small, rect.x0 - bounds.x0, y, color);
     }
-    let radius = font.size * 0.085;
-    let mut left = atom.radical_electrons.clamp(0, 4);
+    let mut left = if together { 0 } else { atom.radical_electrons.clamp(0, 4) };
     while left > 0 {
         let pair = left.min(2);
         left -= pair;

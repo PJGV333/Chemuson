@@ -90,16 +90,43 @@ impl App {
     }
 }
 
+/// El nombre de cada fila numérica del panel. La unidad va en el nombre, no
+/// en el valor, para que al pulsar la fila se copie sólo el número. Las que
+/// no llevan unidad son adimensionales y están declaradas en `WITHOUT_UNIT`:
+/// un recuento, un cociente o un logaritmo no la tienen; una masa sí.
+pub(crate) mod rows {
+    pub const MOLAR_MASS: &str = "Masa molar (g/mol)";
+    pub const MONOISOTOPIC: &str = "Masa monoisotópica (Da)";
+    pub const LOGP: &str = "logP";
+    pub const TPSA: &str = "TPSA (Å²)";
+    pub const DONORS: &str = "Donadores de H";
+    pub const ACCEPTORS: &str = "Aceptores de H";
+    pub const ROTATABLE: &str = "Enlaces rotables";
+    pub const RINGS: &str = "Anillos";
+    pub const CSP3: &str = "Fracción sp³";
+    pub const LIPINSKI: &str = "Fallos de Lipinski";
+
+    /// El censo de filas y la lista de las adimensionales: es lo que
+    /// comprueba la prueba de unidades.
+    #[cfg(test)]
+    pub const ALL: [&str; 10] =
+        [MOLAR_MASS, MONOISOTOPIC, LOGP, TPSA, DONORS, ACCEPTORS, ROTATABLE, RINGS, CSP3, LIPINSKI];
+    #[cfg(test)]
+    pub const WITHOUT_UNIT: [&str; 7] = [LOGP, DONORS, ACCEPTORS, ROTATABLE, RINGS, CSP3, LIPINSKI];
+}
+
 fn summary_text(value: &Value, composition: &Composition) -> String {
     let mut lines = vec![format!("Fórmula: {}", value["formula"].as_str().unwrap_or_default())];
-    lines.push(format!("Peso molecular: {:.2}", weight_of(value, composition)));
+    lines.push(format!("Masa molar: {:.2} g/mol", weight_of(value, composition)));
     if let Some(mass) = value["exact_mass"].as_f64() {
-        lines.push(format!("Masa exacta: {mass:.4}"));
+        lines.push(format!("Masa monoisotópica: {mass:.4} Da"));
     }
-    lines.push(format!("m/z: {}", peaks_text(value)));
+    let charged = value["charge"].as_i64().unwrap_or(0) != 0;
+    let what = if charged { "Patrón isotópico (m/z)" } else { "Patrón isotópico (Da)" };
+    lines.push(format!("{what}: {}", peaks_text(value)));
     let percentages: Vec<String> =
         composition.percentages().iter().map(|(e, percent)| format!("{e}, {percent:.2}")).collect();
-    lines.push(format!("Análisis elemental: {}", percentages.join("; ")));
+    lines.push(format!("Análisis elemental (% en masa): {}", percentages.join("; ")));
     lines.join("\n")
 }
 
@@ -210,8 +237,16 @@ pub fn show(app: &mut App, ui: &mut Ui) {
     let formula = value["formula"].as_str().unwrap_or_default().to_owned();
     section(ui, &p, "FÓRMULA Y MASA");
     value_row_as(app, ui, "Fórmula", &formula, true);
-    value_row(app, ui, "Peso molecular", &format!("{:.2}", weight_of(&value, &composition)));
-    value_row(app, ui, "Masa exacta", &format!("{:.4}", value["exact_mass"].as_f64().unwrap_or_default()));
+    // La masa molar lleva unidad y la monoisotópica es otra cosa: la del
+    // ion o la molécula con el isótopo más abundante de cada elemento. La
+    // unidad va en el nombre para que al pulsar se copie sólo el número.
+    value_row(app, ui, rows::MOLAR_MASS, &format!("{:.2}", weight_of(&value, &composition)));
+    value_row(
+        app,
+        ui,
+        rows::MONOISOTOPIC,
+        &format!("{:.4}", value["exact_mass"].as_f64().unwrap_or_default()),
+    );
     peaks(ui, app, &value);
     let text = summary_text(&value, &composition);
     ui.add_space(6.0);
@@ -247,14 +282,14 @@ pub fn show(app: &mut App, ui: &mut Ui) {
     let whole = |v: &Value| v.as_f64().map(|v| format!("{v:.0}")).unwrap_or_default();
     let decimal = |v: &Value| v.as_f64().map(|v| format!("{v:.2}")).unwrap_or_default();
     for (name, text) in [
-        ("logP", decimal(&d["logp"])),
-        ("TPSA (Å²)", decimal(&d["tpsa"])),
-        ("Donadores de H", whole(&d["hbd"])),
-        ("Aceptores de H", whole(&d["hba"])),
-        ("Enlaces rotables", whole(&d["rotatable_bonds"])),
-        ("Anillos", whole(&value["rings"])),
-        ("Fracción sp³", decimal(&value["fraction_csp3"])),
-        ("Fallos de Lipinski", whole(&d["lipinski_violations"])),
+        (rows::LOGP, decimal(&d["logp"])),
+        (rows::TPSA, decimal(&d["tpsa"])),
+        (rows::DONORS, whole(&d["hbd"])),
+        (rows::ACCEPTORS, whole(&d["hba"])),
+        (rows::ROTATABLE, whole(&d["rotatable_bonds"])),
+        (rows::RINGS, whole(&value["rings"])),
+        (rows::CSP3, decimal(&value["fraction_csp3"])),
+        (rows::LIPINSKI, whole(&d["lipinski_violations"])),
     ] {
         value_row(app, ui, name, &text);
     }
@@ -270,7 +305,9 @@ fn peaks(ui: &mut Ui, app: &mut App, value: &Value) {
         .take(12)
         .collect();
     let charge = value["charge"].as_i64().unwrap_or(0);
-    section(ui, &p, if charge == 0 { "PATRÓN ISOTÓPICO (M)" } else { "PATRÓN ISOTÓPICO (m/z)" });
+    // Sin carga lo que se lista son masas, en dalton; con carga, m/z, que es
+    // un cociente y no lleva unidad.
+    section(ui, &p, if charge == 0 { "PATRÓN ISOTÓPICO (M, Da)" } else { "PATRÓN ISOTÓPICO (m/z)" });
     for (mz, percent) in peaks {
         let (rect, response) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 18.0), Sense::hover());
         response.widget_info(|| {
@@ -339,7 +376,7 @@ pub fn is_r_group(label: &str) -> bool {
 
 fn elemental_section(app: &mut App, ui: &mut Ui, formula: &str, composition: &Composition) {
     let p = app.palette;
-    section(ui, &p, "ANÁLISIS ELEMENTAL");
+    section(ui, &p, "ANÁLISIS ELEMENTAL (% EN MASA)");
     let percentages = composition.percentages();
     let right = |ui: &mut Ui, width: f32, text: egui::RichText| {
         ui.allocate_ui_with_layout(Vec2::new(width, 22.0), Layout::right_to_left(Align::Center), |ui| {
@@ -474,5 +511,47 @@ mod tests {
         let small: Vec<bool> = sizes.iter().map(|size| *size < 12.0).collect();
         assert_eq!(small, vec![false, true, false, true, false, true], "{sizes:?}");
         assert!(job.sections.iter().all(|part| part.format.valign == egui::Align::BOTTOM));
+    }
+
+    #[test]
+    fn every_number_says_what_it_is_measured_in() {
+        // Una magnitud sin unidad no se puede leer: la masa molar está en
+        // g/mol y la monoisotópica en dalton, que no es lo mismo. Lo que no
+        // lleva unidad tiene que estar declarado adimensional a propósito.
+        use super::rows;
+        for name in rows::ALL {
+            let declared = rows::WITHOUT_UNIT.contains(&name);
+            let has_unit = name.contains('(') && name.ends_with(')');
+            assert!(declared != has_unit, "{name}: o lleva unidad o se declara adimensional");
+        }
+        for name in rows::WITHOUT_UNIT {
+            assert!(rows::ALL.contains(&name), "{name} no es ninguna fila del panel");
+        }
+        let mut seen = rows::ALL.to_vec();
+        seen.sort_unstable();
+        seen.dedup();
+        assert_eq!(seen.len(), rows::ALL.len(), "hay dos filas con el mismo nombre");
+    }
+
+    #[test]
+    fn the_two_masses_are_not_the_same_thing() {
+        // Lo que se copia lleva la unidad escrita, y el patrón isotópico dice
+        // si son masas o cocientes m/z.
+        let neutral = serde_json::json!({
+            "formula": "C6H12O6", "exact_mass": 180.0633881, "charge": 0,
+            "descriptors": {"molecular_weight": 180.156},
+            "peaks": [{"mz": 180.0634, "percent": 100.0}],
+        });
+        let text = super::summary_text(&neutral, &super::Composition::default());
+        assert!(text.contains("Masa molar: 180.16 g/mol"), "{text}");
+        assert!(text.contains("Masa monoisotópica: 180.0634 Da"), "{text}");
+        assert!(text.contains("Patrón isotópico (Da)"), "{text}");
+        let ion = serde_json::json!({
+            "formula": "C6H13O6", "exact_mass": 181.0707, "charge": 1,
+            "descriptors": {"molecular_weight": 181.164},
+            "peaks": [{"mz": 181.0707, "percent": 100.0}],
+        });
+        let text = super::summary_text(&ion, &super::Composition::default());
+        assert!(text.contains("Patrón isotópico (m/z)"), "{text}");
     }
 }
