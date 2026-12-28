@@ -67,3 +67,65 @@ fn a_biuret_gets_no_name_instead_of_a_wrong_one() {
     let service = service();
     assert_eq!(named(&service, "NC(=O)NC(N)=O"), None);
 }
+
+/// Nombres que la versión en Python daba mal y ahora están bien.
+const CORRECTED: [(&str, &str, &str); 8] = [
+    // (estructura, nombre corregido, lo que daba Python)
+    ("CC(=O)N", "ethanamide", "1-aminoethanamide"),
+    ("C[N+](=O)[O-]", "nitromethane", "1-nitromethane"),
+    ("COC", "methoxymethane", "1-methoxymethane"),
+    ("CO", "methanol", "methan-1-ol"),
+    ("CN", "methanamine", "methan-1-amine"),
+    ("ClCCl", "dichloromethane", "1,1-dichloromethane"),
+    // Un sustituyente unido por doble enlace no es un alquilo: esto nombraba
+    // otra molécula, y sin avisar.
+    ("C(=O)C(=C)CCCCC", "2-methylideneheptanal", "2-methylheptanal"),
+    ("C=C1CCCCC1", "methylidenecyclohexane", "methylcyclohexane"),
+];
+
+#[test]
+fn the_corrected_mode_says_what_the_molecule_is() {
+    let service = service();
+    for (smiles, name, _) in CORRECTED {
+        assert_eq!(named(&service, smiles).as_deref(), Some(name), "{smiles}");
+    }
+}
+
+#[test]
+fn the_old_mode_still_answers_like_python() {
+    let service = service();
+    for (smiles, _, python) in CORRECTED {
+        assert_eq!(as_python(&service, smiles).as_deref(), Some(python), "{smiles}");
+    }
+    // Y las ureas: Python no tenía la familia, así que o callaba o daba un
+    // nombre que no describe la molécula. Ahí se queda.
+    for (smiles, python) in [
+        ("NC(N)=O", None),
+        ("CNC(=O)N", Some("1-acylamidomethane")),
+        ("O=C(Nc1ccccc1)Nc1ccccc1", None),
+        ("S=C(Nc1ccccc1)Nc1ccccc1", None),
+    ] {
+        assert_eq!(as_python(&service, smiles).as_deref(), python, "{smiles}");
+    }
+}
+
+#[test]
+fn what_was_already_right_stays_right() {
+    // Control: la corrección de los localizadores no se come los que hacen
+    // falta.
+    let service = service();
+    for (smiles, name) in [
+        ("CCCl", "1-chloroethane"),
+        ("CC(F)(F)F", "1,1,1-trifluoroethane"),
+        ("CCO", "ethan-1-ol"),
+        ("OCC(O)CO", "propane-1,2,3-triol"),
+        ("CC(=O)OC", "methyl ethanoate"),
+        ("CC(=O)N(C)C", "N,N-dimethylethanamide"),
+        ("NCCN", "ethane-1,2-diamine"),
+        ("c1ccc(cc1)C(=O)O", "benzoic acid"),
+        ("Nc1nc(N)nc(N)n1", "1,3,5-triazine-2,4,6-triamine"),
+        ("CC=C(C)C", "2-methylbut-2-ene"),
+    ] {
+        assert_eq!(named(&service, smiles).as_deref(), Some(name), "{smiles}");
+    }
+}

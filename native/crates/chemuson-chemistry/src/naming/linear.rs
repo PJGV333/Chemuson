@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, HashMap, VecDeque};
 
 use chemuson_document::AtomId;
 
-use super::render::{multiplier, render, Key, Sub};
+use super::render::{multiplier, render, Key, Show, Sub};
 use super::substituents::{self as subs, joined, linear_alkyl};
 use super::view::{Named, Rings, Set, Unsupported, View};
 use super::Engine;
@@ -125,7 +125,17 @@ pub fn functional_group(view: &View, chain: &[AtomId]) -> Option<Functional> {
         if let ([nitrogen], 1, 1) = (nitriles.as_slice(), outside.len(), in_chain) {
             add("nitrile", atom, vec![*nitrogen], "cyano", "nitrile");
         }
-        for &next in outside.iter().filter(|n| Some(**n) != acid && view.order(atom, **n) == 1) {
+        // El nitrógeno de una amida ya está contado en el sufijo: volver a
+        // citarlo como «amino» daba «1-aminoethanamide» en vez de
+        // «ethanamide». En modo antiguo se conserva, porque ese modo
+        // reproduce lo que daba la versión en Python.
+        let amide_nitrogen = (!view.legacy && carbonyl.len() == 1 && in_chain == 1)
+            .then(|| nitrogens.first().copied())
+            .flatten();
+        for &next in outside
+            .iter()
+            .filter(|n| Some(**n) != acid && Some(**n) != amide_nitrogen && view.order(atom, **n) == 1)
+        {
             let (kind, prefix, suffix) = match view.element(next) {
                 "O" if !view.has_radical(next) => ("alcohol", "hydroxy", "ol"),
                 "N" => ("amine", "amino", "amine"),
@@ -218,6 +228,7 @@ fn on_chain(view: &View, chain: &[AtomId], ignored: &Set, rings: Option<&Rings>)
                 "S" => subs::sulfur(view, next, &set)?,
                 _ => subs::halogen(element).ok_or(Unsupported)?.to_owned(),
             };
+            let name = subs::attached(view, atom, next, name)?;
             found.push(Sub::new(name, index + 1));
         }
     }
@@ -266,6 +277,7 @@ pub fn parent_name(
     length: usize,
     double: &[(i32, usize)],
     suffix: Option<(&str, &[usize])>,
+    bare: bool,
 ) -> Named<String> {
     let parent = subs::alkane(length).ok_or(Unsupported)?;
     let ending = suffix.map(|(name, _)| name);
@@ -296,6 +308,10 @@ pub fn parent_name(
                 return Err(Unsupported);
             }
             format!("{base}{count}{name}")
+        }
+        // Un metano no tiene más posición que la uno: «methan-1-ol» sobra.
+        Some((_, [1])) if bare && length == 1 => {
+            format!("{base}{count}{ending}", ending = ending.unwrap_or(""))
         }
         Some((name, at)) => {
             let at: Vec<String> = at.iter().map(usize::to_string).collect();
@@ -400,13 +416,20 @@ impl Engine<'_> {
             (f.suffix, at)
         });
         let double = unsaturations(view, &chain)?;
-        let parent =
-            parent_name(chain.len(), &double, suffix.as_ref().map(|(name, at)| (*name, at.as_slice())))?;
+        let parent = parent_name(
+            chain.len(),
+            &double,
+            suffix.as_ref().map(|(name, at)| (*name, at.as_slice())),
+            !view.legacy,
+        )?;
         let rest = func.as_ref().filter(|_| !view.legacy).and_then(|f| unnamed_rest(view, f, &chain));
         let counted = chain.len()
             + suffix.map_or(0, |(name, at)| at.len() * suffix_size(name))
             + rest.as_ref().map_or(0, |(_, size)| *size);
-        let mut name = render(view, &found, (&parent, counted), true, &self.descriptors(&chain))?;
+        // En un metano no hay más posición que la uno: «1-nitromethane» no
+        // es un nombre, es un localizador de adorno.
+        let locants = if chain.len() == 1 && !view.legacy { Show::Never } else { Show::Always };
+        let mut name = render(view, &found, (&parent, counted), locants, &self.descriptors(&chain))?;
         if let Some((rest, _)) = rest {
             let dash = rest.starts_with('N') && name.starts_with(|c: char| c.is_ascii_digit() || c == '(');
             name = format!("{rest}{}{name}", if dash { "-" } else { "" });

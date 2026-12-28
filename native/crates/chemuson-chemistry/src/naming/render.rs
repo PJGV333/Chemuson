@@ -66,6 +66,12 @@ fn size(name: &str) -> Option<usize> {
     if let Some(length) = alkyl(name) {
         return Some(length);
     }
+    // Los unidos por doble o triple enlace cuentan como su alquilo.
+    for (ending, instead) in [("ylidene", "yl"), ("ylidyne", "yl")] {
+        if let Some(stem) = name.strip_suffix(ending) {
+            return alkyl(&format!("{stem}{instead}")).or_else(|| size(&format!("{stem}{instead}")));
+        }
+    }
     Some(match name {
         "fluoro" | "chloro" | "bromo" | "iodo" | "hydroxy" | "amino" | "mercapto" | "oxo" | "oxyl" => 1,
         "deuterio" | "tritio" => 0,
@@ -98,15 +104,38 @@ fn size(name: &str) -> Option<usize> {
     })
 }
 
+/// Cuándo se escriben los localizadores de los sustituyentes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Show {
+    /// Siempre: `1-chloroethane`.
+    Always,
+    /// Sólo si hacen falta: `chlorobenzene`, pero `1,2-dichlorobenzene`.
+    WhenNeeded,
+    /// Nunca, porque la estructura principal tiene una sola posición:
+    /// `nitromethane`, `dichloromethane`.
+    Never,
+}
+
+impl From<bool> for Show {
+    fn from(always: bool) -> Self {
+        if always {
+            Self::Always
+        } else {
+            Self::WhenNeeded
+        }
+    }
+}
+
 /// Compone el nombre. Si no describe todos los átomos, lo anota como vago;
 /// `parent_size` son los que cuentan la estructura principal y su sufijo.
 pub fn render(
     view: &View,
     subs: &[Sub],
     (parent, parent_size): (&str, usize),
-    always_locant: bool,
+    locants_when: impl Into<Show>,
     stereo: &[String],
 ) -> Named<String> {
+    let locants_when = locants_when.into();
     let total: Option<usize> = subs.iter().map(|sub| size(&sub.name)).sum();
     if total.map(|n| n + parent_size) != Some(view.atoms().filter(|atom| !view.is(*atom, "H")).count()) {
         view.vaguely(());
@@ -128,7 +157,9 @@ pub fn render(
     for (name, mut locants) in groups {
         locants.sort_unstable();
         blocks.push(match locants.as_slice() {
-            [1] if alone && !always_locant => name.to_owned(),
+            [_] if locants_when == Show::Never => name.to_owned(),
+            many if locants_when == Show::Never => format!("{}{name}", multiplier(many.len())?),
+            [1] if alone && locants_when == Show::WhenNeeded => name.to_owned(),
             [one] => format!("{one}-{name}"),
             many => {
                 let places: Vec<String> = many.iter().map(usize::to_string).collect();
@@ -136,7 +167,9 @@ pub fn render(
             }
         });
     }
-    Ok(format!("{prefix}{}{parent}", blocks.join("-")))
+    // Sin localizadores no hay nada que separar: «bromochloromethane».
+    let glue = if locants_when == Show::Never { "" } else { "-" };
+    Ok(format!("{prefix}{}{parent}", blocks.join(glue)))
 }
 
 fn stereo_key(token: &str) -> (usize, usize, usize, String) {

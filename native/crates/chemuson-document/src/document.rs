@@ -567,7 +567,7 @@ impl Document {
         let drawn = stale.iter().any(|id| {
             self.graph.bond(*id).is_some_and(|bond| bond.display_order.is_some() || bond.order >= 2)
         });
-        let kekule = (!drawn).then(|| crate::kekule::orders(&self.graph, None)).unwrap_or_default();
+        let kekule = if drawn { Default::default() } else { crate::kekule::orders(&self.graph, None) };
         for id in stale {
             let order = kekule.get(&id).copied();
             self.edit_bond(id, |bond| {

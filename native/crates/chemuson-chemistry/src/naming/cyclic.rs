@@ -56,7 +56,8 @@ impl<'a> On<'a> {
                 } else if self.accept == Accept::Hetero && !view.is(atom, "C") {
                     return Err(Unsupported);
                 } else {
-                    self.name(view, atom, next, &ring)?
+                    let name = self.name(view, atom, next, &ring)?;
+                    subs::attached(view, atom, next, name)?
                 };
                 found.push(Sub::new(name, index + 1));
             }
@@ -518,7 +519,7 @@ impl Engine<'_> {
             };
         }
         if let Some(found) = spiro_or_bicyclo(view, some) {
-            let parent = parent_name(found.atoms.len(), &[], None)?;
+            let parent = parent_name(found.atoms.len(), &[], None, false)?;
             if found.atoms.iter().any(|a| view.heavy(*a).iter().any(|n| !found.atoms.contains(n))) {
                 view.vaguely(()); // El nombre no menciona los sustituyentes.
             }

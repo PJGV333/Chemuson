@@ -98,6 +98,22 @@ fn collect_branch(view: &View, start: AtomId, parent_set: &Set) -> Named<Branch>
     Ok(branch)
 }
 
+/// Corrige el nombre de un sustituyente según cómo esté unido: un =CH2 es
+/// `methylidene`, no `methyl`, y un ≡CH es `methylidyne`. Nombrarlo como
+/// alquilo describía otra molécula, y sin avisar. En modo antiguo se conserva
+/// el nombre que daba la versión en Python.
+pub fn attached(view: &View, atom: AtomId, next: AtomId, name: String) -> Named<String> {
+    let order = view.order(atom, next);
+    if view.legacy || !view.is(next, "C") || order < 2 {
+        return Ok(name);
+    }
+    match (name.strip_suffix("yl"), order) {
+        (Some(stem), 2) => Ok(format!("{stem}ylidene")),
+        (Some(stem), 3) => Ok(format!("{stem}ylidyne")),
+        _ => Err(Unsupported),
+    }
+}
+
 pub fn alkyl_name(view: &View, start: AtomId, parent_set: &Set) -> Named<String> {
     let branch = collect_branch(view, start, parent_set)?;
     if let Some(name) = branched(start, &branch) {
