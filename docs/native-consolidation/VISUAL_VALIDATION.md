@@ -67,3 +67,56 @@ propiedades y no píxeles:
 La última es la que respalda que la geometría se comparte: el lienzo, las
 miniaturas, la impresión, el SVG, el PDF, el PNG, el EMF y el portapapeles
 reciben la misma escena, no una copia dibujada aparte.
+
+## C4 — tipografía química
+
+### Cómo se mira
+
+Dos herramientas, las dos componen una lámina de un vistazo:
+
+```
+cargo run --release -p chemuson-render  --example tipografia -- <salida.png> [escala]
+cargo run --release -p chemuson-desktop --example rotulos    -- <salida.png> [escala]
+```
+
+La primera dibuja 48 rótulos de átomo —símbolos, hidrógenos, subíndices,
+isótopos, cargas, radicales, grupos abreviados, etiquetas propias— cada uno
+con su enlace y en las cuatro direcciones. La segunda dibuja 16 moléculas
+donde la tipografía se complica: urea, tiourea, difenilurea, piridina,
+pirrol, imidazol, éster, acetato, amonio cuaternario, nitrobenceno, DMSO, un
+poliol con seis OH, un carbocatión terciario, un silano, el ácido tríflico y
+la etanolamina.
+
+Evidencia: `04-tipografia/04-rotulos-atomo.png`,
+`04-tipografia/04-rotulos-molecula.png`.
+
+### Qué estaba bien
+
+Conviene decirlo, porque es la mayor parte: los símbolos llevan su color de
+elemento, los subíndices van más pequeños y abajo, los isótopos como
+superíndice delante (¹³CH₃, ¹⁵NH₂, ²H, ³H), las cargas como superíndice
+detrás con el número antes del signo (SO₄²⁻, PO₄³⁻), los hidrógenos se ponen
+delante o detrás según de qué lado esté el enlace (HO— y —OH), el nitrógeno
+con hidrógenos los coloca en el hueco libre —arriba, abajo o al lado— y el
+cloro suelto no inventa un hidrógeno. Los grupos abreviados (OTBS, OTf, Boc,
+R, R₁, Ar) se componen con el oxígeno en rojo y el resto en negro.
+
+### Qué estaba mal
+
+| Defecto | Corrección |
+|---|---|
+| El punto de un radical con carga se colocaba aparte y acababa sobre un hidrógeno, pareciendo suyo | Se escribe de una pieza, el punto delante del signo: NH₂•⁺ |
+| La carga de un carbono oculto —un carbocatión terciario— se dibujaba con tamaño de exponente y pegada al vértice | Se escribe casi del tamaño del elemento y se aparta al hueco entre los enlaces |
+
+### Qué se comprueba solo
+
+`chemuson-render/tests/tipografia.rs` y
+`chemuson-desktop/tests/chemistry.rs`:
+
+| Prueba | Qué garantiza |
+|---|---|
+| `a_charge_on_a_hidden_carbon_is_readable_and_out_of_the_way` | El signo mide más de medio cuerpo de letra y no se acerca a ningún enlace menos de eso |
+| `a_radical_cation_is_written_as_one_piece` | El punto y el signo van juntos y a la misma altura |
+| `crowded_labels_do_not_sit_on_top_of_each_other` | Los seis OH de un poliol no se solapan ni un 5 % |
+
+Las dos primeras se comprobaron reponiendo el código anterior: con él fallan.

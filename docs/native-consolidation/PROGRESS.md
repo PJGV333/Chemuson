@@ -5,9 +5,9 @@ commits y seguir por donde dice «siguiente paso».
 
 - **Rama**: `migration/rust-core`. Nada publicado.
 - **HEAD al empezar la campaña**: `f89611ee`.
-- **Último commit de la campaña**: `1e7bf310`.
-- **Fase en curso**: C4 (tipografía química).
-- **Pruebas nativas**: 161, todas en verde.
+- **Último commit de la campaña**: `66c4c5ea`.
+- **Fase en curso**: C5 (proyecciones especializadas).
+- **Pruebas nativas**: 168, todas en verde.
 
 ## Estado por fases
 
@@ -16,8 +16,8 @@ commits y seguir por donde dice «siguiente paso».
 | C1 Aromaticidad, valencia e hidrógenos | **Hecha** | `SCIENTIFIC_VALIDATION.md` |
 | C2 Edición, Clean 2D y asíncronos | **Hecha** | `DECISIONS.md` D5 y D6 |
 | C3 Motor geométrico de uniones | **Hecha** | `VISUAL_VALIDATION.md` |
-| C4 Tipografía, cargas y etiquetas | En curso | — |
-| C5 Proyecciones especializadas | Pendiente | — |
+| C4 Tipografía, cargas y etiquetas | **Hecha** | `VISUAL_VALIDATION.md` |
+| C5 Proyecciones especializadas | En curso | — |
 | C6 Plantillas | Pendiente | — |
 | C7 Interfaz y navegación | Pendiente | — |
 | C8 Portapapeles y ofimática | Pendiente | — |
@@ -111,10 +111,23 @@ Queda para C13, como pide el encargo: la matriz completa de combinaciones y
 la calidad editorial de moléculas enteras. Aquí se ha construido el motor, no
 el repaso editorial.
 
+## C4 — hecha
+
+La tipografía estaba en buen estado y se dice en `VISUAL_VALIDATION.md` qué
+parte lo estaba. Dos defectos corregidos —el punto de un radical con carga y
+la carga de un carbono oculto— con tres pruebas nuevas, dos de ellas
+comprobadas contra el código anterior.
+
+En el panel de análisis, la observación O7 del propietario queda resuelta:
+masa molar en g/mol, masa monoisotópica en dalton, análisis elemental en % en
+masa, y patrón isotópico en dalton o en m/z según la estructura tenga carga.
+La unidad va en el nombre de la fila, así que al pulsarla se sigue copiando
+sólo el número. Commits `992e68d1` y `66c4c5ea`.
+
 ## Siguiente paso
 
-C4: tipografía química. Repasar símbolos, hidrógenos implícitos, subíndices y
-superíndices, isótopos, cargas, radicales, pares de electrones, etiquetas
-propias, grupos abreviados y fórmulas, con métricas reales de la fuente y a
-distintos tamaños. Después, el panel de análisis: subíndices, unidades, y la
-distinción entre masa molar, masa monoisotópica y m/z.
+C5: proyecciones especializadas. Distinguir con rigor perspectiva gráfica,
+configuración estereoquímica, conformación, orientación de sustituyentes,
+orden de enlace y engrosamiento editorial. En particular: una línea gruesa
+que dibuja el borde anterior de una proyección de Haworth no puede convertirse
+en una declaración estereoquímica tetraédrica.
