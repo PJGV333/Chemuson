@@ -166,15 +166,137 @@ pub fn atomic(symbol: &str, charge: i32, compact: bool) -> Option<Value> {
 }
 
 /// Elementos con los que se construyen moléculas diatómicas.
+pub const FIRST_ROW: [&str; 2] = ["H", "He"];
 pub const SECOND_ROW: [&str; 8] = ["Li", "Be", "B", "C", "N", "O", "F", "Ne"];
+
+/// Qué orden se usa para los orbitales 2p de una diatómica del segundo
+/// periodo. El σ2p sube por encima de los π2p cuando la mezcla s–p es
+/// fuerte, que es lo que pasa hasta el nitrógeno; del oxígeno en adelante,
+/// no. La regla se aplica sola, pero **no se impone**: quien dibuja puede
+/// decir el orden que quiera, porque el orden de una diatómica concreta es
+/// un resultado experimental y espectroscópico, no un dogma.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Ordering {
+    /// Como dice la regla para esos dos átomos.
+    #[default]
+    Usual,
+    /// σ2p por encima de los π2p: mezcla s–p fuerte, como en B₂, C₂ y N₂.
+    SigmaAbove,
+    /// σ2p por debajo: como en O₂, F₂ y Ne₂.
+    SigmaBelow,
+}
+
+impl Ordering {
+    pub fn name(self) -> &'static str {
+        match self {
+            Ordering::Usual => "El de la regla",
+            Ordering::SigmaAbove => "σ2p encima",
+            Ordering::SigmaBelow => "σ2p debajo",
+        }
+    }
+
+    fn key(self) -> &'static str {
+        match self {
+            Ordering::Usual => "usual",
+            Ordering::SigmaAbove => "light_2p",
+            Ordering::SigmaBelow => "heavy_2p",
+        }
+    }
+
+    pub fn of(key: &str) -> Ordering {
+        match key {
+            "light_2p" => Ordering::SigmaAbove,
+            "heavy_2p" => Ordering::SigmaBelow,
+            _ => Ordering::Usual,
+        }
+    }
+}
+
+/// Orbitales moleculares de una diatómica de la primera fila —H₂, He₂, HHe—,
+/// que sólo tiene los dos orbitales del 1s.
+fn molecular_first_row(left: &str, right: &str, charge: i32) -> Option<Value> {
+    let valence = |symbol| FIRST_ROW.iter().position(|other| *other == symbol).map(|i| i as i32 + 1);
+    let (a, b) = (valence(left)?, valence(right)?);
+    let total = usize::try_from(a + b - charge).ok()?.min(4);
+    let mut levels = Vec::new();
+    let mut links = Vec::new();
+    for (lane, count, own, other) in [("left_atom", a, a, b), ("right_atom", b, b, a)] {
+        let shift = -0.12 * f64::from(own - other);
+        let metadata = json!({"orbital_family": "1s", "orbital_origin": "atomic"});
+        levels.push(level(
+            Level {
+                id: format!("{lane}_1s"),
+                lane,
+                energy: 3.5 + shift,
+                label: "1s",
+                fill: hund(count as usize, 1),
+                metadata,
+            },
+            false,
+        ));
+        for target in ["sigma_1s", "sigma_star_1s"] {
+            links.push(json!({"source_level_id": format!("{lane}_1s"),
+                              "target_level_id": target, "style": "dashed"}));
+        }
+    }
+    let mut rest = total;
+    for (id, label, energy, bonding) in
+        [("sigma_1s", "σ1s", 2.2_f64, true), ("sigma_star_1s", "σ*1s", 4.8, false)]
+    {
+        let fill = hund(rest, 1);
+        rest -= fill.iter().sum::<usize>();
+        levels.push(level(
+            Level {
+                id: id.to_owned(),
+                lane: "molecule",
+                energy,
+                label,
+                fill,
+                metadata: json!({"orbital_origin": "molecular", "bonding": bonding}),
+            },
+            false,
+        ));
+    }
+    let name = if left == right { format!("{left}₂") } else { format!("{left}{right}") };
+    let name = charged(&name, charge);
+    let lanes = json!([
+        {"id": "left_atom", "title": left, "x": -190.0},
+        {"id": "molecule", "title": name, "x": 0.0},
+        {"id": "right_atom", "title": right, "x": 190.0},
+    ]);
+    let builder = json!({"name": "build_diatomic_mo_diagram", "params": {
+        "left_label": left, "right_label": right, "total_electrons": total, "ordering": "first_row",
+        "include_core_1s": true, "title": null}});
+    let metadata = json!({"total_electrons": total, "ordering": "first_row", "builder": builder,
+                          "left": left, "right": right, "charge": charge});
+    Some(diagram(
+        "molecular_orbital",
+        format!("Orbitales moleculares de {name}"),
+        lanes,
+        levels,
+        json!(links),
+        metadata,
+    ))
+}
 
 /// Orbitales moleculares de valencia de una molécula diatómica.
 pub fn molecular(left: &str, right: &str, charge: i32) -> Option<Value> {
+    molecular_as(left, right, charge, Ordering::Usual)
+}
+
+pub fn molecular_as(left: &str, right: &str, charge: i32, chosen: Ordering) -> Option<Value> {
+    if FIRST_ROW.contains(&left) && FIRST_ROW.contains(&right) {
+        return molecular_first_row(left, right, charge);
+    }
     let valence = |symbol| SECOND_ROW.iter().position(|other| *other == symbol).map(|i| i as i32 + 1);
     let (a, b) = (valence(left)?, valence(right)?);
     let total = usize::try_from(a + b - charge).ok()?.min(16);
     // Hasta el nitrógeno, la mezcla s-p deja el σ2p por encima de los π2p.
-    let mixed = a + b <= 11;
+    let mixed = match chosen {
+        Ordering::Usual => a + b <= 11,
+        Ordering::SigmaAbove => true,
+        Ordering::SigmaBelow => false,
+    };
     let (sigma, pi): (f64, f64) = if mixed { (4.8, 4.2) } else { (4.2, 4.8) };
     let mut orbitals = [
         ("sigma_2s", "σ2s", 2.2_f64, 1, true),
@@ -232,10 +354,12 @@ pub fn molecular(left: &str, right: &str, charge: i32) -> Option<Value> {
         {"id": "right_atom", "title": right, "x": 190.0},
     ]);
     let ordering = if mixed { "light_2p" } else { "heavy_2p" };
+    let chosen_key = chosen.key();
     let builder = json!({"name": "build_diatomic_mo_diagram", "params": {
         "left_label": left, "right_label": right, "total_electrons": total, "ordering": ordering,
         "include_core_1s": false, "title": null}});
-    let metadata = json!({"total_electrons": total, "ordering": ordering, "builder": builder});
+    let metadata = json!({"total_electrons": total, "ordering": ordering, "chosen_ordering": chosen_key,
+                          "left": left, "right": right, "charge": charge, "builder": builder});
     Some(diagram(
         "molecular_orbital",
         format!("Orbitales moleculares de {name}"),
@@ -344,6 +468,96 @@ fn decimal(value: f64) -> String {
     value.to_string().replace('.', ",").replace('-', "−")
 }
 
+// Mientras se recompone un diagrama para compararlo, no se vuelve a
+// comparar: si no, construir llamaría a comparar y comparar a construir.
+thread_local! {
+    static COMPARING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// El diagrama que saldría de volver a construirlo con sus propios datos:
+/// sirve para comparar lo que hay con el estado fundamental.
+fn as_built(value: &Value) -> Option<Value> {
+    if COMPARING.with(std::cell::Cell::get) {
+        return None;
+    }
+    COMPARING.with(|flag| flag.set(true));
+    let built = rebuilt(value);
+    COMPARING.with(|flag| flag.set(false));
+    built
+}
+
+fn rebuilt(value: &Value) -> Option<Value> {
+    let data = &value["semantic_diagram"];
+    let metadata = &data["metadata"];
+    match data["kind"].as_str()? {
+        "atomic" => atomic(
+            metadata["symbol"].as_str()?,
+            metadata["charge"].as_i64().unwrap_or(0) as i32,
+            data["levels"][0]["representation"] == "bar",
+        ),
+        "molecular_orbital" => molecular_as(
+            metadata["left"].as_str()?,
+            metadata["right"].as_str()?,
+            metadata["charge"].as_i64().unwrap_or(0) as i32,
+            Ordering::of(metadata["chosen_ordering"].as_str().unwrap_or("usual")),
+        ),
+        "ligand_field" => Some(ligand_field(
+            metadata["d_electrons"].as_u64().unwrap_or(0) as usize,
+            match metadata["geometry"].as_str().unwrap_or("octahedral") {
+                "tetrahedral" => Geometry::Tetrahedral,
+                "square_planar" => Geometry::SquarePlanar,
+                _ => Geometry::Octahedral,
+            },
+            metadata["spin_mode"] == "low",
+        )),
+        _ => None,
+    }
+}
+
+/// ¿Las ocupaciones son las del estado fundamental?
+///
+/// Mover un electrón a mano es legítimo —un estado excitado se dibuja igual
+/// que cualquier otro—, pero entonces el diagrama deja de ser el
+/// fundamental y hay que decirlo: si no, un dibujo así se lee como si lo
+/// fuera. Se compara con el diagrama que saldría de construirlo de nuevo con
+/// los mismos datos, de modo que las excepciones conocidas —el cromo, el
+/// cobre— no se señalan por serlo, y el espín alto o bajo tampoco.
+pub fn is_ground_state(value: &Value) -> Option<bool> {
+    let built = as_built(value)?;
+    let of = |value: &Value| -> Vec<(String, Vec<usize>)> {
+        value["semantic_diagram"]["levels"]
+            .as_array()
+            .map(Vec::as_slice)
+            .unwrap_or_default()
+            .iter()
+            .map(|level| (level["id"].as_str().unwrap_or_default().to_owned(), fill_of(level)))
+            .collect()
+    };
+    let (here, ground) = (of(value), of(&built));
+    // Un nivel que ya no existe o que cambió de tamaño no se compara: eso es
+    // otro diagrama, no un estado excitado.
+    if here.len() != ground.len() {
+        return None;
+    }
+    Some(here == ground)
+}
+
+/// Devuelve el diagrama a su estado fundamental, conservando lo que no son
+/// electrones: el título, el resumen escondido o los colores.
+pub fn reset_to_ground(value: &mut Value) {
+    let Some(built) = as_built(value) else { return };
+    let ground = built["semantic_diagram"]["levels"].clone();
+    let levels = value["semantic_diagram"]["levels"].as_array_mut();
+    let (Some(levels), Some(ground)) = (levels, ground.as_array()) else { return };
+    if levels.len() != ground.len() {
+        return;
+    }
+    for (level, ground) in levels.iter_mut().zip(ground) {
+        level["occupancies"] = ground["occupancies"].clone();
+    }
+    refresh(value);
+}
+
 /// Resumen y magnitudes que se deducen de las ocupaciones.
 pub fn refresh(value: &mut Value) {
     let data = &mut value["semantic_diagram"];
@@ -419,6 +633,17 @@ pub fn refresh(value: &mut Value) {
     metadata["unpaired_electrons"] = json!(unpaired);
     metadata["magnetic_behavior"] = json!(magnetic.0);
     metadata["summary_lines"] = json!(lines);
+    // El aviso del estado excitado se decide con el diagrama ya recompuesto,
+    // porque hace falta el resumen de arriba para compararlo.
+    let ground = if COMPARING.with(std::cell::Cell::get) { None } else { is_ground_state(value) };
+    let data = &mut value["semantic_diagram"];
+    let metadata = &mut data["metadata"];
+    metadata["ground_state"] = json!(ground);
+    if ground == Some(false) {
+        let mut lines = metadata["summary_lines"].as_array().cloned().unwrap_or_default();
+        lines.push(json!("Estado excitado: no es el fundamental"));
+        metadata["summary_lines"] = json!(lines);
+    }
     if metadata["show_summary"].is_null() {
         metadata["show_summary"] = json!(true);
     }

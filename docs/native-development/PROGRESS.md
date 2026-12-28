@@ -23,8 +23,8 @@ Punto de recuperación para continuar sin reconstruir la conversación.
 | D9 auditoría funcional selectiva | **hecha** |
 | D10 validación científica y rendimiento | **primera vuelta hecha**; la segunda, tras D13 |
 | D11 orbitales | **hecha** |
-| D12 diagramas de energía | en curso |
-| D13 asistente, CLI y MCP | pendiente |
+| D12 diagramas de energía | **hecha** |
+| D13 asistente, CLI y MCP | en curso |
 | R1–R9 revisión independiente | pendiente, antes de la validación final |
 
 Las nueve observaciones de la revisión independiente del 28-12-2026 están en
@@ -493,3 +493,49 @@ compuestos sp² y sp³ se estrechan por los lados para que se distingan los
 tres o cuatro lóbulos; es un apaño de dibujo y está anotado.
 
 **Siguiente paso.** D12: los diagramas de energía.
+
+## D12 — los diagramas de energía
+
+**Objetivo.** Que la representación electrónica diga química y se pueda
+editar, no que sea una imagen.
+
+**Estado inicial.** Ya había diagramas semánticos —configuración
+electrónica con cajas y flechas, orbitales moleculares de diatómicas del
+segundo periodo y desdoblamiento del campo ligando— con su resumen
+calculado: configuración, orden de enlace, electrones desapareados,
+diamagnético o paramagnético y EECC. Faltaban tres cosas.
+
+**Lo que se ha hecho.**
+
+1. **La primera fila.** H₂, He₂ y sus iones no se podían dibujar: sólo
+   había orbitales de valencia del segundo periodo. Ahora hay σ1s y σ*1s, y
+   el He₂ sale con orden de enlace cero, que es la razón por la que no
+   existe, mientras que el He₂⁺ sale con medio.
+2. **El orden de los 2p no se impone.** La regla —el σ2p por encima de los
+   π hasta el nitrógeno, por debajo del oxígeno en adelante— sigue siendo lo
+   que se ofrece, pero quien dibuja puede pedir el otro orden. El orden de
+   una diatómica concreta es un resultado espectroscópico, no un dogma, y
+   cambiarlo no cambia el recuento: el O₂ sigue con orden dos y dos
+   electrones desapareados.
+3. **El estado excitado se avisa.** Mover un electrón a mano es legítimo
+   —el carbono 1s²2s¹2p³ es lo que explica la hibridación—, pero entonces el
+   diagrama deja de ser el fundamental y lo dice en su resumen y en el panel,
+   con un botón para volver. El aviso se decide comparando con el diagrama
+   recompuesto, así que ni las excepciones conocidas —cromo, cobre— ni el
+   espín bajo se señalan como si fueran un error.
+
+**Pruebas.** `chemuson-desktop/tests/diagramas.rs`, seis: H₂ y He₂; N₂ y O₂
+como los libros; que el orden se puede cambiar; que el cromo es 3d⁵4s¹ y el
+Fe²⁺ pierde los 4s antes que los 3d; el carbono excitado con su aviso y su
+vuelta atrás; y espín alto y bajo con sus EECC —−0,4 y −2,4 Δₒ en el
+octaédrico d⁶, −0,6 Δₜ en el tetraédrico—.
+
+**Evidencias.** `10-diagramas/`, doce láminas en PNG y SVG, inspeccionadas
+el H₂, el O₂ y el carbono excitado.
+
+**Limitaciones.** Una diatómica con un átomo de cada fila —HF, CO— no se
+construye: ese diagrama no es el mismo, lleva niveles no enlazantes y
+energías desiguales. El plano cuadrado no da EECC, porque depende de más de
+un parámetro y poner un número sería inventarlo.
+
+**Siguiente paso.** D13: el asistente, la CLI y la preparación de MCP.

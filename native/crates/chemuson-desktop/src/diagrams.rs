@@ -1,7 +1,7 @@
 //! Inserción y ajuste de diagramas de niveles, placas de CCF y geles.
 
 use chemuson_document::{AnnotationKind, Document, Point, Selection};
-use chemuson_editor::diagrams::{self, Geometry, SECOND_ROW};
+use chemuson_editor::diagrams::{self, Geometry, Ordering, FIRST_ROW, SECOND_ROW};
 use chemuson_editor::insert;
 use chemuson_editor::tool::Tool;
 use chemuson_render::plate::Plate;
@@ -32,6 +32,7 @@ pub struct Builder {
     pair: [&'static str; 2],
     pair_charge: i32,
     d_electrons: usize,
+    ordering: Ordering,
     geometry: Geometry,
     low_spin: bool,
     lanes: usize,
@@ -48,6 +49,7 @@ impl Default for Builder {
             pair: ["O", "O"],
             pair_charge: 0,
             d_electrons: 6,
+            ordering: Ordering::default(),
             geometry: Geometry::default(),
             low_spin: false,
             lanes: 4,
@@ -60,7 +62,9 @@ impl Builder {
     fn place(&self, document: &mut Document, center: Point) -> Option<u64> {
         let value = match self.kind {
             Kind::Atomic => diagrams::atomic(self.element.trim(), self.charge, self.compact)?,
-            Kind::Molecular => diagrams::molecular(self.pair[0], self.pair[1], self.pair_charge)?,
+            Kind::Molecular => {
+                diagrams::molecular_as(self.pair[0], self.pair[1], self.pair_charge, self.ordering)?
+            }
             Kind::Field => diagrams::ligand_field(self.d_electrons, self.geometry, self.low_spin),
             Kind::Tlc | Kind::Gel => {
                 let gel = self.kind == Kind::Gel;
@@ -129,14 +133,25 @@ pub fn dialog(app: &mut App, ui: &mut Ui, b: &mut Builder) -> bool {
                     ComboBox::from_id_salt(("átomo", side)).selected_text(*chosen).width(64.0).show_ui(
                         ui,
                         |ui| {
-                            for symbol in SECOND_ROW {
-                                ui.selectable_value(chosen, symbol, symbol);
+                            for symbol in FIRST_ROW.iter().chain(SECOND_ROW.iter()) {
+                                ui.selectable_value(chosen, *symbol, *symbol);
                             }
                         },
                     );
                 }
             });
             charge(ui, &mut b.pair_charge, -3..=3);
+            // El orden de los 2p no se impone: la regla es el valor de
+            // partida, pero quien dibuja manda. En la primera fila no hay
+            // orbitales p que ordenar.
+            let first_row = b.pair.iter().all(|symbol| FIRST_ROW.contains(symbol));
+            if !first_row {
+                row(ui, &p, "Orden 2p", |ui| {
+                    for choice in [Ordering::Usual, Ordering::SigmaAbove, Ordering::SigmaBelow] {
+                        ui.selectable_value(&mut b.ordering, choice, choice.name());
+                    }
+                });
+            }
         }
         Kind::Field => {
             row(ui, &p, "Electrones d", |ui| {
@@ -239,6 +254,19 @@ pub fn edit_diagram(app: &mut App, ui: &mut Ui, id: u64, value: &Value) {
         }
     }
     section(ui, &p, "ELECTRONES");
+    // Mover electrones a mano es legítimo, pero el diagrama deja de ser el
+    // estado fundamental y eso se dice aquí y en el propio dibujo.
+    if data["metadata"]["ground_state"] == json!(false) {
+        ui.horizontal_wrapped(|ui| {
+            ui.label(
+                egui::RichText::new("Estado excitado: no es el fundamental").color(p.warning).size(12.0),
+            );
+        });
+        if secondary(ui, "Volver al fundamental").clicked() {
+            change(app, id, "fundamental", diagrams::reset_to_ground);
+        }
+        ui.add_space(4.0);
+    }
     let list = |key: &str| data[key].as_array().map(Vec::as_slice).unwrap_or_default();
     let several = list("lanes").len() > 1 && data["kind"] != "atomic";
     for (index, level) in list("levels").iter().enumerate() {

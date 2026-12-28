@@ -115,8 +115,17 @@ Estado: `[x]` hecho y comprobado, `[~]` empezado, `[ ]` pendiente.
 - [x] Retirado del catálogo visible lo que no se justifica —el toroide—,
       conservando su lectura en los documentos que lo usan.
 
-## D12 — Diagramas de energía
-- [ ] Cajas, orbitales moleculares y campo cristalino.
+## D12 — Diagramas de energía y representación electrónica
+- [x] Cajas de s, p, d y f con electrones ↑↓, Pauli y Hund.
+- [x] Orden de llenado, excepciones conocidas e iones —los s se vacían antes
+      que los d—.
+- [x] Estados excitados permitidos y **avisados**, con vuelta al fundamental.
+- [x] Orbitales moleculares de H₂, He₂, N₂ y O₂, **sin imponer un único
+      orden** de los 2p.
+- [x] Campo cristalino octaédrico, tetraédrico y plano cuadrado, con espín
+      alto y bajo y su EECC.
+- [x] Objetos semánticos editables, no imágenes: cada nivel se edita en el
+      panel y el resumen se recalcula.
 
 ## D13 — Asistente, CLI y MCP
 - [ ] Auditoría del asistente.
