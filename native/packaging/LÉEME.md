@@ -1,5 +1,19 @@
 # Empaquetado de ChemUSON nativo
 
+## La versión sale de un solo sitio
+
+`native/Cargo.toml`, campo `version` de `[workspace.package]`. De ahí la
+heredan los trece crates, los ejecutables la leen por `CARGO_PKG_VERSION` y
+los guiones de empaquetado la sacan del mismo archivo. El instalador de
+Windows la recibe por `/DVersion=`, y el manifiesto de Flatpak no la nombra:
+busca la entrega por un nombre estable que `build.sh` deja apuntando a la
+carpeta con versión.
+
+Para comprobar que nadie anuncia una versión distinta de la que lleva
+dentro: `packaging/comprobaciones/versiones.sh`.
+
+## Las recetas
+
 Estas recetas sólo tocan la versión en Rust. El empaquetado de la aplicación
 histórica en Python sigue en `packaging/`, en la raíz del repositorio, y no se
 ha modificado.
@@ -15,7 +29,7 @@ El programa es un solo ejecutable. En Linux enlaza con `libgcc_s`, `libm` y
 `libc`, y nada más: RDKit va dentro. No necesita Python, PyQt6, entornos
 virtuales ni el compilador de Rust para funcionar.
 
-Para comprobarlo: `packaging/comprobaciones/sin-python.sh`, que revisa las
-bibliotecas enlazadas, busca nombres de Python dentro del ejecutable y arranca
-el servicio químico con intérpretes falsos en el `PATH` para ver si alguien los
-llama.
+Para comprobar lo de Python: `packaging/comprobaciones/sin-python.sh`, que
+revisa las bibliotecas enlazadas, busca nombres de Python dentro del
+ejecutable y arranca el servicio químico con intérpretes falsos en el `PATH`
+para ver si alguien los llama.
