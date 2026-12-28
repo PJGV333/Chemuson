@@ -63,6 +63,16 @@ pub(crate) fn has_parities(text: &str) -> bool {
         .any(|line| columns(line, 39, 42).parse::<i32>().is_ok_and(|parity| parity != 0))
 }
 
+/// Lo que el bloque declara de un átomo además de dónde está: cuántos
+/// hidrógenos (campo `hhh`, donde 1 significa ninguno) y qué valencia
+/// (campo `vvv`, donde 15 significa valencia cero). Cero es «no lo dice».
+fn declared(line: &str) -> (Option<i32>, Option<i32>) {
+    let field = |from: usize, to: usize| columns(line, from, to).parse::<i32>().ok().filter(|v| *v > 0);
+    let hydrogens = field(42, 45).map(|value| value - 1);
+    let valence = field(48, 51).map(|value| if value == 15 { 0 } else { value });
+    (hydrogens, valence)
+}
+
 fn atom_line(line: &str) -> Option<(f64, f64, String)> {
     let tokens: Vec<&str> = line.split_whitespace().collect();
     if let [x, y, z, symbol, ..] = tokens[..] {
@@ -122,6 +132,16 @@ pub fn read(text: &str) -> Result<MolGraph, String> {
         let (x, y, symbol) = atom_line(line).ok_or(INVALID)?;
         let mut atom = Atom::new(symbol, x, flipped(y));
         atom.is_explicit = atom.element != "C";
+        // El bloque puede decir cuántos hidrógenos lleva el átomo y qué
+        // valencia tiene. Una valencia cero declarada —el `15` del formato— es
+        // un átomo que se da por cerrado: el cloro atómico, no el hidrácido.
+        let (hydrogens, valence) = declared(line);
+        if let Some(count) = hydrogens {
+            atom.explicit_h = Some(count);
+        }
+        if valence == Some(0) {
+            atom.no_implicit = true;
+        }
         atoms.push(atom);
     }
     // Un enlace por pareja: gana el más informativo.

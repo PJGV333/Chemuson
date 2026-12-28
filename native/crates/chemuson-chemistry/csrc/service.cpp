@@ -767,11 +767,40 @@ object textMode(const object &request) {
   return result;
 }
 
+/// Los elementos a los que ChemUSON deduce hidrógenos por su cuenta. En el
+/// resto —los halógenos, los metales— un hidrógeno implícito se perdería al
+/// escribir el bloque, porque el formato lo deja a las reglas de valencia del
+/// lector. Para no perder química, se dibujan.
+bool completesWithHydrogen(const Atom &atom) {
+  switch (atom.getAtomicNum()) {
+    case 5:   // B
+    case 6:   // C
+    case 7:   // N
+    case 8:   // O
+    case 14:  // Si
+    case 15:  // P
+    case 16:  // S
+      return true;
+    default:
+      return false;
+  }
+}
+
+void drawLostHydrogens(RWMol &mol) {
+  std::vector<unsigned int> which;
+  for (const Atom *atom : mol.atoms()) {
+    if (!completesWithHydrogen(*atom) && atom->getTotalNumHs() > 0) which.push_back(atom->getIdx());
+  }
+  if (which.empty()) return;
+  MolOps::addHs(mol, false, false, &which);
+}
+
 object toMolblock(const object &request) {
   std::string format;
   const Mol mol = readText(request, format);
   try {
     if (format != "molblock") {
+      drawLostHydrogens(*mol);
       if (mol->getNumConformers() == 0) depictWithWedges(*mol);
       markUndefinedDoubleBonds(*mol);
     }

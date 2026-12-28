@@ -406,3 +406,28 @@ fn r_groups_and_polymer_repeats_are_listed() {
     let shown = b.h.labels();
     assert!(shown.iter().any(|text| text.contains("R1: Me, Et")), "{shown:?}");
 }
+
+#[test]
+fn a_hydrogen_halide_arrives_with_its_hydrogen_drawn() {
+    // El SMILES «Cl» quiere decir cloruro de hidrógeno. ChemUSON no deduce
+    // hidrógenos en los halógenos, así que si no se dibujara se perdería: la
+    // hoja mostraría un cloro suelto y la fórmula sería otra.
+    let mut b = bench();
+    b.insert("Cl");
+    let graph = b.document().graph();
+    let elements: Vec<&str> = graph.atoms().map(|atom| atom.element.as_str()).collect();
+    assert_eq!(elements.len(), 2, "llegó {elements:?} en vez del hidrácido entero");
+    assert!(elements.contains(&"Cl") && elements.contains(&"H"), "falta algo en {elements:?}");
+    assert_eq!(graph.bonds().len(), 1, "el hidrógeno tiene que venir unido");
+    assert!(graph.valence_issues().is_empty(), "un hidrácido completo no tiene nada que avisar");
+}
+
+#[test]
+fn an_ordinary_molecule_does_not_grow_hydrogens() {
+    // Lo anterior no debe llenar de hidrógenos lo que ya se deduce solo.
+    let mut b = bench();
+    b.insert("CCO");
+    let graph = b.document().graph();
+    assert_eq!(graph.atoms().len(), 3, "el etanol se dibuja con tres átomos");
+    assert_eq!(graph.atoms().filter(|atom| atom.element == "H").count(), 0);
+}
