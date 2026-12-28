@@ -94,5 +94,35 @@ pub fn hydrogen_group(label: &str) -> Option<(&'static str, i32)> {
         "SH" | "HS" => Some(("S", 1)),
         _ => None,
     };
-    find(label).or_else(|| find(&label.to_uppercase()))
+    // El rodeo por mayúsculas es para aceptar «oh» o «nh2» escritos a la
+    // ligera, pero no puede comerse un elemento de verdad: el holmio (Ho) se
+    // leía como hidroxilo, el hasio (Hs) como tiol y el nihonio (Nh) como
+    // amina. Un símbolo de elemento escrito tal cual es ese elemento.
+    find(label).or_else(|| {
+        if is_element(label) {
+            return None;
+        }
+        find(&label.to_uppercase())
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn an_element_is_never_read_as_a_group() {
+        // El holmio no es un hidroxilo, el hasio no es un tiol y el nihonio
+        // no es una amina, por mucho que se parezcan al escribirlos en
+        // mayúsculas.
+        for symbol in ["Ho", "Hs", "Nh", "No", "Os", "Sh"] {
+            if super::is_element(symbol) {
+                assert_eq!(super::hydrogen_group(symbol), None, "{symbol}");
+            }
+        }
+        // Y las etiquetas de grupo siguen funcionando, escritas de cualquier
+        // manera, porque no son símbolos de elemento.
+        assert_eq!(super::hydrogen_group("OH"), Some(("O", 1)));
+        assert_eq!(super::hydrogen_group("oh"), Some(("O", 1)));
+        assert_eq!(super::hydrogen_group("nh2"), Some(("N", 2)));
+        assert_eq!(super::hydrogen_group("H2N"), Some(("N", 2)));
+    }
 }
