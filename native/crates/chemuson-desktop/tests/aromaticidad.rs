@@ -429,3 +429,49 @@ mod con_la_aplicacion {
         assert_eq!(after, before, "guardar y abrir cambió la molécula");
     }
 }
+
+// --- El aviso cuando queda una ambigüedad de verdad -------------------------
+
+#[test]
+fn an_aromatic_that_cannot_be_shared_out_is_reported_on_the_sheet() {
+    use chemuson_document::graph::ValenceProblem;
+    // Un trozo de anillo aromático que sigue cerrado pero que ya no puede
+    // repartirse en simples y dobles: tres carbonos marcados aromáticos en un
+    // triángulo. El análisis no se cae; el aviso lo dice y señala los átomos.
+    let mut document = Document::new();
+    let ids: Vec<_> = (0..3)
+        .map(|i| {
+            let a = f64::from(i) * std::f64::consts::TAU / 3.0;
+            document.add_atom(Atom::new("C", 40.0 * a.cos(), 40.0 * a.sin()))
+        })
+        .collect();
+    for i in 0..3 {
+        let mut bond = Bond::new(ids[i], ids[(i + 1) % 3]);
+        bond.is_aromatic = true;
+        document.add_bond(bond).expect("el enlace");
+    }
+    let issues = document.graph().valence_issues();
+    let unkekulizable: Vec<_> =
+        issues.iter().filter(|i| i.problem == ValenceProblem::Unkekulizable).collect();
+    assert_eq!(unkekulizable.len(), 1, "debería sobrar un átomo sin pareja: {issues:?}");
+    let issue = unkekulizable[0];
+    assert!(ids.contains(&issue.atom), "el aviso no señala un átomo del anillo");
+    assert!(issue.message().contains("aromático"), "el aviso no está en español: {}", issue.message());
+    assert!(!issue.hint().is_empty(), "el aviso no dice qué hacer");
+}
+
+#[test]
+fn a_healthy_aromatic_says_nothing() {
+    use chemuson_document::graph::ValenceProblem;
+    let service = service();
+    for (name, smiles, _) in AROMATICS {
+        let document = drawn(&service, smiles);
+        let noisy: Vec<_> = document
+            .graph()
+            .valence_issues()
+            .into_iter()
+            .filter(|i| i.problem == ValenceProblem::Unkekulizable)
+            .collect();
+        assert!(noisy.is_empty(), "{name}: un aromático sano no debería avisar de nada: {noisy:?}");
+    }
+}

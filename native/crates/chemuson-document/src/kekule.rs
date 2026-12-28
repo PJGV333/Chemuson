@@ -20,7 +20,10 @@ fn is_saturated(graph: &MolGraph, id: AtomId) -> bool {
             outside += bond.order.max(1);
         }
     }
-    let hydrogens = atom.explicit_h.or(atom.group_h_cap).unwrap_or(0);
+    // Los hidrógenos que el documento le reconoce, no sólo los que llevaba
+    // escritos: el nitrógeno de un pirrol tiene el suyo aunque nadie lo haya
+    // tecleado, y por eso aporta su par al anillo y no recibe doble enlace.
+    let hydrogens = graph.implicit_hydrogens(id) + graph.assigned_hydrogens(id);
     match (&*atom.element, atom.charge) {
         ("O" | "S" | "Se" | "Te", 0) => true,
         ("N" | "P" | "As", 0) => degree >= 3 || hydrogens > 0 || outside > 0,
@@ -183,6 +186,28 @@ pub fn orders(graph: &MolGraph, seeds: Option<&BTreeSet<AtomId>>) -> BTreeMap<Bo
         }
     }
     result
+}
+
+/// Átomos marcados como aromáticos que no pueden recibir doble enlace de
+/// ningún vecino: el sistema no se puede repartir en simples y dobles.
+///
+/// Es lo mismo que RDKit llama «unkekulized atoms», y es lo que convierte una
+/// molécula entera en un fallo. Saberlo aquí permite avisar en la hoja, con
+/// los átomos señalados, en vez de dejar que el análisis se caiga.
+pub fn unpaired(graph: &MolGraph) -> BTreeSet<AtomId> {
+    let mut adjacency: BTreeMap<AtomId, Vec<AtomId>> = BTreeMap::new();
+    for bond in graph.bonds().filter(|b| b.is_aromatic && b.style.affects_valence()) {
+        adjacency.entry(bond.a1_id).or_default().push(bond.a2_id);
+        adjacency.entry(bond.a2_id).or_default().push(bond.a1_id);
+    }
+    let open: Vec<AtomId> = adjacency.keys().copied().filter(|id| !is_saturated(graph, *id)).collect();
+    let index: HashMap<AtomId, usize> = open.iter().enumerate().map(|(i, id)| (*id, i)).collect();
+    let links: Vec<Vec<usize>> = open
+        .iter()
+        .map(|id| adjacency[id].iter().filter_map(|other| index.get(other).copied()).collect())
+        .collect();
+    let mate = Matching::solve(links);
+    open.iter().zip(mate).filter(|(_, pair)| pair.is_none()).map(|(id, _)| *id).collect()
 }
 
 /// Fija los órdenes dibujados de los anillos aromáticos afectados.

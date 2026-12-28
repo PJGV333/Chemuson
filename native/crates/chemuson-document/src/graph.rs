@@ -395,6 +395,11 @@ pub enum ValenceProblem {
     /// halógeno suelto podría ser el haluro, el radical o el hidrácido. No es
     /// un error, es una pregunta.
     Ambiguous,
+    /// El átomo sigue marcado como aromático, pero su sistema ya no se puede
+    /// repartir en enlaces simples y dobles. Pasa después de editar un
+    /// aromático: queda un trozo de anillo que no cierra ningún ciclo de
+    /// electrones.
+    Unkekulizable,
 }
 
 impl ValenceProblem {
@@ -419,6 +424,13 @@ pub struct ValenceIssue {
 
 impl ValenceIssue {
     pub fn message(&self) -> String {
+        if self.problem == ValenceProblem::Unkekulizable {
+            return format!(
+                "{} marcado como aromático en un sistema que ya no cierra: no hay \
+                 manera de repartir sus enlaces en simples y dobles.",
+                self.element
+            );
+        }
         if self.problem == ValenceProblem::Ambiguous {
             return format!(
                 "{} suelto, sin estado declarado: podría ser H{}, {}⁻ o {}•.",
@@ -446,6 +458,9 @@ impl ValenceIssue {
                 "Revisa los hidrógenos o la protonación para alcanzar una valencia permitida."
             }
             ValenceProblem::Mismatch => "Revisa la aromaticidad, los órdenes de enlace y la carga formal.",
+            ValenceProblem::Unkekulizable => {
+                "Cierra el anillo otra vez, o quita la marca aromática y dibuja los dobles enlaces."
+            }
             ValenceProblem::Ambiguous => {
                 "Añade un hidrógeno, una carga o un electrón desapareado para decir cuál de los tres es."
             }
@@ -777,7 +792,27 @@ impl MolGraph {
     }
 
     pub fn valence_issues(&self) -> Vec<ValenceIssue> {
-        self.atoms().filter_map(|atom| self.valence_issue(atom)).collect()
+        let mut issues: Vec<ValenceIssue> =
+            self.atoms().filter_map(|atom| self.valence_issue(atom)).collect();
+        // Y los aromáticos que quedaron sin repartir, que es lo que deja sin
+        // análisis a la molécula entera.
+        for id in crate::kekule::unpaired(self) {
+            if issues.iter().any(|issue| issue.atom == id) {
+                continue;
+            }
+            let Some(atom) = self.atom(id) else { continue };
+            issues.push(ValenceIssue {
+                atom: id,
+                element: atom.element.clone(),
+                problem: ValenceProblem::Unkekulizable,
+                allowed: Vec::new(),
+                observed: self.bond_order_sum(id),
+                bond_sum: self.bond_order_sum(id),
+                assigned_h: self.assigned_hydrogens(id),
+                implicit_h: self.implicit_hydrogens(id),
+            });
+        }
+        issues
     }
 
     pub fn valence_issue(&self, atom: &Atom) -> Option<ValenceIssue> {
