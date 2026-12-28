@@ -314,3 +314,38 @@ Para que no vuelva a pasar hay dos pruebas (`escena_grande.rs`): una mide
 ocho veces, y un bucle cuadrático costaría dieciséis— y otra pone un techo
 absoluto. La primera no depende de lo rápida que sea la máquina.
 
+## C13 — la memoria, medida como corresponde
+
+La misma comparación dio un segundo susto: en la tanda completa de medidas,
+la memoria «tras cerrar» salía en 105 MiB para el ácido láctico, cuando al
+empezar la campaña eran 54. El número era real, pero no decía lo que
+parecía: **todas las medidas se toman en un mismo proceso**, y antes de los
+casos se mide ahora el arranque cinco veces y el portapapeles entero —con
+sus imágenes a 300 ppp—, cosas que se añadieron en C8 y C12. Lo que se
+liberaba no vuelve al sistema, así que el caso siguiente parte de más
+arriba.
+
+Midiendo **cada caso en su propio proceso** la memoria está donde estaba:
+
+| Caso | Al empezar (`f89611ee`) | Después de C1–C13 |
+| --- | ---: | ---: |
+| Ácido láctico | 54,41 MiB | 54,30 MiB |
+| Colesterol | 58,30 MiB | 58,91 MiB |
+| Morfina | 55,00 MiB | 59,34 MiB |
+| 100 átomos | 61,67 MiB | 63,61 MiB |
+| 500 átomos | 100,81 MiB | 103,50 MiB |
+| 914 átomos | 120,33 MiB | 110,05 MiB |
+
+Y la ventana vacía, que es lo que ve quien abre el programa y no dibuja
+nada, bajó de **51,44 a 34,66 MiB**.
+
+Queda dicho para quien lea la tanda completa: las cifras de memoria por caso
+de `medidas-c13.json` son **acumuladas dentro de un proceso** y sólo valen
+para comparar casos entre sí dentro de la misma tanda. Las comparables con
+las históricas son las de la tabla de arriba.
+
+De paso, con el rasterizador en un solo hilo —que es lo que hará una máquina
+de un núcleo— el fotograma más lento del ácido láctico pasa de 7,2 a 14,9 ms:
+el camino por programa aguanta sin acelerador gráfico, y repartir el trabajo
+entre hilos vale lo que cuesta.
+
