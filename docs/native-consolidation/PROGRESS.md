@@ -5,9 +5,10 @@ commits y seguir por donde dice «siguiente paso».
 
 - **Rama**: `migration/rust-core`. Nada publicado.
 - **HEAD al empezar la campaña**: `f89611ee`.
-- **Último commit de la campaña**: `66c4c5ea`.
-- **Fase en curso**: C5 (proyecciones especializadas).
-- **Pruebas nativas**: 168, todas en verde.
+- **Último commit de la campaña**: `14584c7d`.
+- **Fase en curso**: C13 (calidad gráfica y editorial), y después las
+  secciones 14 y 17: validación integral e informe final.
+- **Pruebas nativas**: 201, todas en verde.
 
 ## Estado por fases
 
@@ -17,15 +18,15 @@ commits y seguir por donde dice «siguiente paso».
 | C2 Edición, Clean 2D y asíncronos | **Hecha** | `DECISIONS.md` D5 y D6 |
 | C3 Motor geométrico de uniones | **Hecha** | `VISUAL_VALIDATION.md` |
 | C4 Tipografía, cargas y etiquetas | **Hecha** | `VISUAL_VALIDATION.md` |
-| C5 Proyecciones especializadas | En curso | — |
-| C6 Plantillas | Pendiente | — |
-| C7 Interfaz y navegación | Pendiente | — |
-| C8 Portapapeles y ofimática | Pendiente | — |
-| C9 Rendimiento de Clean 2D | Pendiente | — |
-| C10 Funcionalidades de Python | Pendiente | — |
-| C11 Multiplataforma y equipos modestos | Pendiente | — |
-| C12 Validación integral | Pendiente | — |
-| C13 Excelencia gráfica y editorial | Pendiente | — |
+| C5 Proyecciones especializadas | **Hecha** | `VISUAL_VALIDATION.md` |
+| C6 Plantillas | **Hecha** | `VISUAL_VALIDATION.md` |
+| C7 Interfaz y navegación | **Hecha** | `DECISIONS.md` |
+| C8 Portapapeles y ofimática | **Hecha** en lo que no depende de otra máquina | `PERFORMANCE.md`, `REMAINING_WORK.md` |
+| C9 Rendimiento de Clean 2D | **Hecha** | `PERFORMANCE.md` |
+| C10 Funcionalidades de Python | **Hecha** | `FEATURE_PARITY.md` |
+| C11 Multiplataforma y equipos modestos | **Hecha** en Linux; Windows bloqueado | `PERFORMANCE.md`, `REMAINING_WORK.md` |
+| C12 Validación integral | **Hecha** | `SCIENTIFIC_VALIDATION.md`, `PERFORMANCE.md` |
+| C13 Excelencia gráfica y editorial | **Hecha**; falta el repaso del propietario | `VISUAL_VALIDATION.md` |
 
 ## C1 — hecha
 
@@ -331,7 +332,34 @@ Hay tres cosas, en orden de dificultad:
 
 Las medidas con dos núcleos están en [PERFORMANCE.md](PERFORMANCE.md).
 
-## C13 — calidad gráfica y editorial (en marcha)
+## C12 — hecha
+
+**Identidad química, cuarenta y seis casos.** La matriz de
+`tests/identidad.rs` pasó de 38 a 46 estructuras, cada una con su InChI de
+referencia tomado de PubChem con su CID anotado: cis y trans
+1,2-dimetilciclohexano, las dos anómeras de la glucopiranosa, BINOL,
+18-corona-6, calix[4]areno y 2,3-pentadieno. Las cuatro pruebas —identidad
+contra PubChem, copiar/pegar/guardar/reabrir, MOL y CML, girar y reflejar—
+recorren las cuarenta y seis. Del BINOL queda anotado en la propia prueba que
+**el InChI estándar no recoge la quiralidad axial**: la prueba comprueba lo
+que el InChI dice, no lo que no dice.
+
+**El arranque, medido desde fuera del proceso.** La cifra de 8,45 ms que
+figuraba en las medidas anteriores era la del entorno de pruebas dentro del
+mismo proceso y no servía como tiempo de lanzamiento. Se ha escrito
+`examples/arranque.rs`: un padre que lanza el programa de verdad y marca cada
+hito que el hijo anuncia. Medianas, con el proceso tibio: **1,91 ms** hasta
+crear la aplicación, **10,91** hasta el primer fotograma, **12,48** hasta
+poder dibujar, **20,54** hasta la primera interacción aceptada y **24,32**
+hasta la primera respuesta química. En frío —con una copia recién hecha del
+programa, para que no haya nada en la caché del sistema—: 2,17 / 11,27 /
+12,84 / 21,70 / 26,48. Con la ventana de verdad bajo un compositor aislado,
+el primer fotograma en pantalla tarda 63,7 ms la primera vez y 12,8–13,9 las
+siguientes.
+
+Las tablas completas están en [PERFORMANCE.md](PERFORMANCE.md).
+
+## C13 — calidad gráfica y editorial
 
 Partiendo del informe del propietario y del auditor sobre las 26 uniones de
 C3. Hecho hasta ahora:
@@ -360,8 +388,18 @@ C3. Hecho hasta ahora:
 
 Los detalles, defecto por defecto, en [VISUAL_VALIDATION.md](VISUAL_VALIDATION.md).
 
+Y, ya al final de C13, una regresión encontrada al preparar la tabla
+comparativa del informe: armar la escena costaba 22,4 ms con 914 átomos
+porque cada enlace recalculaba la caja de cada rótulo, y eso se pagaba en
+cada pegar, cada deshacer y cada giro. Arreglado: **2,55 ms**, y todas las
+operaciones vuelven a donde estaban al empezar la campaña. La memoria, que
+también parecía haber crecido, no había crecido: midiendo cada caso en su
+propio proceso está igual o mejor que al principio. Las dos cosas, con sus
+cifras, en [PERFORMANCE.md](PERFORMANCE.md).
+
 ## Siguiente paso
 
-Seguir con C13: repasar la tipografía de los rótulos junto a los enlaces ya
-corregidos, mirar las proyecciones y las plantillas con los nuevos remates,
-y cerrar con la validación integral de la sección 14 y el informe final.
+C13 está hecha salvo el repaso del propietario sobre las comparaciones de
+tres columnas. Queda la validación integral de la sección 14 —suite completa,
+clippy, formato, `sin-python.sh`, paquete y medidas, con su SHA— y el informe
+final de la sección 17 en [FINAL_REPORT.md](FINAL_REPORT.md).
