@@ -90,6 +90,13 @@ Y una decisión de alcance que acompaña a los seis:
 hasta terminar la validación científica ampliada del CPE. Lo que el motor
 decide se ofrece junto a ello, no en su lugar.
 
+Uno más, encontrado al preparar el versionado de la 0.4.0-beta.1 y **sin
+tocar**, porque cambiarlo es cambiar comportamiento:
+
+| | Qué | Por qué |
+| --- | --- | --- |
+| G | `updates::newer` no compara dos prelanzamientos. Con 0.4.0-beta.1 en marcha, una 0.4.0-beta.2 publicada **no se anunciaría**: los números coinciden, los dos llevan sufijo, y la función trata dos sufijos distintos como no comparables. | Era inofensivo mientras la versión no tenía sufijo. Ahora lo tiene, y así se queda hasta que se decida —comparar `beta.N` con `beta.M` del mismo tipo es poco, pero es un cambio en lo que la ventana le dice a quien pulsa «Buscar actualizaciones»—. Está en `crates/chemuson-desktop/src/updates.rs`, con sus pruebas en `tests/actualizaciones.rs`. |
+
 ## Próxima acción concreta
 
 Lo que queda, por orden de provecho:

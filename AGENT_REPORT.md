@@ -501,3 +501,95 @@ para que algo pase.
 **Lo que no se ha comprobado y no se declara**: Windows, Microsoft Office, el
 equipo de destino del propietario y una sesión gráfica con entrada de usuario
 real. Está dicho en `docs/native-development/REMAINING_WORK.md`.
+
+---
+
+# Versionado de la edición nativa: 0.4.0-beta.1
+
+Rama `migration/rust-core`. Baseline: HEAD `7273c20a`, taller limpio salvo
+el guion de comprobación nuevo sin seguir.
+
+Decisión del propietario, no mía: la primera versión pública de la edición
+en Rust es **ChemUSON 0.4.0-beta.1**, en el mismo repositorio histórico,
+continuando la numeración del producto. **Publicarla no está autorizado**;
+esto sólo la prepara por dentro. No hay etiqueta, ni versión publicada, ni
+paquete subido, ni push.
+
+## Dónde vivía la versión, y dónde vive ahora
+
+| Fuente | Antes | Ahora |
+| --- | --- | --- |
+| `[workspace.package]` de `native/Cargo.toml` | `0.1.0` | `0.4.0-beta.1`, y es la única |
+| Los trece crates | `version.workspace = true` | igual |
+| `Cargo.lock` | 13 entradas en `0.1.0` | 13 en `0.4.0-beta.1` |
+| «Acerca de», `--version`, `capabilities`, cabecera de la CLI, `User-Agent` | `CARGO_PKG_VERSION` | igual |
+| `packaging/linux/build.sh` | lee `Cargo.toml` | igual, y deja un enlace estable |
+| `packaging/windows/build.ps1` | lee `Cargo.toml` | igual, y se la pasa al instalador |
+| `packaging/windows/chemuson.iss` | **escrita dentro**, `0.1.0` | la recibe por `/DVersion=`; sin ella no se arma |
+| `packaging/flatpak/…yml` | **escrita dentro**, en la ruta de la entrega | nombre estable `dist/chemuson-linux-x86_64` |
+
+Sin tocar, porque son contratos aparte: `.cmsn` `0.1.0`
+(`document/persistence.rs`), contrato de la CLI `1.1` (`cli/salida.rs`),
+CML `2` (`chemistry/cml.rs`) y API de Python `1` (`py/lib.rs`). La edición
+histórica en Python y sus versiones, intactas.
+
+## Comprobaciones, con su código de salida
+
+| Orden | Código | Resultado |
+| --- | ---: | --- |
+| `cargo metadata --no-deps` | 0 | los trece crates en `0.4.0-beta.1` |
+| `cargo update -w` | 0 | 13 líneas del candado, nada más |
+| `cargo build --release -p chemuson-desktop -p chemuson-cli` | 0 | compila |
+| `cargo test --workspace` | 0 | **440 verdes, 0 fallos** |
+| `cargo fmt --all --check` | 0 | limpio |
+| `cargo clippy --workspace --all-targets` | 0 | los **5 avisos históricos** de `naming/`, ninguno nuevo |
+| `git diff --check` | 0 | limpio |
+| `chemuson-cli --version` | 0 | `chemuson-cli 0.4.0-beta.1 (contrato 1.1)` |
+| `chemuson-desktop --version` | 0 | `ChemUSON 0.4.0-beta.1` |
+| `packaging/linux/build.sh` | 0 | `chemuson-0.4.0-beta.1-linux-x86_64.tar.gz` y el enlace estable |
+| `packaging/comprobaciones/versiones.sh` sobre esa entrega | 0 | **11 comprobaciones, todas bien** |
+| `packaging/comprobaciones/sin-python.sh` (ventana) | 0 | 19 de 19 |
+| `packaging/comprobaciones/sin-python.sh` (depuración, sin sesión gráfica) | 0 | 17 de 17 |
+
+## Dos cosas que aparecieron por el camino
+
+**La comprobación nueva encontró algo de verdad a la primera**: los
+ejecutables de `target/release` seguían diciendo `0.1.0` después de cambiar
+la versión, porque nadie los había vuelto a compilar. Es justo lo que tiene
+que impedir, y por eso se deja.
+
+**Un falso positivo en `sin-python.sh`**: al moverse los bytes del
+ejecutable de depuración —más de 600 MB sin recortar— apareció la secuencia
+`pYO3`, y la búsqueda de «pyo3» sin mirar mayúsculas la tomó por una
+mención a PyO3. No lo es: `cargo tree -p chemuson-desktop` no tiene pyo3
+por ninguna rama y de las tres grafías reales no aparece ninguna.
+Corregido buscando «pyo3» en sus tres grafías reales y dejando los nombres
+largos como estaban; comprobado que la expresión sigue cazando
+`libpython3.11.so`, `site-packages`, `pyo3_runtime` y `PyQt6`.
+
+## Coherencia documental
+
+- `docs/cpe/FINAL_REPORT.md`: decía 440 pruebas en la tabla y 420 debajo.
+  Ahora 440 en las dos, con el reparto real y con la advertencia de que la
+  cifra cambia con cada tanda.
+- `docs/cpe/KNOWN_LIMITATIONS.md`: describía el motor de antes del CIP y de
+  la aromaticidad de ahora. Reescrito.
+- `docs/native-development/FINAL_REPORT.md` y `REMAINING_WORK.md`: la
+  pregunta del número de versión queda resuelta, y dicho que publicar no
+  está autorizado.
+- `crates/chemuson-cpe/src/cip.rs`: un comentario decía lo contrario que el
+  código. Corregido el comentario, **no** el comportamiento.
+
+## Pendientes científicos registrados
+
+Los seis del propietario (A a F) y uno encontrado aquí (G, que
+`updates::newer` no compara dos prelanzamientos), en
+`docs/cpe/PROGRESS.md`. Ninguno tocado. Al registrarlos se comprobó que A y
+C describen defectos reales de `cip::sphere`: la regla 2 se aplica en
+cuanto la 1 empata en esa esfera, y cualquier isótopo declarado se pone por
+delante del elemento sin especificar, contra P-92.3.
+
+**Queda dicho lo que no se ha comprobado**: Windows —el instalador no se ha
+armado, no hay aquí ni Windows ni Inno Setup—, el Flatpak —no hay
+`flatpak-builder`— y el AppImage —no hay `appimagetool`—. De los tres se ha
+comprobado el guion y el contrato de la versión, no el paquete.
