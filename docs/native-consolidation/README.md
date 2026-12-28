@@ -48,3 +48,6 @@ Siguen siendo la referencia de partida y no se reescriben:
 `../rust-migration/NATIVE_ARCHITECTURE.md`, `NATIVE_FEATURE_MATRIX.md`,
 `NATIVE_VALIDATION.md`, `NATIVE_PERFORMANCE.md`, `NATIVE_MANUAL_FEEDBACK.md`,
 `NATIVE_DESKTOP_PROGRESS.md` e `INFORME_FINAL.md`.
+
+- [DIAGNOSTICS.md](DIAGNOSTICS.md) — las herramientas de diagnóstico que
+  quedan a mano: qué mira cada una y cómo se pide.
