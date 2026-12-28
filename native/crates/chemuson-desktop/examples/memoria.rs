@@ -74,7 +74,11 @@ fn main() {
     h.app.editor(|e| e.set_tool(chemuson_editor::Tool::Lasso));
     let corner = h.at(-200.0, -200.0);
     for _ in 0..6 {
-        h.drag(&[corner, egui::pos2(corner.x + 300.0, corner.y + 60.0), egui::pos2(corner.x + 340.0, corner.y + 300.0)]);
+        h.drag(&[
+            corner,
+            egui::pos2(corner.x + 300.0, corner.y + 60.0),
+            egui::pos2(corner.x + 340.0, corner.y + 300.0),
+        ]);
     }
     h.settle();
     println!("tras el lazo: {:.2} MiB", rss());

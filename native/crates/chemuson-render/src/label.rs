@@ -669,23 +669,20 @@ impl Label {
         });
     }
 
-    /// Caja de la tinta de la etiqueta, en coordenadas del documento.
-    pub fn box_at(&self, origin: Point) -> Option<kurbo::Rect> {
+    /// La caja de la tinta del rótulo, en coordenadas del dibujo.
+    ///
+    /// El contorno se guarda ya colocado —`finish` le aplica la posición del
+    /// átomo antes de recogerlo—, así que aquí no hay nada que sumarle. Si se
+    /// le sumara, la caja saldría al doble de distancia del origen y borraría
+    /// lo que hubiera allí: un enlace de otra molécula, por ejemplo.
+    pub fn ink_box(&self) -> Option<kurbo::Rect> {
         let mut edges = self.outline.iter().flat_map(|(a, b)| [a, b]);
         let first = edges.next()?;
         let mut box_of = kurbo::Rect::new(first.x, first.y, first.x, first.y);
         for point in edges {
             box_of = box_of.union(kurbo::Rect::new(point.x, point.y, point.x, point.y));
         }
-        Some(box_of + kurbo::Vec2::new(origin.x, origin.y))
-    }
-
-    /// Tramo del segmento que entra en la etiqueta, de 0 a 1, o nada si pasa
-    /// de largo. Se usa la caja de la tinta con un respiro alrededor: es lo
-    /// que hace un buen editor químico, y recortar contra la silueta exacta
-    /// dejaría dientes en el trazo.
-    pub fn blocks(&self, origin: Point, from: Point, to: Point, gap: f64) -> Option<(f64, f64)> {
-        blocks_box(self.box_at(origin)?, from, to, gap)
+        Some(box_of)
     }
 }
 
@@ -696,8 +693,8 @@ impl Label {
 /// recorrido cientos de miles de veces. La caja se calcula una vez por
 /// rótulo y aquí sólo se cruza con el segmento.
 pub fn blocks_box(box_of: kurbo::Rect, from: Point, to: Point, gap: f64) -> Option<(f64, f64)> {
+    let box_of = box_of.inflate(gap, gap);
     {
-        let box_of = box_of.inflate(gap, gap);
         let (dx, dy) = (to.x - from.x, to.y - from.y);
         let mut near: f64 = 0.0;
         let mut far: f64 = 1.0;

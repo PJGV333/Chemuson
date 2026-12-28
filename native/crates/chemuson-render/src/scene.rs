@@ -127,6 +127,31 @@ impl Prim {
         Prim::stroke(polyline(&[from, to]), width, color)
     }
 
+    /// Los tramos rectos que dibuja este trazo, de uno en uno.
+    ///
+    /// Un trazo puede venir partido en varios trozos —un enlace cortado al
+    /// pasar por un rótulo— y las curvas se saltan. Sirve para mirar qué se
+    /// dibuja de verdad sin repetir el recorrido del camino en cada prueba.
+    pub fn segments(&self) -> Vec<(Point, Point)> {
+        let (Prim::Stroke { path, .. } | Prim::Fill { path, .. }) = self else { return Vec::new() };
+        let mut out = Vec::new();
+        let mut current: Option<Point> = None;
+        for element in path.iter() {
+            match element {
+                kurbo::PathEl::MoveTo(to) => current = Some(Point::new(to.x, to.y)),
+                kurbo::PathEl::LineTo(to) => {
+                    let next = Point::new(to.x, to.y);
+                    if let Some(from) = current {
+                        out.push((from, next));
+                    }
+                    current = Some(next);
+                }
+                _ => current = None,
+            }
+        }
+        out
+    }
+
     pub fn bounds(&self) -> kurbo::Rect {
         match self {
             Prim::Fill { path, .. } => path.bounding_box(),

@@ -46,7 +46,7 @@ impl<'a> Layout<'a> {
         };
         for atom in graph.atoms() {
             if let Some(label) = label::build(document, atom, style) {
-                if let Some(box_of) = label.box_at(Point::new(atom.x, atom.y)) {
+                if let Some(box_of) = label.ink_box() {
                     layout.label_boxes.push((atom.id, box_of));
                 }
                 layout.labels.insert(atom.id, label);

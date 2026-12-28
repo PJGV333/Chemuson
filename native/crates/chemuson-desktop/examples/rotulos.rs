@@ -73,7 +73,39 @@ fn main() {
         }
     }
     let scene = chemuson_render::build(&document);
+    // `HUECOS=1` cuenta lo que se dibuja de cada enlace y avisa de los que
+    // salen cortos: sirve para ver si algo recorta un trazo sin querer.
+    if std::env::var_os("HUECOS").is_some() {
+        let graph = document.graph();
+        for node in &scene.nodes {
+            let chemuson_render::ObjectRef::Bond(id) = node.object else { continue };
+            let Some(bond) = graph.bond(id) else { continue };
+            let (Some(a), Some(b)) = (graph.atom(bond.a1_id), graph.atom(bond.a2_id)) else {
+                continue;
+            };
+            let whole = Point::new(a.x, a.y).distance(Point::new(b.x, b.y));
+            let drawn: f64 = node
+                .prims
+                .iter()
+                .map(|prim| prim.segments().iter().map(|(p, q)| p.distance(*q)).sum::<f64>())
+                .fold(0.0, f64::max);
+            // Un enlace entre dos rótulos se acorta por los dos lados, y eso
+            // es lo normal; lo que no lo es, es que se acorte un enlace que no
+            // toca ningún rótulo.
+            let labelled = usize::from(a.element != "C") + usize::from(b.element != "C");
+            let least = [0.95, 0.65, 0.45][labelled];
+            if drawn < whole * least {
+                eprintln!(
+                    "enlace {id} de {}({:.0},{:.0}) a {}({:.0},{:.0}): se dibujan {drawn:.1} de {whole:.1}",
+                    a.element, a.x, a.y, b.element, b.x, b.y
+                );
+            }
+        }
+    }
     let area = scene.bounds().unwrap_or(Rect::new(0.0, 0.0, 10.0, 10.0)).grown(14.0);
+    if std::env::var_os("HUECOS").is_some() {
+        eprintln!("la lámina empieza en ({:.1},{:.1}) y mide {:.1}x{:.1}", area.x, area.y, area.w, area.h);
+    }
     let view = View { origin: Point::new(area.x, area.y), scale };
     let (w, h) = ((area.w * scale) as u32, (area.h * scale) as u32);
     let pixmap = render(&scene, view, w, h, Some(chemuson_render::Color::WHITE)).expect("la imagen");

@@ -76,3 +76,31 @@ fn a_bond_reaches_its_own_word() {
     let closest = points.iter().map(|p| p.y.abs()).fold(f64::MAX, f64::min);
     assert!(closest < 14.0, "el enlace se queda a {closest:.1} de su propio rótulo");
 }
+
+#[test]
+fn a_word_does_not_erase_anything_far_from_it() {
+    // Dos trozos de dibujo lejos del origen: una amina con su rótulo y, a
+    // ciento ochenta unidades, un enlace que no tiene nada que ver.
+    //
+    // La caja de tinta de un rótulo está en coordenadas del dibujo. Si al
+    // usarla se le suma otra vez la posición del átomo, la caja aparece al
+    // doble de distancia y borra lo que haya allí: un enlace de otra
+    // molécula desaparece sin que nada lo explique, y cuanto más lejos del
+    // origen esté el dibujo, más lejos cae el estropicio.
+    let mut document = Document::new();
+    let nitrogen = document.add_atom(Atom::new("N", 200.0, 0.0));
+    let carbon = document.add_atom(Atom::new("C", 200.0, 40.0));
+    document.add_bond(Bond::new(nitrogen, carbon)).expect("el enlace de la amina");
+    let left = document.add_atom(Atom::new("C", 360.0, 0.0));
+    let right = document.add_atom(Atom::new("C", 440.0, 0.0));
+    document.add_bond(Bond::new(left, right)).expect("el enlace de al lado");
+
+    let scene = chemuson_render::build(&document);
+    let node = scene
+        .nodes
+        .iter()
+        .find(|n| matches!(n.object, ObjectRef::Bond(id) if id == 2))
+        .expect("el enlace de al lado está dibujado");
+    let drawn: f64 = node.prims.iter().flat_map(|prim| prim.segments()).map(|(a, b)| a.distance(b)).sum();
+    assert!(drawn > 79.0, "del enlace de al lado sólo se dibujan {drawn:.1} de 80");
+}
