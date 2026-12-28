@@ -64,10 +64,12 @@ fn print_help() {
          \n\
          Opciones generales:\n\
          \x20 --force    sustituye el destino si ya existe\n\
+         \x20 --strict   en «export», no escribe si se perdería química\n\
          \x20 --pretty   JSON con sangrado\n\
          \x20 --quiet    sin explicaciones por el error estándar\n\
          \n\
          El resultado va por la salida estándar y siempre es JSON.\n\
-         Códigos: 0 bien · 1 uso · 2 lectura · 3 inválido · 4 química · 5 existe · 6 escritura"
+         Códigos: 0 bien · 1 uso · 2 lectura · 3 inválido · 4 química · 5 existe · 6 escritura\n\
+         Un 4 en «clean2d» puede ser un éxito parcial: el resultado dice cuál."
     );
 }

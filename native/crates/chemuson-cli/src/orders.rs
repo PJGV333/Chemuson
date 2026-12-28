@@ -10,7 +10,7 @@ use chemuson_document::{persistence, Document, MolGraph};
 use serde_json::{json, Value};
 
 use crate::args::Args;
-use crate::salida::{failed, Answer, Code, Failure, API};
+use crate::salida::{failed, failed_with, Answer, Code, Failure, API};
 
 pub fn run(args: &Args) -> Answer {
     match args.order.as_str() {
@@ -137,14 +137,16 @@ fn capabilities(args: &Args) -> Answer {
                   source.clone(), json!(["valid", "issues"])),
             order("name", "Nombre IUPAC de la estructura.",
                   source.clone(), json!(["name", "omits"])),
-            order("clean2d", "Vuelve a dibujar las coordenadas.",
+            order("clean2d", "Vuelve a dibujar las coordenadas; dice qué moléculas no pudo.",
                   json!([arg("--in", "documento", true), arg("--out", "destino", true),
                          arg("--aim", "clean o tidy", false)]),
-                  json!(["moved", "quality", "written"])),
+                  json!(["status", "moved", "attempted", "redrawn", "could_not", "quality", "written"])),
             order("export", "Escribe el dibujo o la estructura en otro formato.",
                   json!([arg("--in", "documento", false), arg("--smiles", "estructura", false),
                          arg("--out", "destino; el formato sale de su extensión", true),
-                         arg("--format", "forzar el formato", false)]),
+                         arg("--format", "forzar el formato", false),
+                         json!({"name": "--strict", "summary": "no escribir si se pierde química",
+                                "required": false, "takes_value": false})]),
                   json!(["format", "written", "losses"])),
             order("perceive", "Lo que el motor de percepción ve: anillos, electrones, simetría y grupos.",
                   json!([arg("--in", "documento .cmsn", false), arg("--smiles", "estructura", false),
@@ -167,7 +169,7 @@ fn capabilities(args: &Args) -> Answer {
             {"code": 1, "name": "usage", "meaning": "la orden o sus opciones no se entienden"},
             {"code": 2, "name": "input", "meaning": "no se pudo leer lo pedido"},
             {"code": 3, "name": "invalid", "meaning": "no es un documento o una estructura válida"},
-            {"code": 4, "name": "chemistry", "meaning": "el motor químico no pudo"},
+            {"code": 4, "name": "chemistry", "meaning": "el motor químico no pudo, o lo hizo sólo en parte"},
             {"code": 5, "name": "exists", "meaning": "el destino ya existe y no se autorizó sustituirlo"},
             {"code": 6, "name": "output", "meaning": "no se pudo escribir"},
         ],
@@ -419,18 +421,35 @@ fn clean2d(args: &Args) -> Answer {
     let mut moved = 0;
     let mut quality = Vec::new();
     let mut projections = 0;
+    let mut redrawn = 0;
+    // Una molécula que no se pudo volver a dibujar **no se calla**: se
+    // apunta con su motivo y cuenta para el estado final.
+    let mut unable: Vec<Value> = Vec::new();
     document.amend(|document| {
-        for molecule in &molecules {
+        for (index, molecule) in molecules.iter().enumerate() {
             // Las proyecciones —Haworth, silla, Fischer— se dejan como están:
             // volver a dibujarlas les quitaría lo que dicen.
             if redraw::is_projection(&graph, molecule) {
                 projections += 1;
                 continue;
             }
+            let mut cannot = |why: String| {
+                unable.push(json!({"molecule": index + 1, "atoms": molecule.len(), "why": why}));
+            };
             let layouts = redraw::layouts(&service, &graph, molecule, length, aim, &Cancel::new());
-            let Ok(layouts) = layouts else { continue };
-            let Some(best) = layouts.first() else { continue };
+            let best = match layouts {
+                Err(error) => {
+                    cannot(error.to_string());
+                    continue;
+                }
+                Ok(layouts) if layouts.is_empty() => {
+                    cannot("el motor no devolvió ninguna disposición".to_owned());
+                    continue;
+                }
+                Ok(layouts) => layouts.into_iter().next().expect("hay al menos una"),
+            };
             quality.push(best.quality);
+            redrawn += 1;
             for (id, (x, y)) in &best.positions {
                 document.move_atom(*id, *x, *y);
                 moved += 1;
@@ -440,14 +459,42 @@ fn clean2d(args: &Args) -> Answer {
             }
         }
     });
-    let written = put(args, Path::new(into), persistence::to_string(&document).as_bytes())?;
-    Ok(json!({"source": from, "moved": moved, "molecules": molecules.len(),
-              "projections_left_alone": projections,
-              "quality": quality, "written": written}))
+    let attempted = molecules.len() - projections;
+    let status = match (redrawn, unable.len()) {
+        (_, 0) => "done",
+        (0, _) => "failed",
+        _ => "partial",
+    };
+    let mut result = json!({"source": from, "status": status, "moved": moved,
+                            "molecules": molecules.len(), "attempted": attempted,
+                            "redrawn": redrawn, "projections_left_alone": projections,
+                            "could_not": unable, "quality": quality});
+    if status == "failed" {
+        // Nada que guardar: escribir una copia idéntica haría pensar que se
+        // volvió a dibujar algo.
+        return Err(failed_with(
+            Code::Chemistry,
+            "nothing_was_redrawn",
+            format!("No se pudo volver a dibujar ninguna de las {attempted} moléculas."),
+            result,
+        ));
+    }
+    result["written"] = put(args, Path::new(into), persistence::to_string(&document).as_bytes())?;
+    if status == "partial" {
+        let failures = result["could_not"].as_array().map_or(0, Vec::len);
+        return Err(failed_with(
+            Code::Chemistry,
+            "some_were_not_redrawn",
+            format!("Se volvieron a dibujar {redrawn} de {attempted} moléculas; {failures} no se pudieron."),
+            result,
+        ));
+    }
+    Ok(result)
 }
 
 fn export(args: &Args) -> Answer {
     only(args, &["--in", "--smiles", "--out", "--format"])?;
+    let strict = args.has("--strict");
     let into = args
         .text("--out")
         .ok_or_else(|| failed(Code::Usage, "no_destination", "Dime dónde guardar con «--out»."))?;
@@ -460,7 +507,22 @@ fn export(args: &Args) -> Answer {
     let mut losses = Value::Null;
     let bytes: Vec<u8> = match kind.as_str() {
         "cmsn" => persistence::to_string(&document).into_bytes(),
-        "svg" | "png" => picture(&document, &kind)?,
+        "svg" | "png" => {
+            if strict {
+                // Una imagen no lleva química: ni enlaces, ni cargas, ni
+                // configuración. En modo estricto eso es una pérdida total.
+                return Err(failed_with(
+                    Code::Chemistry,
+                    "picture_has_no_chemistry",
+                    format!(
+                        "«{kind}» es una imagen y no guarda la estructura: en modo estricto no se escribe."
+                    ),
+                    json!({"source": from, "format": kind, "written": Value::Null,
+                           "losses": {"everything": true}}),
+                ));
+            }
+            picture(&document, &kind)?
+        }
         "mol" | "sdf" | "smi" | "smiles" | "inchi" | "inchikey" | "cml" => {
             let format = match kind.as_str() {
                 "mol" | "sdf" => Format::Mol,
@@ -489,6 +551,25 @@ fn export(args: &Args) -> Answer {
             ))
         }
     };
+    // En modo estricto, cualquier pérdida química impide escribir. Vale más
+    // no tener el archivo que tenerlo creyendo que dice lo mismo.
+    if strict {
+        let lost = |name: &str| losses.get(name).and_then(Value::as_u64).unwrap_or(0) > 0;
+        let flag = |name: &str| losses.get(name).and_then(Value::as_bool).unwrap_or(false);
+        let trouble = lost("stereocenters")
+            || lost("double_bonds")
+            || lost("descriptors")
+            || flag("changed")
+            || flag("unverified");
+        if trouble {
+            return Err(failed_with(
+                Code::Chemistry,
+                "would_lose_chemistry",
+                format!("Escribir en «{kind}» perdería información química, y se pidió modo estricto."),
+                json!({"source": from, "format": kind, "written": Value::Null, "losses": losses}),
+            ));
+        }
+    }
     let written = put(args, &path, &bytes)?;
     Ok(json!({"source": from, "format": kind, "written": written, "losses": losses}))
 }

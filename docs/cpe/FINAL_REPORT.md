@@ -286,6 +286,12 @@ Está en `capabilities` y en la ayuda. **No se ha registrado ninguna orden
 sin implementación**: `topology` y `descriptors` no existen como órdenes
 sueltas porque su contenido sale dentro de `perceive`.
 
+Además, dos pendientes de la campaña anterior: `clean2d` distingue éxito,
+éxito parcial y fallo, y `export --strict` se niega a escribir si se
+perdería química. El contrato de salida pasa a 1.1 porque un fallo puede
+traer ahora lo que sí se consiguió; nada de lo anterior cambia de
+significado.
+
 ## 20. Resultados científicos
 
 Veintisiete moléculas pasadas por el programa, con la tabla completa en
@@ -349,8 +355,8 @@ Cifras completas en `PERFORMANCE.md`.
 - **17.A** composición base sin solvatar siempre visible: pendiente.
 - **17.B** masa monoisotópica y ocupación fraccionaria: pendiente.
 - **17.C** identidad del enantiómero tras reflejar: pendiente.
-- **17.D** la CLI `clean2d` y sus tres estados: pendiente.
-- **17.E** modo estricto de exportación: pendiente.
+- **17.D** la CLI `clean2d` y sus tres estados: **hecha**.
+- **17.E** modo estricto de exportación: **hecha**.
 
 ## 25. Limitaciones científicas
 
@@ -366,14 +372,14 @@ asignación de configuración; no hay cachés.
 | --- | --- |
 | `cargo build --workspace` | 0 |
 | `cargo build --release -p chemuson-desktop -p chemuson-cli` | 0 |
-| `cargo test --workspace` | 0 — **413 pruebas, 0 fallos** |
+| `cargo test --workspace` | 0 — **415 pruebas, 0 fallos** |
 | `cargo fmt --all --check` | 0 |
 | `cargo clippy --workspace --all-targets` | 0, con los **5 avisos históricos** de `naming/` y ninguno nuevo |
 | `sin-python.sh` ventana | 19 de 19 |
 | `sin-python.sh` CLI | 17 de 17 |
 | Documentos del propietario | 14 de 14 abren y validan |
 
-De las 413 pruebas, 71 son del motor y 8 de la CLI.
+De las 415 pruebas, 71 son del motor y 10 de la CLI.
 
 ## 27. Estado de la documentación
 

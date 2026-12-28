@@ -116,5 +116,26 @@ hecho pruebas manuales profundas. **No es una aprobación.**
 | A | Análisis elemental: la composición base sin solvatar debe estar siempre a la vista, aunque no entre en los mejores candidatos. | abierta |
 | B | Masa monoisotópica: distinguir una especie molecular discreta de una composición con ocupación fraccionaria de disolvente; no presentar la masa de un hemihidrato como si fuera una señal de espectrometría. | abierta |
 | C | Estereoquímica: tras reflejar una proyección, comprobar que el producto es **el enantiómero esperado**, no sólo que la clave InChI cambia. | abierta |
-| D | CLI: `clean2d` no debe callarse los fallos de generación de coordenadas de algún componente; hay que distinguir éxito, éxito parcial y fallo. | abierta |
-| E | CLI: evaluar un modo estricto de exportación que rechace perder información química cuando lo pida un agente. | abierta |
+| D | CLI: `clean2d` no debe callarse los fallos de generación de coordenadas de algún componente; hay que distinguir éxito, éxito parcial y fallo. | **hecha** |
+| E | CLI: evaluar un modo estricto de exportación que rechace perder información química cuando lo pida un agente. | **hecha** |
+
+## Cómo han quedado D y E
+
+**D.** `clean2d` devuelve ahora `status` con tres valores: `done` cuando
+todas las moléculas se volvieron a dibujar, `partial` cuando algunas no, y
+`failed` cuando ninguna. Con `partial` el archivo se escribe —lo conseguido
+no se tira— y el programa termina con el código 4; con `failed` no se
+escribe nada, porque guardar una copia idéntica haría pensar que algo se
+volvió a dibujar. En los tres casos el resultado trae `attempted`,
+`redrawn`, `projections_left_alone` y `could_not`, con el motivo de cada
+molécula que no se pudo.
+
+**E.** `export --strict` no escribe si se perdería información química. Una
+imagen —PNG o SVG— se rechaza siempre con `picture_has_no_chemistry`,
+porque no guarda la estructura. Un formato químico se rechaza con
+`would_lose_chemistry` si el motor avisa de centros estereogénicos, dobles
+enlaces o descriptores perdidos, o de que la estructura cambió o no se pudo
+verificar. Sin `--strict` todo sigue como estaba.
+
+El contrato de salida pasa a 1.1: un fallo puede traer ahora el `result` de
+lo que sí se hizo. Nada de lo que había cambia de significado.

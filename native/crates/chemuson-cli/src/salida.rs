@@ -6,7 +6,7 @@ use serde_json::{json, Value};
 
 /// Versión del contrato de salida. Cambia la primera cifra si algo que ya
 /// estaba deja de estar o cambia de significado; la segunda, si se añade.
-pub const API: &str = "1.0";
+pub const API: &str = "1.1";
 
 /// Lo que devuelve el programa al sistema. Están documentados: un guion no
 /// debe adivinarlos.
@@ -31,10 +31,18 @@ pub struct Failure {
     pub code: Code,
     pub name: &'static str,
     pub message: String,
+    /// Lo que sí se consiguió, cuando un fallo es parcial. Sale junto al
+    /// error, para que un guion no tenga que adivinar qué quedó hecho.
+    pub details: Value,
 }
 
 pub fn failed(code: Code, name: &'static str, message: impl Into<String>) -> Failure {
-    Failure { code, name, message: message.into() }
+    Failure { code, name, message: message.into(), details: Value::Null }
+}
+
+/// Un fallo que además cuenta lo que se hizo.
+pub fn failed_with(code: Code, name: &'static str, message: impl Into<String>, details: Value) -> Failure {
+    Failure { details, ..failed(code, name, message) }
 }
 
 pub type Answer = Result<Value, Failure>;
@@ -55,6 +63,9 @@ pub fn finish(order: &str, answer: Answer, pretty: bool, quiet: bool) -> Code {
         Err(failure) => {
             out["ok"] = json!(false);
             out["error"] = json!({"code": failure.name, "message": failure.message});
+            if !failure.details.is_null() {
+                out["result"] = failure.details;
+            }
             if !quiet {
                 eprintln!("{}", failure.message);
             }

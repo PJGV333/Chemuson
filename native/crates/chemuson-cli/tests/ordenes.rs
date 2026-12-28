@@ -81,6 +81,53 @@ fn perceive_tells_the_rings_the_groups_and_the_symmetry() {
     assert_eq!(value["error"]["code"], "unknown_policy");
 }
 
+/// Lo que pidió el propietario: que `clean2d` no esconda un fallo de
+/// generación de coordenadas detrás de un código cero.
+#[test]
+fn clean2d_says_how_many_molecules_it_could_redraw() {
+    let folder = Folder::new("clean2d-estado");
+    let (origin, destination) = (folder.at("origen.cmsn"), folder.at("limpio.cmsn"));
+    let (_, _, code) = run(&["draw", "--smiles", "CC(=O)Oc1ccccc1C(=O)O", "--out", &text(&origin)]);
+    assert_eq!(code, 0);
+    let (value, _, code) = run(&["clean2d", "--in", &text(&origin), "--out", &text(&destination)]);
+    assert_eq!(code, 0, "se pudo con todas");
+    let result = &value["result"];
+    assert_eq!(result["status"], "done");
+    assert_eq!(result["attempted"], 1);
+    assert_eq!(result["redrawn"], 1);
+    assert_eq!(result["could_not"].as_array().expect("lista").len(), 0);
+    assert!(result["moved"].as_u64().expect("movidos") > 0);
+    assert!(destination.exists(), "y el archivo está");
+}
+
+/// Y que `export` pueda negarse a escribir si se pierde química.
+#[test]
+fn strict_export_refuses_to_lose_chemistry() {
+    let folder = Folder::new("export-estricto");
+    let origin = folder.at("origen.cmsn");
+    let (_, _, code) = run(&["draw", "--smiles", "C[C@H](N)C(=O)O", "--out", &text(&origin)]);
+    assert_eq!(code, 0);
+
+    // Una imagen no guarda la estructura: en estricto, no se escribe.
+    let picture = folder.at("estructura.png");
+    let (value, _, code) = run(&["export", "--in", &text(&origin), "--out", &text(&picture), "--strict"]);
+    assert_eq!(code, 4, "la química se perdería");
+    assert_eq!(value["error"]["code"], "picture_has_no_chemistry");
+    assert!(!picture.exists(), "y no se ha escrito nada");
+
+    // Sin «--strict», la imagen se escribe como siempre.
+    let (_, _, code) = run(&["export", "--in", &text(&origin), "--out", &text(&picture)]);
+    assert_eq!(code, 0);
+    assert!(picture.exists());
+
+    // Un formato que sí guarda la estructura pasa el modo estricto.
+    let molfile = folder.at("estructura.mol");
+    let (value, _, code) = run(&["export", "--in", &text(&origin), "--out", &text(&molfile), "--strict"]);
+    assert_eq!(code, 0, "un molfile guarda la química");
+    assert_eq!(value["result"]["losses"]["stereocenters"], 0);
+    assert!(molfile.exists());
+}
+
 /// El catálogo es la puerta de entrada de un programa que no sabe nada de
 /// ChemUSON: tiene que decir qué órdenes hay y qué promete el programa.
 #[test]
@@ -89,7 +136,7 @@ fn the_catalogue_says_what_the_program_does_and_what_it_never_does() {
     assert_eq!(code, 0);
     assert_eq!(value["ok"], true);
     let result = &value["result"];
-    assert_eq!(result["api"], "1.0", "el contrato está versionado");
+    assert_eq!(result["api"], "1.1", "el contrato está versionado");
     let names: Vec<&str> =
         result["commands"].as_array().unwrap().iter().filter_map(|c| c["name"].as_str()).collect();
     for expected in ["capabilities", "draw", "analyze", "validate", "name", "clean2d", "export", "elemental"]
@@ -193,7 +240,7 @@ fn the_result_and_the_explanations_never_share_a_channel() {
     assert_eq!(code, 0);
     assert!(said.trim().is_empty(), "una orden que sale bien no escribe por el error estándar: {said}");
     assert_eq!(value["command"], "analyze");
-    assert_eq!(value["chemuson"]["api"], "1.0");
+    assert_eq!(value["chemuson"]["api"], "1.1");
     // Con --quiet, ni siquiera al fallar.
     let (value, said, code) = run(&["elemental", "--formula", "Xx2", "--quiet"]);
     assert_eq!(code, 3);

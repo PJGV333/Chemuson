@@ -25,8 +25,10 @@ impl Trouble {
     }
 }
 
-/// Opciones que valen en cualquier orden.
-const GENERAL: [&str; 3] = ["--force", "--pretty", "--quiet"];
+/// Opciones sin valor, que se escriben solas. `--strict` sólo lo mira
+/// `export`, pero se lee aquí para que no se confunda con un `--nombre
+/// valor` al que le falta el valor.
+const GENERAL: [&str; 4] = ["--force", "--pretty", "--quiet", "--strict"];
 
 impl Args {
     pub fn read(mut raw: impl Iterator<Item = String>) -> Result<Args, Trouble> {
