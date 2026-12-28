@@ -9,6 +9,7 @@ pub mod diagram;
 pub mod emf;
 pub mod font;
 pub mod image;
+pub mod junction;
 pub mod label;
 pub mod molecule;
 pub mod numbering;
@@ -34,6 +35,7 @@ pub fn build(document: &Document) -> Scene {
     let graph = document.graph();
     let mut scene = Scene::default();
     scene.nodes.extend(graph.bonds().filter_map(|bond| layout.bond_node(bond)));
+    scene.nodes.extend(graph.atoms().filter_map(|atom| layout.junction_node(atom)));
     scene.nodes.extend(layout.ring_nodes());
     scene.nodes.extend(graph.atoms().filter_map(|atom| layout.atom_node(atom)));
     scene.nodes.extend(layout.number_nodes());

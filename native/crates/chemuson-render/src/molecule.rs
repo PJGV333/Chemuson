@@ -6,6 +6,7 @@ use chemuson_document::{Atom, AtomId, Bond, BondId, BondStereo, BondStyle, Docum
 use kurbo::{Affine, Shape};
 
 use crate::bond::{self, Context, Neighbor};
+use crate::junction;
 use crate::label::{self, direction, Label};
 use crate::scene::{Color, Node, ObjectRef, Paint, Prim};
 use crate::style::DrawingStyle;
@@ -228,7 +229,9 @@ impl<'a> Layout<'a> {
     fn shrink(&self, bond: &Bond, atom: AtomId, u: Point, band: (f64, f64)) -> f64 {
         let gap = self.style.label_gap;
         let rounded = match bond.style {
-            BondStyle::Wedge => 0.0,
+            // Ni la cuña ni los trazos rectos tienen tope redondo que
+            // compensar: terminan justo donde dice su geometría.
+            BondStyle::Wedge | BondStyle::Plain | BondStyle::Bold => 0.0,
             _ => (band.1 - band.0).min(self.style.bond_width(bond)) / 2.0,
         };
         // El extremo ancho de una cuña no necesita dejar libre toda su banda.
@@ -419,6 +422,53 @@ impl<'a> Layout<'a> {
             }
         }
         Some(context)
+    }
+
+    /// Cierra el vértice donde se encuentran varios enlaces. Los trazos se
+    /// cortan a escuadra en el átomo, así que el hueco entre dos de ellos hay
+    /// que rellenarlo con el inglete de sus bordes. Es geometría de dibujo y
+    /// no toca el grafo: ningún átomo se mueve para disimular una muesca.
+    pub fn junction_node(&self, atom: &Atom) -> Option<Node> {
+        let center = Point::new(atom.x, atom.y);
+        // Con etiqueta a la vista los enlaces no llegan a tocarse, y una
+        // esfera de coordinación los aparta igual: no hay unión que cerrar.
+        if self.labels.contains_key(&atom.id) || (atom.is_coordination_center && !atom.sphere_transparent) {
+            return None;
+        }
+        let mut arms: Vec<junction::Arm> = Vec::new();
+        let mut ink: Option<(Option<String>, f64)> = None;
+        for (bond, far) in self.graph.neighbors(atom.id) {
+            let u = direction(self.graph.atom(atom.id)?, far)?;
+            let half = self.style.bond_width(bond) / 2.0;
+            // Lo que de verdad se corta a escuadra es el trazo recto de un
+            // enlace liso o grueso. Los demás estilos cuentan para el orden
+            // angular, pero no llegan al vértice: así el relleno de sus
+            // vecinos no cruza por encima de ellos.
+            let joins = matches!(bond.style, BondStyle::Plain | BondStyle::Bold);
+            let cut = if joins { self.bond_trim(bond, atom.id) } else { 0.0 };
+            if joins {
+                let opacity = bond.opacity.unwrap_or(self.document.settings().canvas_opacity);
+                match &ink {
+                    // Enlaces de distinto color o transparencia no forman una
+                    // pieza: cada uno es suyo y el vértice se deja como está.
+                    Some(seen) if *seen != (bond.color.clone(), opacity) => return None,
+                    Some(_) => {}
+                    None => ink = Some((bond.color.clone(), opacity)),
+                }
+            }
+            arms.push(junction::Arm { u, half, cut, joins });
+        }
+        let (color, opacity) = ink?;
+        // Con tinta opaca el relleno se mete media pluma bajo los trazos para
+        // que no quede un pelo claro entre figuras; con transparencia, no,
+        // porque se vería más oscuro ahí.
+        let bleed = if opacity < 1.0 { 0.0 } else { 0.6 };
+        let fill = junction::patch(center, &arms, bleed);
+        if fill.len() < 3 {
+            return None;
+        }
+        let prims = vec![Prim::fill(crate::scene::polygon(&fill), Color::or(color.as_deref(), Color::BLACK))];
+        Some(Node::new(ObjectRef::Atom(atom.id), -5.0, opacity, prims))
     }
 
     pub fn bond_node(&self, bond: &Bond) -> Option<Node> {

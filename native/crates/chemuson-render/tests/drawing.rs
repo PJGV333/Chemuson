@@ -5,7 +5,7 @@ use chemuson_document::{
     TextItem, TextStyle,
 };
 use chemuson_render::raster::View;
-use chemuson_render::{build, pdf, png, svg, Color, ObjectRef, Prim, Scene};
+use chemuson_render::{build, pdf, png, svg, Color, ObjectRef, Prim, Scene, EDITORIAL};
 
 fn fixtures() -> Vec<PathBuf> {
     let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../tests/fixtures");
@@ -69,7 +69,13 @@ fn bonds_stop_at_the_same_gap_from_any_label() {
             let scene = build(&document);
             let bond = ink(&scene, |o| matches!(o, ObjectRef::Bond(_)));
             let text = ink(&scene, |o| matches!(o, ObjectRef::Atom(_)));
-            let gap = text.x0 - bond.x1;
+            // `bounds` ensancha el trazo por los cuatro lados, pero un
+            // trazo recto termina a escuadra: por el extremo no asoma nada, y
+            // el hueco de verdad es media pluma mayor que el que mide la caja.
+            let butt = matches!(style, BondStyle::Plain | BondStyle::Bold);
+            let slack = if butt { EDITORIAL.bond_width(&Bond::new(1, 2)) } else { 0.0 };
+            let width = if style == BondStyle::Bold { (slack * 2.2).max(slack + 1.0) } else { slack };
+            let gap = text.x0 - bond.x1 + width / 2.0;
             assert!((1.0..=5.5).contains(&gap), "{style:?} {label}: {gap}");
         }
     }

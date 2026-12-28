@@ -156,13 +156,16 @@ pub fn draw(bond: &Bond, a: &Atom, b: &Atom, context: &Context, style: &DrawingS
         Some(sign) => f64::from(sign),
         None => automatic_side(u, lerp(x1, x2, 0.5), context, bond.is_aromatic),
     };
+    // Los trazos rectos terminan a escuadra: en un vértice los cierra el
+    // inglete de `junction`, y en un extremo libre un tope redondo sólo
+    // alargaría el enlace media pluma.
     let lines = |width: f64, pairs: &[(Point, Point)]| {
         let mut path = BezPath::new();
         for (from, to) in pairs {
             path.move_to((from.x, from.y));
             path.line_to((to.x, to.y));
         }
-        Prim::stroke(path, width, color)
+        Prim::Stroke { path, width, color, cap: Cap::Butt, dash: Vec::new() }
     };
     let shifted =
         |offset: f64, inset: f64| (add(add(p, n, offset), u, inset), add(add(q, n, offset), u, -inset));
