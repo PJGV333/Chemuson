@@ -238,6 +238,12 @@ impl Editor {
         self.requests.push(Request::Status(text.into()));
     }
 
+    /// Olvida lo ya dibujado: hace falta al cambiar el aspecto del trazo,
+    /// que no es una revisión del documento y no se nota sola.
+    pub fn invalidate_scene(&mut self) {
+        self.scene = None;
+    }
+
     pub fn scene(&mut self) -> Arc<Scene> {
         let revision = self.document.revisions().content;
         if let Some((built, scene)) = &self.scene {

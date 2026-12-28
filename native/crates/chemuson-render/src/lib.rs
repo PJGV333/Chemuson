@@ -27,11 +27,12 @@ use chemuson_document::Document;
 
 pub use molecule::Layout;
 pub use scene::{Color, Node, ObjectRef, Prim, Scene};
-pub use style::{DrawingStyle, EDITORIAL};
+pub use style::{current, use_style, DrawingStyle, CLASSIC, EDITORIAL, PUBLICATION, TEACHING};
 
 /// Dibuja el documento completo.
 pub fn build(document: &Document) -> Scene {
-    let layout = Layout::new(document, &EDITORIAL);
+    let pen = style::current();
+    let layout = Layout::new(document, &pen);
     let graph = document.graph();
     let mut scene = Scene::default();
     scene.nodes.extend(graph.bonds().filter_map(|bond| layout.bond_node(bond)));

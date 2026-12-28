@@ -18,7 +18,7 @@ Punto de recuperación para continuar sin reconstruir la conversación.
 | D4 numeración química | **hecha** |
 | D5 análisis elemental avanzado | pendiente |
 | D6 hidratos, solvatos y candidatos | pendiente |
-| D7 preferencias gráficas | pendiente |
+| D7 preferencias gráficas | **hecha** |
 | D8 iconografía | pendiente |
 | D9 auditoría funcional selectiva | pendiente |
 | D10 validación científica y rendimiento | pendiente |
@@ -255,3 +255,48 @@ cuarenta. La tabla se ordena por ajuste, masa o fórmula, no por cada
 diferencia. La masa monoisotópica llega hasta el lawrencio.
 
 **Siguiente paso.** D7: las preferencias gráficas.
+
+## D7 — el aspecto del trazo
+
+**Objetivo.** Que quien dibuja pueda elegir cómo se ve lo que dibuja, sin que
+eso toque lo que la molécula es.
+
+**Estado inicial.** Había un solo aspecto, `EDITORIAL`, constante y metido en
+el código: grosor 2,6, doble enlace a 4,2, cuña de 9 y remates redondos. Lo
+único ajustable era el grosor de un enlace suelto, que es una propiedad del
+documento.
+
+**Decisión de diseño.** El aspecto es una **preferencia de quien usa el
+programa**, no del documento: un `.cmsn` que llega de otro ordenador se
+dibuja con el gusto de quien lo abre, y lo que el documento sí manda —el
+grosor de un enlace concreto— sigue mandando por encima del perfil. Se guarda
+en las preferencias, no en el archivo.
+
+**Implementación.** `chemuson-render/src/style.rs` tiene ahora tres perfiles
+(`CLASSIC`, que es el de siempre y lleva los remates redondos; `PUBLICATION`,
+más fino para una figura de columna; `TEACHING`, más grueso para la pizarra)
+y un aspecto en uso que se cambia con `use_style`. `build` y las anotaciones
+lo leen, así que el lienzo, el PNG, el SVG, el PDF, el EMF, el portapapeles y
+la impresión salen todos de la misma escena y van a una. En las preferencias
+hay una sección nueva, «APARIENCIA DEL DIBUJO», con los cuatro perfiles, las
+medidas del propio y una muestra en vivo —doble enlace, cuña, cuña rayada y
+etiqueta— dibujada con el mismo `build` que la hoja.
+
+**Pruebas.** `tests/apariencia.rs`, seis: cada perfil dibuja con su trazo y en
+el orden esperado; el aspecto no toca el grafo, los enlaces ni la
+estereoquímica; lo que el documento dice de un enlace sigue mandando; el
+aspecto llega al SVG; el perfil propio parte del que estuviera puesto; y los
+remates a escuadra son a escuadra.
+
+**Evidencias.**
+`~/Documentos/ChemUSON-evidencias/native-development/05-apariencia/`: la
+misma molécula —con su centro estereogénico— en `clasico.png`,
+`publicacion.png` y `docencia.png`, y `preferencias.png` con la ventana y la
+muestra. Inspeccionadas: la estructura y la cuña son las mismas en las tres;
+lo que cambia es el grosor.
+
+**Limitaciones.** No hay todavía temas de color del dibujo: los colores de
+elemento siguen siendo los mismos en los tres perfiles. El aspecto en uso es
+uno para todo el programa, no por pestaña.
+
+**Siguiente paso.** D8: la iconografía.

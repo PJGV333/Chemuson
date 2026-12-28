@@ -6,7 +6,6 @@ use kurbo::{Affine, BezPath, Shape};
 
 use crate::font::Font;
 use crate::scene::{apply, polygon, polyline, Color, Node, ObjectRef, Prim};
-use crate::style::EDITORIAL;
 use crate::{bond, diagram, image, orbital, plate, text};
 
 /// Rectángulo propio de una anotación y su giro alrededor de `pivot`.
@@ -105,7 +104,7 @@ pub fn wavy_ends(document: &Document, item: &WavyAnchor) -> Option<(Point, Point
 
 fn wavy(document: &Document, item: &WavyAnchor) -> Option<Vec<Prim>> {
     let (from, to) = wavy_ends(document, item)?;
-    let stroke = EDITORIAL.stroke;
+    let stroke = crate::style::current().stroke;
     let wavelength = (stroke * 3.5).max(8.0);
     let amplitude = (stroke * 0.9).max(wavelength * 0.28);
     Some(vec![Prim::stroke(bond::wave(from, to, amplitude, wavelength), stroke, Color::BLACK)])
@@ -186,7 +185,7 @@ pub fn arrow(arrow: &Arrow) -> Vec<Prim> {
     if length < 1e-6 {
         return Vec::new();
     }
-    let stroke = arrow.stroke_px.map_or(EDITORIAL.stroke, |s| s.max(0.6)).max(1.0);
+    let stroke = arrow.stroke_px.map_or(crate::style::current().stroke, |s| s.max(0.6)).max(1.0);
     let u = Point::new((end.x - start.x) / length, (end.y - start.y) / length);
     let back = Point::new(-u.x, -u.y);
     let beside = |p: Point, d: f64| Point::new(p.x - u.y * d, p.y + u.x * d);
@@ -281,7 +280,7 @@ pub fn bracket(item: &Bracket) -> Vec<Prim> {
     let r = item.rect.grown(item.padding);
     let (left, right, top, bottom) = (r.x, r.right(), r.y, r.bottom());
     let middle = (top + bottom) / 2.0;
-    let stroke = item.stroke_px.map_or(EDITORIAL.stroke, |s| s.max(0.6)).max(1.0);
+    let stroke = item.stroke_px.map_or(crate::style::current().stroke, |s| s.max(0.6)).max(1.0);
     let kind = item.kind.as_str();
     let opens = !matches!(kind, ")" | "]" | "}");
     let closes = !matches!(kind, "(" | "[" | "{");

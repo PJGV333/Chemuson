@@ -37,6 +37,60 @@ pub const EDITORIAL: DrawingStyle = DrawingStyle {
     round_ends: true,
 };
 
+/// Para dibujar en la pantalla y en la hoja de todos los días: es el aspecto
+/// con el que ChemUSON ha dibujado siempre.
+pub const CLASSIC: DrawingStyle = EDITORIAL;
+
+/// Para una figura de artículo: el trazo algo más fino, las cuñas más
+/// estrechas y las rayas más juntas, que es lo que aguanta una reducción al
+/// ancho de una columna.
+pub const PUBLICATION: DrawingStyle = DrawingStyle {
+    stroke: 2.2,
+    double_offset: 4.0,
+    inner_trim: 7.0,
+    wedge_width: 8.0,
+    hash_count: 7,
+    hash_min: 1.8,
+    hash_max: 9.0,
+    hash_stroke: 1.9,
+    label_gap: 2.3,
+    round_ends: true,
+};
+
+/// Para una pizarra o una diapositiva: todo más grueso y más separado, para
+/// que se vea desde el fondo del aula.
+pub const TEACHING: DrawingStyle = DrawingStyle {
+    stroke: 3.6,
+    double_offset: 5.4,
+    inner_trim: 8.0,
+    wedge_width: 12.0,
+    hash_count: 5,
+    hash_min: 2.6,
+    hash_max: 13.0,
+    hash_stroke: 3.0,
+    label_gap: 3.2,
+    round_ends: true,
+};
+
+/// El aspecto con el que se dibuja ahora mismo. Es una preferencia de quien
+/// usa el programa, no una propiedad del documento: un `.cmsn` abierto en
+/// otro ordenador se dibuja con el gusto de quien lo abre, y lo que el
+/// documento sí manda —el grosor de un enlace suelto, por ejemplo— sigue
+/// mandando.
+static CURRENT: std::sync::RwLock<DrawingStyle> = std::sync::RwLock::new(EDITORIAL);
+
+/// El aspecto en uso.
+pub fn current() -> DrawingStyle {
+    CURRENT.read().map(|style| style.clone()).unwrap_or(EDITORIAL)
+}
+
+/// Cambia el aspecto con el que se dibuja de aquí en adelante.
+pub fn use_style(style: DrawingStyle) {
+    if let Ok(mut current) = CURRENT.write() {
+        *current = style;
+    }
+}
+
 impl DrawingStyle {
     /// Anchura con la que se dibuja un enlace según su estilo.
     pub fn bond_width(&self, bond: &chemuson_document::Bond) -> f64 {

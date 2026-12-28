@@ -237,6 +237,7 @@ fn preferences(app: &mut App, ui: &mut Ui) -> bool {
                 app.prefs.interface_scale = chosen as f32 / 100.0;
             }
         });
+        drawing_style(app, ui);
         section(ui, &p, "RATÓN");
         row(ui, &p, "La rueda", |ui| {
             let options = [
@@ -297,6 +298,111 @@ fn preferences(app: &mut App, ui: &mut Ui) -> bool {
 }
 
 /// Familia química, para distinguir las zonas de la tabla.
+/// El aspecto del trazo: perfiles, medidas y una muestra que se mueve con
+/// ellos. Es una preferencia de quien dibuja, no del documento, y no toca ni
+/// el grafo químico ni la estereoquímica: sólo cómo se pinta.
+fn drawing_style(app: &mut App, ui: &mut Ui) {
+    use crate::prefs::{Drawing, Pen};
+    let p = app.palette;
+    section(ui, &p, "APARIENCIA DEL DIBUJO");
+    let before = (app.prefs.pen, app.prefs.drawing.clone());
+    row(ui, &p, "Perfil", |ui| {
+        let options = [
+            (Pen::Classic, "Clásico", "Como ChemUSON ha dibujado siempre"),
+            (Pen::Publication, "Publicación", "Trazo más fino, para una figura de artículo"),
+            (Pen::Teaching, "Docencia", "Más grueso, para la pizarra"),
+            (Pen::Custom, "Propio", "Las medidas que pongas"),
+        ];
+        if let Some(chosen) = segmented(ui, &p, &options, Some(app.prefs.pen)) {
+            // Al pasar a «Propio» se parte del perfil que estuviera puesto,
+            // para no empezar de cero.
+            if chosen == Pen::Custom && app.prefs.pen != Pen::Custom {
+                app.prefs.drawing = Drawing::of(&app.prefs.pen.style(&app.prefs.drawing));
+            }
+            app.prefs.pen = chosen;
+        }
+    });
+    if app.prefs.pen == Pen::Custom {
+        let style = &mut app.prefs.drawing;
+        row(ui, &p, "Grosor del trazo", |ui| {
+            ui.add(DragValue::new(&mut style.stroke).range(0.8..=8.0).speed(0.1).max_decimals(1));
+        });
+        row(ui, &p, "Doble enlace", |ui| {
+            ui.add(DragValue::new(&mut style.double_offset).range(2.0..=12.0).speed(0.1).max_decimals(1));
+        });
+        row(ui, &p, "Ancho de la cuña", |ui| {
+            ui.add(DragValue::new(&mut style.wedge_width).range(3.0..=20.0).speed(0.1).max_decimals(1));
+        });
+        row(ui, &p, "Rayas de la cuña", |ui| {
+            ui.add(DragValue::new(&mut style.hash_count).range(2..=14));
+        });
+        row(ui, &p, "Hueco de la etiqueta", |ui| {
+            ui.add(DragValue::new(&mut style.label_gap).range(0.0..=8.0).speed(0.1).max_decimals(1));
+        });
+        ui.checkbox(&mut style.round_ends, "Remates redondos en el trazo fino");
+    }
+    if before != (app.prefs.pen, app.prefs.drawing.clone()) {
+        app.apply_pen();
+    }
+    sample(app, ui);
+    ui.label(
+        egui::RichText::new(
+            "Es tu manera de dibujar, no una propiedad del documento: lo que el documento diga \
+             de un enlace suelto sigue mandando.",
+        )
+        .size(11.5)
+        .color(p.soft),
+    );
+}
+
+/// Una muestra con doble enlace, cuña y etiqueta, dibujada con el aspecto
+/// elegido y con el mismo `build` que la hoja.
+fn sample(app: &mut App, ui: &mut Ui) {
+    let p = app.palette;
+    let size = Vec2::new(ui.available_width().min(420.0), 96.0);
+    let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
+    ui.painter().rect(rect, 8, egui::Color32::WHITE, Stroke::new(1.0, p.line), egui::StrokeKind::Inside);
+    let key = format!("{:?}{:?}", app.prefs.pen, app.prefs.drawing);
+    if app.sample.as_ref().map(|(old, _)| old) != Some(&key) {
+        let scale = ui.ctx().pixels_per_point();
+        let (w, h) = ((size.x * scale) as u32, (size.y * scale) as u32);
+        app.sample = crate::canvas::preview(&sample_document(), w, h, f64::from(10.0 * scale)).map(|image| {
+            let image = egui::ColorImage::from_rgba_unmultiplied([w as usize, h as usize], &image.rgba);
+            (key, ui.ctx().load_texture("muestra", image, egui::TextureOptions::LINEAR))
+        });
+    }
+    if let Some((_, texture)) = &app.sample {
+        let image = egui::Image::new(texture).fit_to_exact_size(rect.size() - Vec2::splat(2.0));
+        image.paint_at(ui, rect.shrink(1.0));
+    }
+}
+
+/// Lo que se enseña en la muestra: un doble enlace, una cuña, una cuña rayada
+/// y una etiqueta, que es donde se nota el aspecto del trazo.
+fn sample_document() -> chemuson_document::Document {
+    use chemuson_document::{Atom, Bond, BondStyle};
+    let mut document = chemuson_document::Document::new();
+    let places = [(0.0, 0.0), (40.0, -20.0), (80.0, 0.0), (120.0, -20.0), (160.0, 0.0), (120.0, 20.0)];
+    let elements = ["C", "C", "C", "C", "O", "C"];
+    let ids: Vec<chemuson_document::AtomId> = places
+        .iter()
+        .zip(elements)
+        .map(|((x, y), element)| document.add_atom(Atom::new(element, *x, *y)))
+        .collect();
+    let mut join = |a: usize, b: usize, order: i32, style: BondStyle| {
+        let mut bond = Bond::new(ids[a], ids[b]);
+        bond.order = order;
+        bond.style = style;
+        document.add_bond(bond);
+    };
+    join(0, 1, 1, BondStyle::Plain);
+    join(1, 2, 2, BondStyle::Plain);
+    join(2, 3, 1, BondStyle::Plain);
+    join(3, 4, 1, BondStyle::Wedge);
+    join(3, 5, 1, BondStyle::Hashed);
+    document
+}
+
 fn family(symbol: &str, row: u8, column: u8, p: &Palette) -> egui::Color32 {
     let nonmetals = ["H", "C", "N", "O", "P", "S", "Se"];
     let metalloids = ["B", "Si", "Ge", "As", "Sb", "Te"];

@@ -27,6 +27,97 @@ pub enum Panel {
     Sheet,
 }
 
+/// Cómo se dibuja: un gusto de quien usa el programa, no del documento.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Pen {
+    /// Con el que ChemUSON ha dibujado siempre.
+    #[default]
+    Classic,
+    /// Para una figura de artículo.
+    Publication,
+    /// Para la pizarra y las diapositivas.
+    Teaching,
+    /// El que haya montado quien dibuja.
+    Custom,
+}
+
+impl Pen {
+    pub fn style(self, custom: &Drawing) -> chemuson_render::DrawingStyle {
+        match self {
+            Pen::Classic => chemuson_render::CLASSIC,
+            Pen::Publication => chemuson_render::PUBLICATION,
+            Pen::Teaching => chemuson_render::TEACHING,
+            Pen::Custom => custom.style(),
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Pen::Classic => "ChemUSON clásico",
+            Pen::Publication => "Publicación",
+            Pen::Teaching => "Docencia",
+            Pen::Custom => "Personalizado",
+        }
+    }
+}
+
+/// Las medidas del dibujo que se pueden tocar a mano. Se guardan aparte del
+/// perfil para no perderlas al probar otro.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Drawing {
+    pub stroke: f64,
+    pub double_offset: f64,
+    pub wedge_width: f64,
+    pub hash_count: usize,
+    pub label_gap: f64,
+    /// Remates redondos en el trazo fino; si no, a escuadra.
+    pub round_ends: bool,
+}
+
+impl Default for Drawing {
+    fn default() -> Self {
+        let s = chemuson_render::CLASSIC;
+        Drawing {
+            stroke: s.stroke,
+            double_offset: s.double_offset,
+            wedge_width: s.wedge_width,
+            hash_count: s.hash_count,
+            label_gap: s.label_gap,
+            round_ends: s.round_ends,
+        }
+    }
+}
+
+impl Drawing {
+    pub fn style(&self) -> chemuson_render::DrawingStyle {
+        // Lo que no se puede tocar se queda como en el aspecto clásico, para
+        // que un ajuste suelto no descuadre el resto del dibujo.
+        chemuson_render::DrawingStyle {
+            stroke: self.stroke,
+            double_offset: self.double_offset,
+            wedge_width: self.wedge_width,
+            hash_count: self.hash_count.max(2),
+            label_gap: self.label_gap,
+            round_ends: self.round_ends,
+            hash_stroke: chemuson_render::CLASSIC.hash_stroke * self.stroke / chemuson_render::CLASSIC.stroke,
+            ..chemuson_render::CLASSIC
+        }
+    }
+
+    /// Las medidas de un perfil, para empezar a tocar desde ahí.
+    pub fn of(style: &chemuson_render::DrawingStyle) -> Drawing {
+        Drawing {
+            stroke: style.stroke,
+            double_offset: style.double_offset,
+            wedge_width: style.wedge_width,
+            hash_count: style.hash_count,
+            label_gap: style.label_gap,
+            round_ends: style.round_ends,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Prefs {
@@ -59,6 +150,9 @@ pub struct Prefs {
     pub assistant: chemuson_assistant::model::Setup,
     /// Atajos cambiados por el usuario, por orden.
     pub shortcuts: BTreeMap<String, String>,
+    /// El perfil de dibujo y las medidas de «Personalizado».
+    pub pen: Pen,
+    pub drawing: Drawing,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -118,6 +212,8 @@ impl Default for Prefs {
             online_names: false,
             assistant: Default::default(),
             shortcuts: BTreeMap::new(),
+            pen: Pen::default(),
+            drawing: Drawing::default(),
         }
     }
 }

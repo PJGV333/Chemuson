@@ -62,8 +62,15 @@ Estado: `[x]` hecho y comprobado, `[~]` empezado, `[ ]` pendiente.
 - [ ] Tabla con más columnas ordenables (sólo ajuste, masa y fórmula).
 
 ## D7 — Preferencias gráficas
-- [ ] Panel de apariencia con perfiles.
-- [ ] Separación entre preferencia del usuario y propiedad del documento.
+- [x] Panel de apariencia con cuatro perfiles: ChemUSON clásico, Publicación,
+      Docencia y uno propio.
+- [x] Grosor del trazo, doble enlace, cuña, rayas, hueco de la etiqueta y
+      remates, con muestra en vivo.
+- [x] El perfil inicial dibuja con remates redondos.
+- [x] Separación entre preferencia del usuario y propiedad del documento.
+- [x] El mismo aspecto en el lienzo y en lo exportado (PNG, SVG, PDF, EMF,
+      portapapeles e impresión), porque todos parten de la misma escena.
+- [ ] Temas de color del dibujo (sólo están los de la interfaz).
 
 ## D8 — Iconografía
 - [ ] Auditoría y lenguaje visual común.

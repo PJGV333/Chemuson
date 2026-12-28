@@ -59,6 +59,8 @@ pub struct App {
     pub analysis: crate::analysis::Analysis,
     /// La ventana de análisis elemental, que vive aunque se cierre.
     pub elemental: crate::elemental::Elemental,
+    /// La muestra del aspecto del trazo, con la clave de lo que enseña.
+    pub sample: Option<(String, egui::TextureHandle)>,
     pub viewer: crate::viewer3d::Viewer,
     pub library: crate::templates::Library,
     pub dialog: Option<Dialog>,
@@ -85,6 +87,8 @@ pub struct App {
 impl App {
     pub fn new(folders: Folders) -> App {
         let prefs = folders.load_prefs();
+        // El aspecto del dibujo se aplica antes de que se dibuje nada.
+        chemuson_render::use_style(prefs.pen.style(&prefs.drawing));
         let options = DrawOptions {
             fixed_angles: prefs.fixed_angles,
             fixed_lengths: prefs.fixed_lengths,
@@ -109,6 +113,7 @@ impl App {
             jobs: Default::default(),
             analysis: Default::default(),
             elemental: Default::default(),
+            sample: None,
             viewer: Default::default(),
             library: Default::default(),
             dialog: None,
@@ -780,6 +785,15 @@ impl App {
             self.prefs.window = size;
         }
         self.store_prefs();
+    }
+
+    /// Vuelve a aplicar el aspecto del dibujo y borra lo ya dibujado para que
+    /// se vuelva a construir con él.
+    pub fn apply_pen(&mut self) {
+        chemuson_render::use_style(self.prefs.pen.style(&self.prefs.drawing));
+        for tab in &mut self.tabs {
+            tab.editor.invalidate_scene();
+        }
     }
 
     pub fn store_prefs(&mut self) {
