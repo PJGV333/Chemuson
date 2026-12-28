@@ -616,6 +616,7 @@ name = "chemuson-cli"
 version = "0.1.0"
 dependencies = [
  "chemuson-chemistry",
+ "chemuson-cpe",
  "chemuson-document",
  "chemuson-render",
  "serde_json",

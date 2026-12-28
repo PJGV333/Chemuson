@@ -40,6 +40,47 @@ fn text(path: &Path) -> String {
     path.to_str().expect("ruta").to_owned()
 }
 
+/// La percepción: lo que el núcleo ve, por la línea de órdenes.
+#[test]
+fn perceive_tells_the_rings_the_groups_and_the_symmetry() {
+    let (value, _, code) = run(&["perceive", "--smiles", "c1ccccc1O"]);
+    assert_eq!(code, 0, "el fenol se percibe");
+    let result = &value["result"];
+    assert_eq!(result["atoms"], 7);
+    assert_eq!(result["policy"], "covalente");
+    assert_eq!(result["rings"].as_array().expect("anillos").len(), 1);
+    assert_eq!(result["rings"][0]["size"], 6);
+    assert_eq!(result["rings"][0]["aromatic"], true);
+    assert_eq!(result["rings"][0]["pi_electrons"], 6);
+    assert_eq!(result["symmetry_classes"], 5, "ipso, orto, meta, para y el oxígeno");
+    assert_eq!(result["ring_set_is_ambiguous"], false);
+    let groups: Vec<&str> = result["functional_groups"]
+        .as_array()
+        .expect("grupos")
+        .iter()
+        .map(|g| g["kind"].as_str().unwrap())
+        .collect();
+    assert_eq!(groups, ["phenol"]);
+    assert_eq!(result["unsaturation"]["from_formula"], 4);
+    assert_eq!(result["unsaturation"]["agree"], true);
+    assert_eq!(result["descriptors"]["heavy_atoms"], 7);
+
+    // Un sistema fusionado: dos anillos, un sistema, y se dice por qué se
+    // llama aromático, porque no es Hückel.
+    let (value, _, code) = run(&["perceive", "--smiles", "c1ccc2ccccc2c1"]);
+    assert_eq!(code, 0);
+    let result = &value["result"];
+    assert_eq!(result["ring_systems"].as_array().expect("sistemas").len(), 1);
+    assert_eq!(result["ring_systems"][0]["kind"], "fusionado");
+    assert_eq!(result["symmetry_classes"], 3, "alfa, beta y los de la fusión");
+    assert_eq!(result["rings"][0]["why"], "sistema fusionado completamente conjugado");
+
+    // Y una política que no existe se rechaza con el código de uso.
+    let (value, _, code) = run(&["perceive", "--smiles", "CCO", "--policy", "inventada"]);
+    assert_eq!(code, 1);
+    assert_eq!(value["error"]["code"], "unknown_policy");
+}
+
 /// El catálogo es la puerta de entrada de un programa que no sabe nada de
 /// ChemUSON: tiene que decir qué órdenes hay y qué promete el programa.
 #[test]

@@ -22,6 +22,7 @@ pub fn run(args: &Args) -> Answer {
         "clean2d" => clean2d(args),
         "export" => export(args),
         "elemental" => elemental_analysis(args),
+        "perceive" => perceive(args),
         other => Err(failed(Code::Usage, "unknown_command", format!("No conozco la orden «{other}»."))),
     }
 }
@@ -145,6 +146,12 @@ fn capabilities(args: &Args) -> Answer {
                          arg("--out", "destino; el formato sale de su extensión", true),
                          arg("--format", "forzar el formato", false)]),
                   json!(["format", "written", "losses"])),
+            order("perceive", "Lo que el motor de percepción ve: anillos, electrones, simetría y grupos.",
+                  json!([arg("--in", "documento .cmsn", false), arg("--smiles", "estructura", false),
+                         arg("--policy", "covalent, coordination o everything", false)]),
+                  json!(["atoms", "bonds", "rings", "ring_systems", "ring_set_is_ambiguous",
+                         "symmetry_classes", "atom_details", "functional_groups", "unsaturation",
+                         "descriptors"])),
             order("elemental", "Análisis elemental de una fórmula.",
                   json!([arg("--formula", "por ejemplo C6H6", true),
                          arg("--found", "lo medido, «C:92.3,H:7.7»", false)]),
@@ -167,6 +174,120 @@ fn capabilities(args: &Args) -> Answer {
         "formats": {
             "read": ["cmsn", "smiles"],
             "write": ["cmsn", "svg", "png", "mol", "smi", "inchi", "cml"],
+        },
+    }))
+}
+
+/// Lo que el motor de percepción ve en una molécula, sin preguntar a nadie
+/// más: topología, anillos, electrones, simetría y grupos funcionales.
+fn perceive(args: &Args) -> Answer {
+    only(args, &["--in", "--smiles", "--policy"])?;
+    let service = service()?;
+    let (document, from) = source(args, &service)?;
+    let graph = document.graph();
+    if graph.atoms().len() == 0 {
+        return Err(failed(Code::Invalid, "nothing_to_perceive", "No hay ningún átomo que mirar."));
+    }
+    let policy = match args.text("--policy").unwrap_or("covalent") {
+        "covalent" => chemuson_cpe::Policy::Covalent,
+        "coordination" => chemuson_cpe::Policy::WithCoordination,
+        "everything" => chemuson_cpe::Policy::Everything,
+        other => {
+            return Err(failed(
+                Code::Usage,
+                "unknown_policy",
+                format!("No conozco la política «{other}»: covalent, coordination o everything."),
+            ))
+        }
+    };
+    let m = chemuson_document::perception::photo(graph, policy);
+    let rings = chemuson_cpe::cycles::perceive(&m);
+    let descriptors = chemuson_cpe::descriptors::of(&m, true);
+    let classes = chemuson_cpe::symmetry::classes(&m);
+    let unsaturation = chemuson_cpe::chemistry::unsaturation(&m);
+    let ring_systems: Vec<Value> = rings
+        .systems
+        .iter()
+        .map(|system| {
+            json!({
+                "rings": system.rings.len(),
+                "atoms": system.atoms.iter().map(|atom| m.atom_id(*atom)).collect::<Vec<_>>(),
+                "kind": system.kind.name(),
+            })
+        })
+        .collect();
+    let aromaticity = chemuson_cpe::chemistry::aromaticity(&m, &rings);
+    let ring_list: Vec<Value> = rings
+        .rings
+        .iter()
+        .enumerate()
+        .map(|(index, ring)| {
+            let (answer, why) = aromaticity[index];
+            json!({
+                "size": ring.size(),
+                "atoms": ring.atoms.iter().map(|atom| m.atom_id(*atom)).collect::<Vec<_>>(),
+                "aromatic": match answer {
+                    chemuson_cpe::chemistry::Aromatic::Yes => Some(true),
+                    chemuson_cpe::chemistry::Aromatic::No => Some(false),
+                    chemuson_cpe::chemistry::Aromatic::Unknown => None,
+                },
+                "why": why,
+                "pi_electrons": chemuson_cpe::chemistry::huckel(&m, ring).electrons,
+            })
+        })
+        .collect();
+    let groups: Vec<Value> = chemuson_cpe::groups::find(&m)
+        .iter()
+        .map(|group| {
+            json!({
+                "kind": group.kind.key(),
+                "name": group.kind.name(),
+                "atoms": group.atoms.iter().map(|atom| m.atom_id(*atom)).collect::<Vec<_>>(),
+            })
+        })
+        .collect();
+    let hybrids: Vec<Value> = (0..m.atom_count())
+        .map(|atom| {
+            let (hybrid, origin) = chemuson_cpe::chemistry::hybridization(&m, atom);
+            json!({
+                "atom": m.atom_id(atom),
+                "element": m.atoms()[atom].element,
+                "hybridisation": hybrid.name(),
+                "origin": origin.name(),
+                "class": classes.of_atom[atom],
+            })
+        })
+        .collect();
+    Ok(json!({
+        "source": from,
+        "policy": policy.name(),
+        "skipped_bonds": m.skipped().len(),
+        "atoms": m.atom_count(),
+        "bonds": m.bond_count(),
+        "fragments": descriptors.fragments,
+        "cyclomatic": descriptors.cyclomatic,
+        "rings": ring_list,
+        "ring_systems": ring_systems,
+        "ring_set_is_ambiguous": rings.ambiguous,
+        "spiro_atoms": rings.spiro.iter().map(|atom| m.atom_id(*atom)).collect::<Vec<_>>(),
+        "symmetry_classes": classes.count,
+        "atom_details": hybrids,
+        "functional_groups": groups,
+        "unsaturation": {
+            "from_formula": unsaturation.from_formula,
+            "from_graph": unsaturation.from_graph,
+            "agree": unsaturation.agree,
+            "notes": unsaturation.notes,
+        },
+        "descriptors": {
+            "heavy_atoms": descriptors.heavy_atoms,
+            "wiener": descriptors.wiener,
+            "zagreb_first": descriptors.zagreb_first,
+            "zagreb_second": descriptors.zagreb_second,
+            "randic": descriptors.randic,
+            "rotatable_bonds": descriptors.rotatable,
+            "diameter": descriptors.diameter,
+            "notes": descriptors.notes,
         },
     }))
 }

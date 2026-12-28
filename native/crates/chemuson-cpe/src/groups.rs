@@ -158,6 +158,8 @@ pub struct Group {
 struct Around<'a> {
     m: &'a Molecule,
     rings: &'a Perception,
+    /// Aromaticidad de cada anillo, decidida una vez.
+    aromatic: Vec<crate::chemistry::Aromatic>,
 }
 
 const HALOGENS: [u8; 5] = [9, 17, 35, 53, 85];
@@ -198,7 +200,7 @@ impl Around<'_> {
         self.rings
             .rings_of_atom(atom)
             .iter()
-            .any(|ring| crate::chemistry::huckel(self.m, &self.rings.rings[*ring]).aromatic == Some(true))
+            .any(|ring| self.aromatic[*ring] == crate::chemistry::Aromatic::Yes)
     }
 
     /// Si dos átomos comparten anillo, que es lo que separa una lactona de
@@ -220,7 +222,8 @@ impl Around<'_> {
 /// Los grupos funcionales de la molécula, por el orden de sus centros.
 pub fn find(m: &Molecule) -> Vec<Group> {
     let rings = crate::cycles::perceive(m);
-    let around = Around { m, rings: &rings };
+    let aromatic = crate::chemistry::aromaticity(m, &rings).into_iter().map(|(answer, _)| answer).collect();
+    let around = Around { m, rings: &rings, aromatic };
     let mut found: Vec<Group> = Vec::new();
     let mut add = |kind: Kind, center: usize, atoms: Vec<usize>| {
         found.push(Group { kind, center, atoms });

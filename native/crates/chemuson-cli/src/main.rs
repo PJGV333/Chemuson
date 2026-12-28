@@ -60,6 +60,7 @@ fn print_help() {
          \x20 clean2d    --in f --out g        vuelve a dibujar las coordenadas\n\
          \x20 export     --in f --out g        .svg .png .mol .smi .inchi .cml .cmsn\n\
          \x20 elemental  --formula F [--found] análisis elemental\n\
+         \x20 perceive   --in f | --smiles S   anillos, electrones, simetría y grupos\n\
          \n\
          Opciones generales:\n\
          \x20 --force    sustituye el destino si ya existe\n\

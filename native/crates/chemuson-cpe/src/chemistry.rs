@@ -196,9 +196,14 @@ pub struct Huckel {
 /// 4. Si no le queda nada y no tiene enlaces múltiples, pone cero y el
 ///    orbital queda vacío: el carbocatión del tropilio.
 ///
-/// Y si algún átomo del anillo es tetraédrico —número estérico cuatro con
-/// hidrógenos o sustituyentes que no caben en el plano—, el anillo **no es
-/// aromático**, porque el sistema π está interrumpido.
+/// 5. Si no es nada de lo anterior —un carbono neutro sin enlace múltiple—,
+///    el anillo **no es aromático**: o el átomo es sp3, como el CH₂ del
+///    ciclopentadieno, o la estructura está a medio escribir. En ninguno de
+///    los dos casos hay aromaticidad que declarar.
+///
+/// El par libre sólo entra en el sistema π si es de un heteroátomo o de un
+/// carbanión. Un carbono neutro al que le sobran electrones porque le
+/// faltan hidrógenos no es un donante π: es un dibujo incompleto.
 ///
 /// Esto es el criterio de Hückel sobre un anillo aislado y plano. No decide
 /// sobre sistemas fusionados —para eso hay que mirar el sistema entero—, no
@@ -227,20 +232,27 @@ pub fn huckel(m: &Molecule, ring: &Ring) -> Huckel {
         if outside_multiple {
             continue; // El π se va fuera del anillo.
         }
-        match shell.lone_pairs() {
-            Some(pairs) if pairs > 0 => electrons += 2,
-            _ => {
-                // Sin π y sin par libre: o es un orbital vacío que cabe en
-                // el sistema, o es un átomo tetraédrico que lo rompe.
-                if shell.steric() == Some(4) {
-                    return Huckel {
-                        electrons: None,
-                        aromatic: Some(false),
-                        reason: "un átomo tetraédrico interrumpe el sistema π",
-                    };
-                }
-            }
+        let heteroatom = m.atoms()[*atom].z != 6;
+        let pairs = shell.lone_pairs().unwrap_or(0);
+        if pairs > 0 && (heteroatom || shell.charge < 0) {
+            // El nitrógeno del pirrol, el oxígeno del furano, el carbanión
+            // del ciclopentadienuro: el par libre entra en el sistema π.
+            electrons += 2;
+            continue;
         }
+        if shell.charge > 0 && pairs == 0 {
+            // El carbocatión del tropilio: orbital vacío, cero electrones,
+            // y el anillo sigue.
+            continue;
+        }
+        // Un carbono neutro sin enlace múltiple no tiene con qué entrar en
+        // el sistema π: o es sp3, o la estructura está a medio escribir.
+        // En cualquiera de los dos casos, no hay aromaticidad que declarar.
+        return Huckel {
+            electrons: None,
+            aromatic: Some(false),
+            reason: "hay un átomo del anillo que no aporta al sistema π",
+        };
     }
     let aromatic = electrons % 4 == 2;
     Huckel {
@@ -248,6 +260,70 @@ pub fn huckel(m: &Molecule, ring: &Ring) -> Huckel {
         aromatic: Some(aromatic),
         reason: if aromatic { "4n+2 electrones π" } else { "los electrones π no son 4n+2" },
     }
+}
+
+/// Lo que se puede decir de la aromaticidad de un anillo.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Aromatic {
+    Yes,
+    No,
+    /// No se puede decidir con lo que hay: un metal en el anillo, por
+    /// ejemplo.
+    Unknown,
+}
+
+/// Aromaticidad de cada anillo de la percepción, con su explicación.
+///
+/// **Un anillo aislado** se decide con Hückel: 4n+2 electrones π.
+///
+/// **Un anillo fusionado, no.** La regla de Hückel es para anillos
+/// aislados: el pireno tiene dieciséis electrones π y es aromático, y
+/// dieciséis no son 4n+2. Para un sistema fusionado lo que se comprueba es
+/// que **todos** sus átomos aporten un orbital p al sistema —que esté
+/// completamente conjugado—, que es el criterio que se usa en la práctica.
+/// Queda dicho aquí para que nadie lo confunda con Hückel.
+pub fn aromaticity(m: &Molecule, rings: &crate::cycles::Perception) -> Vec<(Aromatic, &'static str)> {
+    rings
+        .rings
+        .iter()
+        .enumerate()
+        .map(|(index, ring)| {
+            let system = rings.systems.iter().find(|system| system.rings.contains(&index));
+            let fused = system.is_some_and(|system| system.rings.len() > 1);
+            if !fused {
+                return match huckel(m, ring).aromatic {
+                    Some(true) => (Aromatic::Yes, "anillo aislado con 4n+2 electrones π"),
+                    Some(false) => (Aromatic::No, "anillo aislado sin 4n+2 electrones π"),
+                    None => (Aromatic::Unknown, "no se pudieron contar los electrones π"),
+                };
+            }
+            let Some(system) = system else {
+                return (Aromatic::Unknown, "el anillo no está en ningún sistema");
+            };
+            let inside: std::collections::HashSet<usize> = system.atoms.iter().copied().collect();
+            let all_conjugated = system.atoms.iter().all(|atom| contributes(m, *atom, &inside));
+            if all_conjugated {
+                (Aromatic::Yes, "sistema fusionado completamente conjugado")
+            } else {
+                (Aromatic::No, "el sistema fusionado tiene un átomo que no aporta orbital p")
+            }
+        })
+        .collect()
+}
+
+/// Si un átomo aporta un orbital p al sistema π del conjunto que se le pasa.
+fn contributes(m: &Molecule, atom: usize, inside: &std::collections::HashSet<usize>) -> bool {
+    let shell = shell(m, atom);
+    if shell.lone.is_none() {
+        return false;
+    }
+    if m.neighbors(atom).iter().any(|n| m.bonds()[n.bond].order > 1) {
+        return true; // Tiene un enlace múltiple, dentro o fuera.
+    }
+    let _ = inside;
+    let heteroatom = m.atoms()[atom].z != 6;
+    let pairs = shell.lone_pairs().unwrap_or(0);
+    (pairs > 0 && (heteroatom || shell.charge < 0)) || (shell.charge > 0 && pairs == 0)
 }
 
 #[cfg(test)]
@@ -421,7 +497,7 @@ mod tests {
         let m = ring(&[("C", 2, 0), ("C", 1, 0), ("C", 1, 0), ("C", 1, 0), ("C", 1, 0)], &[1, 2, 1, 2, 1]);
         let answer = huckel(&m, &only_ring(&m));
         assert_eq!(answer.aromatic, Some(false));
-        assert_eq!(answer.reason, "un átomo tetraédrico interrumpe el sistema π");
+        assert_eq!(answer.reason, "hay un átomo del anillo que no aporta al sistema π");
         // Y el ciclooctatetraeno tiene ocho, que no son 4n+2.
         let coc = ring(&[("C", 1, 0); 8], &[2, 1, 2, 1, 2, 1, 2, 1]);
         let answer = huckel(&coc, &only_ring(&coc));

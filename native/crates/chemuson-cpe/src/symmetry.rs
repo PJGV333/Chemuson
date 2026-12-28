@@ -55,6 +55,26 @@ fn first_colour(m: &Molecule, atom: usize) -> (u8, i32, i32, i32, usize, bool) {
     (seen.z, seen.isotope.unwrap_or(0), seen.charge, seen.hydrogens, m.degree(atom), seen.radical)
 }
 
+/// Enlaces que hay que tratar como aromáticos: los marcados en el
+/// documento y los de un anillo que cumple Hückel.
+///
+/// Importa para la equivalencia: en un benceno escrito en forma de Kekulé
+/// los órdenes alternan, y si se miran como están, los seis carbonos salen
+/// en seis clases distintas. No lo son: las dos formas de Kekulé describen
+/// la misma molécula.
+fn aromatic_bonds(m: &Molecule) -> Vec<bool> {
+    let mut aromatic: Vec<bool> = m.bonds().iter().map(|bond| bond.aromatic).collect();
+    let rings = crate::cycles::perceive(m);
+    for (index, answer) in crate::chemistry::aromaticity(m, &rings).into_iter().enumerate() {
+        if answer.0 == crate::chemistry::Aromatic::Yes {
+            for bond in &rings.rings[index].bonds {
+                aromatic[*bond] = true;
+            }
+        }
+    }
+    aromatic
+}
+
 /// Clases de equivalencia de los átomos de la foto.
 pub fn classes(m: &Molecule) -> Classes {
     let n = m.atom_count();
@@ -68,6 +88,7 @@ pub fn classes(m: &Molecule) -> Classes {
         keys.entry(first_colour(m, atom)).or_insert(next);
     }
     let mut colour: Vec<usize> = (0..n).map(|atom| keys[&first_colour(m, atom)]).collect();
+    let aromatic = aromatic_bonds(m);
     let mut count = keys.len();
     let mut rounds = 0;
     // Y a partir de ahí, lo que se ve de los vecinos, hasta que deje de
@@ -79,7 +100,12 @@ pub fn classes(m: &Molecule) -> Classes {
             let mut around: Vec<(i32, usize)> = m
                 .neighbors(atom)
                 .iter()
-                .map(|neighbor| (m.bonds()[neighbor.bond].order, colour[neighbor.atom]))
+                .map(|neighbor| {
+                    // Un enlace aromático no es ni sencillo ni doble: la
+                    // forma de Kekulé no puede partir clases.
+                    let order = if aromatic[neighbor.bond] { 0 } else { m.bonds()[neighbor.bond].order };
+                    (order, colour[neighbor.atom])
+                })
                 .collect();
             around.sort_unstable();
             let size = table.len();
@@ -114,6 +140,7 @@ pub fn equivalent_bonds(m: &Molecule, classes: &Classes) -> Vec<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::examples::drawn;
     use crate::examples::*;
     use crate::graph::{Atom, Bond, Molecule, Policy};
 
@@ -197,6 +224,20 @@ mod tests {
         // El doble, los dos contiguos, los dos siguientes y el de enfrente:
         // cuatro clases de enlace, no tres.
         assert_eq!(distinct.len(), 4, "el doble, los contiguos, los siguientes y el de enfrente");
+    }
+
+    #[test]
+    fn the_kekule_form_does_not_break_the_symmetry() {
+        // Benceno escrito con dobles alternados: una sola clase, no seis.
+        let benzene =
+            drawn(&[("C", 1, 0); 6], &[(1, 2, 2), (2, 3, 1), (3, 4, 2), (4, 5, 1), (5, 6, 2), (6, 1, 1)]);
+        assert_eq!(how_many_classes(&benzene), 1, "los seis carbonos son el mismo carbono");
+        // Fenol: ipso, orto, meta, para y el oxígeno.
+        let phenol = drawn(
+            &[("C", 0, 0), ("C", 1, 0), ("C", 1, 0), ("C", 1, 0), ("C", 1, 0), ("C", 1, 0), ("O", 1, 0)],
+            &[(1, 2, 2), (2, 3, 1), (3, 4, 2), (4, 5, 1), (5, 6, 2), (6, 1, 1), (1, 7, 1)],
+        );
+        assert_eq!(sizes(&phenol), vec![1, 1, 1, 2, 2], "ipso, para, oxígeno, orto y meta");
     }
 
     #[test]

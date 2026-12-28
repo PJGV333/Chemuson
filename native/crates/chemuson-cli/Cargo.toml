@@ -13,6 +13,7 @@ path = "src/main.rs"
 
 [dependencies]
 chemuson-chemistry = { path = "../chemuson-chemistry" }
+chemuson-cpe = { path = "../chemuson-cpe" }
 chemuson-document = { path = "../chemuson-document" }
 chemuson-render = { path = "../chemuson-render" }
 serde_json = "1"
