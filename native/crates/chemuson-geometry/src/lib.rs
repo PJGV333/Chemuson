@@ -1,5 +1,6 @@
 //! Geometría plana del dibujo molecular, por lotes y sin dependencias.
 
+pub mod grid;
 pub mod polish;
 pub mod rounding;
 

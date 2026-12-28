@@ -635,6 +635,7 @@ dependencies = [
  "chemuson-clipboard",
  "chemuson-document",
  "chemuson-editor",
+ "chemuson-geometry",
  "chemuson-render",
  "egui",
  "egui-winit",

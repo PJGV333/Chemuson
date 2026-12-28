@@ -36,6 +36,11 @@ rfd = { version = "0.15", default-features = false, features = ["xdg-portal", "a
 ashpd = { version = "0.11", default-features = false, features = ["async-std"] }
 pollster = "0.4"
 
+[dev-dependencies]
+# Sólo las pruebas miden geometría: los cruces y las distancias a un enlace se
+# cuentan con el mismo código que usa el dibujo, no con una copia.
+chemuson-geometry = { path = "../chemuson-geometry" }
+
 [features]
 default = ["rdkit"]
 # Sin ella compila, pero ningún cálculo químico funciona: sólo para comprobar

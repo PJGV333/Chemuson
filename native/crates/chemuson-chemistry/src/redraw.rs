@@ -12,6 +12,7 @@ use std::time::Duration;
 
 use chemuson_document::stereo::is_directional;
 use chemuson_document::{AtomId, BondId, BondStereo, BondStyle, MolGraph};
+use chemuson_geometry::grid::{Box2, Grid};
 use chemuson_geometry::{polish, segments_cross, CrossingRule};
 
 use crate::client::{Cancel, Fault, Service};
@@ -218,8 +219,28 @@ impl<'a> Sketch<'a> {
             let angle = angle.min(TAU - angle);
             total += weight * ((angle - ideal).abs() / (PI / 6.0)).powi(2).min(4.0) * 0.5;
         }
+        // Los tres recorridos que siguen comparaban cada cosa con todas las
+        // demás: con 900 átomos eso es más de dos millones de parejas. La
+        // rejilla descarta las que están lejos, que son las que sumaban cero,
+        // así que la cuenta sale idéntica; sólo que antes. El orden de las
+        // sumas se conserva, para que no cambie ni el último bit.
+        let boxes: Vec<Box2> = self
+            .bonds
+            .iter()
+            .map(|(a, b)| {
+                let (p, q) = (at[a], at[b]);
+                (p.0.min(q.0), p.1.min(q.1), p.0.max(q.0), p.1.max(q.1))
+            })
+            .collect();
+        let mut bonds_near = Grid::new(l);
+        for (i, area) in boxes.iter().enumerate() {
+            bonds_near.add(i, *area);
+        }
+        let mut found = Vec::new();
         for (i, (a, b)) in self.bonds.iter().enumerate() {
-            for (c, d) in &self.bonds[i + 1..] {
+            bonds_near.near(boxes[i], &mut found);
+            for j in found.iter().copied().filter(|j| *j > i) {
+                let (c, d) = &self.bonds[j];
                 if a != c
                     && a != d
                     && b != c
@@ -232,8 +253,15 @@ impl<'a> Sketch<'a> {
         }
         let ids: Vec<(AtomId, Point, f64)> =
             at.iter().map(|(id, p)| (*id, *p, self.label.get(id).copied().unwrap_or(0.0))).collect();
+        let mut atoms_near = Grid::new(l);
+        for (i, (_, p, _)) in ids.iter().enumerate() {
+            atoms_near.add(i, (p.0, p.1, p.0, p.1));
+        }
         for (i, (a, p, wide)) in ids.iter().enumerate() {
-            for (b, q, other) in &ids[i + 1..] {
+            // La misma ventana que descartaba el recorrido completo.
+            atoms_near.near((p.0 - 2.0 * l, p.1 - l, p.0 + 2.0 * l, p.1 + l), &mut found);
+            for j in found.iter().copied().filter(|j| *j > i) {
+                let (b, q, other) = &ids[j];
                 if (p.0 - q.0).abs() > 2.0 * l
                     || (p.1 - q.1).abs() > l
                     || self.neighbors.get(a).is_some_and(|n| n.contains(b))
@@ -243,7 +271,11 @@ impl<'a> Sketch<'a> {
                 let room = 0.62 + (wide + other) * 0.6;
                 total += 8.0 * (room - far(*p, *q)).max(0.0) / room;
             }
-            for (b, c) in &self.bonds {
+            // Más allá de este radio el término vale exactamente cero.
+            let radius = l * (0.3 + wide * 0.4).max(0.0);
+            bonds_near.near((p.0 - radius, p.1 - radius, p.0 + radius, p.1 + radius), &mut found);
+            for j in found.iter().copied() {
+                let (b, c) = &self.bonds[j];
                 if a == b || a == c {
                     continue;
                 }
@@ -473,4 +505,116 @@ fn same_identity(before: &stereo::Drawn, after: &stereo::Drawn) -> bool {
         all
     };
     before.cip == after.cip && before.ez == after.ez && smiles(before) == smiles(after)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use chemuson_document::{Atom, Bond};
+
+    /// La cuenta de calidad, comparando cada cosa con todas las demás: lo que
+    /// hacía antes de la rejilla. Está aquí para comprobar que la rejilla no
+    /// cambia el resultado, ni en el último bit.
+    fn brute_quality(sketch: &Sketch, at: &Positions) -> f64 {
+        let l = sketch.length;
+        let far = |a: Point, b: Point| (a.0 - b.0).hypot(a.1 - b.1) / l;
+        let mut total = 0.0;
+        for (a, b) in &sketch.bonds {
+            total += 3.0 * (far(at[a], at[b]) - 1.0).abs().powi(2).min(1.0);
+        }
+        for ([a, center, c], ideal, weight) in &sketch.ideal {
+            let (p, o, q) = (at[a], at[center], at[c]);
+            let angle = ((p.1 - o.1).atan2(p.0 - o.0) - (q.1 - o.1).atan2(q.0 - o.0)).abs();
+            let angle = angle.min(TAU - angle);
+            total += weight * ((angle - ideal).abs() / (PI / 6.0)).powi(2).min(4.0) * 0.5;
+        }
+        for (i, (a, b)) in sketch.bonds.iter().enumerate() {
+            for (c, d) in &sketch.bonds[i + 1..] {
+                if a != c
+                    && a != d
+                    && b != c
+                    && b != d
+                    && segments_cross(at[a], at[b], at[c], at[d], CrossingRule::StrictSides)
+                {
+                    total += 6.0;
+                }
+            }
+        }
+        let ids: Vec<(AtomId, Point, f64)> =
+            at.iter().map(|(id, p)| (*id, *p, sketch.label.get(id).copied().unwrap_or(0.0))).collect();
+        for (i, (a, p, wide)) in ids.iter().enumerate() {
+            for (b, q, other) in &ids[i + 1..] {
+                if (p.0 - q.0).abs() > 2.0 * l
+                    || (p.1 - q.1).abs() > l
+                    || sketch.neighbors.get(a).is_some_and(|n| n.contains(b))
+                {
+                    continue;
+                }
+                let room = 0.62 + (wide + other) * 0.6;
+                total += 8.0 * (room - far(*p, *q)).max(0.0) / room;
+            }
+            for (b, c) in &sketch.bonds {
+                if a == b || a == c {
+                    continue;
+                }
+                let (near, _) = polish::point_segment_distance(*p, at[b], at[c]);
+                total += 5.0 * (0.3 + wide * 0.4 - near / l).max(0.0);
+            }
+        }
+        total
+    }
+
+    /// Un dibujo con de todo: anillos, cadenas, rótulos largos, átomos
+    /// encimados, enlaces que se cruzan y trozos sueltos muy lejos.
+    fn tangle(seed: u64) -> MolGraph {
+        let mut graph = MolGraph::new();
+        let mut next = seed;
+        let mut random = move || {
+            next = next.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            ((next >> 33) as f64 / (1u64 << 31) as f64) - 1.0
+        };
+        let mut previous = Vec::new();
+        for i in 0..60 {
+            let element = ["C", "C", "C", "O", "N", "Cl", "CH3"][i % 7];
+            let (x, y) = (random() * 220.0, random() * 160.0);
+            previous.push(graph.put_atom(Atom::new(element, x, y)));
+        }
+        for i in 0..previous.len() {
+            for step in [1, 7, 23] {
+                if i + step < previous.len() && (i + step) % 3 == 0 {
+                    let mut bond = Bond::new(previous[i], previous[i + step]);
+                    bond.order = if i % 5 == 0 { 2 } else { 1 };
+                    graph.put_bond(bond);
+                }
+            }
+        }
+        graph
+    }
+
+    #[test]
+    fn the_grid_does_not_change_the_quality_of_a_drawing() {
+        for seed in 1..=12 {
+            let graph = tangle(seed);
+            let sketch = Sketch::new(&graph, 40.0);
+            let at: Positions = graph.atoms().map(|atom| (atom.id, (atom.x, atom.y))).collect();
+            assert_eq!(
+                sketch.quality(&at).to_bits(),
+                brute_quality(&sketch, &at).to_bits(),
+                "la rejilla cambió la cuenta con la semilla {seed}"
+            );
+        }
+    }
+
+    /// Y con todo pegado en un punto, que es donde una rejilla se rompe.
+    #[test]
+    fn the_quality_survives_everything_in_the_same_place() {
+        let mut graph = MolGraph::new();
+        let ids: Vec<_> = (0..40).map(|_| graph.put_atom(Atom::new("O", 0.0, 0.0))).collect();
+        for pair in ids.windows(2) {
+            graph.put_bond(Bond::new(pair[0], pair[1]));
+        }
+        let sketch = Sketch::new(&graph, 40.0);
+        let at: Positions = graph.atoms().map(|atom| (atom.id, (atom.x, atom.y))).collect();
+        assert_eq!(sketch.quality(&at).to_bits(), brute_quality(&sketch, &at).to_bits());
+    }
 }
