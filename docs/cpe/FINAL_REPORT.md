@@ -413,8 +413,9 @@ pruebas, y en `MANUAL_FEEDBACK.md` se cuenta cómo:
 En `KNOWN_LIMITATIONS.md`, y en resumen: Hückel sólo para anillos aislados;
 un fusionado conjugado de 4n electrones saldría mal; no se mide planaridad;
 no se distingue antiaromático de no aromático; las clases de simetría no son
-automorfismos demostrados; el catálogo de grupos es cerrado; no hay
-asignación de configuración; no hay cachés.
+automorfismos demostrados; el catálogo de grupos es cerrado; de las cinco
+reglas de CIP están las tres primeras —1a, 1b y 2— y faltan la 3, la 4 y la
+5; no hay cachés.
 
 ## 26. Estado de compilación
 
@@ -427,9 +428,12 @@ asignación de configuración; no hay cachés.
 | `cargo clippy --workspace --all-targets` | 0, con los **5 avisos históricos** de `naming/` y ninguno nuevo |
 | `sin-python.sh` ventana | 19 de 19 |
 | `sin-python.sh` CLI | 17 de 17 |
+| `versiones.sh` | 11 de 11 sobre una entrega de 0.4.0-beta.1 |
 | Documentos del propietario | 14 de 14 abren y validan |
 
-De las 420 pruebas, 71 son del motor y 11 de la CLI.
+De las 440 pruebas, 84 son del motor y 12 de la CLI. La cifra es la del
+taller entero y cambia con cada tanda: la que vale es la de la tabla de
+arriba, medida en el mismo momento que las demás comprobaciones.
 
 ## 27. Estado de la documentación
 

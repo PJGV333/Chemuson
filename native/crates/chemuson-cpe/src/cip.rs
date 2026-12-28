@@ -261,8 +261,16 @@ fn sphere(a: &[&Node], b: &[&Node]) -> Ordering {
     for i in 0..most {
         let one = a.get(i).copied().unwrap_or(&phantom);
         let two = b.get(i).copied().unwrap_or(&phantom);
-        // Regla 2: a igual elemento, el isótopo más pesado va delante. Un
-        // isótopo sin declarar no decide nada.
+        // Regla 2: a igual elemento, el isótopo más pesado va delante.
+        //
+        // PENDIENTE (ver `docs/cpe/PROGRESS.md`, pendientes A, B y C de la
+        // siguiente campaña): esto pone cualquier isótopo declarado por
+        // delante del elemento sin especificar, y el Blue Book P-92.3 dice
+        // que el elemento sin especificar se ordena por su masa atómica
+        // media: `81Br > Br > 79Br`. Además, aquí la regla 2 se aplica en
+        // cuanto empata la 1 **en esta esfera**, y la regla 1 tendría que
+        // agotarse en todas las esferas antes de pasar a la 2. No se toca
+        // en esta tanda: se cambia con su batería de pruebas delante.
         match (one.mass, two.mass) {
             (Some(x), Some(y)) if x != y => return x.cmp(&y),
             (Some(_), None) => return Ordering::Greater,

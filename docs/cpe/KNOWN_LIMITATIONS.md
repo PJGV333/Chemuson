@@ -5,19 +5,25 @@ medias: es lo que hoy no se puede decir con este motor.
 
 ## Aromaticidad
 
-- **Hückel es para anillos aislados.** Un anillo que no comparte átomos con
-  ningún otro se decide por 4n+2. Un anillo fusionado se decide por
-  conjugación completa —todos sus átomos aportan orbital p—, que es el
-  criterio práctico y **no es Hückel**. Así salen bien el naftaleno, el
-  pireno, el azuleno y el benceno de la morfina.
-- **Un anillo fusionado, conjugado y de 4n electrones saldría como
-  aromático.** El pentaleno es el caso: es antiaromático y el motor diría
-  que es aromático. Decidirlo bien exige un cálculo que este motor no hace.
-- **No se mide planaridad.** Un ciclo conjugado pero retorcido —un
-  ciclofano muy tenso, un anuleno plegado— se trata como plano.
+- **Hückel es por anillo, y un anillo fusionado se cuenta dentro de su
+  sistema.** El π que comparte con el anillo de al lado cuenta uno; el que
+  se va fuera del sistema —el carbonilo de una quinona— no cuenta. Así se
+  distingue el benceno de una antraquinona de su anillo central, que es una
+  quinona y no un aromático.
+- **Cuando la cuenta de un anillo fusionado sale impar, manda la
+  conjugación completa.** Pasa cuando un enlace compartido reparte un
+  electrón a cada anillo, que es el caso del azuleno. Ese camino **no es
+  Hückel**: es el criterio práctico de conjugación, y por ahí **un sistema
+  fusionado de 4n electrones saldría aromático**.
 - **No se distingue antiaromático de no aromático** en un anillo aislado:
   4n electrones salen como «no aromático», con su recuento al lado para que
-  quien mire pueda decidir.
+  quien mire pueda decidir. El pentaleno sale así.
+- **No se mide planaridad.** Un ciclo conjugado pero retorcido —un
+  ciclofano muy tenso, un anuleno plegado— se trata como plano.
+- El modelo coincide con el de RDKit en las treinta y ocho estructuras de la
+  batería, pero **son dos convenios distintos**: coincidir en treinta y ocho
+  no es un teorema. La comparación es de **cuántos** átomos aromáticos ve
+  cada uno, no de **cuáles**.
 
 ## Anillos
 
@@ -27,6 +33,9 @@ medias: es lo que hoy no se puede decir con este motor.
 - **El ciclo mínimo de cada enlace no es una base de ciclos**, y están
   separados a propósito. El primero contesta «¿de qué anillo es este
   enlace?»; el segundo, «¿cuáles son los anillos?».
+- Con RDKit coincide **el número** de anillos en las treinta y ocho de la
+  batería, que es el número ciclomático del grafo. Que los anillos elegidos
+  sean los mismos no está comprobado.
 
 ## Simetría
 
@@ -44,17 +53,39 @@ medias: es lo que hoy no se puede decir con este motor.
 - **Las definiciones son locales.** No se mira el contexto largo: un éster
   de un macrociclo y un éster de una cadena son el mismo éster.
 
+## Prioridades CIP
+
+- **Están las reglas 1a, 1b y 2**: número atómico, duplicados por enlace
+  múltiple y por cierre de anillo, e isótopo declarado. **No están las
+  reglas 3, 4 y 5**, las que comparan estereoquímica ya asignada. Donde
+  hacen falta —el ácido quínico es el caso de la batería—, el motor
+  contesta que no puede decidir, con su motivo, en vez de dar una letra al
+  azar.
+- **El orden en que se agotan las reglas está pendiente de auditar**, y con
+  él la comparación de isótopos en las raíces de las ramas y en todas las
+  esferas. Está anotado en `PROGRESS.md` como pendiente científico de la
+  siguiente campaña, con el ejemplo del Blue Book P-92.3: `81Br > Br >
+  79Br`, que es justo lo que hoy no se cumple, porque cualquier isótopo
+  declarado se pone por delante del elemento sin especificar.
+
 ## Estereoquímica
 
-- **Se detectan los sitios, no la configuración.** El motor dice dónde la
-  constitución permite dos formas; no dice cuál está dibujada, no asigna R o
-  S, ni Z o E, y no ordena sustituyentes por CIP.
+- **La referencia de producción sigue siendo RDKit.** Lo que el motor
+  decide se ofrece junto a ello, no en su lugar, hasta terminar la
+  validación científica ampliada.
+- **La configuración se lee del dibujo**, de las cuñas y de las posiciones,
+  no de coordenadas en tres dimensiones medidas. Un dibujo ambiguo da «no
+  se puede decidir», no una letra.
 - **No distingue un meso de un par de enantiómeros.** Del ácido tartárico
   dice que hay dos centros, que es verdad, y no dice si la molécula es
   quiral.
-- **La distinción de sustituyentes es por refinamiento de colores**, con el
-  límite que eso tiene: dos ramas que el refinamiento junta se dan por
-  iguales.
+- **Sólo centros tetraédricos y dobles enlaces.** No están la atropo-
+  isomería, los alenos, los helicenos ni los centros de coordinación. La
+  lectura de proyecciones de Haworth y de Fischer sigue haciéndola
+  `chemuson-chemistry::projection` sobre RDKit.
+- **La distinción de sustituyentes es por refinamiento de colores** donde no
+  interviene el árbol CIP, con el límite que eso tiene: dos ramas que el
+  refinamiento junta se dan por iguales.
 
 ## Rendimiento
 
@@ -64,30 +95,7 @@ medias: es lo que hoy no se puede decir con este motor.
 
 ## Fases sin empezar
 
-Motor general de prioridades (CPE-10),
-nomenclatura y numeración IUPAC desde el motor (CPE-11), propiedades
-fisicoquímicas (CPE-12) y percepción incremental (CPE-13). El motor de
-nombres actual sigue siendo el de `chemuson-chemistry`, que no ha cambiado.
-
-## Aromaticidad
-
-Sigue sin medirse la planaridad, y un sistema fusionado de 4n electrones
-con la cuenta impar —donde manda la conjugación— saldría aromático. Lo que
-ya no pasa es dar por aromático el anillo quinoide de una antraquinona.
-
-El modelo coincide con el de RDKit en las treinta y ocho estructuras de la
-batería, pero **son dos convenios distintos**: coincidir en treinta y ocho
-no es un teorema.
-
-## Prioridades CIP
-
-Están las reglas 1a, 1b y 2: número atómico, duplicados y cierres de
-anillo, e isótopo declarado. **No están las reglas 3, 4 y 5**, las que
-comparan estereoquímica ya asignada. Donde hacen falta —el ácido quínico es
-el caso de la batería de pruebas—, el motor contesta que no puede decidir,
-con su motivo, en vez de dar una letra al azar.
-
-Tampoco están: los centros de quiralidad que no son tetraédricos —atropo-
-isomería, alenos, helicenos, centros de coordinación—, y la lectura de
-proyecciones de Haworth o de Fischer, que sigue haciendo
-`chemuson-chemistry::projection` sobre RDKit.
+Nomenclatura y numeración IUPAC desde el motor (CPE-11), propiedades
+fisicoquímicas (CPE-12, parcial: están los descriptores topológicos) y
+percepción incremental (CPE-13). El motor de nombres actual sigue siendo el
+de `chemuson-chemistry`, que no ha cambiado.

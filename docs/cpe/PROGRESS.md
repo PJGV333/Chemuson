@@ -69,16 +69,36 @@ puentes. Lo caro era reconstruir el grafo en cada llamada y la búsqueda en
 anchura por enlace de `naming::View::rings`. `ALGORITHMS.md` lo dice así
 desde `c2c97965`.
 
+## Pendientes científicos de la siguiente campaña
+
+Registrados por el propietario al cerrar el versionado de la 0.4.0-beta.1.
+Están aquí para que la siguiente campaña empiece por ellos; **ninguno está
+tocado todavía**.
+
+| | Qué hay que hacer | Por qué |
+| --- | --- | --- |
+| A | Auditar el **orden de aplicación de las reglas CIP**: la regla 1 tiene que agotarse en todas las esferas antes de pasar a la 2. | Comprobado al registrarlo: `cip::sphere` aplica la regla 2 en cuanto la 1 empata **en esa esfera**, sin esperar a haber recorrido las demás. Donde las dos reglas señalan el mismo lado no cambia nada; donde no, el resultado sería correcto por casualidad. |
+| B | Revisar la **comparación isotópica en las raíces** de los sustituyentes y en **todas** las esferas, no sólo donde se mira ahora. | Un isótopo declarado en la raíz de una rama tiene que pesar igual que uno declarado dentro de ella. |
+| C | Corregir la suposición de que **cualquier isótopo declarado gana al elemento sin especificar**. Referencia: IUPAC Blue Book **P-92.3**, con el ejemplo `81Br > Br > 79Br`. | Es falso: el elemento sin especificar se ordena por su masa atómica media, así que un isótopo **ligero** va por detrás. Hoy el motor lo pondría por delante. |
+| D | Reforzar las **pruebas diferenciales CIP** para exigir exactamente qué casos se resuelven y cuáles quedan indeterminados. | Hoy la batería comprueba que no hay desacuerdos, pero un motor que dejara de decidir en más sitios seguiría pasándola. |
+| E | Comparar **identidad y correspondencia** de los átomos aromáticos, no sólo cuántos son. | Dos modelos pueden contar catorce y referirse a átomos distintos. |
+| F | Que la CLI **no devuelva una masa monoisotópica incompleta** como resultado válido cuando falten datos. | Hoy se omite cuando la especie no es discreta; falta el caso de que falte el dato de un isótopo. |
+
+Y una decisión de alcance que acompaña a los seis:
+
+**RDKit sigue siendo la referencia de producción para la estereoquímica**
+hasta terminar la validación científica ampliada del CPE. Lo que el motor
+decide se ofrece junto a ello, no en su lugar.
+
 ## Próxima acción concreta
 
 Lo que queda, por orden de provecho:
 
-1. **Terminar CPE-14**: que `render/molecule.rs` deje de usar `cycle_basis`
-   con tope de ocho —hoy un macrociclo no recibe círculo aromático— y que
-   `chemistry/prepare.rs` pregunte al motor.
+1. **Los seis pendientes científicos de arriba**, A a F, empezando por C,
+   que es un error de regla y no una mejora.
 2. **CPE-13, las cachés**, que es lo que arreglaría el coste medido: hace
    falta un contador de ediciones en `MolGraph`, y hay que ponerlo en todas
    las rutas de edición o no ponerlo.
-3. **CPE-9, estereoquímica y CIP**, que es la fase grande que falta.
-4. Los pendientes 17.A–E de la campaña anterior y la observación E01 de los
-   orbitales, que no se han tocado.
+3. **Terminar CPE-14**: que `chemistry/prepare.rs` pregunte al motor.
+4. **CPE-11, nomenclatura desde el motor**, que es la fase grande que queda.
+5. **E03**, el calixareno, que sigue siendo el caso de referencia abierto.

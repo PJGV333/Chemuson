@@ -10,7 +10,7 @@ documento.
 | --- | --- |
 | Los catorce casos de OPSIN sin recuperar | Recorrerlos uno a uno pide OPSIN instalado, que es una dependencia externa nueva. Hasta entonces la discrepancia histórica sigue abierta ([SCIENTIFIC_VALIDATION.md](SCIENTIFIC_VALIDATION.md), apartado 6). |
 | El visto bueno estético de la iconografía | Las láminas están hechas e inspeccionadas; aprobar el aspecto es suyo ([VISUAL_VALIDATION.md](VISUAL_VALIDATION.md)). |
-| El número de versión de la edición nativa | La nativa va por `0.1.0` y la de Python por `0.3.0-beta.4`. Hay que decidir con qué número sale y si se publica en el mismo repositorio. |
+| La publicación de la `0.4.0-beta.1` | El número está decidido y preparado por dentro —mismo repositorio, continuando la numeración del producto—, pero **publicar no está autorizado**: no hay etiqueta, ni versión publicada, ni paquete subido. |
 
 ## Lagunas conocidas del motor de nombres
 

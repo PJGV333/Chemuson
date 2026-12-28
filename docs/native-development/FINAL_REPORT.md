@@ -211,6 +211,8 @@ Office, el servidor MCP, el motor de cálculo electrónico, las lagunas del
 motor de nombres, los catorce casos de OPSIN y el visto bueno estético.
 Nada de eso se da por hecho en este informe.
 
-**Y una pregunta pendiente para el propietario**: con qué número de versión
-sale la edición nativa —va por `0.1.0`, frente al `0.3.0-beta.4` de Python—
-y si se publica en este mismo repositorio.
+**La pregunta del número de versión ya está decidida** por el propietario:
+la edición nativa sale como **ChemUSON 0.4.0-beta.1**, en el mismo
+repositorio histórico, continuando la numeración del producto —la última
+edición en Python fue la `0.3.0-beta.4`—. La versión está preparada por
+dentro; **publicarla todavía no está autorizado**.
