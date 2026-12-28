@@ -19,7 +19,7 @@ Punto de recuperación para continuar sin reconstruir la conversación.
 | D5 análisis elemental avanzado | pendiente |
 | D6 hidratos, solvatos y candidatos | pendiente |
 | D7 preferencias gráficas | **hecha** |
-| D8 iconografía | pendiente |
+| D8 iconografía | **hecha** |
 | D9 auditoría funcional selectiva | pendiente |
 | D10 validación científica y rendimiento | pendiente |
 | D11 orbitales | pendiente |
@@ -300,3 +300,54 @@ elemento siguen siendo los mismos en los tres perfiles. El aspecto en uso es
 uno para todo el programa, no por pestaña.
 
 **Siguiente paso.** D8: la iconografía.
+
+## D8 — la iconografía
+
+**Objetivo.** Que los iconos digan lo que son, con un lenguaje visual común, y
+que se vean a los tamaños a los que se usan.
+
+**Cómo se hizo.** Antes de tocar nada se montó la hoja de contactos
+(`examples/iconos.rs`): los 125 iconos con su nombre, en el tema claro y en
+el oscuro, a 100, 125, 150 y 200 %. Y se miraron.
+
+**Lo que se encontró.** El juego ya es coherente: mismo grosor de trazo
+(1,75), mismos remates redondos, misma caja de 24 y el mismo aire. Los
+iconos químicos son correctos: el benceno lleva su hexágono con las tres
+líneas interiores, el ciclopentadienilo su pentágono con el círculo, la cuña
+y la cuña rayada son las de verdad, el orbital lleva un lóbulo relleno y otro
+no —que es como se dibujan las fases—, y la placa de CCF tiene la línea de
+base y la mancha por encima.
+
+Dos no decían lo que son:
+
+- **El diagrama de energía** eran tres rayas con dos puntos encima, que se
+  leía como el icono de los deslizadores. Rehecho: eje de energía con su
+  punta, dos niveles y los electrones como puntos —dos en el de abajo, uno en
+  el de arriba—, que es lo que dibuja ese botón.
+- **«Nombre a estructura»** eran tres rayas de texto, iguales que las de
+  alinear. Rehecho: las rayas de texto a la izquierda y un hexágono a la
+  derecha, que es justamente lo que hace: de un nombre, una estructura.
+
+**Decisión de alcance.** No se ha rehecho el juego entero. El encargo pedía
+un rediseño profesional conservando la distribución, el inspector, la barra
+contextual, el tema oscuro azul y la identidad turquesa; mirados de cerca,
+los 123 iconos restantes ya cumplen ese lenguaje, y volver a dibujarlos sería
+arriesgar regresiones sin ganar nada. Queda anotado como decisión, no como
+tarea olvidada.
+
+**Pruebas.** `tests/iconos.rs`, tres: todo icono que una orden nombra existe
+—un nombre mal escrito dejaba un hueco mudo—, todos dejan tinta a 18, 22, 28,
+33 y 44 px y ninguno es un cuadrado lleno, y no hay dos iconos que sean el
+mismo dibujo.
+
+**Evidencias.**
+`~/Documentos/ChemUSON-evidencias/native-development/06-iconos/`: ocho hojas
+de contactos (`iconos-{claro,oscuro}-{100,125,150,200}.png`) y
+`ventana-125.png` con la ventana entera. Inspeccionadas; los dos iconos
+nuevos se miraron además ampliados y a 100 %, que es donde se usan, y se
+rehicieron dos veces hasta que se leían.
+
+**Limitaciones.** Los iconos son monocromos y heredan el color del tema: no
+hay versiones en color ni un icono propio para cada tipo de diagrama.
+
+**Siguiente paso.** D9: la auditoría funcional frente a la versión en Python.

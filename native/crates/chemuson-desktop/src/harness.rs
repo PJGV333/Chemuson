@@ -8,6 +8,9 @@ use egui::{pos2, Event, Modifiers, PointerButton, Pos2};
 use crate::app::App;
 use crate::raster::Painter;
 
+/// Lo que se pinta en un fotograma en vez de la aplicación.
+type Drawing<'a> = Box<dyn FnOnce(&mut egui::Ui) + 'a>;
+
 pub struct Harness {
     pub app: App,
     pub ctx: egui::Context,
@@ -50,6 +53,17 @@ impl Harness {
     }
 
     pub fn frame(&mut self) {
+        self.run(None);
+    }
+
+    /// Un fotograma dibujado a mano, sin la aplicación: para hojas de
+    /// contactos y otras láminas que no son una pantalla del programa.
+    pub fn draw(&mut self, add: impl FnOnce(&mut egui::Ui)) {
+        self.run(Some(Box::new(add)));
+    }
+
+    fn run(&mut self, add: Option<Drawing<'_>>) {
+        let mut add = add;
         self.time += 1.0 / 60.0;
         let mut events = std::mem::take(&mut self.events);
         events.insert(0, Event::ModifiersChanged(self.modifiers));
@@ -67,7 +81,10 @@ impl Harness {
         let started = Instant::now();
         self.app.system_dark = Some(self.dark);
         let app = &mut self.app;
-        let output = self.ctx.run_ui(input, |ui| app.frame(ui));
+        let output = self.ctx.run_ui(input, |ui| match add.take() {
+            Some(add) => add(ui),
+            None => app.frame(ui),
+        });
         self.cursor = output.platform_output.cursor_icon;
         self.accessible = output.platform_output.accesskit_update.clone();
         let scale = output.pixels_per_point;

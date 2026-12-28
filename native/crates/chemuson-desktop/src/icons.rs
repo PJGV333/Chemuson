@@ -143,6 +143,18 @@ icons! {
 
 type Cache = Arc<Mutex<HashMap<(String, u32), TextureHandle>>>;
 
+/// Dibuja un icono en blanco sobre nada y devuelve su opacidad píxel a
+/// píxel. Público para que las pruebas puedan mirar lo que sale.
+pub fn draw_icon(name: &str, size: u32) -> Option<Vec<u8>> {
+    let svg = ICONS.iter().find(|(n, _)| *n == name)?.1.replace("currentColor", "#ffffff");
+    let tree = usvg::Tree::from_str(&svg, &usvg::Options::default()).ok()?;
+    let mut pixmap = tiny_skia::Pixmap::new(size, size)?;
+    let side = tree.size().width().max(tree.size().height());
+    let scale = size as f32 / side;
+    resvg::render(&tree, tiny_skia::Transform::from_scale(scale, scale), &mut pixmap.as_mut());
+    Some(pixmap.pixels().iter().map(|p| p.alpha()).collect())
+}
+
 fn draw(svg: &str, size: u32) -> Option<ColorImage> {
     // Se dibuja en blanco y el color se aplica al pintar.
     let svg = svg.replace("currentColor", "#ffffff");
@@ -177,6 +189,11 @@ pub fn paint(ui: &Ui, name: &str, rect: Rect, color: Color32) {
     let rect = Rect::from_min_size(min, egui::Vec2::splat(size));
     let uv = Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1.0, 1.0));
     ui.painter().image(texture.id(), rect, uv, color);
+}
+
+/// Todos los iconos que hay, por nombre.
+pub fn names() -> impl Iterator<Item = &'static str> {
+    ICONS.iter().map(|(name, _)| *name)
 }
 
 pub fn exists(name: &str) -> bool {

@@ -73,8 +73,16 @@ Estado: `[x]` hecho y comprobado, `[~]` empezado, `[ ]` pendiente.
 - [ ] Temas de color del dibujo (sólo están los de la interfaz).
 
 ## D8 — Iconografía
-- [ ] Auditoría y lenguaje visual común.
-- [ ] Iconos químicos correctos; diagrama de energía reconocible.
+- [x] Auditoría de los 125 iconos, mirados en hoja de contactos en los dos
+      temas y a 100, 125, 150 y 200 %.
+- [x] Lenguaje visual común comprobado: todos con el mismo trazo, el mismo
+      remate y la misma caja.
+- [x] Iconos químicos correctos; el del diagrama de energía, rehecho y
+      reconocible; el de «nombre a estructura», también.
+- [x] Pruebas: todo icono que una orden nombra existe, todos dejan tinta a
+      los tamaños de uso y no hay dos iguales.
+- [ ] Rediseño completo del juego (no hace falta: el juego es coherente y
+      rehacerlo entero sería arriesgar sin ganar).
 
 ## D9 — Auditoría funcional selectiva
 - [ ] Matriz A–H contra Python 0.3.0-beta.4.
