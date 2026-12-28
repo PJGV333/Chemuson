@@ -1,0 +1,67 @@
+# Tareas D1–D13
+
+Estado: `[x]` hecho y comprobado, `[~]` empezado, `[ ]` pendiente.
+
+## D1 — Integridad química durante la edición
+- [x] Reproducir el fallo del propietario con una secuencia real de edición.
+- [x] Causa raíz: la marca aromática se quedaba pegada al enlace.
+- [x] Reparación dentro del mismo paso de edición, conservando los sistemas
+      que siguen cerrados y las líneas dibujadas.
+- [x] Hidrógenos de heteroátomos y átomos con carga hacia el servicio.
+- [x] Carbono con carga dentro de un aromático: valencia y kekulización.
+- [x] Corpus de trece aromáticos y los dos casos experimentales.
+- [ ] Avisar en español cuando quede una ambigüedad real, señalando átomos.
+
+## D2 — Auditoría del motor de nomenclatura
+- [ ] Inventario de los motores y sus modos.
+- [ ] Clasificación del corpus histórico por familias.
+- [ ] Las 16 discrepancias con OPSIN, una por una.
+- [ ] Matriz de cobertura por familia química.
+
+## D3 — Ampliación del motor de nomenclatura
+- [ ] Prioridades 1–20 del encargo, con corpus demostrable.
+- [ ] Salida estructurada: progenitor, localizadores, mapeo, avisos.
+- [ ] Integración en el panel de análisis y como anotación.
+
+## D4 — Numeración química
+- [ ] Modalidades: química, gráfica, personalizada y de estructuras.
+- [ ] Localizadores compartidos con el motor de nomenclatura.
+- [ ] Persistencia en `.cmsn` y respeto del deshacer.
+
+## D5 — Análisis elemental avanzado
+- [ ] Ventana con las cinco secciones.
+- [ ] Lector de fórmulas con agrupaciones y solvatos fraccionarios.
+- [ ] Comparación experimental con tolerancias.
+
+## D6 — Hidratos, solvatos y candidatos
+- [ ] Composición manual.
+- [ ] Búsqueda de candidatos con criterio de ajuste documentado.
+- [ ] Exportación para manuscrito.
+
+## D7 — Preferencias gráficas
+- [ ] Panel de apariencia con perfiles.
+- [ ] Separación entre preferencia del usuario y propiedad del documento.
+
+## D8 — Iconografía
+- [ ] Auditoría y lenguaje visual común.
+- [ ] Iconos químicos correctos; diagrama de energía reconocible.
+
+## D9 — Auditoría funcional selectiva
+- [ ] Matriz A–H contra Python 0.3.0-beta.4.
+- [ ] Recuperaciones de alcance razonable.
+
+## D10 — Validación científica y rendimiento
+- [ ] Corpus ampliado y pruebas diferenciales.
+- [ ] Medidas comparadas con la consolidación anterior.
+
+## D11 — Orbitales
+- [ ] Inventario y clasificación A–F.
+- [ ] Fundamento angular de los orbitales atómicos, híbridos y moleculares.
+
+## D12 — Diagramas de energía
+- [ ] Cajas, orbitales moleculares y campo cristalino.
+
+## D13 — Asistente, CLI y MCP
+- [ ] Auditoría del asistente.
+- [ ] CLI nativa con salida JSON estable.
+- [ ] Catálogo de capacidades legible por máquinas.
