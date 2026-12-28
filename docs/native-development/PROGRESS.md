@@ -12,7 +12,7 @@ Punto de recuperación para continuar sin reconstruir la conversación.
 
 | Fase | Estado |
 | --- | --- |
-| D1 integridad química al editar | **hecha** en lo esencial; falta el aviso en español cuando quede ambigüedad |
+| D1 integridad química al editar | **hecha** |
 | D2 auditoría de nomenclatura | pendiente |
 | D3 ampliación de nomenclatura | pendiente |
 | D4 numeración química | pendiente |
@@ -56,10 +56,20 @@ secuencia completa hecha con la aplicación de verdad, ratón y teclado.
 
 **Control negativo.** Sin la reparación fallan siete de las nueve.
 
-**Limitaciones.** Falta avisar en español cuando una edición deje una
-ambigüedad química real señalando los átomos afectados; hoy se repara en
-silencio. No se ha revisado la aromaticidad que llega de ChemDraw.
+**Aviso al usuario.** Cuando queda una ambigüedad de verdad —un sistema que
+sigue marcado como aromático y ya no se puede repartir en simples y dobles—
+el panel de avisos lo dice en español y señala el átomo, en el mismo sitio
+donde ya se avisaba de las valencias imposibles. Un aromático sano no dice
+nada.
 
-**Commits.** `64c9d3b6`.
+**Evidencias.** `~/Documentos/ChemUSON-evidencias/native-development/01-aromaticidad/`:
+coroneno entero, con los anillos exteriores abiertos y hecho trozos, y los
+dos casos experimentales. El coroneno se identifica como C24H12,
+VPUGDVKSAQVFFS-UHFFFAOYSA-N; los dos casos del propietario dan C17H22 y
+C20H26, que es exactamente lo que él esperaba.
+
+**Limitaciones.** No se ha revisado la aromaticidad que llega de ChemDraw.
+
+**Commits.** `64c9d3b6`, `d31f83f3`.
 
 **Siguiente paso.** D2: auditoría del motor de nomenclatura.
