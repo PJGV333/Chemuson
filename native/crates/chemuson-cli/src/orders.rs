@@ -351,7 +351,7 @@ fn analyze(args: &Args) -> Answer {
         "bonds": graph.bonds().len(),
         "formula": formula,
         "weight": composition.as_ref().map(elemental::Composition::weight),
-        "monoisotopic": composition.as_ref().map(|c| c.monoisotopic_weight().0),
+        "monoisotopic": composition.as_ref().filter(|c| c.is_discrete()).map(|c| c.monoisotopic_weight().0),
         "composition": composition.as_ref().map(|c| {
             c.percentages().into_iter().map(|(e, p)| json!({"element": e, "percent": p})).collect::<Vec<_>>()
         }),
@@ -605,7 +605,11 @@ fn elemental_analysis(args: &Args) -> Answer {
     let mut result = json!({
         "formula": composition.formula(),
         "weight": composition.weight(),
-        "monoisotopic": composition.monoisotopic_weight().0,
+        // Una composición con cantidades fraccionarias —un hemihidrato— no
+        // es una molécula: tiene masa molar, que es lo que se pesa, pero no
+        // masa monoisotópica, que es lo que vería un espectro.
+        "monoisotopic": composition.is_discrete().then(|| composition.monoisotopic_weight().0),
+        "discrete_species": composition.is_discrete(),
         "percentages": percentages,
     });
     if let Some(found) = args.text("--found") {

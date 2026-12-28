@@ -282,3 +282,50 @@ fn a_search_that_does_not_fit_is_announced_before_it_runs() {
     b.settle();
     assert!(!b.says("demasiadas"), "{:?}", b.h.labels());
 }
+
+/// Lo que pidió el propietario: la composición base, sin solvatar, tiene
+/// que estar siempre a la vista, aunque el ajuste la deje fuera de los
+/// primeros puestos. Es la que está dibujada: es con la que se compara.
+#[test]
+fn the_unsolvated_composition_stays_in_sight() {
+    let mut b = bench();
+    b.open();
+    b.typed("C10H12N2O");
+    // Unos porcentajes de monohidrato: la base ajusta fatal y se iría abajo.
+    for (element, value) in [("C", "58.24"), ("H", "6.84"), ("N", "13.58")] {
+        b.h.app.elemental.found.insert(element.to_owned(), value.to_owned());
+    }
+    for (name, _, on) in &mut b.h.app.elemental.solvents {
+        *on = name == "H2O";
+    }
+    b.settle();
+    assert!(b.h.press_button("Buscar candidatos"));
+    b.settle();
+    let best = b.h.app.elemental.candidates.first().expect("algún candidato").formula.clone();
+    assert!(best.contains("H2O"), "aquí el mejor ajuste es un hidrato, no la base: {best}");
+    // Y aun así, la base se enseña.
+    assert!(b.says("Sin solvatar"), "{:?}", b.h.labels());
+    let base = b.h.app.elemental.base.as_ref().expect("la base").clone();
+    assert_eq!(base.formula, "C10H12N2O");
+    assert_eq!(base.components, 0);
+    assert!(b.says("C10H12N2O"), "{:?}", b.h.labels());
+}
+
+/// Y la otra: una composición con ocupación fraccionaria de disolvente no
+/// es una especie molecular discreta. Se pesa —tiene masa molar—, pero no
+/// tiene masa monoisotópica: ningún espectro ve medio oxígeno.
+#[test]
+fn a_fractional_solvate_is_not_a_species_a_spectrometer_would_see() {
+    let mut b = bench();
+    b.open();
+    // Primero, una molécula de verdad: su masa monoisotópica sí se da.
+    b.typed("C6H12O6");
+    assert!(b.says("180.0634 Da"), "{:?}", b.h.labels());
+
+    // Y ahora el hemihidrato de lo mismo.
+    b.typed("C6H12O6·0.5H2O");
+    assert!(b.says("189.16 g/mol"), "la masa molar sí: {:?}", b.h.labels());
+    assert!(b.says("Masa monoisotópica: —"), "no hay masa que dar: {:?}", b.h.labels());
+    assert!(!b.says(" Da"), "y no se cuela ninguna: {:?}", b.h.labels());
+    assert!(b.says("composición media de un"), "y se dice por qué: {:?}", b.h.labels());
+}

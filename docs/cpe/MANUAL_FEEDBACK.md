@@ -113,11 +113,28 @@ hecho pruebas manuales profundas. **No es una aprobación.**
 
 | | Qué | Estado |
 | --- | --- | --- |
-| A | Análisis elemental: la composición base sin solvatar debe estar siempre a la vista, aunque no entre en los mejores candidatos. | abierta |
-| B | Masa monoisotópica: distinguir una especie molecular discreta de una composición con ocupación fraccionaria de disolvente; no presentar la masa de un hemihidrato como si fuera una señal de espectrometría. | abierta |
+| A | Análisis elemental: la composición base sin solvatar debe estar siempre a la vista, aunque no entre en los mejores candidatos. | **hecha** |
+| B | Masa monoisotópica: distinguir una especie molecular discreta de una composición con ocupación fraccionaria de disolvente; no presentar la masa de un hemihidrato como si fuera una señal de espectrometría. | **hecha** |
 | C | Estereoquímica: tras reflejar una proyección, comprobar que el producto es **el enantiómero esperado**, no sólo que la clave InChI cambia. | **hecha** |
 | D | CLI: `clean2d` no debe callarse los fallos de generación de coordenadas de algún componente; hay que distinguir éxito, éxito parcial y fallo. | **hecha** |
 | E | CLI: evaluar un modo estricto de exportación que rechace perder información química cuando lo pida un agente. | **hecha** |
+
+## Cómo han quedado A, B, C, D y E
+
+**A.** La búsqueda de solvatos guarda aparte la composición **sin solvatar**
+—`Hunt::base`—, pase lo que pase con el recorte de candidatos, y la ventana
+la enseña siempre en su propia línea, antes de la lista y con su desviación
+y sus diferencias por elemento. En la lista de solvatos ya no se repite. Es
+la composición que está dibujada: quien analiza tiene que poder compararla
+con lo que midió aunque el ajuste la mande al final.
+
+**B.** `Composition::is_discrete()` dice si la composición describe una
+especie molecular —cada elemento en número entero de átomos—. Un
+hemihidrato no la describe: es la composición media de un sólido en el que
+por cada dos moléculas hay una de agua. Se pesa, así que la masa molar
+sigue dándose; la masa monoisotópica, no: la ventana enseña «—» y explica
+por qué, y en la CLI el campo `monoisotopic` es nulo y aparece
+`discrete_species: false`.
 
 ## Cómo han quedado C, D y E
 

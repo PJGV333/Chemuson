@@ -128,6 +128,24 @@ fn strict_export_refuses_to_lose_chemistry() {
     assert!(molfile.exists());
 }
 
+/// Una composición con ocupación fraccionaria de disolvente no es una
+/// especie molecular: tiene masa molar, que es lo que se pesa, pero no masa
+/// monoisotópica, que es lo que vería un espectro.
+#[test]
+fn a_fractional_solvate_has_no_monoisotopic_mass() {
+    let (value, _, code) = run(&["elemental", "--formula", "C6H12O6"]);
+    assert_eq!(code, 0);
+    assert_eq!(value["result"]["discrete_species"], true);
+    let mass = value["result"]["monoisotopic"].as_f64().expect("la masa de la glucosa");
+    assert!((mass - 180.0634).abs() < 1e-3, "{mass}");
+
+    let (value, _, code) = run(&["elemental", "--formula", "C6H12O6·0.5H2O"]);
+    assert_eq!(code, 0, "la fórmula es legítima: un hemihidrato se pesa");
+    assert_eq!(value["result"]["discrete_species"], false);
+    assert!(value["result"]["monoisotopic"].is_null(), "y no se da una masa que nadie vería");
+    assert!(value["result"]["weight"].as_f64().expect("la masa molar") > 189.0);
+}
+
 /// El catálogo es la puerta de entrada de un programa que no sabe nada de
 /// ChemUSON: tiene que decir qué órdenes hay y qué promete el programa.
 #[test]

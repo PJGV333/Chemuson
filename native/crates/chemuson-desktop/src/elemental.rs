@@ -48,6 +48,10 @@ pub struct Elemental {
     pub step: f64,
     pub components: usize,
     pub candidates: Vec<Solvate>,
+    /// La composición **sin solvatar**, que se enseña siempre: es la que
+    /// está dibujada, y quien analiza tiene que poder compararla con lo que
+    /// midió aunque el ajuste la deje fuera de los primeros puestos.
+    pub base: Option<Solvate>,
     pub searching: Option<Cancel>,
     /// Qué búsqueda es la que vale. Una que termine después de cancelarla,
     /// de cambiar los ajustes o de cerrar la ventana trae otra revisión y su
@@ -75,6 +79,7 @@ impl Default for Elemental {
             step: 0.25,
             components: 1,
             candidates: Vec::new(),
+            base: None,
             searching: None,
             revision: next_revision(),
             order: Order::default(),
@@ -92,9 +97,15 @@ fn next_revision() -> u64 {
 }
 
 impl Elemental {
+    /// Los candidatos de antes dejan de valer, la base entre ellos.
+    fn forget(&mut self) {
+        self.candidates.clear();
+        self.base = None;
+    }
+
     /// Lo que se está enseñando deja de valer: lo que venga de antes se tira.
     fn moved_on(&mut self) {
-        self.candidates.clear();
+        self.forget();
         self.note = None;
         self.revision = next_revision();
         if let Some(job) = self.searching.take() {
@@ -199,6 +210,7 @@ impl App {
                 app.elemental.note = out.warning();
                 out.candidates.truncate(LIST);
                 app.elemental.candidates = out.candidates;
+                app.elemental.base = out.base;
             },
         )
     }
@@ -350,7 +362,7 @@ fn where_from(app: &mut App, ui: &mut Ui, state: &mut Elemental) {
     ];
     if let Some(chosen) = segmented(ui, &p, &options, Some(state.source)) {
         state.source = chosen;
-        state.candidates.clear();
+        state.forget();
         if chosen != Source::Typed {
             state.ask(app);
         }
@@ -364,13 +376,13 @@ fn where_from(app: &mut App, ui: &mut Ui, state: &mut Elemental) {
             .desired_width(ui.available_width() - 130.0)
             .hint_text("C20H18N4O2·0.5H2O");
         if ui.add(field).changed() {
-            state.candidates.clear();
+            state.forget();
         }
         if ui.button("Traer lo copiado").clicked() {
             match app.clip_text() {
                 Some(text) => {
                     state.typed = text.trim().to_owned();
-                    state.candidates.clear();
+                    state.forget();
                 }
                 None => app.say("No hay texto copiado en esta ventana"),
             }
@@ -407,11 +419,24 @@ fn masses(app: &mut App, ui: &mut Ui, composition: &Composition) {
     section(ui, &p, "MASAS");
     value(ui, &p, "Masa molar", &format!("{:.2} g/mol", composition.weight()), false);
     let (exact, missing) = composition.monoisotopic_weight();
-    let shown = if missing.is_empty() { format!("{exact:.4} Da") } else { "—".to_owned() };
+    // Un hemihidrato no es una molécula: es la composición media de un
+    // sólido. Se pesa, así que tiene masa molar, pero ningún espectro ve
+    // medio oxígeno, así que masa monoisotópica no tiene.
+    let discrete = composition.is_discrete();
+    let shown = if missing.is_empty() && discrete { format!("{exact:.4} Da") } else { "—".to_owned() };
     value(ui, &p, "Masa monoisotópica", &shown, false);
     if !missing.is_empty() {
         let text = format!("No tengo la masa del isótopo más abundante de {}.", missing.join(", "));
         says(ui, text, p.soft, 11.5);
+    } else if !discrete {
+        says(
+            ui,
+            "La fórmula tiene cantidades fraccionarias: describe la composición media de un \
+             sólido, no una especie molecular. Un espectro de masas vería moléculas enteras, \
+             así que aquí no hay masa monoisotópica que dar.",
+            p.soft,
+            11.5,
+        );
     }
     says(
         ui,
@@ -430,7 +455,7 @@ fn measured(app: &mut App, ui: &mut Ui, state: &mut Elemental, composition: &Com
             .add(DragValue::new(&mut state.tolerance).range(0.05..=2.0).speed(0.01).max_decimals(2))
             .changed()
         {
-            state.candidates.clear();
+            state.forget();
         }
     });
     // Cada número de esta tabla se lee: el calculado, el encontrado y la
@@ -469,7 +494,10 @@ fn measured(app: &mut App, ui: &mut Ui, state: &mut Elemental, composition: &Com
                 egui::WidgetInfo::labeled(egui::Role::TextInput, true, format!("{element} encontrado, en %"))
             });
             if field.changed() {
+                // Los campos se tocan por partes, así que aquí se vacían los
+                // dos a mano: `forget` pediría prestado el estado entero.
                 state.candidates.clear();
+                state.base = None;
             }
             let Some(value) = percent(text) else { return };
             found.insert(element.clone(), value);
@@ -602,6 +630,28 @@ fn hydrates(app: &mut App, ui: &mut Ui, state: &mut Elemental, composition: &Com
     if state.candidates.is_empty() {
         return;
     }
+    // La composición sin solvatar, siempre y antes de la lista, aunque el
+    // ajuste la haya dejado fuera de los primeros puestos: es la que está
+    // dibujada, y es con la que se compara lo medido.
+    if let Some(base) = state.base.clone() {
+        ui.add_space(4.0);
+        ui.horizontal(|ui| {
+            says(ui, "Sin solvatar", p.faint, 11.5);
+            says(ui, &base.formula, p.text, 12.5);
+            says(ui, format!("{:.2} g/mol", base.weight), p.soft, 11.5);
+            let fit = if base.decidable {
+                format!("desviación {:.2}", base.deviation)
+            } else {
+                "sin grados de libertad".to_owned()
+            };
+            says(ui, fit, p.soft, 11.5);
+        });
+        let deltas: Vec<String> = base.deltas.iter().map(|(e, d)| format!("{e} {d:+.2}")).collect();
+        ui.horizontal(|ui| {
+            ui.add_space(20.0);
+            says(ui, deltas.join("   "), p.soft, 11.5);
+        });
+    }
     ui.add_space(4.0);
     ui.horizontal(|ui| {
         ui.label(egui::RichText::new("Ordenar por").size(11.5).color(p.faint));
@@ -611,7 +661,8 @@ fn hydrates(app: &mut App, ui: &mut Ui, state: &mut Elemental, composition: &Com
             }
         }
     });
-    let mut list = state.candidates.clone();
+    // La base ya está arriba: en la lista de solvatos no se repite.
+    let mut list: Vec<Solvate> = state.candidates.iter().filter(|one| one.components > 0).cloned().collect();
     match state.order {
         Order::Fit => {}
         Order::Weight => list.sort_by(|a, b| a.weight.total_cmp(&b.weight)),

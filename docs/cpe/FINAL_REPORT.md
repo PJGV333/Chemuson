@@ -349,14 +349,20 @@ Cifras completas en `PERFORMANCE.md`.
 
 ## 24. Observaciones manuales pendientes
 
+Quedan dos, las dos de la sección 16:
+
 - **E01, los orbitales híbridos**: sin tocar.
 - **E03, el calixareno**: sin tocar; sigue como caso de referencia.
 - **E05**: no es aprobación, y no se ha tratado como tal.
-- **17.A** composición base sin solvatar siempre visible: pendiente.
-- **17.B** masa monoisotópica y ocupación fraccionaria: pendiente.
-- **17.C** identidad del enantiómero tras reflejar: **hecha**.
-- **17.D** la CLI `clean2d` y sus tres estados: **hecha**.
-- **17.E** modo estricto de exportación: **hecha**.
+
+Los cinco pendientes de la sección 17 están hechos, cada uno con sus
+pruebas, y en `MANUAL_FEEDBACK.md` se cuenta cómo:
+
+- **17.A** la composición sin solvatar se guarda aparte y se enseña siempre.
+- **17.B** sin masa monoisotópica para una ocupación fraccionaria.
+- **17.C** el reflejo se comprueba capa por capa del InChI.
+- **17.D** `clean2d` distingue éxito, éxito parcial y fallo.
+- **17.E** `export --strict` se niega a perder química.
 
 ## 25. Limitaciones científicas
 
@@ -372,14 +378,14 @@ asignación de configuración; no hay cachés.
 | --- | --- |
 | `cargo build --workspace` | 0 |
 | `cargo build --release -p chemuson-desktop -p chemuson-cli` | 0 |
-| `cargo test --workspace` | 0 — **415 pruebas, 0 fallos** |
+| `cargo test --workspace` | 0 — **420 pruebas, 0 fallos** |
 | `cargo fmt --all --check` | 0 |
 | `cargo clippy --workspace --all-targets` | 0, con los **5 avisos históricos** de `naming/` y ninguno nuevo |
 | `sin-python.sh` ventana | 19 de 19 |
 | `sin-python.sh` CLI | 17 de 17 |
 | Documentos del propietario | 14 de 14 abren y validan |
 
-De las 415 pruebas, 71 son del motor y 10 de la CLI.
+De las 420 pruebas, 71 son del motor y 11 de la CLI.
 
 ## 27. Estado de la documentación
 

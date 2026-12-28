@@ -215,6 +215,18 @@ impl Composition {
         self.iter().filter_map(|(element, count)| Some(weight(element)? * count)).sum()
     }
 
+    /// Si esto describe **una especie molecular discreta**: cada elemento en
+    /// número entero de átomos.
+    ///
+    /// Un hemihidrato —`C20H18N4O2·0.5H2O`— no lo es: describe la
+    /// composición media de un sólido en el que por cada dos moléculas hay
+    /// una de agua. Esa composición media tiene masa molar, que es lo que
+    /// pesa una muestra, pero **no tiene masa monoisotópica**, porque no hay
+    /// ninguna molécula con medio oxígeno que pueda aparecer en un espectro.
+    pub fn is_discrete(&self) -> bool {
+        self.iter().all(|(_, count)| (count - count.round()).abs() <= TINY)
+    }
+
     /// Masa del isótopo más abundante de cada elemento, la que se compara con
     /// un espectro de alta resolución. Devuelve también los elementos de los
     /// que no se tiene esa masa, para no dar un número a medias por bueno.
@@ -475,6 +487,10 @@ pub enum Stop {
 #[derive(Clone, Debug, Default)]
 pub struct Hunt {
     pub candidates: Vec<Solvate>,
+    /// La composición **sin solvatar**, siempre, aunque no esté entre los
+    /// mejores candidatos. Es la que se dibujó, y quien analiza tiene que
+    /// poder compararla con lo que midió aunque el ajuste la deje abajo.
+    pub base: Option<Solvate>,
     /// Las que había que probar, contadas antes de empezar.
     pub combinations: u128,
     /// Las que se probaron de verdad.
@@ -566,6 +582,7 @@ pub fn hunt(base: &Composition, found: &Found, how: &Search, cancel: &crate::cli
     }
     let mut tried: u64 = 0;
     let mut cancelled = false;
+    let mut unsolvated: Option<Solvate> = None;
     visit(0, &mut chosen, (entries.len(), steps, max_components), &mut |parts| {
         if cancel.is_cancelled() {
             cancelled = true;
@@ -596,6 +613,9 @@ pub fn hunt(base: &Composition, found: &Found, how: &Search, cancel: &crate::cli
             twin: None,
             deltas,
         });
+        if parts.is_empty() {
+            unsolvated = all.last().cloned();
+        }
         // La lista no crece con la búsqueda: pasado el doble de lo que se
         // conserva, se ordena y se queda con los mejores.
         if all.len() >= KEPT * 2 {
@@ -622,6 +642,7 @@ pub fn hunt(base: &Composition, found: &Found, how: &Search, cancel: &crate::cli
         all[i].twin = twin.map(|other| other.formula.clone());
     }
     out.candidates = all;
+    out.base = unsolvated;
     out
 }
 
@@ -653,6 +674,39 @@ mod tests {
         for wrong in ["", "C6H6)", "(C6", "Xx2", "C6H6+", "6", "C0"] {
             assert!(parse(wrong).is_err(), "{wrong}");
         }
+    }
+
+    #[test]
+    fn the_unsolvated_composition_is_always_kept() {
+        // Lo que pidió el propietario: aunque el ajuste la deje abajo, la
+        // composición sin solvatar tiene que seguir a la vista.
+        let base = parse("C20H18N4O2").expect("la base");
+        // Unos porcentajes que encajan con un hidrato, no con la base.
+        let hydrated = parse("C20H18N4O2·2H2O").expect("el hidrato");
+        let found: Found = hydrated.percentages().into_iter().filter(|(element, _)| element != "O").collect();
+        let how = Search { solvents: formulas(&["H2O"]), ..Search::default() };
+        let out = hunt(&base, &found, &how, &crate::client::Cancel::new());
+        let kept = out.base.expect("la composición sin solvatar sigue ahí");
+        assert_eq!(kept.formula, base.formula(), "y es la base, sin aductos");
+        assert_eq!(kept.components, 0);
+        assert!(
+            out.candidates.first().is_some_and(|best| best.formula != kept.formula),
+            "en este caso el mejor candidato es un hidrato, no la base"
+        );
+    }
+
+    #[test]
+    fn a_fractional_solvate_has_no_monoisotopic_mass() {
+        // Una molécula discreta sí la tiene.
+        let discrete = parse("C6H12O6").expect("glucosa");
+        assert!(discrete.is_discrete());
+        assert!((discrete.monoisotopic_weight().0 - 180.0634).abs() < 1e-3);
+        // Un hemihidrato no es una molécula: es la composición media de un
+        // sólido, y ningún espectro ve medio oxígeno.
+        let half = parse("C20H18N4O2·0.5H2O").expect("el hemihidrato");
+        assert!(!half.is_discrete());
+        // Y la masa molar sigue teniendo sentido, porque eso sí se pesa.
+        assert!(half.weight() > 0.0);
     }
 
     #[test]
