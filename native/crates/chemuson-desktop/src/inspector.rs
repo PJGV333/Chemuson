@@ -613,9 +613,22 @@ fn one_annotation(app: &mut App, ui: &mut Ui, note: &Annotation) {
                 }
             });
             for part in chemuson_render::orbital::parts(&orbital.kind) {
-                let current =
-                    orbital.part_styles.get(part).and_then(|s| s.get("color")).and_then(|c| c.as_str());
-                ui.label(egui::RichText::new(format!("Lóbulo {part}")).size(12.0).color(p.soft));
+                let style = orbital.part_styles.get(part);
+                let number = |key: &str, fallback: f64| {
+                    style.and_then(|s| s.get(key)).and_then(|v| v.as_f64()).unwrap_or(fallback)
+                };
+                let current = style.and_then(|s| s.get("color")).and_then(|c| c.as_str());
+                ui.add_space(4.0);
+                ui.horizontal(|ui| {
+                    ui.label(egui::RichText::new(format!("Lóbulo {part}")).size(12.0).color(p.soft));
+                    if style.is_some() && ui.small_button("Restablecer").clicked() {
+                        note_edit(app, id, "estilo del lóbulo", |a| {
+                            if let AnnotationKind::Orbital(o) = &mut a.kind {
+                                let _ = o.part_styles.as_object_mut().and_then(|m| m.remove(part));
+                            }
+                        });
+                    }
+                });
                 if let Some(color) = ui.push_id(part, |ui| swatches(ui, &p, current)).inner {
                     note_edit(app, id, "color", |a| {
                         if let AnnotationKind::Orbital(o) = &mut a.kind {
@@ -626,6 +639,37 @@ fn one_annotation(app: &mut App, ui: &mut Ui, note: &Annotation) {
                                 Some(color) => o.part_styles[part]["color"] = color.into(),
                                 None => _ = o.part_styles.as_object_mut().and_then(|m| m.remove(part)),
                             }
+                        }
+                    });
+                }
+                // Opacidad y desplazamiento de cada lóbulo: el dibujo ya sabía
+                // pintarlos, pero no había por dónde pedirlos.
+                let mut opacity = number("opacity", 1.0) * 100.0;
+                let (mut dx, mut dy) = (number("offset_x", 0.0), number("offset_y", 0.0));
+                let mut changed: Option<(&str, f64)> = None;
+                ui.push_id((part, "ajustes"), |ui| {
+                    row(ui, &p, "Opacidad", |ui| {
+                        let slider = DragValue::new(&mut opacity).range(0.0..=100.0).suffix(" %");
+                        if ui.add(slider.max_decimals(0)).changed() {
+                            changed = Some(("opacity", opacity / 100.0));
+                        }
+                    });
+                    row(ui, &p, "Mover", |ui| {
+                        if ui.add(DragValue::new(&mut dx).speed(0.5).prefix("x ")).changed() {
+                            changed = Some(("offset_x", dx));
+                        }
+                        if ui.add(DragValue::new(&mut dy).speed(0.5).prefix("y ")).changed() {
+                            changed = Some(("offset_y", dy));
+                        }
+                    });
+                });
+                if let Some((key, value)) = changed {
+                    note_edit(app, id, "lóbulo", move |a| {
+                        if let AnnotationKind::Orbital(o) = &mut a.kind {
+                            if !o.part_styles.is_object() {
+                                o.part_styles = serde_json::json!({});
+                            }
+                            o.part_styles[part][key] = value.into();
                         }
                     });
                 }

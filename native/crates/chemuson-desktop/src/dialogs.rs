@@ -709,6 +709,16 @@ fn contextual(app: &mut App, ui: &mut Ui) {
     ];
     let Some(tab) = app.tab() else { return };
     let selection = tab.editor.selection.clone();
+    let single_note = match (selection.atoms.is_empty(), selection.bonds.is_empty(), &selection.annotations) {
+        (true, true, notes) if notes.len() == 1 => notes.first().copied(),
+        _ => None,
+    };
+    let orbital_note = single_note.is_some_and(|note| {
+        tab.editor
+            .document
+            .annotations()
+            .any(|a| a.id == note && matches!(a.kind, chemuson_document::AnnotationKind::Orbital(_)))
+    });
     if let (Some(atom), 1) = (selection.atoms.first().copied(), selection.len()) {
         ui.set_min_width(238.0);
         if ui.button("Cambiar etiqueta…").clicked() {
@@ -765,6 +775,18 @@ fn contextual(app: &mut App, ui: &mut Ui) {
         });
         for id in ["branch.left", "branch.right", "branch.invert", "branch.arrange"] {
             menu_item(app, ui, find(id));
+        }
+        ui.separator();
+    }
+    // Un objeto dibujado —un orbital, un diagrama, una placa, un texto—
+    // tiene sus ajustes en el panel: desde aquí se llega a ellos.
+    if single_note.is_some() {
+        ui.set_min_width(238.0);
+        let name =
+            if orbital_note { "Color y forma de los lóbulos…" } else { "Ajustes de este objeto…" };
+        if ui.button(name).clicked() {
+            app.show_panel(crate::prefs::Panel::Properties);
+            ui.close();
         }
         ui.separator();
     }
