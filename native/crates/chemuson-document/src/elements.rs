@@ -24,6 +24,12 @@ pub fn completes_with_hydrogen(symbol: &str) -> bool {
     matches!(symbol, "B" | "C" | "N" | "O" | "Si" | "P" | "S")
 }
 
+/// Los halógenos. Dibujados solos y sin estado, no dicen si son el hidrácido,
+/// el haluro o el radical, y ChemUSON no lo decide por su cuenta.
+pub fn is_halogen(symbol: &str) -> bool {
+    matches!(symbol, "F" | "Cl" | "Br" | "I" | "At" | "Ts")
+}
+
 fn has_unlimited_valence(symbol: &str) -> bool {
     // Metales d y f hasta el Lr; Al, Ga, In, Sn, Tl, Pb y Bi quedan fuera.
     atomic_number(symbol).is_some_and(|z| matches!(z, 21..=30 | 39..=48 | 57..=71 | 72..=80 | 89..=103))
@@ -55,7 +61,9 @@ pub fn valences(symbol: &str, charge: i32) -> Valences {
     };
     let allowed: &[i32] = match z - charge {
         1 | 3 | 9 | 11 | 19 => &[1],
-        2 | 10 | 18 => &[0],
+        // Capa cerrada: los gases nobles y los aniones isoelectrónicos con
+        // ellos, como el bromuro (36) o el yoduro (54), no comparten nada.
+        2 | 10 | 18 | 36 | 86 => &[0],
         4 | 12 | 20 => &[2],
         5 | 13 => &[3],
         6 | 14 => &[4],
@@ -63,7 +71,7 @@ pub fn valences(symbol: &str, charge: i32) -> Valences {
         8 => &[2],
         16 | 34 | 52 => &[2, 4, 6],
         17 | 35 | 53 => &[1, 3, 5, 7],
-        54 => &[2, 4, 6, 8],
+        54 => &[0, 2, 4, 6, 8],
         iso if iso <= 0 => return Valences::Unknown,
         _ => match symbol {
             "H" | "F" | "Cl" | "Br" | "I" => &[1],
