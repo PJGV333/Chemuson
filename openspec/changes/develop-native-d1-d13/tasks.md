@@ -40,14 +40,26 @@ Estado: `[x]` hecho y comprobado, `[~]` empezado, `[ ]` pendiente.
 - [ ] Mover o reescribir un número suelto con el ratón.
 
 ## D5 — Análisis elemental avanzado
-- [ ] Ventana con las cinco secciones.
-- [ ] Lector de fórmulas con agrupaciones y solvatos fraccionarios.
-- [ ] Comparación experimental con tolerancias.
+- [x] Ventana con las cinco secciones: de dónde sale la fórmula, composición,
+      masas, lo encontrado e hidratos y solvatos.
+- [x] La fórmula sale de lo dibujado, de la selección, escrita a mano o del
+      portapapeles.
+- [x] Lector de fórmulas con agrupaciones y solvatos fraccionarios.
+- [x] Masa molar y masa monoisotópica, dichas por separado.
+- [x] Comparación experimental con tolerancia editable, Delta = Encontrado −
+      Calculado juzgado antes de redondear, y el campo vacío distinguido del
+      cero.
 
 ## D6 — Hidratos, solvatos y candidatos
-- [ ] Composición manual.
-- [ ] Búsqueda de candidatos con criterio de ajuste documentado.
-- [ ] Exportación para manuscrito.
+- [x] Composición manual y biblioteca de disolventes a la que se añade.
+- [x] Equivalentes, paso y disolventes a la vez, configurables.
+- [x] Búsqueda de candidatos con criterio de ajuste documentado (chi cuadrado
+      reducido) que no favorece los modelos con más componentes.
+- [x] Aviso de composiciones indistinguibles y de la falta de grados de
+      libertad.
+- [x] Búsqueda en otro hilo, con cancelación.
+- [x] Exportación para manuscrito: `Anal. Calcd for … Found: …`.
+- [ ] Tabla con más columnas ordenables (sólo ajuste, masa y fórmula).
 
 ## D7 — Preferencias gráficas
 - [ ] Panel de apariencia con perfiles.

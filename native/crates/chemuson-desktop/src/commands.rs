@@ -570,6 +570,15 @@ pub static COMMANDS: &[Command] = &[
         |a| a.show_panel(Panel::Analysis),
     ),
     command(
+        "analysis.elemental",
+        "Análisis elemental…",
+        "Porcentajes calculados, los encontrados en el laboratorio y los hidratos o solvatos que los explicarían.",
+        "flask",
+        "",
+        Sheet,
+        App::open_elemental,
+    ),
+    command(
         "panel.spectra",
         "Espectros",
         "Desplazamientos típicos de ¹H y ¹³C y los picos de masas, estimados.",
@@ -891,6 +900,7 @@ pub static MENUS: &[(&str, &[Entry])] = &[
             Run("structure.transform"),
             Run("insert.diagram"),
             Run("panel.analysis"),
+            Run("analysis.elemental"),
             Line,
             Sub(
                 "Plantillas",

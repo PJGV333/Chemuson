@@ -22,6 +22,8 @@ pub enum Dialog {
     Recovery(Vec<Recovery>),
     Preferences,
     PeriodicTable,
+    /// Análisis elemental: fórmula, masas, lo encontrado y los solvatos.
+    Elemental,
     /// Texto con una estructura en SMILES, InChI, MOL o CML.
     Import {
         text: String,
@@ -67,6 +69,7 @@ pub fn show(app: &mut App, ctx: &Context) {
     let p = app.palette;
     let width: f32 = match &dialog {
         Dialog::PeriodicTable => 700.0,
+        Dialog::Elemental => 600.0,
         Dialog::Diagram(_) | Dialog::Print(_) => 640.0,
         Dialog::Assistant(_) => 580.0,
         Dialog::Guide | Dialog::Preferences | Dialog::Import { .. } => 560.0,
@@ -83,6 +86,14 @@ pub fn show(app: &mut App, ctx: &Context) {
                 Dialog::Recovery(copies) => recovery(app, ui, copies),
                 Dialog::Preferences => preferences(app, ui),
                 Dialog::PeriodicTable => periodic_table(app, ui),
+                Dialog::Elemental => {
+                    // El estado vive en la aplicación: así los trabajos que
+                    // terminan más tarde saben dónde dejar su resultado.
+                    let mut state = std::mem::take(&mut app.elemental);
+                    let open = crate::elemental::dialog(app, ui, &mut state);
+                    app.elemental = state;
+                    open
+                }
                 Dialog::Import { text, error } => import(app, ui, text, error),
                 Dialog::Template { id, name, category, fragment } => {
                     let done = template(ui, &p, name, category);

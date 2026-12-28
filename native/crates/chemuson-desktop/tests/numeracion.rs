@@ -12,7 +12,6 @@ use chemuson_chemistry::{worker, Service};
 use chemuson_desktop::app::App;
 use chemuson_desktop::files::Folders;
 use chemuson_desktop::harness::Harness;
-use chemuson_document::numbering::Numbering;
 
 struct Bench {
     h: Harness,

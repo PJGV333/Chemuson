@@ -1,0 +1,563 @@
+//! Análisis elemental completo: de dónde sale la fórmula, qué pesa, qué se
+//! encontró en el laboratorio y qué hidrato o solvato podría explicarlo.
+//!
+//! El panel lateral da la versión corta; esto es la ventana donde se trabaja
+//! con un análisis de verdad, incluso sin nada dibujado.
+
+use std::collections::BTreeMap;
+
+use chemuson_chemistry::elemental::{self, Composition, Found, Solvate};
+use chemuson_chemistry::{formats, Cancel};
+use egui::{Align, DragValue, Layout, Ui, Vec2};
+
+use crate::app::App;
+use crate::theme::semibold;
+use crate::widgets::{row, section, segmented};
+
+/// De dónde se toma la fórmula.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Source {
+    #[default]
+    Sheet,
+    Selection,
+    Typed,
+}
+
+/// Por qué columna se ordenan los candidatos.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Order {
+    #[default]
+    Fit,
+    Weight,
+    Formula,
+}
+
+pub struct Elemental {
+    pub source: Source,
+    /// La fórmula de lo dibujado, que se pide al motor químico.
+    pub drawn: Option<Result<String, String>>,
+    pub asking: Option<Cancel>,
+    /// La fórmula escrita a mano, que puede llevar solvatos y agrupaciones.
+    pub typed: String,
+    pub found: BTreeMap<String, String>,
+    pub tolerance: f64,
+    /// Biblioteca de disolventes: nombre, fórmula y si está elegido.
+    pub solvents: Vec<(String, String, bool)>,
+    pub adding: String,
+    pub equivalents: f64,
+    pub step: f64,
+    pub components: usize,
+    pub candidates: Vec<Solvate>,
+    pub searching: Option<Cancel>,
+    pub order: Order,
+    pub note: Option<String>,
+}
+
+impl Default for Elemental {
+    fn default() -> Self {
+        Elemental {
+            source: Source::default(),
+            drawn: None,
+            asking: None,
+            typed: String::new(),
+            found: BTreeMap::new(),
+            tolerance: elemental::TOLERANCE,
+            solvents: elemental::SOLVENTS
+                .iter()
+                .map(|(name, formula)| ((*name).to_owned(), (*formula).to_owned(), false))
+                .collect(),
+            adding: String::new(),
+            equivalents: 2.0,
+            step: 0.25,
+            components: 1,
+            candidates: Vec::new(),
+            searching: None,
+            order: Order::default(),
+            note: None,
+        }
+    }
+}
+
+impl Elemental {
+    /// La fórmula con la que se trabaja ahora mismo.
+    fn formula(&self) -> Result<String, String> {
+        match self.source {
+            Source::Typed => {
+                let text = self.typed.trim();
+                if text.is_empty() {
+                    Err("Escribe una fórmula; se admiten solvatos y paréntesis: CuSO4·5H2O.".into())
+                } else {
+                    Ok(text.to_owned())
+                }
+            }
+            _ => match &self.drawn {
+                Some(Ok(formula)) => Ok(formula.clone()),
+                Some(Err(error)) => Err(error.clone()),
+                None => Err("Calculando…".into()),
+            },
+        }
+    }
+
+    fn chosen(&self) -> Vec<&str> {
+        self.solvents.iter().filter(|(_, _, on)| *on).map(|(_, formula, _)| &**formula).collect()
+    }
+}
+
+/// Lee un porcentaje escrito a mano. Un campo vacío no es un cero: es que no
+/// se midió ese elemento, y entonces no hay nada que comparar.
+fn percent(text: &str) -> Option<f64> {
+    let text = text.trim().trim_end_matches('%').trim().replace(',', ".");
+    if text.is_empty() {
+        return None;
+    }
+    text.parse::<f64>().ok().filter(|value| (0.0..=100.0).contains(value))
+}
+
+impl App {
+    pub fn open_elemental(&mut self) {
+        let mut state = Elemental::default();
+        if self.tab().is_some_and(|tab| !tab.editor.selection.is_empty()) {
+            state.source = Source::Selection;
+        }
+        state.ask(self);
+        self.elemental = state;
+        self.dialog = Some(crate::dialogs::Dialog::Elemental);
+    }
+
+    /// Lanza la búsqueda de solvatos. Quien llama guarda el `Cancel`; el
+    /// resultado se escribe en el estado de la ventana cuando llega.
+    fn search_solvates(&mut self, base: Composition, found: Found, how: elemental::Search) -> Cancel {
+        self.work(
+            "Buscando solvatos",
+            move |_, cancel| {
+                let list = elemental::solvates(&base, &found, &how, cancel);
+                list.into_iter().take(LIST).collect::<Vec<_>>()
+            },
+            move |app, list| {
+                app.elemental.searching = None;
+                app.elemental.note = (list.len() == LIST).then(|| {
+                    "Se enseñan los primeros; afina los equivalentes si hacen falta más.".to_owned()
+                });
+                app.elemental.candidates = list;
+            },
+        )
+    }
+}
+
+/// Cuántos candidatos se guardan de una búsqueda.
+const LIST: usize = 40;
+
+impl Elemental {
+    /// Pregunta al motor químico la fórmula de lo dibujado o de la selección.
+    fn ask(&mut self, app: &mut App) {
+        if let Some(job) = self.asking.take() {
+            job.cancel();
+        }
+        self.drawn = None;
+        let selection = self.source == Source::Selection;
+        let Some(tab) = app.tab() else {
+            self.drawn = Some(Err("No hay ningún documento abierto.".into()));
+            return;
+        };
+        let document = &tab.editor.document;
+        let graph = if selection {
+            crate::chemistry::chosen(document, &tab.editor.selection)
+        } else {
+            document.graph().clone()
+        };
+        if graph.is_empty() {
+            let problem = if selection {
+                "No hay nada seleccionado."
+            } else {
+                "La hoja está vacía: escribe una fórmula a mano."
+            };
+            self.drawn = Some(Err(problem.into()));
+            return;
+        }
+        self.asking = Some(app.work(
+            "Calculando",
+            move |service, cancel| formats::summary(service, &graph, cancel),
+            move |app, result| {
+                app.elemental.asking = None;
+                app.elemental.drawn = Some(result.and_then(|value| {
+                    value["formula"]
+                        .as_str()
+                        .map(str::to_owned)
+                        .ok_or_else(|| "El motor químico no devolvió la fórmula.".to_owned())
+                }));
+            },
+        ));
+    }
+}
+
+/// Un texto que también se lee en voz alta: los valores de esta ventana son
+/// resultados, no adornos, y tienen que llegar a un lector de pantalla.
+fn says(ui: &mut Ui, text: impl Into<String>, color: egui::Color32, size: f32) {
+    let text = text.into();
+    let width = ui.available_width();
+    let mut job = egui::text::LayoutJob::simple(text.clone(), egui::FontId::proportional(size), color, width);
+    job.wrap.max_width = width;
+    let galley = ui.painter().layout_job(job);
+    // Se reserva el sitio con `Sense::click` para que el texto entre en el
+    // árbol de accesibilidad: un texto suelto de egui no llega a él, y lo que
+    // esta ventana enseña son resultados, no adornos.
+    let (rect, response) = ui.allocate_exact_size(galley.size(), egui::Sense::click());
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &text));
+    ui.painter().galley(rect.min, galley, color);
+}
+
+/// Un valor con su nombre, que se lee y se copia al pulsarlo.
+fn value(ui: &mut Ui, p: &crate::theme::Palette, name: &str, shown: &str, strong: bool) {
+    let (name, shown) = (name.to_owned(), shown.to_owned());
+    row(ui, p, &name, |ui| {
+        // La fórmula se escribe con sus números debajo, como en un artículo.
+        let galley = if strong {
+            ui.painter().layout_job(crate::analysis::formula_job(&shown, p.text, 13.5))
+        } else {
+            let font = egui::FontId::proportional(12.5);
+            ui.painter().layout_no_wrap(shown.clone(), font, p.text)
+        };
+        let (rect, response) = ui.allocate_exact_size(galley.size(), egui::Sense::click());
+        response
+            .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("{name}: {shown}")));
+        ui.painter().galley(rect.min, galley, p.text);
+    });
+}
+
+/// La ventana entera. Devuelve si sigue abierta.
+pub fn dialog(app: &mut App, ui: &mut Ui, state: &mut Elemental) -> bool {
+    let p = app.palette;
+    crate::dialogs::heading(ui, &p, "Análisis elemental");
+    let formula = state.formula();
+    // Todo lo alto que dé la ventana: en una pantalla grande se ve entero y
+    // no hay que ir buscando los solvatos a ciegas.
+    let tall = (ui.ctx().content_rect().height() - 210.0).clamp(300.0, 1400.0);
+    egui::ScrollArea::vertical().max_height(tall).show(ui, |ui| {
+        where_from(app, ui, state);
+        let composition = match &formula {
+            Ok(text) => elemental::parse(text),
+            Err(problem) => Err(problem.clone()),
+        };
+        let composition = match composition {
+            Ok(composition) => composition,
+            Err(problem) => {
+                ui.add_space(8.0);
+                says(ui, problem, p.danger, 12.5);
+                return;
+            }
+        };
+        makeup(app, ui, &composition);
+        masses(app, ui, &composition);
+        let found = measured(app, ui, state, &composition);
+        hydrates(app, ui, state, &composition, &found);
+        ui.add_space(8.0);
+        if ui.button("Copiar para un artículo").clicked() {
+            let text =
+                elemental::publication_line(formula.as_deref().unwrap_or_default(), &composition, &found);
+            app.copy_text(text);
+            app.say("Análisis elemental copiado");
+        }
+    });
+    let mut open = true;
+    crate::dialogs::buttons(ui, |ui| {
+        if crate::widgets::primary(ui, &p, "Cerrar").clicked() {
+            open = false;
+        }
+    });
+    open
+}
+
+fn where_from(app: &mut App, ui: &mut Ui, state: &mut Elemental) {
+    let p = app.palette;
+    section(ui, &p, "DE DÓNDE SALE LA FÓRMULA");
+    let options = [
+        (Source::Sheet, "Lo dibujado", "La fórmula de todo lo que hay en la hoja"),
+        (Source::Selection, "La selección", "Sólo lo que esté seleccionado"),
+        (Source::Typed, "Escrita", "Una fórmula escrita a mano o pegada"),
+    ];
+    if let Some(chosen) = segmented(ui, &p, &options, Some(state.source)) {
+        state.source = chosen;
+        state.candidates.clear();
+        if chosen != Source::Typed {
+            state.ask(app);
+        }
+    }
+    if state.source != Source::Typed {
+        return;
+    }
+    ui.add_space(6.0);
+    ui.horizontal(|ui| {
+        let field = egui::TextEdit::singleline(&mut state.typed)
+            .desired_width(ui.available_width() - 130.0)
+            .hint_text("C20H18N4O2·0.5H2O");
+        if ui.add(field).changed() {
+            state.candidates.clear();
+        }
+        if ui.button("Traer lo copiado").clicked() {
+            match app.clip_text() {
+                Some(text) => {
+                    state.typed = text.trim().to_owned();
+                    state.candidates.clear();
+                }
+                None => app.say("No hay texto copiado en esta ventana"),
+            }
+        }
+    });
+    says(ui, "Se admiten solvatos (CuSO4·5H2O), fracciones (+0.25 CH3OH) y corchetes.", p.soft, 11.5);
+}
+
+fn makeup(app: &mut App, ui: &mut Ui, composition: &Composition) {
+    let p = app.palette;
+    section(ui, &p, "COMPOSICIÓN");
+    value(ui, &p, "Fórmula", &composition.formula(), true);
+    let parts: Vec<(String, String)> = composition
+        .iter()
+        .map(|(element, amount)| {
+            // Cuántos átomos hay, también cuando es uno solo o una fracción
+            // de solvato: aquí es un dato, no una fórmula que escribir.
+            let many = if (amount - amount.round()).abs() < 1e-9 {
+                format!("{}", amount.round() as i64)
+            } else {
+                format!("{amount:.2}")
+            };
+            let text = format!("{many}  ·  {:.2} %", composition.percent(element));
+            (element.to_owned(), text)
+        })
+        .collect();
+    for (element, text) in &parts {
+        value(ui, &p, element, text, false);
+    }
+}
+
+fn masses(app: &mut App, ui: &mut Ui, composition: &Composition) {
+    let p = app.palette;
+    section(ui, &p, "MASAS");
+    value(ui, &p, "Masa molar", &format!("{:.2} g/mol", composition.weight()), false);
+    let (exact, missing) = composition.monoisotopic_weight();
+    let shown = if missing.is_empty() { format!("{exact:.4} Da") } else { "—".to_owned() };
+    value(ui, &p, "Masa monoisotópica", &shown, false);
+    if !missing.is_empty() {
+        let text = format!("No tengo la masa del isótopo más abundante de {}.", missing.join(", "));
+        says(ui, text, p.soft, 11.5);
+    }
+    says(
+        ui,
+        "La masa molar es la del análisis elemental; la monoisotópica, la del espectro de masas.",
+        p.soft,
+        11.5,
+    );
+}
+
+/// Lo encontrado en el laboratorio, con su diferencia y la tolerancia.
+fn measured(app: &mut App, ui: &mut Ui, state: &mut Elemental, composition: &Composition) -> Found {
+    let p = app.palette;
+    section(ui, &p, "LO ENCONTRADO");
+    row(ui, &p, "Tolerancia (±, puntos)", |ui| {
+        if ui
+            .add(DragValue::new(&mut state.tolerance).range(0.05..=2.0).speed(0.01).max_decimals(2))
+            .changed()
+        {
+            state.candidates.clear();
+        }
+    });
+    // Cada número de esta tabla se lee: el calculado, el encontrado y la
+    // diferencia. Sin eso no hay quien compruebe un análisis con el teclado.
+    let right = |ui: &mut Ui, width: f32, text: &str, color: egui::Color32, size: f32| {
+        ui.allocate_ui_with_layout(Vec2::new(width, 22.0), Layout::right_to_left(Align::Center), |ui| {
+            ui.set_min_width(width);
+            let galley =
+                ui.painter().layout_no_wrap(text.to_owned(), egui::FontId::proportional(size), color);
+            let (rect, response) = ui.allocate_exact_size(galley.size(), egui::Sense::click());
+            let said = text.to_owned();
+            response.widget_info(move || egui::WidgetInfo::labeled(egui::Role::Button, true, &said));
+            ui.painter().galley(rect.min, galley, color);
+        });
+    };
+    ui.horizontal(|ui| {
+        ui.add_space(34.0);
+        for (width, name) in [(70.0, "Calculado"), (80.0, "Encontrado"), (60.0, "Delta")] {
+            right(ui, width, name, p.faint, 11.5);
+        }
+    });
+    let mut found = Found::new();
+    let mut worst: Option<(String, f64)> = None;
+    for (element, calculated) in composition.percentages() {
+        ui.horizontal(|ui| {
+            ui.allocate_ui_with_layout(Vec2::new(34.0, 24.0), Layout::left_to_right(Align::Center), |ui| {
+                ui.set_min_width(34.0);
+                ui.label(egui::RichText::new(&element).font(semibold(13.0)));
+            });
+            right(ui, 70.0, &format!("{calculated:.2}"), p.text, 12.5);
+            let text = state.found.entry(element.clone()).or_default();
+            let field =
+                egui::TextEdit::singleline(text).desired_width(64.0).align(egui::Align2::RIGHT_CENTER);
+            let field = ui.add(field.hint_text("—"));
+            field.widget_info(|| {
+                egui::WidgetInfo::labeled(egui::Role::TextInput, true, format!("{element} encontrado, en %"))
+            });
+            if field.changed() {
+                state.candidates.clear();
+            }
+            let Some(value) = percent(text) else { return };
+            found.insert(element.clone(), value);
+            // La diferencia se juzga con los números enteros, no con los dos
+            // decimales que se enseñan: un 0,404 no es un 0,40.
+            let delta = value - calculated;
+            let good = delta.abs() <= state.tolerance;
+            if !good && worst.as_ref().is_none_or(|(_, d)| delta.abs() > *d) {
+                worst = Some((element.clone(), delta.abs()));
+            }
+            let color = if good { p.text } else { p.danger };
+            right(ui, 60.0, &format!("{delta:+.2}"), color, 12.5);
+        });
+    }
+    if found.is_empty() {
+        says(ui, "Escribe los porcentajes que diga el informe; los que falten se saltan.", p.soft, 11.5);
+        return found;
+    }
+    let verdict = match &worst {
+        None => format!("Todo dentro de ±{:.2} puntos.", state.tolerance),
+        Some((element, delta)) => {
+            format!("{element} se sale por {:.2} puntos.", delta - state.tolerance)
+        }
+    };
+    let color = if worst.is_none() { p.text } else { p.danger };
+    says(ui, verdict, color, 12.0);
+    found
+}
+
+fn hydrates(app: &mut App, ui: &mut Ui, state: &mut Elemental, composition: &Composition, found: &Found) {
+    let p = app.palette;
+    section(ui, &p, "HIDRATOS Y SOLVATOS");
+    if found.is_empty() {
+        says(ui, "Hace falta algún porcentaje encontrado para buscar candidatos.", p.soft, 11.5);
+        return;
+    }
+    ui.horizontal_wrapped(|ui| {
+        for (name, _, on) in &mut state.solvents {
+            if ui.checkbox(on, &*name).changed() {
+                state.candidates.clear();
+            }
+        }
+    });
+    ui.horizontal(|ui| {
+        let field = egui::TextEdit::singleline(&mut state.adding)
+            .desired_width(150.0)
+            .hint_text("Otro disolvente: C3H8O");
+        ui.add(field);
+        if ui.button("Añadir").clicked() {
+            let formula = state.adding.trim().to_owned();
+            match elemental::parse(&formula) {
+                Ok(_) if state.solvents.iter().any(|(_, f, _)| *f == formula) => {
+                    app.say("Ese disolvente ya está en la lista");
+                }
+                Ok(_) => {
+                    state.solvents.push((formula.clone(), formula, true));
+                    state.adding.clear();
+                    state.candidates.clear();
+                }
+                Err(problem) => app.fail(problem),
+            }
+        }
+    });
+    row(ui, &p, "Equivalentes hasta", |ui| {
+        if ui.add(DragValue::new(&mut state.equivalents).range(0.25..=12.0).speed(0.25)).changed() {
+            state.candidates.clear();
+        }
+    });
+    row(ui, &p, "De cuánto en cuánto", |ui| {
+        if ui.add(DragValue::new(&mut state.step).range(0.05..=1.0).speed(0.05).max_decimals(2)).changed() {
+            state.candidates.clear();
+        }
+    });
+    row(ui, &p, "Disolventes juntos", |ui| {
+        if ui.add(DragValue::new(&mut state.components).range(1..=3)).changed() {
+            state.candidates.clear();
+        }
+    });
+    ui.horizontal(|ui| {
+        let busy = state.searching.is_some();
+        if busy {
+            if ui.button("Cancelar").clicked() {
+                if let Some(job) = state.searching.take() {
+                    job.cancel();
+                }
+            }
+            says(ui, "Buscando…", p.soft, 12.0);
+        } else if ui.add_enabled(!state.chosen().is_empty(), egui::Button::new("Buscar candidatos")).clicked()
+        {
+            let how = elemental::Search {
+                solvents: state.chosen().into_iter().map(str::to_owned).collect(),
+                equivalents: state.equivalents,
+                step: state.step,
+                components: state.components,
+                tolerance: state.tolerance,
+            };
+            state.candidates.clear();
+            state.searching = Some(app.search_solvates(composition.clone(), found.clone(), how));
+        }
+        if state.chosen().is_empty() {
+            says(ui, "Elige los disolventes usados.", p.soft, 12.0);
+        }
+    });
+    if state.candidates.is_empty() {
+        return;
+    }
+    ui.add_space(4.0);
+    ui.horizontal(|ui| {
+        ui.label(egui::RichText::new("Ordenar por").size(11.5).color(p.faint));
+        for (order, name) in [(Order::Fit, "ajuste"), (Order::Weight, "masa"), (Order::Formula, "fórmula")] {
+            if ui.selectable_label(state.order == order, name).clicked() {
+                state.order = order;
+            }
+        }
+    });
+    let mut list = state.candidates.clone();
+    match state.order {
+        Order::Fit => {}
+        Order::Weight => list.sort_by(|a, b| a.weight.total_cmp(&b.weight)),
+        Order::Formula => list.sort_by(|a, b| a.formula.cmp(&b.formula)),
+    }
+    for candidate in list.iter().take(12) {
+        ui.horizontal(|ui| {
+            let mark = if !candidate.decidable {
+                ("?", p.soft)
+            } else if candidate.passes {
+                ("✔", p.text)
+            } else {
+                ("✖", p.danger)
+            };
+            ui.label(egui::RichText::new(mark.0).color(mark.1));
+            says(ui, &candidate.formula, p.text, 12.5);
+            says(ui, format!("{:.2} g/mol", candidate.weight), p.soft, 11.5);
+            let fit = if candidate.decidable {
+                format!("χ² red. {:.2}", candidate.score)
+            } else {
+                "sin grados de libertad".to_owned()
+            };
+            says(ui, fit, p.soft, 11.5);
+        });
+        let deltas: Vec<String> = candidate.deltas.iter().map(|(e, d)| format!("{e} {d:+.2}")).collect();
+        ui.horizontal(|ui| {
+            ui.add_space(20.0);
+            says(ui, deltas.join("   "), p.soft, 11.5);
+        });
+        if let Some(twin) = &candidate.twin {
+            ui.horizontal(|ui| {
+                ui.add_space(20.0);
+                says(ui, format!("Da los mismos porcentajes que {twin}."), p.soft, 11.5);
+            });
+        }
+    }
+    if let Some(note) = state.note.clone() {
+        says(ui, note, p.soft, 11.5);
+    }
+    ui.add_space(4.0);
+    says(
+        ui,
+        "Son candidatos, no una asignación: un análisis elemental no identifica un solvato. \
+         Compruébalo por RMN, TGA o difracción.",
+        p.soft,
+        11.5,
+    );
+}

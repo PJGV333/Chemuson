@@ -11,6 +11,7 @@ pub mod clipboard;
 pub mod commands;
 pub mod diagrams;
 pub mod dialogs;
+pub mod elemental;
 pub mod elements;
 pub mod files;
 pub mod harness;

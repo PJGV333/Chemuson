@@ -57,6 +57,8 @@ pub struct App {
     pub board: crate::clipboard::Board,
     pub jobs: crate::jobs::Jobs,
     pub analysis: crate::analysis::Analysis,
+    /// La ventana de análisis elemental, que vive aunque se cierre.
+    pub elemental: crate::elemental::Elemental,
     pub viewer: crate::viewer3d::Viewer,
     pub library: crate::templates::Library,
     pub dialog: Option<Dialog>,
@@ -106,6 +108,7 @@ impl App {
             board: Default::default(),
             jobs: Default::default(),
             analysis: Default::default(),
+            elemental: Default::default(),
             viewer: Default::default(),
             library: Default::default(),
             dialog: None,

@@ -33,6 +33,121 @@ const WEIGHTS: &[(&str, f64)] = &[
     ("Lv", 293.0), ("Ts", 294.0), ("Og", 294.0),
 ];
 
+/// Masa del isótopo más abundante de cada elemento, que es la que mide un
+/// espectrómetro de masas de alta resolución. La tabla sale de preguntarle a
+/// RDKit átomo por átomo (`tests/masas.rs` la vuelve a comprobar), y llega
+/// hasta el lawrencio: de los elementos más pesados no hay masa exacta útil.
+const MONOISOTOPIC: &[(&str, f64)] = &[
+    ("H", 1.007825),
+    ("He", 4.002603),
+    ("Li", 7.016005),
+    ("Be", 9.012182),
+    ("B", 11.009305),
+    ("C", 12.000000),
+    ("N", 14.003074),
+    ("O", 15.994915),
+    ("F", 18.998403),
+    ("Ne", 19.992440),
+    ("Na", 22.989769),
+    ("Mg", 23.985042),
+    ("Al", 26.981539),
+    ("Si", 27.976927),
+    ("P", 30.973762),
+    ("S", 31.972071),
+    ("Cl", 34.968853),
+    ("Ar", 39.962383),
+    ("K", 38.963707),
+    ("Ca", 39.962591),
+    ("Sc", 44.955912),
+    ("Ti", 47.947946),
+    ("V", 50.943959),
+    ("Cr", 51.940508),
+    ("Mn", 54.938045),
+    ("Fe", 55.934937),
+    ("Co", 58.933195),
+    ("Ni", 57.935343),
+    ("Cu", 62.929597),
+    ("Zn", 63.929142),
+    ("Ga", 68.925574),
+    ("Ge", 73.921178),
+    ("As", 74.921597),
+    ("Se", 79.916521),
+    ("Br", 78.918337),
+    ("Kr", 83.911507),
+    ("Rb", 84.911790),
+    ("Sr", 87.905612),
+    ("Y", 88.905848),
+    ("Zr", 89.904704),
+    ("Nb", 92.906378),
+    ("Mo", 97.905408),
+    ("Tc", 96.906365),
+    ("Ru", 101.904349),
+    ("Rh", 102.905504),
+    ("Pd", 105.903486),
+    ("Ag", 106.905097),
+    ("Cd", 113.903358),
+    ("In", 114.903878),
+    ("Sn", 119.902195),
+    ("Sb", 120.903816),
+    ("Te", 129.906224),
+    ("I", 126.904473),
+    ("Xe", 131.904154),
+    ("Cs", 132.905452),
+    ("Ba", 137.905247),
+    ("La", 138.906353),
+    ("Ce", 139.905439),
+    ("Pr", 140.907653),
+    ("Nd", 141.907723),
+    ("Pm", 144.912749),
+    ("Sm", 151.919732),
+    ("Eu", 152.921230),
+    ("Gd", 157.924104),
+    ("Tb", 158.925347),
+    ("Dy", 163.929175),
+    ("Ho", 164.930322),
+    ("Er", 165.930293),
+    ("Tm", 168.934213),
+    ("Yb", 173.938862),
+    ("Lu", 174.940772),
+    ("Hf", 179.946550),
+    ("Ta", 180.947996),
+    ("W", 183.950931),
+    ("Re", 186.955753),
+    ("Os", 191.961481),
+    ("Ir", 192.962926),
+    ("Pt", 194.964791),
+    ("Au", 196.966569),
+    ("Hg", 201.970643),
+    ("Tl", 204.974427),
+    ("Pb", 207.976652),
+    ("Bi", 208.980399),
+    ("Po", 208.982430),
+    ("At", 209.987148),
+    ("Rn", 222.017571),
+    ("Fr", 223.019736),
+    ("Ra", 226.025403),
+    ("Ac", 227.027752),
+    ("Th", 232.038055),
+    ("Pa", 231.035884),
+    ("U", 238.050788),
+    ("Np", 236.046570),
+    ("Pu", 238.049560),
+    ("Am", 241.056829),
+    ("Cm", 243.061389),
+    ("Bk", 247.070307),
+    ("Cf", 249.074853),
+    ("Es", 252.082980),
+    ("Fm", 257.095105),
+    ("Md", 258.098431),
+    ("No", 259.101030),
+    ("Lr", 262.109630),
+];
+
+/// La masa del isótopo más abundante, si se conoce.
+pub fn monoisotopic(element: &str) -> Option<f64> {
+    MONOISOTOPIC.iter().find(|(symbol, _)| *symbol == element).map(|(_, mass)| *mass)
+}
+
 /// Disolventes habituales y su fórmula.
 pub const SOLVENTS: &[(&str, &str)] = &[
     ("H2O", "H2O"),
@@ -100,6 +215,21 @@ impl Composition {
         self.iter().filter_map(|(element, count)| Some(weight(element)? * count)).sum()
     }
 
+    /// Masa del isótopo más abundante de cada elemento, la que se compara con
+    /// un espectro de alta resolución. Devuelve también los elementos de los
+    /// que no se tiene esa masa, para no dar un número a medias por bueno.
+    pub fn monoisotopic_weight(&self) -> (f64, Vec<String>) {
+        let mut total = 0.0;
+        let mut missing = Vec::new();
+        for (element, amount) in self.iter() {
+            match monoisotopic(element) {
+                Some(mass) => total += mass * amount,
+                None => missing.push(element.to_owned()),
+            }
+        }
+        (total, missing)
+    }
+
     pub fn percentages(&self) -> Vec<(String, f64)> {
         let total = self.weight();
         self.iter()
@@ -118,7 +248,8 @@ impl Composition {
     }
 }
 
-fn amount(value: f64) -> String {
+/// La cantidad de un elemento o unos equivalentes, sin ceros de adorno.
+pub fn amount(value: f64) -> String {
     if (value - 1.0).abs() <= TINY {
         return String::new();
     }
@@ -248,27 +379,56 @@ pub struct Solvate {
     pub weight: f64,
     /// Encontrado menos calculado, por elemento.
     pub deltas: Vec<(String, f64)>,
+    /// Chi cuadrado reducido: la suma de las diferencias al cuadrado, cada una
+    /// medida en tolerancias, repartida entre los grados de libertad. Un valor
+    /// de 1 quiere decir que las diferencias son del tamaño de la tolerancia.
     pub score: f64,
     pub passes: bool,
+    /// Cuántos disolventes lleva: cada uno es un parámetro que se ajusta.
+    pub components: usize,
+    /// Hay más datos que parámetros, así que el ajuste se puede juzgar. Con
+    /// tantos disolventes como elementos medidos cualquier dato encaja, y eso
+    /// no es una prueba de nada.
+    pub decidable: bool,
+    /// Otro candidato de la lista da los mismos porcentajes: el análisis
+    /// elemental no puede distinguirlos.
+    pub twin: Option<String>,
 }
 
 /// Un disolvente de la lista y cuántos pasos de equivalentes lleva.
 type Part = (usize, u32);
+
+/// Cómo se busca un hidrato o un solvato: con qué disolventes, hasta cuántos
+/// equivalentes, de cuánto en cuánto, cuántos disolventes a la vez y con qué
+/// tolerancia se juzga cada diferencia.
+#[derive(Clone, Debug)]
+pub struct Search {
+    pub solvents: Vec<String>,
+    pub equivalents: f64,
+    pub step: f64,
+    pub components: usize,
+    pub tolerance: f64,
+}
+
+impl Default for Search {
+    fn default() -> Self {
+        Search { solvents: Vec::new(), equivalents: 2.0, step: 0.25, components: 1, tolerance: TOLERANCE }
+    }
+}
 
 /// Hidratos y solvatos ordenados por lo bien que explican lo encontrado. Son
 /// candidatos: con varios disolventes casi cualquier dato se puede ajustar.
 pub fn solvates(
     base: &Composition,
     found: &Found,
-    solvents: &[&str],
-    max_equivalents: f64,
-    step: f64,
-    max_components: usize,
-    tolerance: f64,
+    how: &Search,
+    cancel: &crate::client::Cancel,
 ) -> Vec<Solvate> {
-    let steps = (max_equivalents / step.max(0.01) + 1e-9).floor() as u32;
+    let (step, tolerance) = (how.step, how.tolerance);
+    let max_components = how.components;
+    let steps = (how.equivalents / step.max(0.01) + 1e-9).floor() as u32;
     let entries: Vec<(&str, Composition)> =
-        solvents.iter().filter_map(|formula| Some((*formula, parse(formula).ok()?))).collect();
+        how.solvents.iter().filter_map(|formula| Some((&**formula, parse(formula).ok()?))).collect();
     let mut all = Vec::new();
     let mut chosen: Vec<Part> = Vec::new();
     // Recorre las combinaciones en profundidad, sin repetir disolvente.
@@ -291,6 +451,9 @@ pub fn solvates(
         }
     }
     visit(0, &mut chosen, (entries.len(), steps, max_components), &mut |parts| {
+        if cancel.is_cancelled() {
+            return;
+        }
         let mut composition = base.clone();
         let mut formula = base.formula();
         for (solvent, times) in parts {
@@ -301,21 +464,46 @@ pub fn solvates(
         let deltas: Vec<(String, f64)> =
             found.iter().map(|(e, value)| (e.clone(), value - composition.percent(e))).collect();
         let square: f64 = deltas.iter().map(|(_, delta)| (delta / tolerance).powi(2)).sum();
+        // Grados de libertad: los elementos medidos menos los equivalentes que
+        // se han dejado libres. Así un modelo con más disolventes no gana por
+        // tener más de donde agarrarse: tiene que explicar bastante mejor.
+        let free = deltas.len() as f64 - parts.len() as f64;
         all.push(Solvate {
             formula,
             weight: composition.weight(),
-            score: (square / deltas.len().max(1) as f64).sqrt(),
+            score: if free > 0.0 { (square / free).sqrt() } else { f64::INFINITY },
             passes: deltas.iter().all(|(_, delta)| delta.abs() <= tolerance + TINY),
+            components: parts.len(),
+            decidable: free > 0.0,
+            twin: None,
             deltas,
         });
     });
-    all.sort_by(|a, b| a.score.total_cmp(&b.score).then(a.weight.total_cmp(&b.weight)));
+    all.sort_by(|a, b| {
+        b.decidable
+            .cmp(&a.decidable)
+            .then(a.score.total_cmp(&b.score))
+            .then(a.components.cmp(&b.components))
+            .then(a.weight.total_cmp(&b.weight))
+    });
+    // Dos composiciones que dan los mismos porcentajes no las separa un
+    // análisis elemental, por mucho que una salga antes en la lista.
+    for i in 0..all.len() {
+        let twin = all[..i].iter().find(|other| {
+            other.deltas.iter().zip(&all[i].deltas).all(|((_, a), (_, b))| (a - b).abs() < 0.05)
+        });
+        all[i].twin = twin.map(|other| other.formula.clone());
+    }
     all
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn formulas(list: &[&str]) -> Vec<String> {
+        list.iter().map(|f| (*f).to_owned()).collect()
+    }
 
     #[test]
     fn formulas_are_read_like_a_chemist_writes_them() {
@@ -329,12 +517,67 @@ mod tests {
     }
 
     #[test]
+    fn a_fit_with_more_solvents_does_not_win_for_being_looser() {
+        // Un hemihidrato limpio frente a mezclas de dos disolventes que
+        // también cuadran: con tres elementos medidos y dos equivalentes
+        // libres no queda nada que comprobar, así que esas van detrás.
+        let base = parse("C10H12N2O").unwrap();
+        let hydrate = parse("C10H12N2O·0.5H2O").unwrap();
+        let found: Found =
+            hydrate.percentages().into_iter().filter(|(e, _)| ["C", "H", "N"].contains(&&**e)).collect();
+        let how = Search {
+            solvents: formulas(&["H2O", "CH4O", "C2H6O"]),
+            step: 0.5,
+            components: 3,
+            ..Search::default()
+        };
+        let list = solvates(&base, &found, &how, &Default::default());
+        assert_eq!(list[0].formula, "C10H12N2O·0.5H2O");
+        assert_eq!(list[0].components, 1);
+        assert!(list[0].decidable && list[0].twin.is_none());
+        let undecidable = list.iter().filter(|s| !s.decidable).count();
+        assert!(undecidable > 0, "con tres disolventes y tres elementos no hay nada que juzgar");
+        assert!(list.iter().position(|s| !s.decidable).unwrap() > 0, "van al final");
+    }
+
+    #[test]
+    fn two_compositions_that_look_alike_are_said_to_look_alike() {
+        // El análisis elemental no separa lo que da los mismos porcentajes.
+        let base = parse("C60H60").unwrap();
+        let found: Found = parse("C60H60·H2O").unwrap().percentages().into_iter().collect();
+        // Pasos de 0,02 equivalentes sobre una molécula grande: entre un
+        // candidato y el siguiente no hay ni medio punto de porcentaje.
+        let how = Search { solvents: formulas(&["H2O"]), equivalents: 0.2, step: 0.02, ..Search::default() };
+        let list = solvates(&base, &found, &how, &Default::default());
+        let near: Vec<&Solvate> = list.iter().filter(|s| s.twin.is_some()).collect();
+        assert!(!near.is_empty(), "alguna composición tiene que parecerse a otra");
+        assert!(near.iter().all(|s| s.twin.as_deref() != Some(&*s.formula)));
+    }
+
+    #[test]
+    fn the_search_stops_when_it_is_told_to() {
+        let base = parse("C10H12N2O").unwrap();
+        let found: Found = base.percentages().into_iter().collect();
+        let cancel = crate::client::Cancel::new();
+        cancel.cancel();
+        let how = Search {
+            solvents: formulas(&["H2O", "CH4O"]),
+            equivalents: 4.0,
+            components: 2,
+            ..Search::default()
+        };
+        let list = solvates(&base, &found, &how, &cancel);
+        assert!(list.is_empty(), "no debería haber mirado ni un candidato");
+    }
+
+    #[test]
     fn a_hydrate_explains_its_own_analysis() {
         let base = parse("C10H12N2O").unwrap();
         let hydrate = parse("C10H12N2O·0.5H2O").unwrap();
         let found: Found =
             hydrate.percentages().into_iter().filter(|(e, _)| ["C", "H", "N"].contains(&&**e)).collect();
-        let list = solvates(&base, &found, &["H2O", "CH4O"], 2.0, 0.25, 1, TOLERANCE);
+        let how = Search { solvents: formulas(&["H2O", "CH4O"]), ..Search::default() };
+        let list = solvates(&base, &found, &how, &Default::default());
         assert_eq!(list[0].formula, "C10H12N2O·0.5H2O");
         assert!(list[0].passes && list[0].score < 1e-6);
         assert_eq!(list.len(), 17);

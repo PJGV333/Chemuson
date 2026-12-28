@@ -2,11 +2,11 @@
 
 use std::collections::BTreeMap;
 
-use chemuson_chemistry::elemental::{self, Composition, Found, Solvate};
+use chemuson_chemistry::elemental::{self, Composition, Found};
 use chemuson_chemistry::naming::Name;
 use chemuson_chemistry::{formats, stereo, Cancel};
 use chemuson_document::{AtomId, Point, Rect, RichText, Selection};
-use egui::{Align, DragValue, Layout, Sense, Ui, Vec2};
+use egui::{Align, Layout, Sense, Ui, Vec2};
 use serde_json::Value;
 
 use crate::app::App;
@@ -28,10 +28,7 @@ pub struct Analysis {
     name_job: Option<Cancel>,
     name: Option<Result<Option<chemuson_chemistry::naming::Name>, String>>,
     molecules: usize,
-    found: BTreeMap<String, String>,
-    solvents: Vec<usize>,
-    components: usize,
-    solvates: Vec<Solvate>,
+    pub(crate) found: BTreeMap<String, String>,
 }
 
 impl Analysis {
@@ -56,7 +53,6 @@ impl App {
         let graph = crate::chemistry::chosen(document, selection);
         self.analysis.molecules = stereo::molecules_of(&graph, graph.atoms().map(|a| a.id)).len();
         self.analysis.key = Some(key.clone());
-        self.analysis.solvates.clear();
         if let Some(job) = self.analysis.job.take() {
             job.cancel();
         }
@@ -193,7 +189,7 @@ fn peaks_text(value: &Value) -> String {
 
 /// Un valor que se copia al pulsarlo.
 /// Una fórmula escrita como se escribe una fórmula: C₆H₁₂O₆, no C6H12O6.
-fn formula_job(formula: &str, color: egui::Color32, size: f32) -> egui::text::LayoutJob {
+pub(crate) fn formula_job(formula: &str, color: egui::Color32, size: f32) -> egui::text::LayoutJob {
     let mut job = egui::text::LayoutJob::default();
     let mut previous = ' ';
     for c in formula.chars() {
@@ -496,9 +492,6 @@ fn elemental_section(app: &mut App, ui: &mut Ui, formula: &str, composition: &Co
             field.widget_info(|| {
                 egui::WidgetInfo::labeled(egui::Role::TextInput, true, format!("{element} encontrado, en %"))
             });
-            if field.changed() {
-                app.analysis.solvates.clear();
-            }
             let value = text.trim().trim_end_matches('%').trim().replace(',', ".").parse::<f64>().ok();
             if let Some(value) = value.filter(|v| (0.0..=100.0).contains(v)) {
                 found.insert(element.clone(), value);
@@ -510,57 +503,17 @@ fn elemental_section(app: &mut App, ui: &mut Ui, formula: &str, composition: &Co
         });
     }
     ui.add_space(4.0);
-    if ui.button("Copiar para un artículo").clicked() {
-        app.copy_text(elemental::publication_line(formula, composition, &found));
-        app.say("Análisis elemental copiado");
-    }
-    if found.is_empty() {
-        return;
-    }
-    egui::CollapsingHeader::new("Buscar hidratos y solvatos").id_salt("solvatos").show(ui, |ui| {
-        ui.horizontal_wrapped(|ui| {
-            for (i, (name, _)) in elemental::SOLVENTS.iter().enumerate() {
-                let mut on = app.analysis.solvents.contains(&i);
-                if ui.checkbox(&mut on, *name).changed() {
-                    app.analysis.solvents.retain(|other| *other != i);
-                    if on {
-                        app.analysis.solvents.push(i);
-                    }
-                    app.analysis.solvates.clear();
-                }
-            }
-        });
-        app.analysis.components = app.analysis.components.max(1);
-        row(ui, &p, "Disolventes juntos", |ui| {
-            ui.add(DragValue::new(&mut app.analysis.components).range(1..=2));
-        });
-        if app.analysis.solvents.is_empty() {
-            ui.label(
-                egui::RichText::new("Elige los disolventes que se hayan usado.").size(12.0).color(p.soft),
-            );
-        } else if ui.button("Buscar").clicked() {
-            let names: Vec<&str> = app.analysis.solvents.iter().map(|i| elemental::SOLVENTS[*i].1).collect();
-            let list = elemental::solvates(
-                composition,
-                &found,
-                &names,
-                2.0,
-                0.25,
-                app.analysis.components,
-                elemental::TOLERANCE,
-            );
-            app.analysis.solvates = list.into_iter().take(8).collect();
+    ui.horizontal(|ui| {
+        if ui.button("Copiar para un artículo").clicked() {
+            app.copy_text(elemental::publication_line(formula, composition, &found));
+            app.say("Análisis elemental copiado");
         }
-        for candidate in app.analysis.solvates.clone() {
-            let mark = if candidate.passes { "Encaja" } else { "No encaja" };
-            value_row(app, ui, mark, &candidate.formula);
-        }
-        if !app.analysis.solvates.is_empty() {
-            ui.label(
-                egui::RichText::new("Son posibilidades, no una asignación: compruébalas por RMN o TGA.")
-                    .size(12.0)
-                    .color(p.soft),
-            );
+        // La búsqueda de hidratos y solvatos, la tolerancia y las fórmulas
+        // escritas a mano viven en su ventana: aquí sólo cabe la comprobación
+        // rápida de lo que hay dibujado.
+        if ui.button("Más…").clicked() {
+            app.elemental.found = app.analysis.found.clone();
+            app.open_elemental();
         }
     });
 }

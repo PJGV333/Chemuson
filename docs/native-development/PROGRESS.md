@@ -177,3 +177,81 @@ suelto con el ratón, que ya faltaba antes.
 **Commits.** `87f3b0b9`, `a131732d`, `635c0243`.
 
 **Siguiente paso.** D5: análisis elemental avanzado.
+
+## D5 y D6 — análisis elemental, hidratos y solvatos
+
+**Objetivo.** Un análisis elemental que sirva para trabajar: con la fórmula de
+lo dibujado o escrita a mano, con la masa que mide una balanza y con la que
+mide un espectrómetro, con lo que dijo el laboratorio y con los solvatos que
+podrían explicarlo.
+
+**Estado inicial.** El panel lateral tenía los porcentajes calculados, un
+campo por elemento y una búsqueda de solvatos escondida en un desplegable.
+No se podía analizar una fórmula que no estuviera dibujada, la tolerancia
+estaba fija en ±0,40 y el ajuste se medía con una media cuadrática que
+mejoraba sola al añadir disolventes.
+
+**Problema de fondo.** Un análisis elemental no identifica un solvato: con
+dos disolventes y tres elementos medidos casi cualquier dato encaja. Un
+criterio que premie el ajuste sin contar los parámetros convierte eso en una
+falsa certeza.
+
+**Decisión de diseño.** El criterio es el chi cuadrado reducido:
+
+    χ²_red = ( Σ (δ_i / tolerancia)² ) / (n − k)
+
+con δ_i la diferencia encontrado − calculado de cada elemento, n los
+elementos medidos y k los disolventes ajustados. Un valor de 1 quiere decir
+que las diferencias son del tamaño de la tolerancia. Cuando k ≥ n no hay
+grados de libertad: el candidato no se puede juzgar, se dice y se ordena al
+final. Además, dos candidatos cuyos porcentajes no se separan ni medio punto
+se marcan como indistinguibles, porque un análisis elemental no los separa.
+
+**Implementación.** `elemental::Search` reúne los ajustes de la búsqueda;
+`solvates` devuelve también cuántos componentes lleva cada candidato, si es
+juzgable y con cuál se confunde, y mira la bandera de cancelación. La ventana
+nueva (`chemuson-desktop/src/elemental.rs`, orden «Análisis elemental…» en
+Estructura) tiene las cinco secciones, lee la fórmula de la hoja, de la
+selección, escrita o traída del portapapeles, y la búsqueda corre en otro
+hilo con su botón de cancelar. El panel lateral se queda con la comprobación
+rápida y un botón «Más…» que abre la ventana.
+
+**Masa monoisotópica.** Hacía falta para separar lo que mide un análisis
+elemental de lo que mide un espectro de masas, y para una fórmula escrita no
+hay estructura que preguntarle a RDKit. La tabla de los 103 elementos no está
+escrita a mano: se obtuvo preguntándole a RDKit átomo por átomo y restando
+los hidrógenos con los que completa la valencia. `tests/masas.rs` lo vuelve a
+preguntar entero en cada ejecución, y comprueba además que la masa de una
+fórmula escrita coincide con la que RDKit calcula sobre la estructura
+dibujada.
+
+**Un error químico encontrado por el camino.** Al recorrer los 103 elementos
+aparecieron dos que el motor no entendía: el holmio se leía como un hidroxilo
+y el hasio como un tiol, porque `hydrogen_group` probaba la etiqueta en
+mayúsculas y «Ho» se convertía en «HO». Un símbolo de elemento escrito tal
+cual vuelve a ser ese elemento. (El actinio sigue siendo acetilo cuando se
+escribe «Ac», que es la convención de todos los editores de química; queda
+anotado como limitación.)
+
+**Pruebas.** `tests/elemental.rs`, siete con la aplicación de verdad: la
+fórmula de lo dibujado con sus dos masas, una fórmula escrita con solvato y
+otra con corchetes de coordinación, el campo vacío que no es un cero, la
+tolerancia en manos de quien analiza, la búsqueda que propone el hemihidrato
+sin llamarlo identificación, la biblioteca de disolventes que acepta lo que
+se le añada y rechaza lo que no es una fórmula, y la línea que se copia para
+un artículo. En `chemuson-chemistry`: el criterio de ajuste, los candidatos
+indistinguibles y la cancelación. En `chemuson-document`: ningún elemento se
+lee como un grupo.
+
+**Evidencias.**
+`~/Documentos/ChemUSON-evidencias/native-development/04-elemental/`:
+`dibujado.png` (cafeína: C8H10N4O2, 194,19 g/mol de masa molar y 194,0804 Da
+de masa monoisotópica) y `solvatos.png` (C10H12N2O con C 64,84, H 7,07 y N
+15,12 encontrados: el hemihidrato sale el primero con χ² reducido 0,01 y
+diferencias de 0,00, y los de metanol detrás). Las dos inspeccionadas.
+
+**Limitaciones.** Los candidatos se enseñan de doce en doce y se guardan
+cuarenta. La tabla se ordena por ajuste, masa o fórmula, no por cada
+diferencia. La masa monoisotópica llega hasta el lawrencio.
+
+**Siguiente paso.** D7: las preferencias gráficas.
