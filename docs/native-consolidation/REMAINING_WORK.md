@@ -157,3 +157,25 @@ ofrece y llega íntegro a otro programa; que Word lo pegue como imagen
 editable es algo que sólo puede decir quien lo pruebe en Windows con Office
 instalado. Mientras tanto, nadie debe afirmarlo.
 
+## Después de la campaña de cierre
+
+El informe entero está en [POST_CONSOLIDATION.md](POST_CONSOLIDATION.md).
+Lo que queda, en una lista:
+
+1. **Windows**: ni compilado ni probado. Es la limitación que bloquea el aula.
+2. **Microsoft Office**: el EMF no se ha pegado en Word ni en PowerPoint.
+3. **Opciones de cálculo cuántico** fijas, escritas en `model3d.rs`.
+4. **El visor 3D** no construye ni mueve átomos.
+5. **Un número suelto** no se mueve ni se reescribe.
+6. **Las flechas y los textos de ChemDraw** no se importan.
+7. **Nomenclatura en modo corregido**: 16 nombres distintos de OPSIN.
+8. **El panel de preferencias gráficas**: el remate redondo es hoy una
+   decisión del código (`DrawingStyle::round_ends`) y no una opción del
+   usuario. Es lo primero de la campaña de apariencia.
+9. **El número de versión** de la edición nativa, sin decidir: el nativo dice
+   0.1.0 y la versión en Python iba por 0.3.0-beta.4.
+
+El punto 8 del encargo de C13 —«separaciones ópticas deficientes en enlaces
+rayados»— quedó resuelto en C13 y se conserva: es una de las cuatro uniones
+que no vuelven a ser las de antes de C3, y se conserva a propósito.
+
