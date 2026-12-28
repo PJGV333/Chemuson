@@ -443,3 +443,94 @@ fn a_benzene_drawn_with_wedges_keeps_its_hydrogens() {
         graph.valence_issues().iter().map(|issue| format!("{:?}", issue.problem)).collect();
     assert_eq!(issues, Vec::<String>::new(), "avisos de valencia en un benceno correcto");
 }
+
+#[test]
+fn a_naphthalene_without_kekule_orders_keeps_its_fusion_carbons_bare() {
+    // Naftaleno escrito en forma puramente aromática: los diez enlaces llevan
+    // la marca y ninguno declara un orden doble. Los dos carbonos de unión
+    // tienen tres vecinos aromáticos y no llevan hidrógeno.
+    let mut document = Document::new();
+    let atoms: Vec<AtomId> =
+        (0..10).map(|i| document.add_atom(Atom::new("C", f64::from(i) * 40.0, 0.0))).collect();
+    // Dos anillos que comparten el enlace 8–9.
+    let edges = [(0, 1), (1, 2), (2, 3), (3, 8), (8, 9), (9, 0), (8, 4), (4, 5), (5, 6), (6, 7), (7, 9)];
+    for (a, b) in edges {
+        let mut bond = Bond::new(atoms[a], atoms[b]);
+        bond.is_aromatic = true;
+        document.add_bond(bond).unwrap();
+    }
+    let graph = document.graph();
+    let fusion = [atoms[8], atoms[9]];
+    for id in fusion {
+        assert_eq!(graph.implicit_hydrogens(id), 0, "un carbono de fusión no lleva hidrógeno");
+    }
+    for (i, id) in atoms.iter().enumerate().filter(|(i, _)| !matches!(i, 8 | 9)) {
+        assert_eq!(graph.implicit_hydrogens(*id), 1, "al carbono {i} del borde le falta su hidrógeno");
+    }
+    let hydrogens: i32 = atoms.iter().map(|id| graph.implicit_hydrogens(*id)).sum();
+    assert_eq!(hydrogens, 8, "el naftaleno es C10H8");
+}
+
+#[test]
+fn a_lone_halogen_is_asked_about_instead_of_corrected() {
+    use chemuson_document::graph::ValenceProblem;
+
+    // Un cloro dibujado solo: podría ser HCl, Cl⁻ o Cl•. ChemUSON no elige por
+    // su cuenta —decisión del propietario— pero tampoco se calla.
+    let mut document = Document::new();
+    let lone = document.add_atom(Atom::new("Cl", 0.0, 0.0));
+    let issues = document.graph().valence_issues();
+    assert_eq!(issues.len(), 1, "un cloro suelto merece una pregunta");
+    assert_eq!(issues[0].problem, ValenceProblem::Ambiguous);
+    assert!(!issues[0].problem.is_severe(), "no es un error, es una pregunta");
+    assert_eq!(document.graph().implicit_hydrogens(lone), 0, "no se convierte en HCl");
+
+    // El haluro, el radical y el enlace covalente sí dicen cuál es su estado.
+    let mut charged = Document::new();
+    let mut anion = Atom::new("Cl", 0.0, 0.0);
+    anion.charge = -1;
+    charged.add_atom(anion);
+    assert!(charged.graph().valence_issues().is_empty(), "el cloruro no tiene nada de raro");
+
+    let mut radical = Document::new();
+    let mut dot = Atom::new("Cl", 0.0, 0.0);
+    dot.radical_electrons = 1;
+    radical.add_atom(dot);
+    assert!(radical.graph().valence_issues().is_empty(), "el radical cloro está declarado");
+
+    let mut bound = Document::new();
+    let carbon = bound.add_atom(Atom::new("C", 0.0, 0.0));
+    let chlorine = bound.add_atom(Atom::new("Cl", 40.0, 0.0));
+    bound.add_bond(Bond::new(carbon, chlorine)).unwrap();
+    assert!(bound.graph().valence_issues().is_empty(), "un cloro unido no tiene nada que declarar");
+    assert_eq!(bound.graph().implicit_hydrogens(carbon), 3, "el cloruro de metilo es CH3Cl");
+
+    let mut hydride = Document::new();
+    let mut declared = Atom::new("Cl", 0.0, 0.0);
+    declared.explicit_h = Some(1);
+    hydride.add_atom(declared);
+    assert!(hydride.graph().valence_issues().is_empty(), "un hidrácido escrito no se discute");
+}
+
+#[test]
+fn a_closed_shell_anion_is_not_missing_anything() {
+    // El bromuro y el yoduro son isoelectrónicos con el criptón y el xenón: no
+    // comparten nada con nadie. Antes se les reclamaba un enlace.
+    for element in ["F", "Cl", "Br", "I"] {
+        let mut document = Document::new();
+        let mut anion = Atom::new(element, 0.0, 0.0);
+        anion.charge = -1;
+        document.add_atom(anion);
+        let issues = document.graph().valence_issues();
+        assert!(issues.is_empty(), "el {element}⁻ no necesita nada: {issues:?}");
+    }
+    // El xenón solo tampoco, y sus fluoruros siguen siendo posibles.
+    let mut document = Document::new();
+    let xenon = document.add_atom(Atom::new("Xe", 0.0, 0.0));
+    assert!(document.graph().valence_issues().is_empty(), "el xenón atómico existe");
+    for i in 0..2 {
+        let fluorine = document.add_atom(Atom::new("F", 40.0 * f64::from(i + 1), 0.0));
+        document.add_bond(Bond::new(xenon, fluorine)).unwrap();
+    }
+    assert!(document.graph().valence_issues().is_empty(), "el XeF2 existe");
+}

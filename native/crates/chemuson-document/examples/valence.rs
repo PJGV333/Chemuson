@@ -10,7 +10,7 @@ fn main() {
                     a.id,
                     graph.implicit_hydrogens(a.id),
                     graph.assigned_hydrogens(a.id),
-                    graph.valence_issue(a).is_some(),
+                    graph.valence_issue(a).map_or_else(String::new, |issue| format!("{:?}", issue.problem)),
                 )
             })
             .collect();

@@ -391,6 +391,18 @@ pub enum ValenceProblem {
     Exceeded,
     Underfilled,
     Mismatch,
+    /// El átomo está dibujado de una forma que no dice cuál es su estado: un
+    /// halógeno suelto podría ser el haluro, el radical o el hidrácido. No es
+    /// un error, es una pregunta.
+    Ambiguous,
+}
+
+impl ValenceProblem {
+    /// Un aviso grave señala una estructura imposible; uno que no lo es
+    /// señala una estructura incompleta de la que el dibujo no dice bastante.
+    pub fn is_severe(self) -> bool {
+        self != Self::Ambiguous
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -407,6 +419,12 @@ pub struct ValenceIssue {
 
 impl ValenceIssue {
     pub fn message(&self) -> String {
+        if self.problem == ValenceProblem::Ambiguous {
+            return format!(
+                "{} suelto, sin estado declarado: podría ser H{}, {}⁻ o {}•.",
+                self.element, self.element, self.element, self.element
+            );
+        }
         let allowed: Vec<String> = self.allowed.iter().map(i32::to_string).collect();
         format!(
             "{} con valencia {:.4}: enlaces {:.4}, H asignados {}, H implícitos {}. Permitidas: {}.",
@@ -428,6 +446,9 @@ impl ValenceIssue {
                 "Revisa los hidrógenos o la protonación para alcanzar una valencia permitida."
             }
             ValenceProblem::Mismatch => "Revisa la aromaticidad, los órdenes de enlace y la carga formal.",
+            ValenceProblem::Ambiguous => {
+                "Añade un hidrógeno, una carga o un electrón desapareado para decir cuál de los tres es."
+            }
         }
     }
 }
@@ -714,6 +735,14 @@ impl MolGraph {
         {
             return 0;
         }
+        // Tres enlaces aromáticos no dejan sitio para un hidrógeno: es un
+        // átomo interior de un sistema fusionado —un carbono de unión del
+        // naftaleno, un nitrógeno puente de la indolizina— y la tercera línea
+        // sale de la propia aromaticidad. Sin esto, un dibujo que no declara
+        // los órdenes de Kekulé le pondría un hidrógeno de más.
+        if self.aromatic_neighbors(atom.id).count() >= 3 {
+            return 0;
+        }
         // Un electrón desapareado ocupa el lugar de un hidrógeno: CH₃•, no CH₄•.
         let occupied = self.bond_order_sum(atom.id)
             + f64::from(self.assigned_hydrogens(atom.id))
@@ -753,6 +782,39 @@ impl MolGraph {
             if fits(rest + f64::from(lines)) || (aromatic == 3 && fits(rest + 4.0)) {
                 return None;
             }
+        }
+        // Un halógeno dibujado solo, sin carga, sin radical y sin hidrógeno no
+        // es una estructura imposible: es una estructura que no dice cuál de
+        // los tres estados posibles representa. Decisión del propietario: no
+        // se completa con hidrógeno ni se convierte en nada; se pregunta.
+        if elements::is_halogen(&atom.element)
+            && atom.charge == 0
+            && atom.radical_electrons <= 0
+            && assigned_h == 0
+            && implicit_h == 0
+            // Una valencia cero declarada o un recuento de hidrógenos escrito
+            // en el archivo ya dicen cuál es el estado: no hay nada que
+            // preguntar.
+            && !atom.no_implicit
+            && atom.explicit_h.is_none()
+            && self.bonds_of(atom.id).all(|bond| !bond.style.affects_valence())
+        {
+            return Some(ValenceIssue {
+                atom: atom.id,
+                element: atom.element.clone(),
+                problem: ValenceProblem::Ambiguous,
+                allowed: allowed.to_vec(),
+                observed,
+                bond_sum,
+                assigned_h,
+                implicit_h,
+            });
+        }
+        // Si el archivo declara la valencia del átomo —el campo `vvv` del
+        // bloque MOL, o un recuento de hidrógenos— no se le reclaman los
+        // hidrógenos que su autor no quiso. Pasarse sigue siendo un error.
+        if atom.no_implicit && observed < f64::from(allowed[0]) {
+            return None;
         }
         let problem = if observed > f64::from(allowed[0]) {
             ValenceProblem::Exceeded
