@@ -76,10 +76,30 @@ pub enum Paint {
     },
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// Cómo **termina** un trazo. No es lo mismo que cómo se unen dos tramos:
+/// eso es `Join`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Cap {
+    /// Plano: la tinta acaba justo en el punto final.
     Butt,
+    /// Redondo: una semicircunferencia de media pluma de radio.
+    #[default]
     Round,
+    /// Cuadrado: como el plano, pero sobresaliendo media pluma.
+    Square,
+}
+
+/// Cómo se **unen** dos tramos seguidos de un mismo trazo.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Join {
+    /// Redondeada: el vértice se cierra con un arco.
+    #[default]
+    Round,
+    /// Biselada: se corta la esquina con una recta.
+    Bevel,
+    /// Angular: se prolongan los dos bordes hasta cruzarse. En un ángulo muy
+    /// agudo sale una punta larga, y por eso se limita.
+    Miter,
 }
 
 /// Imagen decodificada en RGBA con alfa sin premultiplicar.
@@ -101,6 +121,7 @@ pub enum Prim {
         width: f64,
         color: Color,
         cap: Cap,
+        join: Join,
         dash: Vec<f64>,
     },
     Image {
@@ -118,10 +139,10 @@ impl Prim {
         Prim::Fill { path, paint: Paint::Solid(color) }
     }
     pub fn stroke(path: BezPath, width: f64, color: Color) -> Prim {
-        Prim::Stroke { path, width, color, cap: Cap::Round, dash: Vec::new() }
+        Prim::Stroke { path, width, color, cap: Cap::Round, join: Join::Round, dash: Vec::new() }
     }
     pub fn dashed(path: BezPath, width: f64, color: Color, dash: &[f64]) -> Prim {
-        Prim::Stroke { path, width, color, cap: Cap::Round, dash: dash.to_vec() }
+        Prim::Stroke { path, width, color, cap: Cap::Round, join: Join::Round, dash: dash.to_vec() }
     }
     pub fn line(from: Point, to: Point, width: f64, color: Color) -> Prim {
         Prim::stroke(polyline(&[from, to]), width, color)

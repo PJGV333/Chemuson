@@ -333,6 +333,21 @@ uno para todo el programa, no por pestaña.
 
 **Siguiente paso.** D8: la iconografía.
 
+**Remates y uniones** (revisión de diciembre de 2026). Lo que había era un
+interruptor, «remates redondos en el trazo fino», y en el dibujo una sola
+alternativa. Ahora están los tres remates —plano, cuadrado y redondo— y las
+tres uniones —redondeada, biselada y angular—, que no son lo mismo y por eso
+se eligen aparte: el remate es cómo acaba la línea y la unión es cómo se
+encuentran dos tramos de un mismo trazo. Lo que viene puesto sigue siendo lo
+de siempre, remate redondo y unión redondeada, y unas preferencias antiguas
+que dijeran lo contrario se respetan al leerlas. Los cuatro formatos de
+salida —pantalla, SVG, PDF y EMF— los escriben, cada uno como le toca. El
+trazo grueso sigue terminando plano, porque lo cierra el relleno del
+vértice. Prueba en `tests/apariencia.rs` y lámina
+`07-apariencia/remates-y-uniones.png`, con las seis combinaciones.
+
+
+
 ## D8 — la iconografía
 
 **Objetivo.** Que los iconos digan lo que son, con un lenguaje visual común, y

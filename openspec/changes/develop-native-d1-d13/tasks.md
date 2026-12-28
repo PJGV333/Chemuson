@@ -168,7 +168,7 @@ final**, sin reiniciar fases ni deshacer lo hecho.
       canceladas o con parámetros ya cambiados; comportamiento al cerrar y
       reabrir la ventana con cálculos pendientes; poder añadir disolventes
       sin escribir porcentajes encontrados.
-- [ ] **R6 (D7)** Remates y uniones de línea: planos, cuadrados y redondos;
+- [x] **R6 (D7)** Remates y uniones de línea: planos, cuadrados y redondos;
       uniones redondeadas, biseladas y angulares; distinguir *cap* de *join*,
       conservando los remates redondeados por defecto.
 - [ ] **R7 (D8)** Comparación visual completa de la iconografía anterior y

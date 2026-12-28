@@ -3,7 +3,7 @@
 use chemuson_document::Rect;
 use kurbo::{Affine, BezPath, PathEl, Shape};
 
-use crate::scene::{Cap, Color, Paint, Prim, Scene};
+use crate::scene::{Cap, Color, Join, Paint, Prim, Scene};
 
 /// Unidades lógicas por unidad de escena: conserva los detalles finos.
 const UNITS: f64 = 32.0;
@@ -157,9 +157,18 @@ fn unclipped(prim: &Prim, bounds: kurbo::Rect) -> Prim {
 }
 
 /// Trazo convertido en contorno, con sus guiones y extremos.
-fn outline(path: &BezPath, width: f64, cap: Cap, dash: &[f64]) -> BezPath {
-    let cap = if cap == Cap::Round { kurbo::Cap::Round } else { kurbo::Cap::Butt };
-    let mut style = kurbo::Stroke::new(width).with_caps(cap).with_join(kurbo::Join::Round);
+fn outline(path: &BezPath, width: f64, cap: Cap, join: Join, dash: &[f64]) -> BezPath {
+    let cap = match cap {
+        Cap::Round => kurbo::Cap::Round,
+        Cap::Butt => kurbo::Cap::Butt,
+        Cap::Square => kurbo::Cap::Square,
+    };
+    let join = match join {
+        Join::Round => kurbo::Join::Round,
+        Join::Bevel => kurbo::Join::Bevel,
+        Join::Miter => kurbo::Join::Miter,
+    };
+    let mut style = kurbo::Stroke::new(width).with_caps(cap).with_join(join);
     if !dash.is_empty() {
         style = style.with_dashes(0.0, dash.iter().map(|d| d.max(0.01)));
     }
@@ -183,8 +192,8 @@ pub fn write(scene: &Scene, area: Rect) -> Vec<u8> {
                 Prim::Fill { path, paint: Paint::Solid(color) } => {
                     writer.fill(&(base * path), *color, node.opacity)
                 }
-                Prim::Stroke { path, width, color, cap, dash } => {
-                    writer.fill(&(base * &outline(path, *width, *cap, dash)), *color, node.opacity);
+                Prim::Stroke { path, width, color, cap, join, dash } => {
+                    writer.fill(&(base * &outline(path, *width, *cap, *join, dash)), *color, node.opacity);
                 }
                 // Los degradados y las imágenes van como mapa de bits.
                 Prim::Fill { path, .. } if path.bounding_box().area() <= 0.0 => {}

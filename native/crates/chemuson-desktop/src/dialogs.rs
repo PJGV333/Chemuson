@@ -343,7 +343,20 @@ fn drawing_style(app: &mut App, ui: &mut Ui) {
         row(ui, &p, "Hueco de la etiqueta", |ui| {
             ui.add(DragValue::new(&mut style.label_gap).range(0.0..=8.0).speed(0.1).max_decimals(1));
         });
-        ui.checkbox(&mut style.round_ends, "Remates redondos en el trazo fino");
+        // El remate es cómo acaba la línea; la unión, cómo se encuentran dos
+        // tramos de un mismo trazo. No es lo mismo, y por eso se eligen
+        // aparte. Lo de siempre —remate redondo y unión redondeada— es lo
+        // que viene puesto.
+        row(ui, &p, "Remate del trazo", |ui| {
+            for (choice, name) in crate::prefs::Ending::ALL {
+                ui.selectable_value(&mut style.cap, choice, name);
+            }
+        });
+        row(ui, &p, "Unión de tramos", |ui| {
+            for (choice, name) in crate::prefs::Corner::ALL {
+                ui.selectable_value(&mut style.join, choice, name);
+            }
+        });
     }
     if before != (app.prefs.pen, app.prefs.drawing.clone()) {
         app.apply_pen();

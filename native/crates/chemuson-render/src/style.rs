@@ -1,5 +1,7 @@
 //! Parámetros editoriales del dibujo molecular.
 
+use crate::scene::{Cap, Join};
+
 /// Medidas en píxeles de escena para un enlace de 40 px.
 #[derive(Clone, Debug, PartialEq)]
 pub struct DrawingStyle {
@@ -13,15 +15,28 @@ pub struct DrawingStyle {
     pub hash_stroke: f64,
     /// Separación visible entre la tinta de una etiqueta y el enlace.
     pub label_gap: f64,
-    /// Cómo termina el trazo fino: redondo, o a escuadra con el vértice
-    /// cerrado por un inglete.
+    /// Cómo **termina** el trazo fino: plano, cuadrado o redondo.
     ///
     /// ChemUSON ha dibujado siempre con el remate redondo, y es lo que el
     /// propietario prefiere: en un ángulo agudo dos topes redondos se funden
-    /// en una curva, mientras que el inglete saca una punta larga. La
-    /// alternativa se conserva aquí —la usan los trazos gruesos siempre— para
-    /// cuando haya dónde elegirla.
-    pub round_ends: bool,
+    /// en una curva, mientras que el inglete saca una punta larga. Sigue
+    /// siendo lo que viene puesto. El trazo grueso termina siempre plano y lo
+    /// cierra el relleno del vértice: media pluma de tope redondo en una
+    /// línea de cinco unidades se notaría como un enlace más largo.
+    pub cap: Cap,
+    /// Cómo se **unen** dos tramos seguidos de un mismo trazo: redondeada,
+    /// biselada o angular. No es lo mismo que el remate, aunque se
+    /// confundan: el remate es el final de la línea y la unión es el
+    /// vértice. Donde se ve es en lo que se dibuja de un trazo seguido
+    /// —flechas, corchetes, marcos—, porque cada enlace es un trazo suyo.
+    pub join: Join,
+}
+
+impl DrawingStyle {
+    /// Lo de siempre: remate redondo en el trazo fino.
+    pub fn round_ends(&self) -> bool {
+        self.cap == Cap::Round
+    }
 }
 
 pub const EDITORIAL: DrawingStyle = DrawingStyle {
@@ -34,7 +49,8 @@ pub const EDITORIAL: DrawingStyle = DrawingStyle {
     hash_max: 10.0,
     hash_stroke: 2.2,
     label_gap: 2.5,
-    round_ends: true,
+    cap: Cap::Round,
+    join: Join::Round,
 };
 
 /// Para dibujar en la pantalla y en la hoja de todos los días: es el aspecto
@@ -54,7 +70,8 @@ pub const PUBLICATION: DrawingStyle = DrawingStyle {
     hash_max: 9.0,
     hash_stroke: 1.9,
     label_gap: 2.3,
-    round_ends: true,
+    cap: Cap::Round,
+    join: Join::Round,
 };
 
 /// Para una pizarra o una diapositiva: todo más grueso y más separado, para
@@ -69,7 +86,8 @@ pub const TEACHING: DrawingStyle = DrawingStyle {
     hash_max: 13.0,
     hash_stroke: 3.0,
     label_gap: 3.2,
-    round_ends: true,
+    cap: Cap::Round,
+    join: Join::Round,
 };
 
 /// El aspecto con el que se dibuja ahora mismo. Es una preferencia de quien

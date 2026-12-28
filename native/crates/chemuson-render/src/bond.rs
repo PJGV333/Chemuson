@@ -7,7 +7,7 @@
 use chemuson_document::{Atom, Bond, BondStyle, Point};
 use kurbo::BezPath;
 
-use crate::scene::{polygon, Cap, Color, Prim};
+use crate::scene::{polygon, Cap, Color, Join, Prim};
 use crate::style::DrawingStyle;
 
 fn add(p: Point, d: Point, t: f64) -> Point {
@@ -168,8 +168,10 @@ pub fn draw(bond: &Bond, a: &Atom, b: &Atom, context: &Context, style: &DrawingS
             path.move_to((from.x, from.y));
             path.line_to((to.x, to.y));
         }
-        let cap = if style.round_ends && bond.style != BondStyle::Bold { Cap::Round } else { Cap::Butt };
-        Prim::Stroke { path, width, color, cap, dash: Vec::new() }
+        // El trazo grueso termina siempre plano: lo cierra el relleno del
+        // vértice, y un tope redondo lo alargaría.
+        let cap = if bond.style == BondStyle::Bold { Cap::Butt } else { style.cap };
+        Prim::Stroke { path, width, color, cap, join: style.join, dash: Vec::new() }
     };
     let shifted =
         |offset: f64, inset: f64| (add(add(p, n, offset), u, inset), add(add(q, n, offset), u, -inset));
@@ -189,6 +191,7 @@ pub fn draw(bond: &Bond, a: &Atom, b: &Atom, context: &Context, style: &DrawingS
             width: stroke,
             color,
             cap: Cap::Round,
+            join: style.join,
             dash: vec![0.0, stroke * 2.2],
         }],
         BondStyle::Plain | BondStyle::Bold => {
@@ -369,6 +372,7 @@ fn hashed(
         width: (style.hash_stroke * scale).max(stroke * 0.85),
         color,
         cap: Cap::Butt,
+        join: Join::Round,
         dash: Vec::new(),
     }]
 }

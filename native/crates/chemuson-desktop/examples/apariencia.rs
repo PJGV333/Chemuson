@@ -49,7 +49,55 @@ fn main() {
         println!("{path} — {}", pen.name());
     }
     chemuson_render::use_style(chemuson_render::CLASSIC);
-    let _ = Point::default();
+
+    // Los tres remates y las tres uniones, en grande y sobre una línea
+    // quebrada, que es donde se ven: el remate es el final del trazo y la
+    // unión es el vértice.
+    {
+        use chemuson_render::scene::{Cap, Join, Node, ObjectRef, Prim, Scene};
+        let mut nodes = Vec::new();
+        let (mut x, mut y) = (60.0, 60.0);
+        for (cap, join) in [
+            (Cap::Round, Join::Round),
+            (Cap::Butt, Join::Round),
+            (Cap::Square, Join::Round),
+            (Cap::Round, Join::Bevel),
+            (Cap::Round, Join::Miter),
+            (Cap::Butt, Join::Miter),
+        ] {
+            let bend = chemuson_render::scene::polyline(&[
+                Point::new(x, y + 60.0),
+                Point::new(x + 55.0, y),
+                Point::new(x + 110.0, y + 60.0),
+            ]);
+            let prims = vec![Prim::Stroke {
+                path: bend,
+                width: 18.0,
+                color: chemuson_render::Color::BLACK,
+                cap,
+                join,
+                dash: Vec::new(),
+            }];
+            nodes.push(Node::new(ObjectRef::Annotation(nodes.len() as u64), 0.0, 1.0, prims));
+            x += 150.0;
+            if x > 500.0 {
+                x = 60.0;
+                y += 140.0;
+            }
+        }
+        let scene = Scene { nodes };
+        let area = scene.bounds().expect("algo ocupa").grown(20.0);
+        let pixmap = chemuson_render::png::image(&scene, area, 2.0, Some(chemuson_render::Color::WHITE))
+            .expect("la imagen");
+        let path = format!("{out}/remates-y-uniones.png");
+        std::fs::write(&path, chemuson_render::png::encode(&pixmap, 2.0).expect("png")).expect("escribir");
+        std::fs::write(
+            format!("{out}/remates-y-uniones.svg"),
+            chemuson_render::svg::write(&scene, area, None),
+        )
+        .expect("escribir");
+        println!("{path} — redondo, plano, cuadrado · redondeada, biselada, angular");
+    }
 
     // Y la ventana donde se elige, con la muestra.
     let folder = std::env::temp_dir().join(format!("chemuson-apariencia-{}", std::process::id()));

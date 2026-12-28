@@ -149,15 +149,54 @@ fn a_pen_of_ones_own_starts_from_the_profile_in_use() {
     assert_eq!(Pen::Classic.style(&from), chemuson_render::CLASSIC);
 }
 
+/// Los tres remates y las tres uniones llegan al dibujo exportado, y no se
+/// confunden entre sí: el remate es cómo acaba la línea y la unión es cómo
+/// se encuentran dos tramos.
 #[test]
-fn square_ends_are_square() {
+fn the_three_endings_and_the_three_corners_reach_the_drawing() {
+    use chemuson_desktop::prefs::{Corner, Ending};
     let _turn = turn();
     let document = molecule();
-    let mut pen = Drawing::of(&chemuson_render::CLASSIC);
-    pen.round_ends = false;
-    chemuson_render::use_style(pen.style());
-    let scene = chemuson_render::build(&document);
-    let area = scene.bounds().expect("algo ocupa");
-    let svg = chemuson_render::svg::write(&scene, area, None);
-    assert!(!svg.contains("stroke-linecap=\"round\""), "{svg}");
+    let svg_of = |cap: Ending, join: Corner| {
+        let mut pen = Drawing::of(&chemuson_render::CLASSIC);
+        pen.cap = cap;
+        pen.join = join;
+        chemuson_render::use_style(pen.style());
+        let scene = chemuson_render::build(&document);
+        let area = scene.bounds().expect("algo ocupa");
+        chemuson_render::svg::write(&scene, area, None)
+    };
+    // El redondo es lo que viene puesto y lo que ChemUSON ha dibujado
+    // siempre: eso no cambia.
+    assert_eq!(Drawing::default().cap, Ending::Round);
+    assert_eq!(Drawing::default().join, Corner::Round);
+    let round = svg_of(Ending::Round, Corner::Round);
+    assert!(round.contains("stroke-linecap=\"round\""), "{round}");
+    // El plano no escribe remate, porque es lo que SVG hace sin que se lo
+    // digan; y desde luego no escribe el redondo.
+    let butt = svg_of(Ending::Butt, Corner::Round);
+    assert!(!butt.contains("stroke-linecap"), "{butt}");
+    let square = svg_of(Ending::Square, Corner::Round);
+    assert!(square.contains("stroke-linecap=\"square\""), "{square}");
+    // Las uniones son otra cosa: cambiarlas no toca el remate.
+    let bevel = svg_of(Ending::Round, Corner::Bevel);
+    assert!(bevel.contains("stroke-linejoin=\"bevel\""), "{bevel}");
+    assert!(bevel.contains("stroke-linecap=\"round\""), "el remate sigue siendo el suyo");
+    let miter = svg_of(Ending::Round, Corner::Miter);
+    assert!(!miter.contains("stroke-linejoin"), "el angular es el de SVG: {miter}");
+    assert!(miter.contains("stroke-miterlimit"), "pero con su límite: {miter}");
+}
+
+/// Las preferencias de antes sólo decían si el remate era redondo. Lo que
+/// alguien eligiera entonces se respeta.
+#[test]
+fn what_the_old_preferences_said_is_not_lost() {
+    let old = r#"{"stroke":2.0,"round_ends":false}"#;
+    let pen: Drawing = serde_json::from_str(old).expect("leer");
+    assert_eq!(pen.round_ends, Some(false));
+    assert_eq!(pen.style().cap, chemuson_render::scene::Cap::Butt, "el remate a escuadra se conserva");
+    // Y lo que se guarda ahora ya no lleva aquella clave.
+    let written = serde_json::to_string(&pen).expect("escribir");
+    assert!(!written.contains("round_ends"), "{written}");
+    assert!(written.contains("\"cap\""), "{written}");
 }

@@ -6,7 +6,7 @@ use chemuson_document::Rect;
 use kurbo::{Affine, BezPath, PathEl};
 use miniz_oxide::deflate::compress_to_vec_zlib;
 
-use crate::scene::{Bitmap, Cap, Color, Paint, Prim, Scene};
+use crate::scene::{Bitmap, Cap, Color, Join, Paint, Prim, Scene};
 
 /// Puntos PDF por unidad de escena.
 pub const POINTS: f64 = 72.0 / 96.0;
@@ -212,7 +212,7 @@ impl Content {
                 self.path(&(base * path));
                 self.ops.push_str("f\n");
             }
-            Prim::Stroke { path, width, color, cap, dash } => {
+            Prim::Stroke { path, width, color, cap, join, dash } => {
                 if color.a != 255 {
                     self.state(file, f64::from(color.a) / 255.0);
                 }
@@ -220,7 +220,17 @@ impl Content {
                 self.ops.push_str("RG\n");
                 let scale = base.determinant().abs().sqrt();
                 numbers(&mut self.ops, &[width * scale]);
-                _ = writeln!(self.ops, "w {} J 1 j", i32::from(*cap == Cap::Round));
+                let cap = match cap {
+                    Cap::Butt => 0,
+                    Cap::Round => 1,
+                    Cap::Square => 2,
+                };
+                let join = match join {
+                    Join::Miter => 0,
+                    Join::Round => 1,
+                    Join::Bevel => 2,
+                };
+                _ = writeln!(self.ops, "w {cap} J {join} j");
                 if !dash.is_empty() {
                     self.ops.push('[');
                     numbers(&mut self.ops, &dash.iter().map(|d| d * scale).collect::<Vec<_>>());

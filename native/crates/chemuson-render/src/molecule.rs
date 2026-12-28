@@ -469,7 +469,7 @@ impl<'a> Layout<'a> {
         // cierran el vértice y lo cierran mejor: el relleno sólo haría la
         // punta que el propietario no quiere. El inglete se reserva para
         // cuando hay un trazo grueso, que termina a escuadra.
-        let square = !self.style.round_ends;
+        let square = !self.style.round_ends();
         if !square && !arms.iter().any(|arm| arm.joins && arm.half > self.style.stroke / 2.0 + 1e-6) {
             return None;
         }
@@ -531,14 +531,14 @@ impl<'a> Layout<'a> {
         prims
             .into_iter()
             .map(|prim| match prim {
-                Prim::Stroke { path, width, color, cap, dash } => {
+                Prim::Stroke { path, width, color, cap, join, dash } => {
                     let elements: Vec<kurbo::PathEl> = path.iter().collect();
                     // Las curvas y los cierres se dejan como están.
                     let straight = elements
                         .iter()
                         .all(|el| matches!(el, kurbo::PathEl::MoveTo(_) | kurbo::PathEl::LineTo(_)));
                     if !straight {
-                        return Prim::Stroke { path, width, color, cap, dash };
+                        return Prim::Stroke { path, width, color, cap, join, dash };
                     }
                     let mut cut = kurbo::BezPath::new();
                     let mut current: Option<Point> = None;
@@ -562,9 +562,9 @@ impl<'a> Layout<'a> {
                         }
                     }
                     if whole {
-                        return Prim::Stroke { path, width, color, cap, dash };
+                        return Prim::Stroke { path, width, color, cap, join, dash };
                     }
-                    Prim::Stroke { path: cut, width, color, cap, dash }
+                    Prim::Stroke { path: cut, width, color, cap, join, dash }
                 }
                 other => other,
             })

@@ -7,7 +7,7 @@ use base64::prelude::{Engine, BASE64_STANDARD};
 use chemuson_document::Rect;
 use kurbo::{BezPath, PathEl};
 
-use crate::scene::{Cap, Color, Node, Paint, Prim, Scene};
+use crate::scene::{Cap, Color, Join, Node, Paint, Prim, Scene};
 
 /// Número con tres decimales como mucho, sin ceros sobrantes.
 pub(crate) fn number(out: &mut String, value: f64) {
@@ -116,16 +116,25 @@ impl Writer {
                 };
                 _ = writeln!(self.body, "<path d=\"{}\"{fill}/>", path_data(path));
             }
-            Prim::Stroke { path, width, color, cap, dash } => {
+            Prim::Stroke { path, width, color, cap, join, dash } => {
                 let out = &mut self.body;
                 _ = write!(out, "<path d=\"{}\" fill=\"none\" stroke-width=\"", path_data(path));
                 number(out, *width);
                 out.push('"');
                 paint(out, "stroke", *color);
-                if *cap == Cap::Round {
-                    out.push_str(" stroke-linecap=\"round\"");
+                // El plano es el valor por omisión de SVG: no se escribe.
+                match cap {
+                    Cap::Round => out.push_str(" stroke-linecap=\"round\""),
+                    Cap::Square => out.push_str(" stroke-linecap=\"square\""),
+                    Cap::Butt => {}
                 }
-                out.push_str(" stroke-linejoin=\"round\"");
+                match join {
+                    Join::Round => out.push_str(" stroke-linejoin=\"round\""),
+                    Join::Bevel => out.push_str(" stroke-linejoin=\"bevel\""),
+                    // El angular es el valor por omisión; se escribe el
+                    // límite para que una punta no se dispare.
+                    Join::Miter => out.push_str(" stroke-miterlimit=\"4\""),
+                }
                 if !dash.is_empty() {
                     out.push_str(" stroke-dasharray=\"");
                     for (i, value) in dash.iter().enumerate() {

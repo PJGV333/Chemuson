@@ -4,7 +4,7 @@ use chemuson_document::{Point, Rect};
 use kurbo::{Affine, BezPath, PathEl};
 use tiny_skia as sk;
 
-use crate::scene::{Bitmap, Cap, Color, Node, Paint, Prim, Scene};
+use crate::scene::{Bitmap, Cap, Color, Join, Node, Paint, Prim, Scene};
 
 /// Zona del documento que se dibuja y su escala en píxeles por unidad.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -94,7 +94,7 @@ fn draw_prim(target: &mut sk::PixmapMut<'_>, prim: &Prim, opacity: f64, view: Vi
             let paint = sk::Paint { shader, anti_alias: true, ..sk::Paint::default() };
             target.fill_path(&shape, &paint, sk::FillRule::Winding, sk::Transform::identity(), None);
         }
-        Prim::Stroke { path: shape, width, color, cap, dash } => {
+        Prim::Stroke { path: shape, width, color, cap, join, dash } => {
             let Some(shape) = path(&(affine * shape)) else { return };
             let paint = sk::Paint {
                 shader: sk::Shader::SolidColor(sk_color(*color, opacity)),
@@ -107,8 +107,13 @@ fn draw_prim(target: &mut sk::PixmapMut<'_>, prim: &Prim, opacity: f64, view: Vi
                 line_cap: match cap {
                     Cap::Round => sk::LineCap::Round,
                     Cap::Butt => sk::LineCap::Butt,
+                    Cap::Square => sk::LineCap::Square,
                 },
-                line_join: sk::LineJoin::Round,
+                line_join: match join {
+                    Join::Round => sk::LineJoin::Round,
+                    Join::Bevel => sk::LineJoin::Bevel,
+                    Join::Miter => sk::LineJoin::Miter,
+                },
                 dash: if pattern.is_empty() { None } else { sk::StrokeDash::new(pattern, 0.0) },
                 ..sk::Stroke::default()
             };

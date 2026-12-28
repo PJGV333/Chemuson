@@ -71,8 +71,77 @@ pub struct Drawing {
     pub wedge_width: f64,
     pub hash_count: usize,
     pub label_gap: f64,
-    /// Remates redondos en el trazo fino; si no, a escuadra.
-    pub round_ends: bool,
+    /// Cómo termina el trazo fino: «plano», «cuadrado» o «redondo».
+    pub cap: Ending,
+    /// Cómo se unen dos tramos de un mismo trazo: «redondeada», «biselada»
+    /// o «angular». No es lo mismo que el remate.
+    pub join: Corner,
+    /// Lo que guardaban las preferencias antiguas. Se lee para no perder lo
+    /// que alguien eligiera entonces y ya no se escribe.
+    #[serde(skip_serializing)]
+    pub round_ends: Option<bool>,
+}
+
+/// Los tres remates de línea que existen.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Ending {
+    Butt,
+    Square,
+    #[default]
+    Round,
+}
+
+/// Las tres uniones de línea que existen.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Corner {
+    #[default]
+    Round,
+    Bevel,
+    Miter,
+}
+
+impl Ending {
+    pub const ALL: [(Ending, &'static str); 3] =
+        [(Ending::Round, "redondo"), (Ending::Butt, "plano"), (Ending::Square, "cuadrado")];
+
+    fn of(cap: chemuson_render::scene::Cap) -> Ending {
+        match cap {
+            chemuson_render::scene::Cap::Butt => Ending::Butt,
+            chemuson_render::scene::Cap::Square => Ending::Square,
+            chemuson_render::scene::Cap::Round => Ending::Round,
+        }
+    }
+
+    fn cap(self) -> chemuson_render::scene::Cap {
+        match self {
+            Ending::Butt => chemuson_render::scene::Cap::Butt,
+            Ending::Square => chemuson_render::scene::Cap::Square,
+            Ending::Round => chemuson_render::scene::Cap::Round,
+        }
+    }
+}
+
+impl Corner {
+    pub const ALL: [(Corner, &'static str); 3] =
+        [(Corner::Round, "redondeada"), (Corner::Bevel, "biselada"), (Corner::Miter, "angular")];
+
+    fn of(join: chemuson_render::scene::Join) -> Corner {
+        match join {
+            chemuson_render::scene::Join::Bevel => Corner::Bevel,
+            chemuson_render::scene::Join::Miter => Corner::Miter,
+            chemuson_render::scene::Join::Round => Corner::Round,
+        }
+    }
+
+    fn join(self) -> chemuson_render::scene::Join {
+        match self {
+            Corner::Bevel => chemuson_render::scene::Join::Bevel,
+            Corner::Miter => chemuson_render::scene::Join::Miter,
+            Corner::Round => chemuson_render::scene::Join::Round,
+        }
+    }
 }
 
 impl Default for Drawing {
@@ -84,7 +153,9 @@ impl Default for Drawing {
             wedge_width: s.wedge_width,
             hash_count: s.hash_count,
             label_gap: s.label_gap,
-            round_ends: s.round_ends,
+            cap: Ending::of(s.cap),
+            join: Corner::of(s.join),
+            round_ends: None,
         }
     }
 }
@@ -99,7 +170,14 @@ impl Drawing {
             wedge_width: self.wedge_width,
             hash_count: self.hash_count.max(2),
             label_gap: self.label_gap,
-            round_ends: self.round_ends,
+            // Unas preferencias de antes sólo decían si el remate era
+            // redondo: eso se respeta mientras no se elija otra cosa.
+            cap: match self.round_ends {
+                Some(false) if self.cap == Ending::Round => Ending::Butt,
+                _ => self.cap,
+            }
+            .cap(),
+            join: self.join.join(),
             hash_stroke: chemuson_render::CLASSIC.hash_stroke * self.stroke / chemuson_render::CLASSIC.stroke,
             ..chemuson_render::CLASSIC
         }
@@ -113,7 +191,9 @@ impl Drawing {
             wedge_width: style.wedge_width,
             hash_count: style.hash_count,
             label_gap: style.label_gap,
-            round_ends: style.round_ends,
+            cap: Ending::of(style.cap),
+            join: Corner::of(style.join),
+            round_ends: None,
         }
     }
 }
