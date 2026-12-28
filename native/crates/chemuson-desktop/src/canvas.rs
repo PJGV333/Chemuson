@@ -40,6 +40,8 @@ pub struct Canvas {
     pub rect: Option<Rect>,
     /// Lo que tarda en dibujarse la hoja, en milisegundos.
     pub draw_ms: f64,
+    /// Lo que ocupa el dibujo, recordado mientras no cambie el contenido.
+    extent: Option<(u64, u64, Area)>,
 }
 
 pub struct Outcome {
@@ -96,13 +98,101 @@ impl Canvas {
         response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Canvas, true, "Hoja de dibujo"));
         self.rect = Some(rect);
         editor.resize(f64::from(rect.width()), f64::from(rect.height()));
-        let over = response.contains_pointer();
+        let bars = self.scrollbars(ui, editor, rect);
+        let over = response.contains_pointer() && !bars.busy;
         let typed = self.input(ui, editor, rect, over, wheel, keyboard);
         self.paint(ui, editor, rect, p);
+        bars.paint(ui, rect, p);
         if over || self.pressed.is_some() {
             ui.ctx().set_cursor_icon(cursor(editor, self.pressed.is_some()));
         }
         Outcome { typed }
+    }
+
+    /// Barras de desplazamiento del lienzo, una por eje y sólo cuando hay
+    /// algo fuera de la vista. Arrastrarlas mueve el papel bajo la ventana,
+    /// que es lo mismo que hace el botón central, pero diciendo además
+    /// cuánto dibujo queda a cada lado.
+    fn scrollbars(&mut self, ui: &mut Ui, editor: &mut Editor, rect: Rect) -> Bars {
+        let mut bars = Bars::default();
+        if rect.width() < BAR * 6.0 || rect.height() < BAR * 6.0 {
+            return bars;
+        }
+        let content = match (self.extent, editor.document.uid(), editor.document.revisions()) {
+            (Some((uid, seen, area)), now, r) if (uid, seen) == (now, r.content) => area,
+            (_, uid, r) => {
+                let area = content_area(&editor.document);
+                self.extent = area.map(|area| (uid, r.content, area));
+                match area {
+                    Some(area) => area,
+                    None => return bars,
+                }
+            }
+        };
+        let (scale, origin) = (editor.view.scale, editor.view.origin);
+        let seen =
+            Area::new(origin.x, origin.y, f64::from(rect.width()) / scale, f64::from(rect.height()) / scale);
+        // El recorrido es lo que ocupa el dibujo, con un margen, y lo que se
+        // esté viendo: si el papel cabe entero en la ventana no hay barras, y
+        // si el usuario se ha ido lejos con el botón central, la barra dice
+        // dónde está.
+        const MARGIN: f64 = 40.0;
+        let room = Area::new(
+            content.x - MARGIN,
+            content.y - MARGIN,
+            content.w + MARGIN * 2.0,
+            content.h + MARGIN * 2.0,
+        )
+        .union(seen);
+        for vertical in [false, true] {
+            let (low, span, visible) =
+                if vertical { (room.y, room.h, seen.h) } else { (room.x, room.w, seen.w) };
+            let slack = span - visible;
+            if slack <= 1.0 / scale {
+                continue;
+            }
+            let long = if vertical { rect.height() } else { rect.width() } - BAR;
+            let track = if vertical {
+                Rect::from_min_size(pos2(rect.max.x - BAR, rect.min.y), vec2(BAR, long))
+            } else {
+                Rect::from_min_size(pos2(rect.min.x, rect.max.y - BAR), vec2(long, BAR))
+            };
+            let at = if vertical { origin.y } else { origin.x };
+            let part = (visible / span).clamp(0.08, 1.0) as f32;
+            let thick = if vertical { track.height() } else { track.width() };
+            let length = (thick * part).max(BAR * 2.0).min(thick);
+            let travel = thick - length;
+            let place = (((at - low) / slack).clamp(0.0, 1.0) as f32) * travel;
+            let thumb = if vertical {
+                Rect::from_min_size(track.min + vec2(2.0, place), vec2(BAR - 4.0, length))
+            } else {
+                Rect::from_min_size(track.min + vec2(place, 2.0), vec2(length, BAR - 4.0))
+            };
+            let id = ui.scope_id().with(("barra del lienzo", vertical));
+            let answer = ui.interact(track, id, Sense::click_and_drag());
+            let pointer = ui.input(|i| i.pointer.interact_pos());
+            let mut moved = 0.0_f32;
+            if answer.drag_started() {
+                // Pulsar en el carril lleva el cursor allí de una vez.
+                if let Some(at) = pointer.filter(|at| !thumb.contains(*at)) {
+                    let want = if vertical { at.y - track.min.y } else { at.x - track.min.x };
+                    moved = want - length / 2.0 - place;
+                }
+            }
+            moved += if vertical { answer.drag_delta().y } else { answer.drag_delta().x };
+            if moved != 0.0 && travel > 0.0 {
+                let step = f64::from(moved / travel) * slack;
+                let value = (at + step).clamp(low, low + slack);
+                if vertical {
+                    editor.view.origin.y = value;
+                } else {
+                    editor.view.origin.x = value;
+                }
+            }
+            bars.busy |= answer.dragged() || answer.hovered();
+            bars.bars.push((track, thumb, answer.dragged() || answer.hovered()));
+        }
+        bars
     }
 
     fn input(
@@ -632,4 +722,44 @@ pub fn preview(document: &Document, width: u32, height: u32, margin: f64) -> Opt
         [c.red(), c.green(), c.blue(), c.alpha()]
     });
     Some(Bitmap { width, height, rgba: rgba.collect() })
+}
+
+/// Alto y ancho de las barras de desplazamiento del lienzo.
+const BAR: f32 = 12.0;
+
+/// Las barras ya medidas, para pintarlas encima del dibujo.
+#[derive(Default)]
+struct Bars {
+    busy: bool,
+    bars: Vec<(Rect, Rect, bool)>,
+}
+
+impl Bars {
+    fn paint(&self, ui: &Ui, rect: Rect, p: &Palette) {
+        let painter = ui.painter_at(rect);
+        for (track, thumb, lit) in &self.bars {
+            painter.rect_filled(*track, 0, p.panel.gamma_multiply(0.85));
+            let color = if *lit { p.accent } else { p.line_strong };
+            painter.rect_filled(*thumb, BAR / 2.0 - 2.0, color);
+        }
+    }
+}
+
+/// Lo que ocupa el dibujo, átomos y anotaciones, para saber cuánto queda
+/// fuera de la ventana.
+fn content_area(document: &Document) -> Option<Area> {
+    let mut points: Vec<Point> = document.graph().atoms().map(|atom| Point::new(atom.x, atom.y)).collect();
+    let seen = std::cell::RefCell::new(Vec::new());
+    for annotation in document.annotations() {
+        let mut copy = annotation.clone();
+        copy.map_points(
+            |q| {
+                seen.borrow_mut().push(q);
+                q
+            },
+            0.0,
+        );
+    }
+    points.extend(seen.into_inner());
+    Area::from_points(points)
 }
