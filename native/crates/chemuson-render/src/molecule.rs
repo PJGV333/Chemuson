@@ -344,14 +344,17 @@ impl<'a> Layout<'a> {
         let (from, to, u) = bond::endpoints(bond, a, b)?;
         let middle = Point::new((from.x + to.x) / 2.0, (from.y + to.y) / 2.0);
         let plain_double = bond.style == BondStyle::Plain && bond.shown_order() == 2 && !bond.is_aromatic;
-        let hetero = a.element != "C" || b.element != "C";
         let mut context = Context {
             ring_center: self.centers.get(&bond.id).copied(),
             in_ring: self.ring_bonds.contains(&bond.id),
             offset_sign: self.offset_sign(bond, u, middle),
             aromatic_circle: self.circled.contains(&bond.id),
-            full_length: (hetero && plain_double)
-                || (self.document.settings().show_carbons && self.document.settings().show_hydrogens),
+            // Con rótulo en los dos extremos no queda sitio para acortar la
+            // segunda línea; con rótulo en uno solo, sí, y el acortamiento
+            // de ese lado lo descuenta `bond::draw` con el recorte. Antes
+            // bastaba un heteroátomo para dibujarla entera, y en un C=N de
+            // un heterociclo salía casi tan larga como la principal.
+            full_length: self.document.settings().show_carbons && self.document.settings().show_hydrogens,
             symmetric: plain_double && self.is_centered(bond),
             trim: (self.bond_trim(bond, bond.a1_id), self.bond_trim(bond, bond.a2_id)),
             ..Context::default()

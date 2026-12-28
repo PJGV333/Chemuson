@@ -75,20 +75,34 @@ reconstrucción correcta porque salga una figura: habría que comprobar
 conectividad, fórmula, grupos funcionales, el macrociclo y la identidad
 química contra referencias independientes.
 
-## E04 — Dobles enlaces en heterociclos
+## E04 — La segunda línea de los dobles enlaces en heterociclos
 
-**Estado: ver PROGRESS.md.**
+**Qué pasaba.** En un C=N la línea secundaria salía casi tan larga como la
+principal. Medido: exactamente igual de larga, razón 1,00, frente al 0,65
+del benceno.
 
-En las miniaturas de heterociclos, la línea secundaria de un C=N sale casi
-tan larga como la principal, mientras que en los C=C interiores del mismo
-anillo sí se acorta. El recorte contra la etiqueta del heteroátomo se está
-comiendo el acortamiento editorial de la segunda línea.
+**Por qué.** El dibujo tenía una regla —si alguno de los dos átomos no era
+carbono, la segunda línea se dibujaba entera— puesta para que el recorte
+contra el rótulo no dejara la segunda línea convertida en un guion. El
+efecto real era el contrario: el acortamiento editorial desaparecía del todo.
 
-Pruebas visuales pedidas: piridina, pirimidina, pirazina, piridazina,
-imidazol, pirazol, triazoles, oxazol, tiazol, triazina y melamina, en
-miniatura, lienzo, SVG y PDF. **No** se toca el orden químico del enlace para
-arreglar un problema gráfico, y no se aplica la misma regla a los carbonilos
-exocíclicos.
+**Qué se ha hecho.** El acortamiento se mide ahora **extremo por extremo y
+desde el átomo**, no desde donde el rótulo deja el trazo. En un extremo con
+rótulo, el recorte de la etiqueta ya es parte del acortamiento, y si se ha
+comido más que él, por ese lado no se acorta más; en el extremo que continúa
+en otro enlace, el acortamiento es el de siempre. La regla del heteroátomo
+se ha quitado.
+
+**Estado: corregido.** Razones medidas en los diez anillos: benceno 0,65;
+piridina, pirimidina, pirazina, piridazina y 1,3,5-triazina 0,78 en los C=N
+y N=N, 0,65 en los C=C; imidazol, pirazol, oxazol y tiazol 0,82 y 0,70.
+Ninguna llega a 1,00 y ninguna baja de 0,65. Tres pruebas en
+`tests/heterociclos.rs`, y la lámina en PNG, SVG y PDF en
+`ChemUSON-evidencias/cpe/01-heterociclos/`, generada con el ejemplo
+`heterociclos`.
+
+**El orden químico de los enlaces no se ha tocado**, que era la condición
+del propietario: la corrección es sólo de longitudes de trazo.
 
 ## E05 — Validación manual pendiente
 

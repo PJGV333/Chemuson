@@ -173,15 +173,24 @@ pub fn draw(bond: &Bond, a: &Atom, b: &Atom, context: &Context, style: &DrawingS
         let cap = if bond.style == BondStyle::Bold { Cap::Butt } else { style.cap };
         Prim::Stroke { path, width, color, cap, join: style.join, dash: Vec::new() }
     };
-    let shifted =
-        |offset: f64, inset: f64| (add(add(p, n, offset), u, inset), add(add(q, n, offset), u, -inset));
+    let shifted = |offset: f64, inset: (f64, f64)| {
+        (add(add(p, n, offset), u, inset.0), add(add(q, n, offset), u, -inset.1))
+    };
+    // El acortamiento de la segunda línea, extremo por extremo.
+    //
+    // En un extremo con rótulo el trazo principal ya se ha recortado contra
+    // la etiqueta, y ese recorte **es** parte del acortamiento: medirlo otra
+    // vez desde donde el rótulo deja el trazo dejaría la segunda línea casi
+    // tan larga como la principal en un C=N, que es lo que el propietario
+    // vio en la piridina. Así que el acortamiento se mide desde el átomo: si
+    // el rótulo se ha comido más que él, por ese lado no se acorta más.
     let inset = |offset: f64| {
         if context.full_length || context.symmetric {
-            0.0
-        } else {
-            // Un enlace muy corto no puede quedarse sin segunda línea.
-            style.inner_trim.min((p.distance(q) - offset.abs()).max(0.0) * 0.3)
+            return (0.0, 0.0);
         }
+        // Un enlace muy corto no puede quedarse sin segunda línea.
+        let want = style.inner_trim.min((p.distance(q) - offset.abs()).max(0.0) * 0.3);
+        ((want - context.shrink.0).max(0.0), (want - context.shrink.1).max(0.0))
     };
     let bold = (stroke * 2.2).max(stroke + 1.0);
     let as_circle = bond.is_aromatic && context.aromatic_circle;
@@ -208,7 +217,10 @@ pub fn draw(bond: &Bond, a: &Atom, b: &Atom, context: &Context, style: &DrawingS
                 if plain { style.double_offset } else { (style.double_offset * scale).max(bold * 1.6) };
             match order {
                 2 if context.symmetric && plain => {
-                    vec![lines(width, &[shifted(offset / 2.0, 0.0), shifted(-offset / 2.0, 0.0)])]
+                    vec![lines(
+                        width,
+                        &[shifted(offset / 2.0, (0.0, 0.0)), shifted(-offset / 2.0, (0.0, 0.0))],
+                    )]
                 }
                 2 if plain => vec![lines(width, &[(p, q), shifted(offset * side, inset(offset))])],
                 // En un aromático grueso sólo se engrosa la línea exterior.
@@ -219,8 +231,8 @@ pub fn draw(bond: &Bond, a: &Atom, b: &Atom, context: &Context, style: &DrawingS
                 // El segundo trazo de un doble grueso va entero: acortarlo
                 // como en un doble fino deja un escalón bien visible cuando
                 // el trazo es ancho.
-                2 => vec![lines(width, &[(p, q), shifted(offset * side, 0.0)])],
-                _ => vec![lines(width, &[(p, q), shifted(offset, 0.0), shifted(-offset, 0.0)])],
+                2 => vec![lines(width, &[(p, q), shifted(offset * side, (0.0, 0.0))])],
+                _ => vec![lines(width, &[(p, q), shifted(offset, (0.0, 0.0)), shifted(-offset, (0.0, 0.0))])],
             }
         }
         BondStyle::Coordination => coordination(bond, a, b, (p, q), stroke, color),

@@ -655,6 +655,7 @@ dependencies = [
  "chemuson-render",
  "egui",
  "egui-winit",
+ "kurbo",
  "pollster",
  "resvg",
  "rfd",
