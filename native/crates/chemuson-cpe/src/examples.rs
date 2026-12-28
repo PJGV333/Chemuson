@@ -33,6 +33,29 @@ pub fn skeleton(size: usize, edges: &[(AtomId, AtomId)]) -> Molecule {
     Molecule::new(atoms, bonds, Policy::Covalent)
 }
 
+/// Una molécula escrita a mano: `(elemento, hidrógenos, carga)` por átomo,
+/// numerados desde 1, y `(a, b, orden)` por enlace.
+///
+/// Es la forma corta de escribir los casos de prueba sin inventar un
+/// analizador de SMILES dentro del motor.
+pub fn drawn(atoms: &[(&str, i32, i32)], bonds: &[(AtomId, AtomId, i32)]) -> Molecule {
+    let atoms: Vec<Atom> = atoms
+        .iter()
+        .enumerate()
+        .map(|(i, (element, hydrogens, charge))| Atom {
+            hydrogens: *hydrogens,
+            charge: *charge,
+            ..Atom::new(i as AtomId + 1, *element)
+        })
+        .collect();
+    let bonds: Vec<Bond> = bonds
+        .iter()
+        .enumerate()
+        .map(|(i, (a, b, order))| Bond::new(100 + i as i64, *a, *b, *order))
+        .collect();
+    Molecule::new(atoms, bonds, Policy::Covalent)
+}
+
 /// Hexágonos fusionados de una red hexagonal: `centers` en coordenadas de
 /// la red, donde (1,0) es el hexágono de al lado y (0,1) el de arriba a la
 /// derecha. Así salen exactos el naftaleno, el antraceno, el fenantreno, el

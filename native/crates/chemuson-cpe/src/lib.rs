@@ -22,6 +22,7 @@ pub mod cycles;
 pub mod descriptors;
 pub mod examples;
 pub mod graph;
+pub mod groups;
 pub mod matrices;
 pub mod symmetry;
 pub mod topology;
