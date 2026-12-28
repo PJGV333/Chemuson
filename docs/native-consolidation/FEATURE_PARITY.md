@@ -45,8 +45,14 @@ anteriores.
    átomos dentro.
 5. **Números sueltos** (E7). Se ven y se exportan; no se pueden mover ni
    reescribir uno a uno.
-6. **Asistente molecular** (Q8). Falta el modo «transformar la molécula
-   seleccionada» y no guarda la clave.
+6. **Asistente molecular** (Q8). No guarda la clave entre sesiones, a
+   propósito. El modo «transformar la selección» **sí está**: orden
+   `structure.transform`, en el menú Estructura, activa sólo con algo
+   seleccionado, con una prueba de punta a punta contra un servidor
+   levantado por la propia prueba —la selección viaja como SMILES, lo que
+   responde el modelo sustituye lo seleccionado y un solo «deshacer» lo
+   devuelve todo—. Lo que decía este documento era de antes de que se
+   implementara.
 7. **ChemDraw** (D7). Lee las estructuras; no lee las flechas ni los textos, y
    lo avisa al abrir.
 8. **Microsoft Office**. El EMF se genera y llega íntegro a otro programa,

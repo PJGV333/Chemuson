@@ -405,12 +405,15 @@ Cuatro, con su commit:
 
 ## 26. Funcionalidades todavía pendientes
 
-Ocho, en [FEATURE_PARITY.md](FEATURE_PARITY.md) con detalle: Windows,
+Siete, en [FEATURE_PARITY.md](FEATURE_PARITY.md) con detalle: Windows,
 nomenclatura en modo corregido (16 nombres distintos de OPSIN), opciones de
 cálculo fijas, construir y mover átomos dentro del visor 3D, mover o
-reescribir un número suelto, el modo «transformar la molécula seleccionada»
-del asistente, las flechas y los textos de ChemDraw, y la comprobación en
-Microsoft Office.
+reescribir un número suelto, las flechas y los textos de ChemDraw, y la
+comprobación en Microsoft Office.
+
+(Esta lista decía ocho e incluía el modo «transformar la selección» del
+asistente. Estaba equivocada: existe, está en el menú Estructura y tiene
+prueba de punta a punta. Corregido al auditar la campaña.)
 
 ## 27. Rendimiento comparado antes y después
 
