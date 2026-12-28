@@ -5,6 +5,7 @@
 #![cfg(feature = "rdkit")]
 
 use chemuson_chemistry::{formats, worker, Service};
+use chemuson_document::{Atom, Bond};
 
 fn service() -> Service {
     Service::new(env!("CARGO_BIN_EXE_chemuson-desktop").into(), vec![worker::ARGUMENT.to_owned()])
@@ -154,6 +155,109 @@ fn every_template_is_drawn_to_the_same_scale() {
                 let apart = (one.x - other.x).hypot(one.y - other.y);
                 assert!(apart > 14.0, "{name}: dos átomos a {apart:.1}");
             }
+        }
+    }
+}
+
+#[test]
+fn no_template_loses_a_bond_wherever_it_is_drawn() {
+    // Las noventa plantillas, dibujadas donde están y otra vez lejos del
+    // origen. Lo que se dibuja de cada enlace tiene que ser lo que mide,
+    // menos lo que le quiten los rótulos de sus propios extremos.
+    for (dx, dy) in [(0.0, 0.0), (640.0, 480.0)] {
+        for template in chemuson_desktop::templates::included() {
+            let name = &template.name;
+            let mut document = template.fragment.document().clone();
+            if dx != 0.0 || dy != 0.0 {
+                let places: Vec<_> = document.graph().atoms().map(|a| (a.id, a.x + dx, a.y + dy)).collect();
+                for (id, x, y) in places {
+                    document.move_atom(id, x, y);
+                }
+            }
+            let graph = document.graph();
+            let scene = chemuson_render::build(&document);
+            // Un átomo lleva rótulo si el dibujo le pone algo encima; se le
+            // pregunta al dibujo en vez de adivinarlo por el elemento.
+            let writes = |id| scene.node(chemuson_render::ObjectRef::Atom(id)).is_some();
+            let labelled: Vec<(f64, f64)> =
+                graph.atoms().filter(|a| writes(a.id)).map(|a| (a.x, a.y)).collect();
+            for bond in graph.bonds() {
+                let (Some(a), Some(b)) = (graph.atom(bond.a1_id), graph.atom(bond.a2_id)) else {
+                    continue;
+                };
+                let whole = (a.x - b.x).hypot(a.y - b.y);
+                let Some(node) = scene.node(chemuson_render::ObjectRef::Bond(bond.id)) else {
+                    panic!("{name}: el enlace {} no se dibuja", bond.id);
+                };
+                let drawn = node
+                    .prims
+                    .iter()
+                    .map(|prim| prim.segments().iter().map(|(p, q)| p.distance(*q)).sum::<f64>())
+                    .fold(0.0, f64::max);
+                // Un rótulo ajeno encima del enlace sí puede cortarlo; se
+                // mira aquí, con geometría de la prueba, no con la del
+                // dibujo.
+                let crossed = labelled.iter().any(|(x, y)| {
+                    if (*x == a.x && *y == a.y) || (*x == b.x && *y == b.y) {
+                        return false;
+                    }
+                    let (vx, vy) = (b.x - a.x, b.y - a.y);
+                    let t = (((x - a.x) * vx + (y - a.y) * vy) / (vx * vx + vy * vy)).clamp(0.0, 1.0);
+                    (a.x + vx * t - x).hypot(a.y + vy * t - y) < 22.0
+                });
+                if crossed {
+                    continue;
+                }
+                let mine = usize::from(writes(a.id)) + usize::from(writes(b.id));
+                let least = [0.85, 0.62, 0.40][mine.min(2)] * whole;
+                assert!(
+                    drawn >= least,
+                    "{name} en ({dx},{dy}): del enlace {} se dibujan {drawn:.1} de {whole:.1}",
+                    bond.id
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn a_template_does_not_rub_out_what_is_around_it() {
+    // Cada plantilla, puesta en medio de una rejilla de enlaces pelados que
+    // no tienen nada que ver con ella. Ninguno puede perder tinta.
+    //
+    // La rejilla cubre bastante más terreno que la plantilla a propósito: la
+    // caja de tinta de un rótulo llegó a calcularse al doble de distancia
+    // del origen y borraba enlaces de otra molécula; con la plantilla en
+    // (320,240), ese doble cae dentro de la rejilla.
+    for template in chemuson_desktop::templates::included() {
+        let name = &template.name;
+        let mut document = template.fragment.document().clone();
+        let places: Vec<_> = document.graph().atoms().map(|a| (a.id, a.x + 320.0, a.y + 240.0)).collect();
+        for (id, x, y) in places {
+            document.move_atom(id, x, y);
+        }
+        let mut witnesses = Vec::new();
+        for row in 0..7 {
+            for column in 0..9 {
+                let (x, y) = (f64::from(column) * 160.0, f64::from(row) * 160.0);
+                // Lejos de la plantilla, que ocupa el centro.
+                if (x - 360.0).abs() < 200.0 && (y - 280.0).abs() < 200.0 {
+                    continue;
+                }
+                let left = document.add_atom(Atom::new("C", x, y));
+                let right = document.add_atom(Atom::new("C", x + 40.0, y));
+                let bond = document.add_bond(Bond::new(left, right)).expect("el testigo");
+                witnesses.push(bond);
+            }
+        }
+        let scene = chemuson_render::build(&document);
+        for id in witnesses {
+            let node = scene
+                .node(chemuson_render::ObjectRef::Bond(id))
+                .unwrap_or_else(|| panic!("{name}: el testigo {id} no se dibuja"));
+            let drawn: f64 =
+                node.prims.iter().flat_map(chemuson_render::Prim::segments).map(|(p, q)| p.distance(q)).sum();
+            assert!(drawn > 39.0, "{name}: de un testigo de 40 se dibujan {drawn:.1}");
         }
     }
 }
