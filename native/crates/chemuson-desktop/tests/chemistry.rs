@@ -431,3 +431,62 @@ fn an_ordinary_molecule_does_not_grow_hydrogens() {
     assert_eq!(graph.atoms().len(), 3, "el etanol se dibuja con tres átomos");
     assert_eq!(graph.atoms().filter(|atom| atom.element == "H").count(), 0);
 }
+
+#[test]
+fn cleaning_right_after_moving_still_cleans() {
+    // Mover átomos hace que se vuelva a deducir la estereoquímica. Ese trabajo
+    // va por su cuenta y puede terminar mientras Clean 2D calcula: al escribir
+    // el descriptor R/S nuevo, la limpieza se descartaba con «el dibujo cambió
+    // mientras se limpiaba» aunque el dibujo fuese exactamente el que se
+    // mandó limpiar.
+    let mut b = bench();
+    b.insert("C[C@H](O)C(=O)O");
+    let was = b.labels();
+    assert!(!was.is_empty(), "hace falta una estructura con centro R/S");
+
+    // Se intercambian dos vecinos del centro: el dibujo pasa a leerse al
+    // revés, así que la estereoquímica tendrá un descriptor nuevo que escribir.
+    let places: Vec<(chemuson_document::AtomId, f64, f64)> =
+        b.document().graph().atoms().map(|atom| (atom.id, atom.x, atom.y)).collect();
+    let center = b
+        .document()
+        .graph()
+        .atoms()
+        .find(|atom| atom.stereo_cip.is_some())
+        .map(|atom| atom.id)
+        .expect("el centro");
+    let around: Vec<chemuson_document::AtomId> =
+        b.document().graph().neighbors(center).map(|(_, other)| other.id).take(2).collect();
+    b.h.app.editor(|editor| {
+        editor.edit(|document, _| {
+            document.begin("Intercambiar");
+            let find = |id: chemuson_document::AtomId| {
+                places.iter().find(|(other, _, _)| *other == id).map(|(_, x, y)| (*x, *y)).expect("sitio")
+            };
+            let (first, second) = (find(around[0]), find(around[1]));
+            document.move_atom(around[0], second.0, second.1);
+            document.move_atom(around[1], first.0, first.1);
+            // Y se estira el resto, para que además haya algo que limpiar.
+            for (id, x, y) in &places {
+                if *id == around[0] || *id == around[1] {
+                    continue;
+                }
+                document.move_atom(*id, x + (y - 500.0) * 0.35, y - (x - 400.0) * 0.25);
+            }
+            document.commit();
+        });
+    });
+    let swapped: Vec<(f64, f64)> = b.document().graph().atoms().map(|atom| (atom.x, atom.y)).collect();
+
+    // Un fotograma deja encargada la estereoquímica del dibujo nuevo, y la
+    // orden de limpiar llega con ese trabajo aún en vuelo.
+    b.h.frame();
+    b.h.app.run(chemuson_desktop::commands::find("structure.clean"));
+    b.settle();
+
+    let after: Vec<(f64, f64)> = b.document().graph().atoms().map(|atom| (atom.x, atom.y)).collect();
+    let said = b.h.app.toast.as_ref().map(|toast| toast.text.clone()).unwrap_or_default();
+    assert!(!said.contains("cambió mientras se limpiaba"), "se descartó la limpieza: {said}");
+    assert_ne!(after, swapped, "el dibujo se quedó como estaba: {said}");
+    assert!(!b.labels().is_empty(), "la limpieza no puede perder los descriptores");
+}

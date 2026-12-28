@@ -12,8 +12,8 @@ use crate::shell::plural;
 /// Dibujos entre los que se puede ir pasando.
 #[derive(Default)]
 pub struct Proposals {
-    /// Revisión del documento tras aplicar el último; si cambia, se recalculan.
-    revision: u64,
+    /// El dibujo tras aplicar el último; si cambia, se recalculan.
+    revision: (u64, u64, u64),
     next: usize,
     layouts: Vec<Vec<Layout>>,
 }
@@ -43,7 +43,10 @@ impl App {
         self.editor(|editor| editor.finish());
         let molecules = self.molecules_to_clean();
         let Some(tab) = self.tab() else { return };
-        let (id, revision) = (tab.id, tab.editor.document.revisions().content);
+        // Lo que la limpieza necesita es el dibujo: qué hay, dónde está y qué
+        // declaran las cuñas. Que mientras tanto se escriba un descriptor R/S
+        // deducido de ese mismo dibujo no invalida nada.
+        let (id, revision) = (tab.id, tab.editor.document.revisions().drawing());
         if aim == Aim::Another && tab.proposals.revision == revision && !tab.proposals.layouts.is_empty() {
             return self.apply_proposal(id);
         }
@@ -67,7 +70,7 @@ impl App {
             },
             move |app, result| {
                 let Some(tab) = app.tabs.iter_mut().find(|tab| tab.id == id) else { return };
-                if tab.editor.document.revisions().content != revision || tab.editor.is_busy() {
+                if tab.editor.document.revisions().drawing() != revision || tab.editor.is_busy() {
                     return app.say("El dibujo cambió mientras se limpiaba; se deja como está.");
                 }
                 match result {
@@ -128,7 +131,7 @@ impl App {
             chosen.iter().for_each(|layout| apply(document, layout));
             document.commit_merging("otra propuesta");
         });
-        tab.proposals.revision = tab.editor.document.revisions().content;
+        tab.proposals.revision = tab.editor.document.revisions().drawing();
         self.say(format!("Propuesta {} de {most}", turn % most + 1));
     }
 }

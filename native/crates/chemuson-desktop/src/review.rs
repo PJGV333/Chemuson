@@ -23,7 +23,7 @@ type Opening = Result<(Verdict, BTreeSet<BondId>, Vec<BTreeSet<AtomId>>), Fault>
 #[derive(Default)]
 pub struct Sync {
     /// Última revisión del contenido que se examinó.
-    seen: Option<u64>,
+    seen: Option<(u64, u64, u64)>,
     /// Moléculas cuyos descriptores ya coinciden con su dibujo.
     verified: HashSet<u64>,
     /// Centros que tenían cuña y centros que la han perdido desde entonces.
@@ -32,7 +32,7 @@ pub struct Sync {
     job: Option<Cancel>,
     opened: bool,
     /// Lecturas de las moléculas heredadas, para la revisión en que se hicieron.
-    pub choices: Option<(u64, Vec<Choice>)>,
+    pub choices: Option<((u64, u64, u64), Vec<Choice>)>,
 }
 
 /// Estado estereoquímico de una molécula. No cambia al moverla entera.
@@ -59,7 +59,10 @@ struct Task {
 
 /// Qué hay que recalcular, o nada si el dibujo sigue como estaba.
 fn pending(document: &Document, sync: &mut Sync) -> Option<Task> {
-    let revision = document.revisions().content;
+    // Lo que hay que volver a leer es el dibujo. Escribir un descriptor
+    // deducido de él no obliga a deducirlo otra vez, y cambiar un color
+    // tampoco.
+    let revision = document.revisions().drawing();
     if sync.seen == Some(revision) {
         return None;
     }
@@ -132,7 +135,7 @@ fn finish(document: &mut Document, sync: &mut Sync, task: &Task, result: Result<
         Err(fault) => state.contradictions.push(stereo::unverified_entry(&task.targets, &fault)),
     }
     document.set_review(state);
-    sync.seen = Some(document.revisions().content);
+    sync.seen = Some(document.revisions().drawing());
 }
 
 impl App {
@@ -153,7 +156,7 @@ impl App {
         }
         let tab = self.tab_mut().expect("la pestaña sigue abierta");
         let Some(task) = pending(&tab.editor.document, &mut tab.sync) else { return };
-        let revision = tab.editor.document.revisions().content;
+        let revision = tab.editor.document.revisions().drawing();
         let cancel = self.work(
             "",
             move |service, cancel| {
@@ -163,7 +166,7 @@ impl App {
             move |app, (task, result)| {
                 let Some(tab) = app.tabs.iter_mut().find(|tab| tab.id == id) else { return };
                 tab.sync.job = None;
-                let same = tab.editor.document.revisions().content == revision;
+                let same = tab.editor.document.revisions().drawing() == revision;
                 if !same || tab.editor.is_busy() || matches!(result, Err(Fault::Cancelled)) {
                     // El dibujo cambió entretanto: se empieza de nuevo.
                     tab.sync.seen = None;
@@ -197,7 +200,7 @@ impl App {
         let Some(tab) = self.tabs.iter_mut().find(|tab| tab.id == id) else { return };
         let document = &tab.editor.document;
         let (graph, state) = (document.graph().clone(), document.stereo().clone());
-        let revision = document.revisions().content;
+        let revision = document.revisions().drawing();
         let cancel = self.work(
             "Comprobando la estereoquímica",
             move |service, cancel| {
@@ -233,7 +236,7 @@ impl App {
                 tab.sync.job = None;
                 let busy = tab.editor.is_busy();
                 let document = &mut tab.editor.document;
-                if document.revisions().content != revision || busy {
+                if document.revisions().drawing() != revision || busy {
                     tab.sync.opened = false;
                     return;
                 }
@@ -278,7 +281,7 @@ impl App {
     /// Calcula las dos lecturas de cada molécula heredada.
     fn ask_choices(&mut self) {
         let Some(tab) = self.tab_mut() else { return };
-        let revision = tab.editor.document.revisions().content;
+        let revision = tab.editor.document.revisions().drawing();
         if tab.sync.choices.as_ref().is_some_and(|(at, _)| *at == revision) || tab.editor.is_busy() {
             return;
         }

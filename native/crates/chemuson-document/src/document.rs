@@ -93,16 +93,144 @@ impl StereoState {
 /// Contadores que sólo crecen; sirven para invalidar resultados derivados.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Revisions {
-    /// Elementos, cargas, órdenes de enlace y conectividad.
+    /// Elementos, cargas, isótopos, hidrógenos declarados, radicales,
+    /// conectividad, órdenes de enlace y aromaticidad.
     pub topology: u64,
     /// Posiciones.
     pub geometry: u64,
-    /// Cuñas y descriptores.
+    /// Lo que el dibujo declara de la estereoquímica: cuñas, trazos ondulados
+    /// y el estado de la revisión pendiente.
     pub stereo: u64,
+    /// Los descriptores que se deducen del dibujo: R/S, E/Z, Si/Re. No son un
+    /// cambio del dibujo, son su consecuencia, y por eso no invalidan un
+    /// cálculo que salió de ese mismo dibujo.
+    pub descriptors: u64,
     /// Colores, grosores, etiquetas y ajustes visuales.
     pub appearance: u64,
     /// Cualquier cambio.
     pub content: u64,
+}
+
+/// Qué parte del documento toca un cambio. Se suman para saber qué contadores
+/// hay que mover y, con eso, qué resultados derivados siguen valiendo.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct Touches {
+    pub topology: bool,
+    pub geometry: bool,
+    pub stereo: bool,
+    pub descriptors: bool,
+    pub appearance: bool,
+}
+
+impl Touches {
+    fn everything() -> Self {
+        Self { topology: true, geometry: true, stereo: true, descriptors: true, appearance: true }
+    }
+
+    fn join(&mut self, other: Self) {
+        self.topology |= other.topology;
+        self.geometry |= other.geometry;
+        self.stereo |= other.stereo;
+        self.descriptors |= other.descriptors;
+        self.appearance |= other.appearance;
+    }
+
+    fn any(self) -> bool {
+        self.topology || self.geometry || self.stereo || self.descriptors || self.appearance
+    }
+}
+
+/// En qué se diferencia lo que el documento guarda aparte de sus objetos.
+fn shared_touches(before: Option<&Shared>, after: Option<&Shared>) -> Touches {
+    let (Some(a), Some(b)) = (before, after) else {
+        return Touches::everything();
+    };
+    let mut touches = Touches::default();
+    // La longitud de enlace cambia dónde va todo; el resto de los ajustes, no.
+    touches.geometry = a.settings.bond_length != b.settings.bond_length;
+    touches.appearance = a.settings != b.settings || a.label_anchors != b.label_anchors;
+    // El estado de la revisión pendiente es información deducida, no dibujo.
+    touches.descriptors = a.stereo != b.stereo;
+    touches.geometry |= a.geometry3d != b.geometry3d;
+    touches
+}
+
+/// En qué se diferencian dos versiones de un átomo.
+fn atom_touches(before: Option<&Atom>, after: Option<&Atom>) -> Touches {
+    let (Some(a), Some(b)) = (before, after) else {
+        // Aparecer o desaparecer lo cambia todo.
+        return Touches::everything();
+    };
+    let mut touches = Touches::default();
+    touches.topology = a.element != b.element
+        || a.charge != b.charge
+        || a.isotope != b.isotope
+        || a.radical_electrons != b.radical_electrons
+        || a.explicit_h != b.explicit_h
+        || a.group_h_cap != b.group_h_cap
+        || a.no_implicit != b.no_implicit
+        || a.is_query != b.is_query
+        || a.is_coordination_center != b.is_coordination_center
+        || a.r_group_substituents != b.r_group_substituents
+        || a.oxidation_state != b.oxidation_state
+        || a.mapping != b.mapping
+        || a.extra != b.extra;
+    touches.geometry = a.x != b.x || a.y != b.y;
+    touches.descriptors = a.stereo_cip != b.stereo_cip
+        || a.stereo_axial != b.stereo_axial
+        || a.stereo_helical != b.stereo_helical
+        || a.stereo_si_re != b.stereo_si_re;
+    touches.appearance = a.is_explicit != b.is_explicit
+        || a.label_scale != b.label_scale
+        || a.sphere_radius != b.sphere_radius
+        || a.sphere_color != b.sphere_color
+        || a.sphere_filled != b.sphere_filled
+        || a.sphere_transparent != b.sphere_transparent
+        || a.opacity != b.opacity;
+    touches
+}
+
+/// En qué se diferencian dos versiones de un enlace.
+fn bond_touches(before: Option<&Bond>, after: Option<&Bond>) -> Touches {
+    let (Some(a), Some(b)) = (before, after) else {
+        return Touches::everything();
+    };
+    let mut touches = Touches::default();
+    touches.topology = a.a1_id != b.a1_id
+        || a.a2_id != b.a2_id
+        || a.order != b.order
+        || a.is_aromatic != b.is_aromatic
+        || a.is_query != b.is_query
+        || a.donor_atom_id != b.donor_atom_id
+        || a.interaction_kind != b.interaction_kind
+        // El estilo decide si el enlace cuenta para la valencia.
+        || a.style.affects_valence() != b.style.affects_valence()
+        || a.extra != b.extra;
+    touches.stereo = a.style != b.style || a.stereo != b.stereo || a.ez_from_drawing != b.ez_from_drawing;
+    touches.descriptors = a.stereo_ez != b.stereo_ez
+        || a.stereo_axial != b.stereo_axial
+        || a.stereo_endo_exo != b.stereo_endo_exo
+        || a.stereo_helical != b.stereo_helical;
+    touches.appearance = a.display_order != b.display_order
+        || a.ring_id != b.ring_id
+        || a.length_px != b.length_px
+        || a.stroke_px != b.stroke_px
+        || a.color != b.color
+        || a.flex_curve_1 != b.flex_curve_1
+        || a.flex_curve_2 != b.flex_curve_2
+        || a.pi_offset_sign != b.pi_offset_sign
+        || a.opacity != b.opacity;
+    touches
+}
+
+impl Revisions {
+    /// Lo que define el dibujo del que se deduce todo lo demás: qué átomos y
+    /// enlaces hay, dónde están y qué declaran sus cuñas. Un cálculo que salió
+    /// de este dibujo sigue valiendo mientras estos tres no cambien, por más
+    /// que se hayan escrito descriptores o cambiado un color.
+    pub fn drawing(self) -> (u64, u64, u64) {
+        (self.topology, self.geometry, self.stereo)
+    }
 }
 
 type Change<T> = (Option<Box<T>>, Option<Box<T>>);
@@ -139,6 +267,36 @@ impl Step {
         if self.shared.as_ref().is_some_and(|(before, after)| before == after) {
             self.shared = None;
         }
+    }
+
+    /// Qué partes del documento toca este paso al aplicarse en un sentido.
+    fn touches(&self, forward: bool) -> Touches {
+        fn side<T>(change: &Change<T>, forward: bool) -> (Option<&T>, Option<&T>) {
+            let (before, after) = (change.0.as_deref(), change.1.as_deref());
+            if forward {
+                (before, after)
+            } else {
+                (after, before)
+            }
+        }
+        let mut touches = Touches::default();
+        for change in self.atoms.values() {
+            let (before, after) = side(change, forward);
+            touches.join(atom_touches(before, after));
+        }
+        for change in self.bonds.values() {
+            let (before, after) = side(change, forward);
+            touches.join(bond_touches(before, after));
+        }
+        if !self.annotations.is_empty() {
+            // Las flechas, las notas y las imágenes no son química: ocupan
+            // sitio y se ven, y eso es todo.
+            touches.join(Touches { geometry: true, appearance: true, ..Touches::default() });
+        }
+        if let Some((before, after)) = self.shared.as_ref().map(|change| side(change, forward)) {
+            touches.join(shared_touches(before, after));
+        }
+        touches
     }
 
     /// Memoria aproximada; las imágenes cuentan porque el paso las retiene.
@@ -391,7 +549,7 @@ impl Document {
     pub fn set_review(&mut self, stereo: StereoState) {
         if self.shared.stereo != stereo {
             self.shared.stereo = stereo;
-            self.revisions.stereo += 1;
+            self.revisions.descriptors += 1;
         }
     }
 
@@ -462,11 +620,21 @@ impl Document {
         if let Some(shared) = step.shared.as_ref().and_then(|change| pick(change, forward).as_ref()) {
             self.shared = (**shared).clone();
         }
+        self.advance(step.touches(forward));
+    }
+
+    /// Mueve sólo los contadores de lo que de verdad cambió. Un resultado que
+    /// dependía de otra cosa sigue valiendo.
+    fn advance(&mut self, touches: Touches) {
+        if !touches.any() {
+            return;
+        }
         let r = &mut self.revisions;
-        r.topology += 1;
-        r.geometry += 1;
-        r.stereo += 1;
-        r.appearance += 1;
+        r.topology += u64::from(touches.topology);
+        r.geometry += u64::from(touches.geometry);
+        r.stereo += u64::from(touches.stereo);
+        r.descriptors += u64::from(touches.descriptors);
+        r.appearance += u64::from(touches.appearance);
         r.content += 1;
     }
 
@@ -598,29 +766,8 @@ impl Document {
             change(atom);
             atom.normalize();
             atom.id = id;
-            let (moved, same) = (
-                atom.x != old.x || atom.y != old.y,
-                atom.stereo_cip == old.stereo_cip && atom.stereo_axial == old.stereo_axial,
-            );
-            let probe = Atom {
-                x: atom.x,
-                y: atom.y,
-                stereo_cip: atom.stereo_cip.clone(),
-                stereo_axial: atom.stereo_axial.clone(),
-                label_scale: atom.label_scale,
-                opacity: atom.opacity,
-                sphere_color: atom.sphere_color.clone(),
-                sphere_radius: atom.sphere_radius,
-                is_explicit: atom.is_explicit,
-                ..old
-            };
-            let chemical = probe != *atom;
-            let r = &mut doc.revisions;
-            r.geometry += u64::from(moved);
-            r.stereo += u64::from(!same);
-            r.topology += u64::from(chemical);
-            r.appearance += u64::from(!moved || chemical);
-            r.content += 1;
+            let after = atom.clone();
+            doc.advance(atom_touches(Some(&old), Some(&after)));
         });
     }
 
@@ -654,18 +801,11 @@ impl Document {
             {
                 (bond.a1_id, bond.a2_id) = (old.a1_id, old.a2_id);
             }
-            let r = &mut doc.revisions;
-            let topology = bond.order != old.order
-                || bond.is_aromatic != old.is_aromatic
-                || bond.style.affects_valence() != old.style.affects_valence();
-            let stereo = bond.style != old.style
-                || bond.stereo != old.stereo
-                || bond.a1_id != old.a1_id
-                || bond.stereo_ez != old.stereo_ez;
-            r.topology += u64::from(topology);
-            r.stereo += u64::from(stereo || topology);
-            r.appearance += 1;
-            r.content += 1;
+            let mut touches = bond_touches(Some(&old), Some(&bond));
+            // Invertir el sentido de un enlace cambia hacia dónde apunta su
+            // cuña, y eso sí es estereoquímica dibujada.
+            touches.stereo |= bond.a1_id != old.a1_id;
+            doc.advance(touches);
             if (bond.a1_id, bond.a2_id) == (old.a1_id, old.a2_id) {
                 *doc.graph.bond_mut(id).expect("comprobado") = bond;
             } else {
