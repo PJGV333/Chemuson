@@ -143,3 +143,20 @@ permiso:
 
 Hasta entonces, A7 del inventario sigue siendo «Parcial» con razón, y nadie
 debería decir que ChemUSON nativo funciona en Windows.
+
+## Falta medir la ventana de verdad y el portapapeles de verdad
+
+Dos cosas necesitan una sesión gráfica aislada y en esta máquina no hay con
+qué montarla: no están instalados Xvfb, weston ni nada parecido, y usar el
+escritorio del propietario para una prueba automática sería meterse donde no
+se debe.
+
+1. **Cuánto tarda la ventana en aparecer.** Lo medido llega hasta el primer
+   fotograma dibujado en memoria; falta lo que tardan winit, el compositor y
+   el servidor gráfico en enseñarlo.
+2. **La transferencia real del portapapeles.** Está medido lo que cuesta
+   preparar y publicar la oferta, y comprobado qué formatos se ofrecen y en
+   qué orden, pero no se ha pegado de verdad en otra aplicación desde una
+   sesión aislada. Lo de Microsoft Office sigue sin poderse comprobar aquí
+   en absoluto.
+

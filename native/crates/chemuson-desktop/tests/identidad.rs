@@ -1,5 +1,7 @@
-//! Matriz de identidad química: los mismos 38 casos de la campaña
-//! estereoquímica, ahora sobre la aplicación nativa completa. Los InChI de
+//! Matriz de identidad química: los 38 casos de la campaña estereoquímica
+//! más ocho de la consolidación —anillos cis y trans, los dos anómeros de la
+//! glucosa, un atropoisómero, dos macrociclos y un aleno—, sobre la
+//! aplicación nativa completa. Los InChI de
 //! referencia vienen de PubChem (su CID va al lado), no de RDKit.
 //!
 //! Para cada caso se comprueba que la identidad aguanta copiar y pegar,
@@ -37,6 +39,18 @@ const REFERENCES: &[(&str, &str, &str, u32)] = &[
     ("(Z)-2-buteno", r"C/C=C\C", "InChI=1S/C4H8/c1-3-4-2/h3-4H,1-2H3/b4-3-", 5287573),
     ("(E)-estilbeno", r"C1=CC=C(C=C1)/C=C/C2=CC=CC=C2", "InChI=1S/C14H12/c1-3-7-13(8-4-1)11-12-14-9-5-2-6-10-14/h1-12H/b12-11+", 638088),
     ("(Z)-estilbeno", r"C1=CC=C(C=C1)/C=C\C2=CC=CC=C2", "InChI=1S/C14H12/c1-3-7-13(8-4-1)11-12-14-9-5-2-6-10-14/h1-12H/b12-11-", 5356785),
+    ("cis-1,2-dimetilciclohexano", r"C[C@@H]1CCCC[C@@H]1C", "InChI=1S/C8H16/c1-7-5-3-4-6-8(7)2/h7-8H,3-6H2,1-2H3/t7-,8+", 16628),
+    ("trans-1,2-dimetilciclohexano", r"C[C@@H]1CCCC[C@H]1C", "InChI=1S/C8H16/c1-7-5-3-4-6-8(7)2/h7-8H,3-6H2,1-2H3/t7-,8-/m1/s1", 23313),
+    ("beta-D-glucopiranosa", r"C([C@@H]1[C@H]([C@@H]([C@H]([C@@H](O1)O)O)O)O)O", "InChI=1S/C6H12O6/c7-1-2-3(8)4(9)5(10)6(11)12-2/h2-11H,1H2/t2-,3-,4+,5-,6-/m1/s1", 64689),
+    ("alfa-D-glucopiranosa", r"C([C@@H]1[C@H]([C@@H]([C@H]([C@H](O1)O)O)O)O)O", "InChI=1S/C6H12O6/c7-1-2-3(8)4(9)5(10)6(11)12-2/h2-11H,1H2/t2-,3-,4+,5-,6+/m1/s1", 79025),
+    // El BINOL es quiral por el giro del eje entre los dos naftoles, y el
+    // InChI estándar **no recoge esa quiralidad**: los dos atropoisómeros
+    // tienen el mismo. Está aquí para que conste: la identidad química que
+    // se comprueba no distingue entre ellos, y nadie debe decir que sí.
+    ("BINOL", r"C1=CC=C2C(=C1)C=CC(=C2C3=C(C=CC4=CC=CC=C43)O)O", "InChI=1S/C20H14O2/c21-17-11-9-13-5-1-3-7-15(13)19(17)20-16-8-4-2-6-14(16)10-12-18(20)22/h1-12,21-22H", 11762),
+    ("18-corona-6", r"C1COCCOCCOCCOCCOCCO1", "InChI=1S/C12H24O6/c1-2-14-5-6-16-9-10-18-12-11-17-8-7-15-4-3-13-1/h1-12H2", 28557),
+    ("calix[4]areno", r"C1C2=C(C(=CC=C2)CC3=C(C(=CC=C3)CC4=CC=CC(=C4O)CC5=CC=CC1=C5O)O)O", "InChI=1S/C28H24O4/c29-25-17-5-1-6-18(25)14-20-8-3-10-22(27(20)31)16-24-12-4-11-23(28(24)32)15-21-9-2-7-19(13-17)26(21)30/h1-12,29-32H,13-16H2", 562409),
+    ("2,3-pentadieno", r"CC=C=CC", "InChI=1S/C5H8/c1-3-5-4-2/h3-4H,1-2H3", 136378),
 ];
 
 /// Sin referencia externa: lo que se espera es lo que se escribió.
@@ -150,7 +164,7 @@ fn every_case_arrives_with_the_identity_pubchem_gives() {
         }
         seen += 1;
     }
-    assert_eq!(seen, 38, "faltan casos de la matriz");
+    assert_eq!(seen, 46, "faltan casos de la matriz");
 }
 
 #[test]

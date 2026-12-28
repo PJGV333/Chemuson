@@ -179,3 +179,40 @@ porque es la única que no puede repartirse más.
 ninguna parte: la ventana es `softbuffer` —un rectángulo de píxeles— y el
 rasterizador es propio. La ruta por software no es una alternativa de
 emergencia; es la única que hay, así que no puede quedarse atrás.
+
+## C12 — cuánto tarda en arrancar, medido como se debe
+
+La cifra de **8,45 ms** que circulaba era la preparación del banco de pruebas
+dentro de un proceso que ya estaba en marcha. No es el tiempo de arranque de
+nada y no vuelve a usarse como tal.
+
+Ahora mide otro proceso desde fuera (`examples/arranque.rs`): lanza el
+programa de verdad y apunta la hora a la que llega cada aviso. Incluye
+`exec`, cargar las bibliotecas e inicializar. Mediana de cinco arranques en
+caliente; el frío es una copia recién escrita del ejecutable, que es lo más
+parecido a abrirlo por primera vez sin poder vaciar la caché del sistema
+—para eso hace falta ser administrador—.
+
+| Hito | En frío | En caliente (mediana) | Caliente, de mínimo a máximo |
+| --- | ---: | ---: | ---: |
+| Aplicación creada | 2.71 ms | 1.63 ms | 1.50–2.04 ms |
+| Primer fotograma | 11.74 ms | 10.68 ms | 10.38–11.07 ms |
+| Lista para dibujar | 13.32 ms | 12.24 ms | 11.97–12.68 ms |
+| Primera interacción aceptada | 21.66 ms | 20.06 ms | 19.82–21.10 ms |
+| Primera respuesta química | 25.81 ms | 24.04 ms | 23.84–25.24 ms |
+
+La primera respuesta química incluye **arrancar el proceso auxiliar del
+servicio y despertar a RDKit**, y aun así el total queda por debajo de
+treinta milisegundos.
+
+**Lo que esta medida no incluye**: crear la ventana en el servidor gráfico y
+que el compositor la enseñe. Aquí la ventana se dibuja en memoria, con el
+mismo código de siempre, pero sin servidor gráfico; medir eso necesita una
+sesión gráfica de verdad —o una aislada, que en esta máquina no se puede
+montar sin instalar programas— y queda apuntado en
+[REMAINING_WORK.md](REMAINING_WORK.md).
+
+Y otra vez lo mismo: **estos números son de un Ryzen 9 7950X**. En el
+Core i3 de destino habrá que sumar un disco más lento, núcleos más lentos, y
+el antivirus de Windows mirando un ejecutable de 41 MB la primera vez.
+
