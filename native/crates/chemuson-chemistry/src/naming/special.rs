@@ -85,7 +85,7 @@ pub fn sugar(inchikey: &str) -> Option<&'static str> {
 /// Cada clave está comprobada en `nombres_retenidos.rs`, que la vuelve a
 /// calcular desde la estructura: una clave copiada a mano que no corresponda
 /// hace fallar la prueba.
-const RETAINED: [(&str, &str); 20] = [
+const RETAINED: [(&str, &str); 23] = [
     // Hidrocarburos aromáticos policíclicos.
     ("MWPLVEDNUUSJAV-UHFFFAOYSA-N", "anthracene"),
     ("YNPNZTXNASCQKK-UHFFFAOYSA-N", "phenanthrene"),
@@ -108,6 +108,9 @@ const RETAINED: [(&str, &str); 20] = [
     ("RWRDLPDLKQPQOW-UHFFFAOYSA-N", "pyrrolidine"),
     ("NQRYJNQNLNOLGT-UHFFFAOYSA-N", "piperidine"),
     ("RYHBNJHYFVUHQT-UHFFFAOYSA-N", "1,4-dioxane"),
+    ("YNAVUWVOSKDBBP-UHFFFAOYSA-N", "morpholine"),
+    ("RAOIDOHSFRTOEL-UHFFFAOYSA-N", "thiolane"),
+    ("YPWFISCTZQNZAU-UHFFFAOYSA-N", "thiane"),
     // Y el que el propietario nombró el primero.
     ("XSQUKJJJFZCRTK-UHFFFAOYSA-N", "urea"),
 ];

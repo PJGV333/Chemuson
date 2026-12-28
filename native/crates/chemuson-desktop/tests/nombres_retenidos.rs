@@ -14,7 +14,7 @@ fn service() -> Service {
 }
 
 /// Estructura y nombre de cada entrada del catálogo.
-const CASES: [(&str, &str); 20] = [
+const CASES: [(&str, &str); 23] = [
     ("c1ccc2cc3ccccc3cc2c1", "anthracene"),
     ("c1ccc2c(c1)ccc1ccccc12", "phenanthrene"),
     ("c1cc2ccc3cccc4ccc(c1)c2c34", "pyrene"),
@@ -34,6 +34,9 @@ const CASES: [(&str, &str); 20] = [
     ("C1CCNC1", "pyrrolidine"),
     ("C1CCNCC1", "piperidine"),
     ("C1COCCO1", "1,4-dioxane"),
+    ("C1COCCN1", "morpholine"),
+    ("C1CSCC1", "thiolane"),
+    ("C1CCSCC1", "thiane"),
     ("NC(N)=O", "urea"),
 ];
 
