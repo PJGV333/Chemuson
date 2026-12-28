@@ -101,7 +101,9 @@ Estado: `[x]` hecho y comprobado, `[~]` empezado, `[ ]` pendiente.
       configuración, comprobada contra los descriptores de libro.
 - [x] Segunda vuelta después de D11–D13: sin pérdida, todo dentro del
       ruido; en `docs/native-development/PERFORMANCE.md`.
-- [ ] Sesión gráfica real (va en la validación final).
+- [x] Sesión gráfica real: la ventana abierta de verdad bajo Wayland y bajo
+      X11, confirmada contra el compositor, con captura de la ventana (y sólo
+      de la ventana) en `12-sesion-grafica/`.
 
 ## D11 — Orbitales
 - [x] Clasificación A–F del catálogo heredado, en
@@ -182,5 +184,5 @@ final**, sin reiniciar fases ni deshacer lo hecho.
       anillos corrientes con enlaces gruesos y sustituyentes verticales; que
       un cambio sólo estético no declare estereoquímica. Arreglar el OH del
       C3 que cruza el anillo en las glucosas de Haworth.
-- [ ] **R9** Documentación: tabla inicial de `PROGRESS.md` al día, y
+- [x] **R9** Documentación: tabla inicial de `PROGRESS.md` al día, y
       `PROGRESS.md`, OpenSpec e informe final sincronizados.

@@ -21,15 +21,18 @@ Punto de recuperación para continuar sin reconstruir la conversación.
 | D7 preferencias gráficas | **hecha** |
 | D8 iconografía | **hecha**, a falta del visto bueno del propietario |
 | D9 auditoría funcional selectiva | **hecha** |
-| D10 validación científica y rendimiento | **primera vuelta hecha**; la segunda, tras D13 |
+| D10 validación científica y rendimiento | **hecha**, las dos vueltas |
 | D11 orbitales | **hecha** |
 | D12 diagramas de energía | **hecha** |
 | D13 asistente, CLI y MCP | **hecha** |
-| R1–R9 revisión independiente | pendiente, antes de la validación final |
+| R1–R9 revisión independiente | **hechas las nueve** |
+| Validación final integrada | **hecha**; en [FINAL_REPORT.md](FINAL_REPORT.md) |
 
 Las nueve observaciones de la revisión independiente del 28-12-2026 están en
-`openspec/changes/develop-native-d1-d13/tasks.md`, apartado R, y se resuelven
-antes de cerrar.
+`openspec/changes/develop-native-d1-d13/tasks.md`, apartado R, y quedaron
+resueltas antes del cierre; R2 y R7 se cierran dejando por escrito lo que
+**no** se declara (la deuda con OPSIN sigue abierta y el visto bueno estético
+es del propietario).
 
 ## D1 — integridad química durante la edición
 
@@ -719,6 +722,13 @@ de objetos, y la tornillería de la ventana.
 **La aprobación estética no se declara**: es del propietario, después de
 mirar las láminas.
 
-### R9
+### R9 — la documentación, al día
+
+La tabla inicial de este documento recoge el estado real de las trece fases y
+de las nueve observaciones. `tasks.md` del OpenSpec lleva marcado lo hecho y
+sin marcar lo que se deja fuera a propósito. Y el cierre está en tres
+documentos nuevos: [FINAL_REPORT.md](FINAL_REPORT.md) con los veinticinco
+apartados, [PERFORMANCE.md](PERFORMANCE.md) con las medidas y
+[REMAINING_WORK.md](REMAINING_WORK.md) con lo que no se declara hecho.
 
 R9, al día en este documento. R2 y R7, en lo que sigue.
