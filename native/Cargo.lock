@@ -588,7 +588,7 @@ checksum = "f079e83a288787bcd14a6aea84cee5c87a67c5a3e660c30f557a3d24761b3527"
 
 [[package]]
 name = "chemuson-assistant"
-version = "0.1.0"
+version = "0.4.0-beta.1"
 dependencies = [
  "rustls",
  "serde",
@@ -598,7 +598,7 @@ dependencies = [
 
 [[package]]
 name = "chemuson-chemistry"
-version = "0.1.0"
+version = "0.4.0-beta.1"
 dependencies = [
  "cc",
  "chemuson-core",
@@ -613,7 +613,7 @@ dependencies = [
 
 [[package]]
 name = "chemuson-cli"
-version = "0.1.0"
+version = "0.4.0-beta.1"
 dependencies = [
  "chemuson-chemistry",
  "chemuson-cpe",
@@ -624,7 +624,7 @@ dependencies = [
 
 [[package]]
 name = "chemuson-clipboard"
-version = "0.1.0"
+version = "0.4.0-beta.1"
 dependencies = [
  "clipboard-win",
  "rustix 1.1.7",
@@ -636,15 +636,15 @@ dependencies = [
 
 [[package]]
 name = "chemuson-core"
-version = "0.1.0"
+version = "0.4.0-beta.1"
 
 [[package]]
 name = "chemuson-cpe"
-version = "0.1.0"
+version = "0.4.0-beta.1"
 
 [[package]]
 name = "chemuson-desktop"
-version = "0.1.0"
+version = "0.4.0-beta.1"
 dependencies = [
  "ashpd",
  "chemuson-assistant",
@@ -669,7 +669,7 @@ dependencies = [
 
 [[package]]
 name = "chemuson-document"
-version = "0.1.0"
+version = "0.4.0-beta.1"
 dependencies = [
  "base64 0.22.1",
  "chemuson-core",
@@ -680,7 +680,7 @@ dependencies = [
 
 [[package]]
 name = "chemuson-editor"
-version = "0.1.0"
+version = "0.4.0-beta.1"
 dependencies = [
  "chemuson-document",
  "chemuson-geometry",
@@ -691,18 +691,18 @@ dependencies = [
 
 [[package]]
 name = "chemuson-geometry"
-version = "0.1.0"
+version = "0.4.0-beta.1"
 
 [[package]]
 name = "chemuson-io"
-version = "0.1.0"
+version = "0.4.0-beta.1"
 dependencies = [
  "png",
 ]
 
 [[package]]
 name = "chemuson-py"
-version = "0.1.0"
+version = "0.4.0-beta.1"
 dependencies = [
  "chemuson-core",
  "chemuson-geometry",
@@ -712,7 +712,7 @@ dependencies = [
 
 [[package]]
 name = "chemuson-render"
-version = "0.1.0"
+version = "0.4.0-beta.1"
 dependencies = [
  "base64 0.22.1",
  "chemuson-core",

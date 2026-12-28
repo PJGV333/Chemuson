@@ -32,6 +32,10 @@ TEXTO
 tar -C "$destino" -czf "$destino/$nombre.tar.gz" "$nombre"
 echo "listo: $destino/$nombre.tar.gz"
 
+# Un nombre estable que apunta a la entrega recién armada: es lo que busca
+# el manifiesto de Flatpak, para no repetir la versión en otro archivo.
+ln -sfn "$nombre" "$destino/chemuson-linux-x86_64"
+
 # AppImage, sólo si la herramienta está a mano: no se descarga nada.
 herramienta=${APPIMAGETOOL:-$(command -v appimagetool || true)}
 if [ -n "$herramienta" ]; then

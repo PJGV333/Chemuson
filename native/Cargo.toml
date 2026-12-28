@@ -3,7 +3,14 @@ resolver = "2"
 members = ["crates/chemuson-assistant", "crates/chemuson-core", "crates/chemuson-cpe", "crates/chemuson-chemistry", "crates/chemuson-cli", "crates/chemuson-clipboard", "crates/chemuson-desktop", "crates/chemuson-document", "crates/chemuson-editor", "crates/chemuson-geometry", "crates/chemuson-io", "crates/chemuson-render", "crates/chemuson-py"]
 
 [workspace.package]
-version = "0.1.0"
+# La versión del producto nativo, y la única: todos los crates la heredan
+# con `version.workspace = true`, los ejecutables la leen por
+# `CARGO_PKG_VERSION` y los guiones de empaquetado la sacan de aquí. Si
+# cambia, se comprueba con `packaging/comprobaciones/versiones.sh`.
+#
+# Continúa la numeración del producto histórico: la última edición en
+# Python fue la 0.3.0-beta.4.
+version = "0.4.0-beta.1"
 edition = "2021"
 rust-version = "1.85"
 license = "AGPL-3.0-or-later"

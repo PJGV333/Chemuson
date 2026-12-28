@@ -9,8 +9,10 @@ New-Item -ItemType Directory -Force -Path $destino | Out-Null
 Copy-Item "target\x86_64-pc-windows-msvc\release\chemuson-desktop.exe" $destino -Force
 Write-Host "programa en $destino"
 
-# Carpeta portátil: se puede llevar en una memoria, sin instalar.
+# La versión del producto, de donde vive: el manifiesto del taller.
 $version = (Select-String -Path "Cargo.toml" -Pattern '^version *= *"(.*)"').Matches[0].Groups[1].Value
+
+# Carpeta portátil: se puede llevar en una memoria, sin instalar.
 $portatil = Join-Path $raiz "dist\chemuson-$version-windows-x86_64"
 New-Item -ItemType Directory -Force -Path $portatil | Out-Null
 Copy-Item "$destino\chemuson-desktop.exe" $portatil -Force
@@ -21,7 +23,7 @@ Write-Host "portátil en $portatil.zip"
 
 $inno = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
 if (Test-Path $inno) {
-  & $inno "packaging\windows\chemuson.iss" /O"$raiz\dist"
+  & $inno "packaging\windows\chemuson.iss" /DVersion="$version" /O"$raiz\dist"
 } else {
   Write-Host "sin Inno Setup: no se hace el instalador"
 }

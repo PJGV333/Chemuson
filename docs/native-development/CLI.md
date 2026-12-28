@@ -27,7 +27,7 @@ Todo lo que se devuelve es un objeto JSON por la **salida estándar**, con la
 misma envoltura:
 
 ```json
-{"chemuson": {"api": "1.0", "version": "0.1.0"},
+{"chemuson": {"api": "1.1", "version": "0.4.0-beta.1"},
  "command": "analyze", "ok": true, "result": { … }}
 ```
 

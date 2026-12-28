@@ -31,4 +31,7 @@ modules:
         /app/share/applications/io.github.PJGV333.ChemusonNative.desktop
     sources:
       - type: dir
-        path: ../../dist/chemuson-0.1.0-linux-x86_64
+        # Nombre estable, sin versión: lo deja build.sh apuntando a la
+        # entrega que acaba de armar. Así este archivo no repite la versión
+        # del producto, que vive en Cargo.toml.
+        path: ../../dist/chemuson-linux-x86_64

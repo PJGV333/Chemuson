@@ -807,9 +807,11 @@ fn updates(app: &mut App, ui: &mut Ui, p: &Palette) {
             ui.label(egui::RichText::new("Ya tienes la última versión publicada.").color(p.text));
         }
         Some(Found::Newest(release)) => {
-            // Se dicen las dos versiones: la edición nativa numera por su
-            // cuenta y lo publicado puede venir de la edición anterior, así
-            // que quien mira tiene que poder juzgarlo.
+            // Se dicen las dos versiones: la publicada y la de aquí. La
+            // numeración es la misma del producto de siempre —la edición
+            // nativa continúa donde lo dejó la de Python—, pero lo publicado
+            // puede ser anterior a lo que se está usando, así que quien mira
+            // tiene que poder juzgarlo.
             ui.label(
                 egui::RichText::new(format!(
                     "La última versión publicada es la {}; aquí tienes la {}.",

@@ -1,7 +1,13 @@
 ; Instalador de ChemUSON para Windows. Se arma con Inno Setup 6 sobre la
 ; carpeta que deja packaging/windows/build.ps1.
 #define Nombre "ChemUSON"
-#define Version "0.1.0"
+; La versión no se escribe aquí: la pasa build.ps1 con /DVersion=…, sacada
+; de Cargo.toml, que es donde vive la versión del producto. Si no llega,
+; esto no se arma: un instalador que anuncie una versión distinta de la del
+; programa que lleva dentro es peor que no tener instalador.
+#ifndef Version
+  #error Falta /DVersion=... — arma el instalador con packaging/windows/build.ps1
+#endif
 #define Ejecutable "chemuson-desktop.exe"
 
 [Setup]
