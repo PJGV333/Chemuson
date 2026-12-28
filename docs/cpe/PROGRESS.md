@@ -12,7 +12,7 @@ para seguir sin repetir trabajo.
 | HEAD al empezar | `b0acc9775886d701907b9af20a56e2c91646b5e5` |
 | Último commit estable | el de los documentos de la campaña |
 | Fase actual | CPE-6, 7, 8 y 14 hechas; siguiente, lo que el propietario priorice de CPE-9 a CPE-13 |
-| Suite | 405 pruebas, 0 fallos. Clippy: 5 avisos históricos de `naming/`. |
+| Suite | 413 pruebas, 0 fallos. Clippy: 5 avisos históricos de `naming/`. |
 
 ## Fases
 
@@ -27,7 +27,8 @@ para seguir sin repetir trabajo.
 | CPE-6 | Percepción química y electrónica | **Hecha**. `chemistry.rs`: valencia, pares libres, hibridación, insaturación, Hückel. |
 | CPE-7 | Simetría y equivalencia | **Hecha**. `symmetry.rs`: refinamiento de colores, clases y órbitas. |
 | CPE-8 | Grupos funcionales | **Hecha**. `groups.rs`: catálogo de treinta y siete. |
-| CPE-9 a CPE-13 | Estereoquímica, prioridades, nomenclatura, propiedades, cachés | Pendientes. |
+| CPE-9 | Estereoquímica | **Parcial**: `stereo.rs` dice dónde puede haberla; no asigna R/S ni Z/E. |
+| CPE-10 a CPE-13 | Prioridades, nomenclatura, propiedades, cachés | Pendientes. |
 | CPE-14 | Integración productiva | **Empezada**: `MolGraph::ring_bonds`, `naming::View::rings` y la orden `perceive` de la CLI. Falta `render/molecule.rs` y `chemistry/prepare.rs`. |
 | CPE-15 | Validación independiente | **Parcial**: veintisiete moléculas en `VALIDATION.md`, sin comparación con otro programa. |
 

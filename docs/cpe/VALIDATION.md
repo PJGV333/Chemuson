@@ -74,6 +74,27 @@ secundarios. Morfina: fenol, alcohol secundario, éter, amina terciaria y el
 doble enlace. Cisteína: amina primaria, tiol y ácido. Ácido sulfanílico:
 amina aromática y ácido sulfónico. Todos correctos, y ninguno de más.
 
+## Dónde puede haber estereoquímica
+
+La orden `perceive` dice en qué átomos y en qué enlaces la constitución
+permite dos formas. No dice cuál está dibujada ni asigna R, S, Z o E.
+
+| Molécula | Centros tetraédricos | Dobles enlaces | Lo conocido |
+| --- | ---: | ---: | --- |
+| alanina | 1 | 0 | el carbono α |
+| ácido tartárico | 2 | 0 | dos, y una de sus formas es meso |
+| β-D-glucopiranosa | 5 | 0 | C1 a C5 |
+| morfina | 5 | 0 | cinco |
+| colesterol | 8 | 0 | ocho |
+| *cis*-2-buteno | 0 | 1 | el doble enlace |
+| 2-propanol | 0 | 0 | dos metilos iguales |
+| isobutileno | 0 | 0 | dos metilos en un extremo |
+| ciclohexeno | 0 | 0 | no cabe un *trans* de seis |
+
+Del ácido tartárico el motor dice que hay dos sitios, que es verdad, y no
+dice si la molécula es quiral, que es lo que no sabe: distinguir el meso del
+(+)/(−) exige comparar las dos mitades con las reglas de CIP.
+
 ## Lo que esta validación no cubre
 
 - **No hay comparación con otro programa.** Sería lo suyo —RDKit, OpenBabel,
@@ -83,7 +104,9 @@ amina aromática y ácido sulfónico. Todos correctos, y ninguno de más.
 - **No hay moléculas raras.** Faltan metales de transición, radicales,
   betaínas, especies hipervalentes, sales dobles y polímeros. De los
   metales el motor ya dice que no contesta; de los demás, no se sabe.
-- **No se ha validado la estereoquímica**, porque no está hecha (CPE-9).
+- **No se asigna R/S ni Z/E.** Lo que hay es la detección de los sitios
+  donde puede haber estereoquímica, no la configuración, que sigue
+  viniendo del motor químico anterior.
 - **Los nombres IUPAC no pasan por el motor todavía**: los sigue dando
   `chemuson-chemistry`, con las dieciséis diferencias con OPSIN que ya
   estaban documentadas y que esta campaña no ha tocado.
@@ -97,6 +120,6 @@ cargo run --release -p chemuson-cli -- perceive --smiles "c1ccccc1O" --pretty
 Y las pruebas del motor, que son las que fijan el comportamiento:
 
 ```
-cargo test -p chemuson-cpe      # 65 pruebas
+cargo test -p chemuson-cpe      # 71 pruebas
 cargo test -p chemuson-cli      # 8, una de ellas de «perceive»
 ```

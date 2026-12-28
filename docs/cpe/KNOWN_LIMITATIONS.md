@@ -44,6 +44,18 @@ medias: es lo que hoy no se puede decir con este motor.
 - **Las definiciones son locales.** No se mira el contexto largo: un éster
   de un macrociclo y un éster de una cadena son el mismo éster.
 
+## Estereoquímica
+
+- **Se detectan los sitios, no la configuración.** El motor dice dónde la
+  constitución permite dos formas; no dice cuál está dibujada, no asigna R o
+  S, ni Z o E, y no ordena sustituyentes por CIP.
+- **No distingue un meso de un par de enantiómeros.** Del ácido tartárico
+  dice que hay dos centros, que es verdad, y no dice si la molécula es
+  quiral.
+- **La distinción de sustituyentes es por refinamiento de colores**, con el
+  límite que eso tiene: dos ramas que el refinamiento junta se dan por
+  iguales.
+
 ## Rendimiento
 
 - **No hay cachés** (CPE-13). Cada consulta reconstruye la foto, y el motor
@@ -52,7 +64,7 @@ medias: es lo que hoy no se puede decir con este motor.
 
 ## Fases sin empezar
 
-Estereoquímica y CIP (CPE-9), motor general de prioridades (CPE-10),
+Motor general de prioridades (CPE-10),
 nomenclatura y numeración IUPAC desde el motor (CPE-11), propiedades
 fisicoquímicas (CPE-12) y percepción incremental (CPE-13). El motor de
 nombres actual sigue siendo el de `chemuson-chemistry`, que no ha cambiado.

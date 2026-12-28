@@ -151,7 +151,7 @@ fn capabilities(args: &Args) -> Answer {
                          arg("--policy", "covalent, coordination o everything", false)]),
                   json!(["atoms", "bonds", "rings", "ring_systems", "ring_set_is_ambiguous",
                          "symmetry_classes", "atom_details", "functional_groups", "unsaturation",
-                         "descriptors"])),
+                         "possible_stereo", "descriptors"])),
             order("elemental", "Análisis elemental de una fórmula.",
                   json!([arg("--formula", "por ejemplo C6H6", true),
                          arg("--found", "lo medido, «C:92.3,H:7.7»", false)]),
@@ -258,9 +258,24 @@ fn perceive(args: &Args) -> Answer {
             })
         })
         .collect();
+    let stereo: Vec<Value> = chemuson_cpe::stereo::sites(&m)
+        .iter()
+        .map(|site| {
+            json!({
+                "kind": match site.kind {
+                    chemuson_cpe::stereo::Kind::Tetrahedral => "tetrahedral",
+                    chemuson_cpe::stereo::Kind::DoubleBond => "double-bond",
+                },
+                "atom": m.atom_id(site.atom),
+                "bond": site.bond.map(|bond| m.bond_id(bond)),
+                "why": site.why,
+            })
+        })
+        .collect();
     Ok(json!({
         "source": from,
         "policy": policy.name(),
+        "possible_stereo": stereo,
         "skipped_bonds": m.skipped().len(),
         "atoms": m.atom_count(),
         "bonds": m.bond_count(),

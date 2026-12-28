@@ -24,6 +24,7 @@ pub mod examples;
 pub mod graph;
 pub mod groups;
 pub mod matrices;
+pub mod stereo;
 pub mod symmetry;
 pub mod topology;
 
