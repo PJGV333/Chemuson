@@ -602,3 +602,40 @@ fn every_historic_document_survives_the_clipboard() {
         assert_eq!(one.annotations().count(), two.annotations().count(), "{name}: cambiaron las anotaciones");
     }
 }
+
+/// El atajo de los anillos pares no puede cambiar el resultado: con muchos
+/// bencenos sueltos no hay nada sin repartir, y en cuanto uno se rompe, el
+/// átomo que queda colgado se señala igual que antes.
+#[test]
+fn the_shortcut_for_even_rings_says_the_same_as_the_solver() {
+    // Doce bencenos sueltos, que es por donde entra el atajo.
+    let mut document = Document::new();
+    let mut rings = Vec::new();
+    for ring in 0..12 {
+        let ids: Vec<AtomId> =
+            (0..6).map(|i| document.add_atom(Atom::new("C", ring as f64 * 3.0, i as f64))).collect();
+        for i in 0..6 {
+            let mut bond = Bond::new(ids[i], ids[(i + 1) % 6]);
+            bond.is_aromatic = true;
+            document.add_bond(bond);
+        }
+        rings.push(ids);
+    }
+    assert!(document.graph().valence_issues().is_empty(), "doce bencenos se reparten");
+
+    // Y el camino largo sigue ahí para lo que el atajo no cubre: un anillo
+    // impar de cinco carbonos neutros no se puede repartir, y se dice.
+    let odd: Vec<AtomId> = (0..5).map(|i| document.add_atom(Atom::new("C", 50.0, i as f64))).collect();
+    for i in 0..5 {
+        let mut bond = Bond::new(odd[i], odd[(i + 1) % 5]);
+        bond.is_aromatic = true;
+        document.add_bond(bond);
+    }
+    let issues = document.graph().valence_issues();
+    assert!(
+        issues.iter().any(|issue| issue.problem == chemuson_document::graph::ValenceProblem::Unkekulizable),
+        "un anillo impar no se queda callado: {issues:?}"
+    );
+    // Los doce bencenos de al lado siguen sin dar guerra.
+    assert!(issues.iter().all(|issue| odd.contains(&issue.atom)), "{issues:?}");
+}

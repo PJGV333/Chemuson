@@ -195,19 +195,76 @@ pub fn orders(graph: &MolGraph, seeds: Option<&BTreeSet<AtomId>>) -> BTreeMap<Bo
 /// molécula entera en un fallo. Saberlo aquí permite avisar en la hoja, con
 /// los átomos señalados, en vez de dejar que el análisis se caiga.
 pub fn unpaired(graph: &MolGraph) -> BTreeSet<AtomId> {
-    let mut adjacency: BTreeMap<AtomId, Vec<AtomId>> = BTreeMap::new();
-    for bond in graph.bonds().filter(|b| b.is_aromatic && b.style.affects_valence()) {
-        adjacency.entry(bond.a1_id).or_default().push(bond.a2_id);
-        adjacency.entry(bond.a2_id).or_default().push(bond.a1_id);
+    // Esto se recalcula en cada edición, también en documentos de cientos de
+    // anillos, así que se mira primero lo barato: sin enlaces aromáticos no
+    // hay nada que repartir, y un sistema que son anillos sueltos de tamaño
+    // par siempre se reparte —un ciclo par tiene emparejamiento perfecto—,
+    // de modo que ahí no hace falta resolver nada.
+    let open: Vec<AtomId> = {
+        let mut atoms: Vec<AtomId> = Vec::new();
+        for bond in graph.bonds().filter(|b| b.is_aromatic && b.style.affects_valence()) {
+            atoms.push(bond.a1_id);
+            atoms.push(bond.a2_id);
+        }
+        if atoms.is_empty() {
+            return BTreeSet::new();
+        }
+        atoms.sort_unstable();
+        atoms.dedup();
+        atoms.retain(|id| !is_saturated(graph, *id));
+        atoms
+    };
+    if open.is_empty() {
+        return BTreeSet::new();
     }
-    let open: Vec<AtomId> = adjacency.keys().copied().filter(|id| !is_saturated(graph, *id)).collect();
-    let index: HashMap<AtomId, usize> = open.iter().enumerate().map(|(i, id)| (*id, i)).collect();
-    let links: Vec<Vec<usize>> = open
-        .iter()
-        .map(|id| adjacency[id].iter().filter_map(|other| index.get(other).copied()).collect())
-        .collect();
+    let place = |id: AtomId| open.binary_search(&id).ok();
+    // Las uniones entre átomos abiertos, una lista plana con su índice: una
+    // reserva de memoria en lugar de una por átomo.
+    let mut degree = vec![0u32; open.len()];
+    let mut edges: Vec<(usize, usize)> = Vec::new();
+    for bond in graph.bonds().filter(|b| b.is_aromatic && b.style.affects_valence()) {
+        if let (Some(a), Some(b)) = (place(bond.a1_id), place(bond.a2_id)) {
+            degree[a] += 1;
+            degree[b] += 1;
+            edges.push((a, b));
+        }
+    }
+    if degree.iter().all(|d| *d == 2) && even_rings(&edges, open.len()) {
+        return BTreeSet::new();
+    }
+    let mut links: Vec<Vec<usize>> = vec![Vec::new(); open.len()];
+    for (a, b) in edges {
+        links[a].push(b);
+        links[b].push(a);
+    }
     let mate = Matching::solve(links);
     open.iter().zip(mate).filter(|(_, pair)| pair.is_none()).map(|(id, _)| *id).collect()
+}
+
+/// ¿Todos los trozos sueltos tienen un número par de átomos? Con todos los
+/// átomos de grado dos, cada trozo es un anillo, y un anillo par se reparte
+/// siempre en simples y dobles alternos.
+fn even_rings(edges: &[(usize, usize)], atoms: usize) -> bool {
+    let mut group: Vec<usize> = (0..atoms).collect();
+    fn root(group: &mut [usize], mut id: usize) -> usize {
+        while group[id] != id {
+            group[id] = group[group[id]];
+            id = group[id];
+        }
+        id
+    }
+    for (a, b) in edges {
+        let (ra, rb) = (root(&mut group, *a), root(&mut group, *b));
+        if ra != rb {
+            group[ra] = rb;
+        }
+    }
+    let mut size = vec![0usize; atoms];
+    for id in 0..atoms {
+        let r = root(&mut group, id);
+        size[r] += 1;
+    }
+    size.iter().all(|n| n % 2 == 0)
 }
 
 /// Fija los órdenes dibujados de los anillos aromáticos afectados.
