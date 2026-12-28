@@ -99,7 +99,8 @@ Estado: `[x]` hecho y comprobado, `[~]` empezado, `[ ]` pendiente.
       encontrada y arreglada.
 - [x] Azúcares y proyecciones: las de Haworth y la de Fischer ya declaran la
       configuración, comprobada contra los descriptores de libro.
-- [ ] Segunda vuelta después de D11–D13.
+- [x] Segunda vuelta después de D11–D13: sin pérdida, todo dentro del
+      ruido; en `docs/native-development/PERFORMANCE.md`.
 - [ ] Sesión gráfica real (va en la validación final).
 
 ## D11 — Orbitales

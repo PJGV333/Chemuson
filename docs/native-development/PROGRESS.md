@@ -482,6 +482,17 @@ edición, y ese documento son 83 bencenos. Se añadió el atajo de los anillos
 pares —un ciclo par siempre se reparte, que es un teorema— y volvió a
 131,25 MiB sin cambiar los tiempos (`715b7936`).
 
+### Segunda vuelta de rendimiento, después de D11–D13
+
+Repetida la medida entera con el mismo documento de 914 átomos: **ninguna
+operación empeora más de un 3 %**, que es el ruido de dos ejecuciones
+seguidas, y el fotograma más lento sigue en 20 ms. La memoria sube 2 MiB con
+el documento grande y 4 con la ventana vacía —el catálogo de orbitales, las
+plantillas de diagramas y la tabla de capacidades de la CLI—, y cincuenta
+aperturas y cierres siguen sin dejar nada detrás. La tabla completa está en
+[PERFORMANCE.md](PERFORMANCE.md); la evidencia, en
+`07-rendimiento/medidas-d13.json`.
+
 ### Azúcares y anómeros
 
 Aquí apareció lo gordo: **las proyecciones no declaraban estereoquímica**, de
