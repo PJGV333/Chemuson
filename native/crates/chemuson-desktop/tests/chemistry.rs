@@ -595,3 +595,45 @@ fn rotating_right_after_pasting_turns_what_was_pasted() {
     assert!(span(&ys) > span(&xs), "no giró: ancho {:.1}, alto {:.1}", span(&xs), span(&ys));
     assert!(!b.labels().is_empty(), "lo pegado perdió sus descriptores");
 }
+
+#[test]
+fn the_app_survives_the_chemistry_service_dying() {
+    // Si el proceso auxiliar se muere —lo mata el sistema, se queda sin
+    // memoria—, la petición siguiente levanta otro y la aplicación sigue
+    // respondiendo. No se pierde el documento ni se queda colgada la orden.
+    let mut b = bench();
+    b.insert("C1CCCCC1CCC");
+    let waiting = b.h.app.jobs.service.waiting();
+    assert!(!waiting.is_empty(), "debería quedar un proceso en espera");
+    for pid in &waiting {
+        // SIGKILL por el mismo camino que usaría el sistema.
+        std::process::Command::new("kill").arg("-9").arg(pid.to_string()).status().expect("kill");
+    }
+    std::thread::sleep(Duration::from_millis(50));
+
+    let stretched = stretch(&mut b);
+    b.run("structure.clean");
+    let after: Vec<(f64, f64)> = b.document().graph().atoms().map(|atom| (atom.x, atom.y)).collect();
+    assert_ne!(after, stretched, "no se recuperó del proceso muerto");
+    assert_eq!(b.document().graph().atoms().count(), 9, "el documento quedó entero");
+}
+
+#[test]
+fn a_result_lands_in_its_own_tab_not_in_the_one_on_screen() {
+    // Mandar limpiar y cambiar de documento: el resultado es de la pestaña que
+    // lo pidió, aunque para entonces se esté mirando otra.
+    let mut b = bench();
+    b.insert("C1CCCCC1CCC");
+    let mine = b.h.app.tab().expect("la pestaña").id;
+    let stretched = stretch(&mut b);
+    b.h.frame();
+    b.h.app.run(chemuson_desktop::commands::find("structure.clean"));
+    b.run("file.new");
+    b.insert("CCO");
+    b.settle();
+
+    let there = b.h.app.tabs.iter().find(|tab| tab.id == mine).expect("sigue abierta");
+    let after: Vec<(f64, f64)> = there.editor.document.graph().atoms().map(|a| (a.x, a.y)).collect();
+    assert_ne!(after, stretched, "la limpieza se perdió al cambiar de pestaña");
+    assert_eq!(b.document().graph().atoms().count(), 3, "la pestaña de delante es la del etanol");
+}

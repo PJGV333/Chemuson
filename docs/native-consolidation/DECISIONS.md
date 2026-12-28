@@ -62,3 +62,37 @@ automáticamente: lo prohíbe la decisión del propietario, y convertiría en HC
 cualquier `Cl` dibujado a mano. Escribir el recuento en el campo `hhh` del
 bloque: RDKit no lo escribe para átomos normales, y el hidrógeno seguiría sin
 verse en la hoja.
+
+## C2
+
+### D5. Un descriptor deducido no es un cambio del dibujo
+
+**Decisión.** El documento lleva seis contadores de revisión —topología,
+geometría, estereoquímica dibujada, descriptores deducidos, apariencia y
+contenido— y cada paso del historial mueve sólo los que de verdad cambió,
+campo por campo. Los cálculos que salen del dibujo dependen de los tres
+primeros, que es lo que `Revisions::drawing()` devuelve.
+
+**Por qué.** Los contadores existían desde el principio, pero el historial los
+movía los cinco a la vez: un color nuevo contaba como un cambio de
+conectividad. De ahí salía el defecto que describió el propietario. Separar
+los descriptores de las cuñas es lo que cierra el círculo: una cuña es algo
+que el usuario dibuja, un R/S es algo que el programa deduce de esa cuña, y
+confundirlos hace que el programa se invalide a sí mismo.
+
+**Alternativas descartadas.** Marcar el `amend` de los descriptores para que no
+tocara el contador de contenido: arregla este caso y deja el resto —una
+limpieza descartada por un cambio de color, una deducción repetida por un
+grosor de línea— igual de roto. Comparar una huella del grafo en vez de
+contadores: cuesta recorrer el documento entero en cada comprobación, y con
+900 átomos eso se paga en cada fotograma.
+
+### D6. Una orden de limpiar para la anterior
+
+**Decisión.** Al mandar limpiar, se cancela la limpieza que siguiera en marcha.
+La cancelada no dice nada por la barra de estado, porque no la pidió nadie.
+
+**Por qué.** El cálculo anterior salió de un dibujo que el nuevo va a cambiar:
+su resultado se iba a descartar de todas formas. En el i3-3220, con dos
+núcleos, dos redibujos simultáneos de una estructura grande son la diferencia
+entre esperar y no poder trabajar.
