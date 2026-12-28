@@ -52,26 +52,39 @@ fn paths<'de, D: serde::Deserializer<'de>>(input: D) -> Result<HashMap<String, B
         .collect()
 }
 
+/// El catálogo: primero lo que se calcula de los armónicos esféricos; lo
+/// heredado se queda debajo, para que un documento antiguo siga abriéndose
+/// con lo que dibujó quien lo hizo.
 static GLYPHS: LazyLock<HashMap<String, Glyph>> = LazyLock::new(|| {
-    serde_json::from_str(include_str!("orbitals.json")).expect("orbitales incluidos válidos")
+    let mut all: HashMap<String, Glyph> =
+        serde_json::from_str(include_str!("orbitals.json")).expect("orbitales incluidos válidos");
+    all.extend(computed::catalogue());
+    all
 });
 
 pub const DEFAULT_KIND: &str = "p_shaded";
 
 /// Tipos en el orden en el que se ofrecen, por filas.
 pub const PALETTE: [&[&str]; 4] = [
-    &["s_outline", "s_shaded", "p_shaded", "p_solid", "d_shaded", "d_solid"],
-    &["torus_outline", "torus_shaded", "torus_solid", "sp3_shaded", "sp3_solid", "dz2_shaded", "dz2_solid"],
+    &["s_outline", "s_shaded", "p_shaded", "p_solid", "d_shaded", "d_solid", "dz2_shaded", "dz2_solid"],
+    &["fz3_shaded", "fxz2_shaded", "f_shaded", "fxyzcut_shaded", "fzx2y2cut_shaded"],
     &[
         "sp_lobe_outline",
         "sp_lobe_shaded",
         "sp_lobe_solid",
+        "sp2_lobe_shaded",
+        "sp3_lobe_shaded",
+        "sp2_shaded",
+        "sp3_shaded",
+    ],
+    &[
         "sigma_bonding_shaded",
         "sigma_bonding_solid",
+        "sigma_star_shaded",
         "pi_bonding_shaded",
         "pi_bonding_solid",
+        "pi_star_shaded",
     ],
-    &["sp2_outline", "sp2_shaded", "sp2_solid", "fz3_shaded", "fxz2_shaded", "fzx2y2_shaded", "fxyz_shaded"],
 ];
 
 fn find(kind: &str) -> (&'static Glyph, &'static [Layer], &'static str) {
@@ -222,4 +235,213 @@ pub fn draw(item: &Orbital) -> Vec<Prim> {
             }
         })
         .collect()
+}
+
+/// Las formas que se calculan, en lugar de heredarlas.
+///
+/// Cada familia sale de su función de onda —el módulo [`crate::harmonics`]—
+/// y sus lóbulos se reparten en partes con los nombres de siempre, para que
+/// un documento antiguo que les hubiera puesto color siga encontrándolas. El
+/// signo de la función decide el sombreado: el lóbulo negativo se dibuja
+/// oscuro, y eso es la fase.
+///
+/// Lo que no se calcula y sigue siendo el dibujo heredado: los dos orbitales
+/// f de ocho lóbulos —`fxyz` y `fz(x²−y²)`—, que no caben en un corte, y el
+/// toroide, que no es un orbital sino una parte de uno. Queda dicho en
+/// `docs/native-development/ORBITALS.md`.
+mod computed {
+    use std::collections::HashMap;
+
+    use kurbo::{Affine, BezPath};
+
+    use super::{Fill, Glyph, Layer};
+    use crate::harmonics::{self, Lobe};
+
+    fn layer(part: &str, paint: Fill, gradient: &str, negative: bool) -> Layer {
+        Layer {
+            part: part.to_owned(),
+            paint,
+            gradient: gradient.to_owned(),
+            negative,
+            light: "northwest".to_owned(),
+        }
+    }
+
+    /// Un dibujo terminado: las partes con su forma y su signo.
+    fn glyph(label: &str, scale: f64, parts: Vec<(String, BezPath, bool)>, gradient: &str) -> Glyph {
+        let mut outline = Vec::new();
+        let mut shaded = Vec::new();
+        let mut solid = Vec::new();
+        let mut paths: HashMap<String, BezPath> = HashMap::new();
+        for (name, path, positive) in parts {
+            if let Some(before) = paths.get_mut(&name) {
+                // Dos trozos de la misma parte —el anillo del dz² visto de
+                // canto son dos— van juntos en un solo contorno.
+                before.extend(path);
+                continue;
+            }
+            outline.push(layer(&name, Fill::Outline, "", !positive));
+            shaded.push(layer(&name, Fill::Shaded, gradient, !positive));
+            solid.push(layer(&name, Fill::Solid, "", !positive));
+            paths.insert(name, path);
+        }
+        Glyph {
+            label: label.to_owned(),
+            scale,
+            center: [0.0, 0.0],
+            extent: 1.0,
+            outline,
+            shaded,
+            solid,
+            paths,
+        }
+    }
+
+    /// Reparte los lóbulos entre los nombres dados, en el orden en que
+    /// salen: de abajo arriba y de izquierda a derecha.
+    fn named(lobes: Vec<Lobe>, names: &[&str]) -> Vec<(String, BezPath, bool)> {
+        assert_eq!(lobes.len(), names.len(), "{} lóbulos para {names:?}", lobes.len());
+        lobes
+            .into_iter()
+            .zip(names)
+            .map(|(lobe, name)| ((*name).to_owned(), lobe.path, lobe.positive))
+            .collect()
+    }
+
+    /// Gira un juego de partes y les cambia el nombre. `narrow` las estrecha
+    /// por los lados: puestos tres o cuatro alrededor del mismo átomo, los
+    /// contornos anchos se montan unos sobre otros y no se distingue cuántos
+    /// hay. Es un apaño de dibujo y sólo se usa en los compuestos.
+    fn turned(
+        parts: &[(String, BezPath, bool)],
+        degrees: f64,
+        narrow: f64,
+        name: &str,
+    ) -> (String, BezPath, bool) {
+        let about = Affine::rotate(degrees.to_radians()) * Affine::scale_non_uniform(narrow, 1.0);
+        let mut joined = BezPath::new();
+        // Sólo el lóbulo grande: puestos tres o cuatro en el mismo átomo,
+        // los pequeños quedan detrás de los otros y no se ven.
+        for (_, path, _) in parts.iter().filter(|(part, _, _)| part == "major") {
+            joined.extend(about * path.clone());
+        }
+        (name.to_owned(), joined, true)
+    }
+
+    pub fn catalogue() -> HashMap<String, Glyph> {
+        let mut all = HashMap::new();
+        let mut add = |key: &str, label: &str, scale: f64, parts, gradient: &str| {
+            all.insert(key.to_owned(), glyph(label, scale, parts, gradient));
+        };
+
+        // --- Atómicos ---------------------------------------------------
+        add("s", "Orbital s", 0.84, named(harmonics::lobes("s"), &["sphere"]), "radial");
+        add("p", "Orbital p", 0.92, named(harmonics::lobes("p"), &["bottom", "top"]), "linear");
+        add(
+            "d",
+            "Orbital d (x²−y²)",
+            0.92,
+            named(harmonics::lobes("d"), &["bottom", "right", "left", "top"]),
+            "linear",
+        );
+        add(
+            "dz2",
+            "Orbital dz²",
+            0.98,
+            named(harmonics::lobes("dz2"), &["bottom", "ring", "ring", "top"]),
+            "linear",
+        );
+
+        // --- Los f que caben en un corte --------------------------------
+        add(
+            "fz3",
+            "Orbital fz³",
+            0.98,
+            named(
+                harmonics::lobes("fz3"),
+                &["lobe_1", "ring_lower", "ring_lower", "ring_upper", "ring_upper", "lobe_0"],
+            ),
+            "linear",
+        );
+        let six = ["lobe_0", "lobe_1", "lobe_2", "lobe_3", "lobe_4", "lobe_5"];
+        add("fxz2", "Orbital fxz²", 0.98, named(harmonics::lobes("fxz2"), &six), "linear");
+        // Los dos que no caben en un plano. Se ofrece el corte que los
+        // enseña, dicho en el nombre; el dibujo heredado de ocho lóbulos se
+        // queda con su clave de siempre para los documentos que lo usaron.
+        let four = ["lobe_0", "lobe_1", "lobe_2", "lobe_3"];
+        add("fxyzcut", "Orbital fxyz (corte)", 0.98, named(harmonics::lobes("fxyz"), &four), "linear");
+        add(
+            "fzx2y2cut",
+            "Orbital fz(x²−y²) (corte)",
+            0.98,
+            named(harmonics::lobes("fzx2y2"), &four),
+            "linear",
+        );
+        add("f", "Orbital fx(x²−3y²)", 0.98, named(harmonics::lobes("f"), &six), "linear");
+
+        // --- Híbridos ---------------------------------------------------
+        let sp = named(harmonics::lobes("sp_lobe"), &["major"]);
+        add("sp_lobe", "Híbrido sp", 0.88, sp.clone(), "linear");
+        let sp2 = named(harmonics::lobes("sp2_lobe"), &["minor", "major"]);
+        add("sp2_lobe", "Híbrido sp²", 0.88, sp2.clone(), "linear");
+        let sp3 = named(harmonics::lobes("sp3_lobe"), &["minor", "major"]);
+        add("sp3_lobe", "Híbrido sp³", 0.88, sp3.clone(), "linear");
+        // Los tres sp² de un carbono trigonal, a 120°.
+        let trigonal = vec![
+            turned(&sp2, 0.0, 0.40, "top"),
+            turned(&sp2, 120.0, 0.40, "left"),
+            turned(&sp2, 240.0, 0.40, "right"),
+        ];
+        add("sp2", "Tres híbridos sp²", 0.92, trigonal, "linear");
+        // Y los cuatro sp³ de un carbono tetraédrico, proyectados: tres
+        // abiertos a 120° y el cuarto hacia quien mira, más corto.
+        let mut tetrahedral = vec![
+            turned(&sp3, 0.0, 0.40, "top"),
+            turned(&sp3, 120.0, 0.40, "left"),
+            turned(&sp3, 240.0, 0.40, "right"),
+        ];
+        let ahead: Vec<(String, BezPath, bool)> = sp3
+            .iter()
+            .map(|(name, path, positive)| {
+                (
+                    name.clone(),
+                    Affine::scale(0.58) * Affine::rotate(std::f64::consts::PI) * path.clone(),
+                    *positive,
+                )
+            })
+            .collect();
+        tetrahedral.push(turned(&ahead, 0.0, 0.40, "bottom"));
+        add("sp3", "Cuatro híbridos sp³", 0.92, tetrahedral, "linear");
+
+        // --- De enlace: dos átomos, en fase y en oposición --------------
+        add(
+            "sigma_bonding",
+            "Sigma enlazante (σ)",
+            0.96,
+            named(harmonics::bonding("sigma"), &["bond"]),
+            "elliptical",
+        );
+        add(
+            "sigma_star",
+            "Sigma antienlazante (σ*)",
+            0.96,
+            named(harmonics::bonding("sigma_star"), &["minor_left", "minor_right"]),
+            "linear",
+        );
+        add(
+            "pi_bonding",
+            "Pi enlazante (π)",
+            0.98,
+            named(harmonics::bonding("pi"), &["lower", "upper"]),
+            "linear",
+        );
+        add(
+            "pi_star",
+            "Pi antienlazante (π*)",
+            0.98,
+            named(harmonics::bonding("pi_star"), &["lower_left", "lower_right", "upper_left", "upper_right"]),
+            "linear",
+        );
+        all
+    }
 }

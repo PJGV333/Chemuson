@@ -8,6 +8,7 @@ pub mod bond;
 pub mod diagram;
 pub mod emf;
 pub mod font;
+pub mod harmonics;
 pub mod image;
 pub mod junction;
 pub mod label;

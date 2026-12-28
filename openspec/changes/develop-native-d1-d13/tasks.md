@@ -103,8 +103,17 @@ Estado: `[x]` hecho y comprobado, `[~]` empezado, `[ ]` pendiente.
 - [ ] Sesión gráfica real (va en la validación final).
 
 ## D11 — Orbitales
-- [ ] Inventario y clasificación A–F.
-- [ ] Fundamento angular de los orbitales atómicos, híbridos y moleculares.
+- [x] Clasificación A–F del catálogo heredado, en
+      `docs/native-development/ORBITALS.md`.
+- [x] Formas calculadas de la función de onda: armónicos esféricos reales por
+      parte radial de Slater, línea de nivel al 10 %.
+- [x] s, p, d, dz² y los f —con el aviso de que dos no caben en un corte—.
+- [x] Híbridos sp, sp² y sp³, y los compuestos trigonal y tetraédrico.
+- [x] σ, σ*, π y π*, calculados como suma y resta de los dos átomos.
+- [x] Exportación vectorial comprobada (SVG de la lámina).
+- [x] Lámina comparativa inspeccionada.
+- [x] Retirado del catálogo visible lo que no se justifica —el toroide—,
+      conservando su lectura en los documentos que lo usan.
 
 ## D12 — Diagramas de energía
 - [ ] Cajas, orbitales moleculares y campo cristalino.
@@ -113,3 +122,45 @@ Estado: `[x]` hecho y comprobado, `[~]` empezado, `[ ]` pendiente.
 - [ ] Auditoría del asistente.
 - [ ] CLI nativa con salida JSON estable.
 - [ ] Catálogo de capacidades legible por máquinas.
+
+## R — Observaciones de la revisión independiente (28-12-2026, sobre `843f528f`)
+
+Llegaron con la campaña en D11. Se resuelven **antes de la validación
+final**, sin reiniciar fases ni deshacer lo hecho.
+
+- [ ] **R1 (D1)** Secuencias de borrado desde aromáticos fusionados —coroneno
+      incluido— hasta grafos acíclicos, comprobando el análisis después de
+      cada edición, deshacer, rehacer, guardar, reabrir, copiar y pegar.
+- [ ] **R2 (D2)** No dar por cerrados los 16 casos de OPSIN sin recuperarlos
+      uno a uno; reconciliar las cifras del informe (102 coincidencias, 15
+      diferencias y 3 ausencias frente a «20 diferencias») y decir de dónde
+      sale cada una.
+- [ ] **R3 (D6)** El criterio de ajuste no es un chi cuadrado reducido:
+      renombrarlo —índice de desviación normalizada— y documentar
+      definición, interpretación y límites. Revisar el umbral de
+      indistinguibilidad: 0,05 en el código frente a «medio punto» en la
+      documentación.
+- [ ] **R4 (D6)** Crecimiento combinatorio: estimación previa, límites de
+      memoria y trabajo, conservación acotada de los mejores, cancelación
+      efectiva de la recursión, estrategia eficiente para los
+      indistinguibles, aviso cuando se pasa del límite y pruebas de que un
+      caso extremo no bloquea ni agota la memoria.
+- [ ] **R5 (D6)** Resultados asíncronos: descartar respuestas de búsquedas
+      canceladas o con parámetros ya cambiados; comportamiento al cerrar y
+      reabrir la ventana con cálculos pendientes; poder añadir disolventes
+      sin escribir porcentajes encontrados.
+- [ ] **R6 (D7)** Remates y uniones de línea: planos, cuadrados y redondos;
+      uniones redondeadas, biseladas y angulares; distinguir *cap* de *join*,
+      conservando los remates redondeados por defecto.
+- [ ] **R7 (D8)** Comparación visual completa de la iconografía anterior y
+      actual, herramientas químicas incluidas. **La aprobación estética es
+      del propietario**, no se da por hecha.
+- [ ] **R8 (D10)** Proyecciones: comprobar rotaciones (15, 30, 45, 60, 90,
+      120 y 180°), traslación, escalado, copiar y pegar, guardar y reabrir,
+      exportación química y deshacer/rehacer; distinguir giro de reflexión;
+      no depender de la orientación absoluta en pantalla; falsos positivos en
+      anillos corrientes con enlaces gruesos y sustituyentes verticales; que
+      un cambio sólo estético no declare estereoquímica. Arreglar el OH del
+      C3 que cruza el anillo en las glucosas de Haworth.
+- [ ] **R9** Documentación: tabla inicial de `PROGRESS.md` al día, y
+      `PROGRESS.md`, OpenSpec e informe final sincronizados.

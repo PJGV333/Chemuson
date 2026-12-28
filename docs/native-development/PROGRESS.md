@@ -16,15 +16,20 @@ Punto de recuperación para continuar sin reconstruir la conversación.
 | D2 auditoría de nomenclatura | **hecha** |
 | D3 ampliación de nomenclatura | **hecha**, con lagunas anotadas |
 | D4 numeración química | **hecha** |
-| D5 análisis elemental avanzado | pendiente |
-| D6 hidratos, solvatos y candidatos | pendiente |
+| D5 análisis elemental avanzado | **hecha** |
+| D6 hidratos, solvatos y candidatos | **hecha** |
 | D7 preferencias gráficas | **hecha** |
-| D8 iconografía | **hecha** |
-| D9 auditoría funcional selectiva | pendiente |
-| D10 validación científica y rendimiento | pendiente |
-| D11 orbitales | pendiente |
-| D12 diagramas de energía | pendiente |
+| D8 iconografía | **hecha**, a falta del visto bueno del propietario |
+| D9 auditoría funcional selectiva | **hecha** |
+| D10 validación científica y rendimiento | **primera vuelta hecha**; la segunda, tras D13 |
+| D11 orbitales | **hecha** |
+| D12 diagramas de energía | en curso |
 | D13 asistente, CLI y MCP | pendiente |
+| R1–R9 revisión independiente | pendiente, antes de la validación final |
+
+Las nueve observaciones de la revisión independiente del 28-12-2026 están en
+`openspec/changes/develop-native-d1-d13/tasks.md`, apartado R, y se resuelven
+antes de cerrar.
 
 ## D1 — integridad química durante la edición
 
@@ -455,3 +460,36 @@ Wayland. Y queda el defecto gráfico del OH del C3 en las glucosas de
 Haworth, que se inclina y cruza el borde del anillo.
 
 **Siguiente paso.** D11: los orbitales.
+
+## D11 — los orbitales
+
+**Objetivo.** Reconstruir el catálogo de orbitales con fundamento, no
+heredando contornos dibujados a mano.
+
+**Estado inicial.** Quince familias en `orbitals.json`, contornos calculados
+por la aplicación en Python y guardados tal cual. No había antienlazantes, el
+sp³ eran cuatro lóbulos a 90° en el plano —que no es un tetraedro— y el
+toroide figuraba como si fuera un orbital.
+
+**Lo que se ha hecho.** Las formas se calculan de la función de onda: parte
+radial de Slater por armónico esférico real, línea de nivel al 10 % del
+máximo buscada por cuadrículas sobre una malla de 240 × 240, y el signo de ψ
+como fase. Los de enlace no se componen a mano: σ, σ*, π y π* salen de sumar
+y restar las funciones de los dos átomos a la distancia de un enlace de
+verdad. Los híbridos son `(s + λp)/√(1+λ²)`, y de ahí sale solo que el sp no
+tenga lóbulo posterior y que el del sp³ sea mayor que el del sp².
+
+La clasificación A–F de lo que había, el método y lo que se ha retirado están
+en [ORBITALS.md](ORBITALS.md).
+
+**Pruebas.** `chemuson-render/tests/armonicos.rs`, seis.
+
+**Evidencias.** `09-orbitales/catalogo.png` y `catalogo.svg`, inspeccionadas.
+
+**Limitaciones.** Los dos orbitales f de ocho lóbulos no caben en un corte:
+se ofrece el corte, dicho en el nombre, y en él los dos se ven igual. El
+dibujo heredado se conserva para los documentos que lo usaban. Los
+compuestos sp² y sp³ se estrechan por los lados para que se distingan los
+tres o cuatro lóbulos; es un apaño de dibujo y está anotado.
+
+**Siguiente paso.** D12: los diagramas de energía.
