@@ -17,6 +17,7 @@ pub mod harness;
 pub mod icons;
 pub mod inspector;
 pub mod jobs;
+pub mod numbering;
 pub mod prefs;
 pub mod print;
 pub mod raster;

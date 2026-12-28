@@ -247,6 +247,26 @@ fn one_atom(app: &mut App, ui: &mut Ui, atom: &Atom) {
             }
         }
     });
+    // Número propio del átomo: el que puso la numeración por el nombre o el
+    // que se escriba aquí. Admite lo que haga falta —`1'`, `3a`, `Ha`— porque
+    // es texto, no una cuenta.
+    let written = app.tab().and_then(|tab| tab.editor.document.atom_numbers().get(&id).cloned());
+    row(ui, &p, "Número", |ui| {
+        let key = egui::Id::unique(("numero", id));
+        let saved = written.clone().unwrap_or_default();
+        let mut text = ui.data(|d| d.get_temp::<String>(key)).unwrap_or_else(|| saved.clone());
+        let field = egui::TextEdit::singleline(&mut text).id(key.with("campo")).hint_text("1', 3a, Ha");
+        let response = ui.add(field.desired_width(f32::INFINITY));
+        if response.has_focus() {
+            ui.data_mut(|d| d.insert_temp(key, text.clone()));
+        }
+        if response.lost_focus() {
+            ui.data_mut(|d| d.remove::<String>(key));
+            if text != saved && !ui.input(|i| i.key_pressed(Key::Escape)) {
+                app.set_atom_number(id, &text);
+            }
+        }
+    });
     if atom.element == "C" {
         row(ui, &p, "Mostrar símbolo", |ui| {
             let mut shown = atom.is_explicit;

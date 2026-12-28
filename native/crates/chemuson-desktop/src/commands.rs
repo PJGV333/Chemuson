@@ -457,10 +457,31 @@ pub static COMMANDS: &[Command] = &[
     toggle(
         "number.atoms",
         "Numerar átomos",
-        "Un número junto a cada átomo; se copian y exportan con el dibujo.",
+        "Un número junto a cada átomo; se copian y exportan con el dibujo. Por          posición, de izquierda a derecha y de abajo arriba, salvo que se haya          puesto una numeración química o propia.",
         "",
         |a| a.set_numbering(Numbering::Atoms),
         |a| a.setting(|s| s.numbering == Numbering::Atoms),
+    ),
+    command(
+        "number.chemical",
+        "Numerar por el nombre (IUPAC)",
+        "Pone en cada átomo el número que tiene en el nombre sistemático: el \
+         nitrógeno de la piridina es el uno. Los números quedan escritos en el \
+         documento, así que se guardan y se deshacen. Las estructuras cuyo \
+         nombre el motor no sabe dar se quedan sin número.",
+        "",
+        "",
+        Content,
+        |a| a.number_chemically(),
+    ),
+    command(
+        "number.written_off",
+        "Quitar los números escritos",
+        "Vuelve a la numeración por posición.",
+        "",
+        "",
+        Content,
+        |a| a.clear_written_numbers(),
     ),
     toggle(
         "number.structures",
@@ -794,7 +815,15 @@ pub static MENUS: &[(&str, &[Entry])] = &[
             Run("view.colors"),
             Sub(
                 "Numeración",
-                &[Run("number.off"), Run("number.atoms"), Run("number.structures"), Run("number.both")],
+                &[
+                    Run("number.off"),
+                    Run("number.atoms"),
+                    Run("number.structures"),
+                    Run("number.both"),
+                    Line,
+                    Run("number.chemical"),
+                    Run("number.written_off"),
+                ],
             ),
             Run("view.issues"),
             Line,
