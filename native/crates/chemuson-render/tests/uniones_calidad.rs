@@ -304,21 +304,25 @@ fn around(arms: &[(BondStyle, f64)], length: f64) -> f64 {
 #[test]
 fn closing_the_angle_changes_the_junction_little_by_little() {
     // Girando un enlace grado a grado, la unión no debe pegar saltos: si lo
-    // diera, al arrastrar un átomo el dibujo parpadearía.
-    use BondStyle::Plain;
-    let mut before = around(&[(Plain, 0.0), (Plain, 12.0)], LENGTH);
-    let mut worst: (f64, f64) = (0.0, 0.0);
-    let mut degrees = 13.0;
-    while degrees <= 180.0 {
-        let now = around(&[(Plain, 0.0), (Plain, degrees)], LENGTH);
-        let jump = (now - before).abs() / before.max(1e-9);
-        if jump > worst.0 {
-            worst = (jump, degrees);
+    // diera, al arrastrar un átomo el dibujo parpadearía. Vale igual para la
+    // punta de una cuña, que se ensancha cuando tiene un enlace enfrente:
+    // ese ensanchamiento también tiene que entrar poco a poco.
+    use BondStyle::{Plain, Wedge};
+    for first in [Plain, Wedge] {
+        let mut before = around(&[(first, 0.0), (Plain, 12.0)], LENGTH);
+        let mut worst: (f64, f64) = (0.0, 0.0);
+        let mut degrees = 13.0;
+        while degrees <= 180.0 {
+            let now = around(&[(first, 0.0), (Plain, degrees)], LENGTH);
+            let jump = (now - before).abs() / before.max(1e-9);
+            if jump > worst.0 {
+                worst = (jump, degrees);
+            }
+            before = now;
+            degrees += 1.0;
         }
-        before = now;
-        degrees += 1.0;
+        assert!(worst.0 < 0.04, "con {first:?} a {}° la unión saltó un {:.1} %", worst.1, worst.0 * 100.0);
     }
-    assert!(worst.0 < 0.04, "a {}° la unión saltó un {:.1} %", worst.1, worst.0 * 100.0);
 }
 
 #[test]

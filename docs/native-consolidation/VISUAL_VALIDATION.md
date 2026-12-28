@@ -120,3 +120,62 @@ R, R₁, Ar) se componen con el oxígeno en rojo y el resto en negro.
 | `crowded_labels_do_not_sit_on_top_of_each_other` | Los seis OH de un poliol no se solapan ni un 5 % |
 
 Las dos primeras se comprobaron reponiendo el código anterior: con él fallan.
+
+## C13 — lo que dijeron el propietario y el auditor, caso por caso
+
+El propietario y un auditor independiente miraron los 26 pares de imágenes
+de C3 y dijeron, con razón, que varias uniones habían salido peor que antes.
+C3 queda como infraestructura: **no tiene aprobación estética**. Lo que
+sigue es qué se hizo con cada defecto.
+
+### Las imágenes
+
+Hay tres colecciones, y las dos primeras no se han tocado:
+
+| Carpeta | Qué es |
+| --- | --- |
+| `03-uniones/uniones-antes/` | Antes de C3. Extremos redondos. |
+| `03-uniones/uniones-despues/` | Después de C3. Cortes a escuadra. |
+| `13-calidad-editorial/uniones-c13/` | Resultado de C13. |
+| `13-calidad-editorial/comparaciones/` | Las tres en fila, mismo encuadre, misma escala, mismas coordenadas. |
+| `13-calidad-editorial/00-prioritarios.png` | Los trece casos que señalaron, en una hoja. |
+| `13-calidad-editorial/estilos/` + `00-estilos.png` | Un enlace de cada clase y orden, de cerca. |
+| `13-calidad-editorial/moleculas/` | Moléculas enteras en la ventana de verdad, a tamaño normal. |
+
+Se regeneran así:
+
+```
+cargo run --release -p chemuson-render --example uniones  -- <carpeta>
+cargo run --release -p chemuson-render --example estilos  -- <carpeta>
+cargo run --release -p chemuson-desktop --example captura -- 1200x800@1 <salida.png> \
+    "inserta:<SMILES>" "hoja:260,40" "orden:view.fit" "orden:view.zoom_in"
+```
+
+### Los ocho defectos
+
+| # | Defecto | Qué era | Qué se hizo |
+| --- | --- | --- | --- |
+| 1 | Remates rectangulares que asoman | Un trazo recto frente a una cuña se cortaba a escuadra y el corte se quedaba fuera de la silueta | Con un solo trazo recto en el vértice, el remate vuelve a ser redondo del ancho del trazo |
+| 2 | Muescas en el contorno | La figura del vértice cortaba en diagonal el hombro del enlace grueso | El borde del trazo cuenta también a la altura del átomo |
+| 3 | Escalones de grosor | Lo mismo del 2, y el segundo trazo acortado de un doble grueso | Igual que el 2; y el doble grueso va con los dos trazos enteros |
+| 4 | Puntas de cuña demasiado estrechas | El borde corto de la punta aparecía de golpe pasados los 93° | Entra poco a poco entre 90° y 105° |
+| 5 | Pérdida de continuidad entre cuña y enlace | El hueco entre el remate recto y la punta de la cuña | Resuelto con el remate redondo del 1 |
+| 6 | Ingletes demasiado largos | Hasta 3,86 medias anchuras a 30° | Límite de 2,2, y acortando en vez de quitar |
+| 7 | Extremos cuadrados artificiales | Igual que el 1 | Igual que el 1 |
+| 8 | Mala separación óptica en los rayados | Las rayas acababan en redondo y la primera parecía un punto | Extremos a escuadra, como en los libros |
+
+Y dos más que salieron al hacer el catálogo de estilos:
+
+- El **doble grueso** salía como un escalón y el **triple grueso** como un
+  ladrillo macizo: los trazos se tocaban. La separación pasa a medirse en
+  anchos de trazo (1,6) y ahora queda papel entre ellos.
+
+### Lo que no se ha hecho
+
+- **No se han movido átomos** para arreglar ningún defecto visual.
+- No se ha tocado la química: ninguna de estas decisiones cambia
+  conectividad, orden de enlace, carga, isótopos ni configuración.
+- No se ha dado por corregido ningún caso sólo porque pase una prueba
+  automática: los trece prioritarios están mirados uno a uno en
+  `00-prioritarios.png`.
+

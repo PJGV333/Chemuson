@@ -193,8 +193,12 @@ pub fn draw(bond: &Bond, a: &Atom, b: &Atom, context: &Context, style: &DrawingS
                 return vec![lines(width, &[(p, q)])];
             }
             let plain = bond.style == BondStyle::Plain;
+            // Dos trazos gruesos separados nueve décimas de su propio ancho
+            // se tocaban: el doble grueso salía como un escalón y el triple
+            // como un ladrillo macizo. La separación tiene que dejar papel
+            // entre ellos, así que va medida en anchos de trazo.
             let offset =
-                if plain { style.double_offset } else { (style.double_offset * scale).max(bold * 0.9) };
+                if plain { style.double_offset } else { (style.double_offset * scale).max(bold * 1.6) };
             match order {
                 2 if context.symmetric && plain => {
                     vec![lines(width, &[shifted(offset / 2.0, 0.0), shifted(-offset / 2.0, 0.0)])]
@@ -205,7 +209,10 @@ pub fn draw(bond: &Bond, a: &Atom, b: &Atom, context: &Context, style: &DrawingS
                     let pi = style.double_offset;
                     vec![lines(bold, &[(p, q)]), lines(stroke, &[shifted(pi * side, inset(pi))])]
                 }
-                2 => vec![lines(width, &[(p, q), shifted(offset * side, inset(offset))])],
+                // El segundo trazo de un doble grueso va entero: acortarlo
+                // como en un doble fino deja un escalón bien visible cuando
+                // el trazo es ancho.
+                2 => vec![lines(width, &[(p, q), shifted(offset * side, 0.0)])],
                 _ => vec![lines(width, &[(p, q), shifted(offset, 0.0), shifted(-offset, 0.0)])],
             }
         }
@@ -350,7 +357,16 @@ fn hashed(
         path.move_to((from.x, from.y));
         path.line_to((to.x, to.y));
     }
-    vec![Prim::stroke(path, (style.hash_stroke * scale).max(stroke * 0.85), color)]
+    // Rayas con el extremo a escuadra, como en los libros: con el extremo
+    // redondo cada raya mide media pluma más por cada lado, y la primera
+    // —que es la corta— parece un punto en vez de una raya.
+    vec![Prim::Stroke {
+        path,
+        width: (style.hash_stroke * scale).max(stroke * 0.85),
+        color,
+        cap: Cap::Butt,
+        dash: Vec::new(),
+    }]
 }
 
 /// Recorte de un rayado para que la primera marca visible deje el hueco
@@ -441,14 +457,23 @@ fn wedge_tip(tip: Point, u: Point, width: f64, stroke: f64, neighbors: &[Neighbo
         .iter()
         .filter_map(|neighbor| {
             let oppose = -dot(u, neighbor.u);
-            (oppose > 0.05).then(|| (oppose + cross(u, neighbor.u).abs() * 0.2, neighbor))
+            (oppose > 0.0).then(|| (oppose + cross(u, neighbor.u).abs() * 0.2, neighbor, oppose))
         })
         .max_by(|a, b| a.0.total_cmp(&b.0));
-    let Some((_, neighbor)) = best else {
+    let Some((_, neighbor, oppose)) = best else {
         return (tip, tip);
     };
-    let half = (stroke * 0.42).max((neighbor.width * 0.32).min(width * 0.14));
-    let back = (stroke * 0.10).max((stroke * 0.36).min(width * 0.06));
+    // El borde corto entra poco a poco según el enlace de enfrente se va
+    // echando hacia atrás, en vez de aparecer de golpe al pasar de 93°: un
+    // escalón ahí se ve como un parpadeo al arrastrar el átomo. A 90° no hay
+    // borde; a 105° ya está entero.
+    let fade = (oppose / 0.26).clamp(0.0, 1.0);
+    let fade = fade * fade * (3.0 - 2.0 * fade);
+    if fade <= 1e-6 {
+        return (tip, tip);
+    }
+    let half = fade * (stroke * 0.42).max((neighbor.width * 0.32).min(width * 0.14));
+    let back = fade * (stroke * 0.10).max((stroke * 0.36).min(width * 0.06));
     let (center, n) = (add(tip, u, -back), perp(u));
     (add(center, n, half), add(center, n, -half))
 }

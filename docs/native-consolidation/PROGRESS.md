@@ -331,10 +331,37 @@ Hay tres cosas, en orden de dificultad:
 
 Las medidas con dos núcleos están en [PERFORMANCE.md](PERFORMANCE.md).
 
+## C13 — calidad gráfica y editorial (en marcha)
+
+Partiendo del informe del propietario y del auditor sobre las 26 uniones de
+C3. Hecho hasta ahora:
+
+- **Tres cambios de geometría en las uniones**: inglete acortado en vez de
+  suprimido (límite 2,2 medias anchuras), remate redondo cuando un trazo
+  recto se queda solo frente a una cuña o un rayado, y el borde del trazo
+  contado a la altura del átomo para que no quede al aire el hombro de un
+  enlace grueso.
+- **La punta de la cuña ya no da un salto**: el borde corto que aparecía de
+  golpe pasados los 93° ahora entra poco a poco entre 90° y 105°. Medido
+  antes del cambio: un salto del 19,4 % en la tinta del vértice al pasar de
+  92° a 93°.
+- **Catálogo de estilos de enlace** (`examples/estilos.rs`): salieron dos
+  defectos que nadie había mirado de cerca. El doble grueso se solapaba
+  —escalón— y el triple grueso era un bloque macizo. Separación corregida.
+- **Rayas de los rayados a escuadra**, como en los libros.
+- **Pruebas nuevas**: ocho de calidad de unión (`uniones_calidad.rs`), tres
+  de exportación del 25 % al 1600 % (`escalas.rs`) y dos de arrastre
+  (`arrastre.rs`), que comprueban contando procesos que mover un átomo o
+  pasar el lazo **no llama a la química** —y que la comprobación sabría
+  verlo, porque una orden que sí la usa arranca su proceso en el acto—.
+- **Evidencias**: tercera colección de uniones y comparaciones de tres
+  columnas —antes de C3, después de C3, resultado C13— con el mismo
+  encuadre; catálogo de estilos; moléculas enteras en la ventana de verdad.
+
+Los detalles, defecto por defecto, en [VISUAL_VALIDATION.md](VISUAL_VALIDATION.md).
+
 ## Siguiente paso
 
-C12: validación integral. Medir el arranque de verdad —proceso nuevo, primera
-ventana, primer fotograma completo, primera interacción aceptada, primera
-respuesta química, en frío y en caliente—, repasar los 38 casos de identidad
-estereoquímica y comprobar la transferencia real del portapapeles en una
-sesión aislada.
+Seguir con C13: repasar la tipografía de los rótulos junto a los enlaces ya
+corregidos, mirar las proyecciones y las plantillas con los nuevos remates,
+y cerrar con la validación integral de la sección 14 y el informe final.
