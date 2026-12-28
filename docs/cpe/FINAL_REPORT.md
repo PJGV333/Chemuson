@@ -423,7 +423,7 @@ reglas de CIP están las tres primeras —1a, 1b y 2— y faltan la 3, la 4 y la
 | --- | --- |
 | `cargo build --workspace` | 0 |
 | `cargo build --release -p chemuson-desktop -p chemuson-cli` | 0 |
-| `cargo test --workspace` | 0 — **440 pruebas, 0 fallos** |
+| `cargo test --workspace` | 0 — **444 pruebas, 0 fallos** |
 | `cargo fmt --all --check` | 0 |
 | `cargo clippy --workspace --all-targets` | 0, con los **5 avisos históricos** de `naming/` y ninguno nuevo |
 | `sin-python.sh` ventana | 19 de 19 |
@@ -431,7 +431,7 @@ reglas de CIP están las tres primeras —1a, 1b y 2— y faltan la 3, la 4 y la
 | `versiones.sh` | 11 de 11 sobre una entrega de 0.4.0-beta.1 |
 | Documentos del propietario | 14 de 14 abren y validan |
 
-De las 440 pruebas, 84 son del motor y 12 de la CLI. La cifra es la del
+De las 444 pruebas, 84 son del motor y 12 de la CLI. La cifra es la del
 taller entero y cambia con cada tanda: la que vale es la de la tabla de
 arriba, medida en el mismo momento que las demás comprobaciones.
 

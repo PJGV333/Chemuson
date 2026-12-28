@@ -540,7 +540,7 @@ histórica en Python y sus versiones, intactas.
 | `cargo metadata --no-deps` | 0 | los trece crates en `0.4.0-beta.1` |
 | `cargo update -w` | 0 | 13 líneas del candado, nada más |
 | `cargo build --release -p chemuson-desktop -p chemuson-cli` | 0 | compila |
-| `cargo test --workspace` | 0 | **440 verdes, 0 fallos** |
+| `cargo test --workspace` | 0 | **444 verdes, 0 fallos** (440 antes, más las 4 del versionado) |
 | `cargo fmt --all --check` | 0 | limpio |
 | `cargo clippy --workspace --all-targets` | 0 | los **5 avisos históricos** de `naming/`, ninguno nuevo |
 | `git diff --check` | 0 | limpio |
@@ -588,6 +588,21 @@ Los seis del propietario (A a F) y uno encontrado aquí (G, que
 C describen defectos reales de `cip::sphere`: la regla 2 se aplica en
 cuanto la 1 empata en esa esfera, y cualquier isótopo declarado se pone por
 delante del elemento sin especificar, contra P-92.3.
+
+## La comprobación, en dos piezas
+
+`packaging/comprobaciones/versiones.sh` es la completa y necesita la
+entrega delante: crates, candado, los dos ejecutables preguntados con
+`--version`, el catálogo de la CLI, el empaquetado, y la carpeta armada con
+su ejecutable dentro y su enlace estable.
+
+`crates/chemuson-desktop/tests/versiones.rs` son las cuatro que no
+necesitan compilar nada y viajan con `cargo test`: que lo que anuncia el
+programa salga del manifiesto, que el instalador de Windows no vuelva a
+llevar la versión escrita dentro, que el manifiesto de Flatpak no nombre
+una versión, y que las versiones de los contratos no se hayan movido de
+paso. Comprobado que fallan cuando deben: escribiendo la versión en el
+`.iss` y poniéndosela al manifiesto de Flatpak, caen dos de las cuatro.
 
 **Queda dicho lo que no se ha comprobado**: Windows —el instalador no se ha
 armado, no hay aquí ni Windows ni Inno Setup—, el Flatpak —no hay
