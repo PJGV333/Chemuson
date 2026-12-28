@@ -694,6 +694,20 @@ mano, no contra OPSIN— y no la sustituyen. Recorrer los catorce restantes
 pide OPSIN instalado, que es dependencia externa nueva y necesita
 autorización del propietario.
 
-### R7 y R9
+### R7 — la iconografía, antes y después
+
+Comparación completa en `VISUAL_VALIDATION.md` y en las cinco láminas de
+`11-iconos-antes-y-despues/`. El resultado, en corto: de los **69** iconos
+de Python, los 69 siguen estando, y **68 son el mismo archivo byte a byte**;
+el único redibujado es `energy-levels`, que ahora lleva el eje de energía y
+los electrones en los niveles. La nativa añade **56**, que son los de lo que
+Python no hacía: anillos de 3 a 8, benceno, Cp, plantillas, esfera de
+coordinación, orbital, placa, espectro, átomo, cargas, alineación y reparto
+de objetos, y la tornillería de la ventana.
+
+**La aprobación estética no se declara**: es del propietario, después de
+mirar las láminas.
+
+### R9
 
 R9, al día en este documento. R2 y R7, en lo que sigue.

@@ -44,7 +44,8 @@ No se declara paridad completa. Queda, por orden de tamaño:
    guardó nunca, así que **la discrepancia sigue abierta** y no se da por
    cerrada con las 18 diferencias del corpus nuevo, que son otra medida
    distinta. Los catorce restantes siguen sin investigarse uno a uno porque
-   OPSIN no está instalado y es una dependencia externa nueva. El modo heredado reproduce exactamente los
+   OPSIN no está instalado y es una dependencia externa nueva. El modo
+   heredado reproduce exactamente los
    22 000 nombres de Python.
 
 ## Lo que la nativa hace y Python no hacía

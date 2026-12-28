@@ -171,7 +171,7 @@ final**, sin reiniciar fases ni deshacer lo hecho.
 - [x] **R6 (D7)** Remates y uniones de línea: planos, cuadrados y redondos;
       uniones redondeadas, biseladas y angulares; distinguir *cap* de *join*,
       conservando los remates redondeados por defecto.
-- [ ] **R7 (D8)** Comparación visual completa de la iconografía anterior y
+- [x] **R7 (D8)** Comparación visual completa de la iconografía anterior y
       actual, herramientas químicas incluidas. **La aprobación estética es
       del propietario**, no se da por hecha.
 - [x] **R8 (D10)** Proyecciones: comprobar rotaciones (15, 30, 45, 60, 90,
