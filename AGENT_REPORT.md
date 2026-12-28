@@ -411,3 +411,93 @@ Nada bloquea el trabajo. Es una decisión de diseño que se ha tomado con
 evidencia y que se señala por si quiere revisarla: si prefiere que las
 proyecciones sigan sin declarar configuración, la lectura se desactiva
 quitando la llamada a `projection::spatial` en `prepare::payload`.
+
+---
+
+# Decisión de diseño: el marco geométrico de las proyecciones (R8)
+
+**Fecha**: 28 de diciembre de 2026. **Rama**: `migration/rust-core`.
+**Commit**: `a48b86d2`.
+
+## El problema
+
+La lectura de una proyección de Haworth o de Fischer se hacía contra la
+vertical **de la pantalla**: sustituyentes «arriba» y «abajo» medidos contra
+el eje Y del documento, cruces de Fischer detectados por enlaces horizontales
+y verticales. Girar el dibujo —una decisión puramente estética— hacía que la
+proyección dejara de reconocerse, y con ella desaparecía la estereoquímica
+que el usuario no había declarado explícitamente en ningún sitio.
+
+## Las dos salidas posibles
+
+1. **Guardar la configuración semántica en el documento**: que el usuario, o
+   la plantilla, declare los descriptores, y que el dibujo sea sólo dibujo.
+2. **Leer el dibujo en sus propios ejes**: deducir el marco de la propia
+   figura, de modo que la lectura no dependa de la orientación en la hoja.
+
+## Lo que se ha hecho, y por qué
+
+Se ha hecho la **segunda**, y la primera queda anotada como posible mejora.
+Razones:
+
+- El formato `.cmsn` no guarda hoy descriptores declarados, y añadirlos
+  obligaría a decidir qué pasa con los documentos antiguos que ya tienen
+  Haworths dibujadas: o se quedan sin configuración, o hay que deducírsela
+  **igualmente** del dibujo. La deducción hace falta de todos modos.
+- Una proyección de Haworth *es* una convención gráfica: lo que declara la
+  configuración es el dibujo. Leerlo en sus ejes es leer la convención, no
+  inventar nada.
+
+El marco sale así: el eje largo del anillo por componentes principales de sus
+vértices, el frente por el lado del centro de los enlaces gruesos, y el
+tercer eje por giro de noventa grados con la mano fija. Al fijar la mano, un
+giro conserva los descriptores y una reflexión da el enantiómero, que es
+justo lo que la química pide.
+
+## El falso positivo, cerrado
+
+Para que un anillo cualquiera no declare configuración por llevar un enlace
+grueso y unos sustituyentes verticales, se exige además que el anillo esté
+**aplastado**: anchura ≥ 1,3 × altura. Un hexágono regular da 0,87 de punta y
+1,15 de lado, y no pasa; las plantillas dan 2,0 la piranosa y 1,85 la
+furanosa. Hay prueba con el hexágono en sus dos orientaciones.
+
+## Lo que se pide al propietario
+
+Nada bloquea el trabajo. Si prefiere la primera salida —configuración
+declarada en el documento—, es un cambio de formato y necesita su decisión.
+
+---
+
+# Registro de la validación final (campaña D1–D13)
+
+**Fecha**: 28 de diciembre de 2026. **Equipo**: AMD Ryzen 9 7950X, 61 GiB,
+CachyOS, rustc 1.97.1. **Rama**: `migration/rust-core`, cabeza `f758d7a1`.
+Sin `push`, sin `merge`, sin etiquetas, sin tocar `main`.
+
+| Orden | Código | Resultado |
+| --- | ---: | --- |
+| `cargo build --workspace` | 0 | compila |
+| `cargo build --release --workspace` | 0 | compila |
+| `cargo test --workspace` | 0 | 330 verdes, 0 fallos |
+| `cargo fmt --all --check` | 0 | limpio |
+| `cargo clippy --workspace --all-targets` | 0 | 5 avisos históricos de `naming/`, ninguno nuevo |
+| `cargo test -p chemuson-assistant` | 0 | 6 verdes, servidor simulado |
+| `chemuson-cli capabilities/draw/analyze/export/elemental/name/validate/clean2d` | 0 | responden; 5 al intentar pisar sin `--force` |
+| `chemuson-cli validate` sobre los 14 `.cmsn` del propietario (copias) | 0 | 14 de 14 |
+| `packaging/comprobaciones/sin-python.sh` (ventana) | 0 | 19 comprobaciones, todas bien |
+| `packaging/comprobaciones/sin-python.sh target/release/chemuson-cli` | 0 | 17 comprobaciones, todas bien |
+| `packaging/linux/build.sh` | 0 | `chemuson-0.1.0-linux-x86_64.tar.gz`, 30 MiB, con la CLI dentro |
+| `cargo run --release --example medidas` | 0 | ninguna operación más de un 3 % peor |
+| Ventana real bajo Wayland y bajo X11 | 0 | 1288×744 viva, confirmada contra KWin, cerrada limpiamente |
+| `git status --short` | — | limpio |
+
+**Los cinco avisos históricos de clippy**: tres `type_complexity` en
+`naming/cyclic.rs` (648, 735, 875), un `map` identidad en `naming/view.rs:113`
+y un `if` con bloques iguales en `naming/mod.rs:197`. Estaban antes de la
+campaña y siguen; no se han ocultado ni se ha rebajado ninguna comprobación
+para que algo pase.
+
+**Lo que no se ha comprobado y no se declara**: Windows, Microsoft Office, el
+equipo de destino del propietario y una sesión gráfica con entrada de usuario
+real. Está dicho en `docs/native-development/REMAINING_WORK.md`.
