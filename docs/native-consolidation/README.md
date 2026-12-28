@@ -51,3 +51,7 @@ Siguen siendo la referencia de partida y no se reescriben:
 
 - [DIAGNOSTICS.md](DIAGNOSTICS.md) — las herramientas de diagnóstico que
   quedan a mano: qué mira cada una y cómo se pide.
+
+- [POST_CONSOLIDATION.md](POST_CONSOLIDATION.md) — la campaña de cierre
+  posterior a C1–C13: qué se encontró a medias, qué se corrigió y cómo
+  probar la edición nativa a mano.

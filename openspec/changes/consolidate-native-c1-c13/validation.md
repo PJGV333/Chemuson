@@ -57,3 +57,33 @@ ha cambiado.
 Lo que queda sin comprobar, dicho en el informe final y en
 `REMAINING_WORK.md`: Windows (nunca compilado), Microsoft Office (no existe
 aquí), una impresora física y la máquina de destino con 4 GB.
+
+## Campaña de cierre (después de C1–C13)
+
+Ejecutado en `71b23c8f`, misma rama y misma máquina, y otra vez sin tuberías
+de por medio.
+
+| Comprobación | Código | Resultado |
+|---|---:|---|
+| `cargo build --workspace --all-targets` | 0 | limpio |
+| `cargo build --release --workspace` | 0 | limpio |
+| `cargo test --workspace` | 0 | **229 pruebas en verde, 54 binarios, 0 fallos** |
+| `cargo fmt --all --check` | 0 | limpio |
+| `cargo clippy --workspace --all-targets` | 0 | los mismos cinco avisos históricos |
+| `packaging/linux/build.sh` | 0 | `chemuson-0.1.0-linux-x86_64.tar.gz`, 19,1 MB; programa de 42,6 MB |
+| `sin-python.sh` sobre el binario | 0 | 19 comprobaciones |
+| `sin-python.sh` sobre el paquete | 0 | 19 comprobaciones |
+| Abrir la aplicación en Wayland | — | arranca, dos procesos, ninguno al cerrar |
+| Abrir la aplicación en X11 (XWayland) | — | arranca, dos procesos, ninguno al cerrar |
+| `examples/medidas`, 151 medidas | 0 | ninguna regresión; mediana −1,9 % |
+| `examples/memoria` con `CICLOS=80` | 0 | 0,001 MiB por ciclo: la cifra está plana |
+| Los 14 documentos del propietario, desde copias | — | los 14 abren y se dibujan |
+
+Nueve pruebas nuevas en esta campaña, todas con su control negativo
+comprobado: dos de rótulos que no borran lo que tienen alrededor, una del
+remate del vértice, dos de integridad del documento en una sesión larga,
+tres de coherencia entre PNG, SVG, PDF y EMF, y la de plantillas con rejilla
+de testigos.
+
+El informe está en
+[docs/native-consolidation/POST_CONSOLIDATION.md](../../../docs/native-consolidation/POST_CONSOLIDATION.md).

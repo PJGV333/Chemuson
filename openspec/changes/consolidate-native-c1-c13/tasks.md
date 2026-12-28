@@ -62,3 +62,20 @@
 - [ ] 6.4 Compilar y probar en Windows. **Bloqueado**: no hay objetivo ni
       RDKit para Windows en esta máquina, y la decisión de instalarlos es del
       propietario.
+
+## Campaña de cierre (después de C1–C13)
+
+- [x] Recuperar el estado exacto tras la interrupción, sin descartar nada.
+- [x] Terminar la investigación a medias: el diagnóstico `HUECOS`.
+- [x] Encontrar y corregir la causa raíz de los enlaces recortados.
+- [x] Separar el defecto geométrico de la preferencia estética en las
+      uniones, y conservar la alternativa (`DrawingStyle::round_ends`).
+- [x] Auditar C1–C13 con las categorías separadas y corregir las
+      contradicciones documentales.
+- [x] Integridad del documento en una sesión larga de edición.
+- [x] Coherencia entre el lienzo, el PNG, el SVG, el PDF y el EMF.
+- [x] Rendimiento y memoria: banco completo y ciclos repetidos.
+- [x] Higiene: instrumentación opcional y documentada, sin rastros temporales.
+- [x] Validación final con los códigos de salida reales.
+- [x] Compilación para pruebas manuales y sus instrucciones.
+- [x] `docs/native-consolidation/POST_CONSOLIDATION.md`.
