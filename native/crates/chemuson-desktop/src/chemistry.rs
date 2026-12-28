@@ -60,7 +60,38 @@ fn read_many<'a>(
     if total > MOST {
         import.warnings.push(format!("Se han leído las primeras {MOST} estructuras de {total}."));
     }
+    warn_about_bare_halogens(&mut import);
     Ok(import)
+}
+
+/// Un halógeno suelto significa cosas distintas según quién lo lea: para RDKit
+/// un `Cl` solo es cloruro de hidrógeno, y ChemUSON no le pone ese hidrógeno
+/// por su cuenta. Cuando aparece uno, se dice.
+fn warn_about_bare_halogens(import: &mut Import) {
+    let bare: Vec<String> = import
+        .graphs
+        .iter()
+        .flat_map(|graph| {
+            graph
+                .valence_issues()
+                .into_iter()
+                .filter(|issue| issue.problem == chemuson_document::graph::ValenceProblem::Ambiguous)
+                .map(|issue| issue.element)
+        })
+        .collect();
+    if bare.is_empty() {
+        return;
+    }
+    let count = bare.len();
+    let mut names: Vec<String> = bare;
+    names.sort();
+    names.dedup();
+    let what = if count == 1 { "un halógeno suelto" } else { "varios halógenos sueltos" };
+    import.warnings.push(format!(
+        "Hay {what} sin estado declarado ({}). Otros programas pueden leerlos como el hidrácido; \
+         ChemUSON no les añade el hidrógeno por su cuenta.",
+        names.join(", ")
+    ));
 }
 
 fn read_cml(service: &Service, text: &str) -> Result<Import, String> {

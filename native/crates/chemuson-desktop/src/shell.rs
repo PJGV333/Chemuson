@@ -354,7 +354,9 @@ fn status(app: &mut App, ui: &mut Ui) {
         ui.set_min_height(30.0);
         ui.style_mut().override_font_id = Some(egui::FontId::proportional(12.0));
         let Some(tab) = app.tabs.get_mut(app.active) else { return };
-        let issues = tab.editor.issues().len();
+        let all = tab.editor.issues();
+        let issues = all.iter().filter(|issue| issue.problem.is_severe()).count();
+        let unsure = all.len() - issues;
         let review = tab.editor.document.stereo().needs_attention();
         let selection = &tab.editor.selection;
         let text = if selection.is_empty() {
@@ -387,6 +389,15 @@ fn status(app: &mut App, ui: &mut Ui) {
             let label = format!("{issues} {}", plural(issues, "aviso"));
             let button = egui::Button::new(egui::RichText::new(label).color(p.danger)).frame(false);
             if ui.add(button).on_hover_text("Ver los avisos de valencia").clicked() {
+                app.show_panel(Panel::Issues);
+            }
+        }
+        // Lo que sólo está sin declarar se dice en voz baja: no es un error.
+        if unsure > 0 {
+            ui.add_space(8.0);
+            let label = format!("{unsure} sin declarar");
+            let button = egui::Button::new(egui::RichText::new(label).color(p.soft)).frame(false);
+            if ui.add(button).on_hover_text("Ver los átomos cuyo estado no está declarado").clicked() {
                 app.show_panel(Panel::Issues);
             }
         }

@@ -859,8 +859,14 @@ fn issues(app: &mut App, ui: &mut Ui) {
     if issues.is_empty() {
         title(ui, app, "Sin avisos de valencia", "Todos los átomos tienen una valencia posible.");
     } else {
+        let severe = issues.iter().filter(|issue| issue.problem.is_severe()).count();
         let count = issues.len();
-        title(ui, app, &format!("{count} {}", plural(count, "aviso")), "Pulsa uno para verlo en la hoja.");
+        let name = match (severe, count - severe) {
+            (0, _) => "Estados sin declarar".to_owned(),
+            (_, 0) => format!("{severe} {}", plural(severe, "aviso")),
+            (_, unsure) => format!("{severe} {} y {unsure} sin declarar", plural(severe, "aviso")),
+        };
+        title(ui, app, &name, "Pulsa uno para verlo en la hoja.");
     }
     ui.add_space(6.0);
     let mut reveal = None;
@@ -879,7 +885,7 @@ fn issues(app: &mut App, ui: &mut Ui) {
             .widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, current, issue.message()));
         widgets::surface(ui, rect, &response, current, true, &p);
         let mark = Rect::from_min_size(rect.min + Vec2::new(1.0, 5.0), Vec2::new(3.0, rect.height() - 10.0));
-        ui.painter().rect_filled(mark, 1, p.danger);
+        ui.painter().rect_filled(mark, 1, if issue.problem.is_severe() { p.danger } else { p.soft });
         ui.painter().galley(rect.min + Vec2::new(11.0, 7.0), galley, p.text);
         if response.on_hover_text(issue.hint()).clicked() {
             reveal = Some(issue.atom);
