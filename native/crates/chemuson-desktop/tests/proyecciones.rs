@@ -129,3 +129,90 @@ fn a_fischer_cross_declares_nothing_by_itself() {
     assert!(!smiles.contains('@'), "se inventó una configuración: {smiles}");
     assert!(document.graph().valence_issues().is_empty(), "la cruz levantó un aviso de valencia");
 }
+
+/// Las plantillas de proyección y la identidad química de lo que insertan.
+/// La referencia está escrita aquí: un retoque gráfico que la cambie tiene que
+/// notarse. Ninguna lleva capa estereoquímica, y es correcto: el dibujo dice
+/// la cara de cada grupo por su posición, no con cuñas.
+const TEMPLATES: [(&str, &str); 5] = [
+    ("α-D-glucosa", "WQZGKKKJIJFFOK-UHFFFAOYSA-N"),
+    ("β-D-glucosa", "WQZGKKKJIJFFOK-UHFFFAOYSA-N"),
+    ("β-D-ribosa", "HMFHBZSHGGEWLO-UHFFFAOYSA-N"),
+    ("Fischer de la glucosa", "GZCGUPFRVQAUEE-UHFFFAOYSA-N"),
+    ("silla", "XDTMQSROBMDMFD-UHFFFAOYSA-N"),
+];
+
+fn template(index: usize) -> Document {
+    let mut d = Document::new();
+    match index {
+        0 => chemuson_editor::projections::glucose(&mut d, false, 40.0),
+        1 => chemuson_editor::projections::glucose(&mut d, true, 40.0),
+        2 => chemuson_editor::projections::ribose(&mut d, 40.0),
+        3 => chemuson_editor::projections::fischer(&mut d, "CHO", &[true, false, true, true], "CH2OH", 40.0),
+        _ => chemuson_editor::projections::chair(&mut d, false, 40.0),
+    }
+    d
+}
+
+#[test]
+fn the_projection_templates_keep_their_chemistry() {
+    let service = service();
+    for (index, (name, key)) in TEMPLATES.iter().enumerate() {
+        let document = template(index);
+        let (_, got) = formats::to_inchi(&service, &graph_of(&document)).expect("el InChI");
+        assert_eq!(&got, key, "{name} cambió de identidad química");
+        assert!(document.graph().valence_issues().is_empty(), "{name} levanta un aviso de valencia");
+    }
+}
+
+#[test]
+fn the_sugar_templates_are_drawn_to_scale() {
+    // Longitudes parejas y sustituyentes verticales: en una Haworth la
+    // vertical es lo que dice de qué cara está cada grupo, así que no puede
+    // inclinarse para hacer sitio.
+    for index in [0usize, 1, 2] {
+        let document = template(index);
+        let graph = document.graph();
+        let name = TEMPLATES[index].0;
+        let rings = graph.ring_bonds();
+        for bond in graph.bonds() {
+            let (a, b) = (graph.atom(bond.a1_id).expect("a"), graph.atom(bond.a2_id).expect("b"));
+            let length = (a.x - b.x).hypot(a.y - b.y);
+            if rings.contains(&bond.id) {
+                // En perspectiva los lados no son iguales a propósito: el del
+                // frente se ve más largo que los oblicuos y que el del fondo.
+                // Lo que no puede haber es un lado fuera de escala.
+                assert!((26.0..=62.0).contains(&length), "{name}: lado del anillo de {length:.1}");
+            } else {
+                // Arriba o abajo se lee sin dudar: la vertical manda. Un
+                // sustituyente puede separarse un poco para no pisar al
+                // vecino, pero no hasta parecer que sale de lado.
+                let (across, along) = ((a.x - b.x).abs(), (a.y - b.y).abs());
+                assert!(along > across * 1.8, "{name}: sustituyente torcido {across:.1} por {along:.1}");
+                assert!(length > 15.0, "{name}: sustituyente de {length:.1}");
+            }
+        }
+        // El anillo es simétrico respecto de su eje vertical: si no lo fuera,
+        // la perspectiva estaría torcida.
+        let ring_atoms: Vec<_> = graph
+            .atoms()
+            .filter(|atom| graph.bonds_of(atom.id).filter(|b| rings.contains(&b.id)).count() == 2)
+            .collect();
+        let axis = ring_atoms.iter().map(|a| a.x).sum::<f64>() / ring_atoms.len() as f64;
+        for atom in &ring_atoms {
+            let mirrored = ring_atoms
+                .iter()
+                .any(|other| (other.x - (2.0 * axis - atom.x)).abs() < 0.5 && (other.y - atom.y).abs() < 0.5);
+            assert!(mirrored, "{name}: el anillo no es simétrico en {},{}", atom.x, atom.y);
+        }
+
+        // Y los rótulos no se pisan.
+        let labelled: Vec<_> = graph.atoms().filter(|atom| atom.element != "C").collect();
+        for (i, one) in labelled.iter().enumerate() {
+            for other in labelled.iter().skip(i + 1) {
+                let apart = (one.x - other.x).hypot(one.y - other.y);
+                assert!(apart > 15.0, "{name}: {} y {} a {apart:.1}", one.element, other.element);
+            }
+        }
+    }
+}

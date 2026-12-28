@@ -29,20 +29,20 @@ fn ring(d: &mut Document, sites: &[Site], oxygen: bool, bold: &[usize]) -> Vec<A
     ids
 }
 
-/// Contornos con el oxígeno arriba a la derecha; O, C1, C2…
+/// Contorno de la piranosa vista en perspectiva: un hexágono achatado con el
+/// oxígeno al fondo a la derecha y el borde de delante abajo. El orden es el
+/// de la numeración: O, C1, C2, C3, C4, C5.
 const PYRANOSE: [Site; 6] =
-    [(0.0, 0.0), (0.643, 0.766), (0.143, 1.632), (-0.857, 1.632), (-1.5, 0.866), (-1.0, 0.0)];
-const FURANOSE: [Site; 5] = [(0.0, 0.0), (0.52, 0.85), (0.12, 1.80), (-0.84, 1.52), (-0.98, 0.50)];
-/// Salida de cada sustituyente hacia arriba y hacia abajo, desde C1.
-const OUTWARD: [[Site; 2]; 5] = [
-    [(0.70, -0.714), (0.70, 0.714)],
-    [(0.45, -0.893), (0.45, 0.893)],
-    [(-0.985, -0.174), (-0.45, 0.893)],
-    [(-0.70, -0.714), (-0.966, 0.259)],
-    [(0.0, -1.0), (0.0, 1.0)],
-];
+    [(0.50, -0.38), (1.00, 0.00), (0.50, 0.22), (-0.50, 0.22), (-1.00, 0.00), (-0.50, -0.38)];
+/// La furanosa, con el oxígeno al fondo y los cuatro carbonos por delante.
+const FURANOSE: [Site; 5] = [(0.00, -0.50), (0.85, -0.10), (0.52, 0.42), (-0.52, 0.42), (-0.85, -0.10)];
 
 /// Haworth de un anillo de 5 o 6 con sustituyentes `(carbono, etiqueta, arriba)`.
+///
+/// En este convenio los sustituyentes salen rectos hacia arriba o hacia abajo
+/// del plano del anillo: esa vertical es lo que dice de qué cara está cada
+/// grupo. Ni se inclinan para hacer sitio ni se reparten alrededor del
+/// carbono, porque entonces el dibujo dejaría de decirlo.
 pub fn haworth(d: &mut Document, size: usize, groups: &[(usize, &str, bool)], length: f64) {
     let raw: &[Site] = if size == 5 { &FURANOSE } else { &PYRANOSE };
     let side = |i: usize| {
@@ -52,21 +52,40 @@ pub fn haworth(d: &mut Document, size: usize, groups: &[(usize, &str, bool)], le
     let n = raw.len() as f64;
     let scale = length * n / (0..raw.len()).map(side).sum::<f64>();
     let center = raw.iter().fold((0.0, 0.0), |c, p| (c.0 + p.0 / n, c.1 + p.1 / n));
-    let height = raw.iter().map(|p| p.1).fold(0.0, f64::max);
-    let sites: Vec<Site> = raw
-        .iter()
-        .map(|(x, y)| {
-            // Un poco más ancho por delante, como visto en perspectiva.
-            let wide = 1.0 + 0.06 * (y - center.1) / height;
-            ((x - center.0) * scale * wide, (y - center.1) * scale)
-        })
-        .collect();
+    let sites: Vec<Site> =
+        raw.iter().map(|(x, y)| ((x - center.0) * scale, (y - center.1) * scale)).collect();
     let ids = ring(d, &sites, true, &[1, 2, 3]);
-    for (carbon, label, up) in groups {
-        let (dx, dy) = OUTWARD[carbon - 1][usize::from(!up)];
-        let far = length * 1.15;
-        let end = atom(d, label, (sites[*carbon].0 + dx * far, sites[*carbon].1 + dy * far));
-        bond(d, ids[*carbon], end, false);
+    // Los grupos acaban en dos alturas por cara: la de fuera para los
+    // carbonos del fondo y una más corta para los de delante, que están casi
+    // en la misma vertical. Así se ve de un vistazo de qué cara está cada uno
+    // y dos rótulos vecinos no se montan.
+    let highest = sites.iter().map(|p| p.1).fold(f64::MAX, f64::min);
+    let lowest = sites.iter().map(|p| p.1).fold(f64::MIN, f64::max);
+    let middle = (highest + lowest) / 2.0;
+    let axis = sites.iter().map(|p| p.0).sum::<f64>() / sites.len() as f64;
+    let mut ends: Vec<(usize, Site)> = Vec::new();
+    for (carbon, _, up) in groups {
+        let site = sites[*carbon];
+        let behind = site.1 < middle;
+        let reach = length * if behind == *up { 1.0 } else { 0.45 };
+        ends.push((*carbon, (site.0, if *up { highest - reach } else { lowest + reach })));
+    }
+    // Dos carbonos de la misma cara pueden caer en la misma vertical: el de
+    // delante y el del fondo del mismo lado. Entonces el de fuera se separa
+    // hacia afuera, que sigue leyéndose arriba o abajo sin dudar, y así su
+    // enlace no atraviesa el rótulo del otro.
+    for i in 0..ends.len() {
+        let apart = |a: Site, b: Site| (a.0 - b.0).abs() < length * 0.55 && a.1.signum() == b.1.signum();
+        let crowded = (0..ends.len())
+            .any(|j| j != i && apart(ends[i].1, ends[j].1) && ends[j].1 .1.abs() < ends[i].1 .1.abs());
+        if crowded {
+            let away = if ends[i].1 .0 < axis { -1.0 } else { 1.0 };
+            ends[i].1 .0 += away * length * 0.5;
+        }
+    }
+    for ((carbon, label, _), (_, end)) in groups.iter().zip(ends) {
+        let id = atom(d, label, end);
+        bond(d, ids[*carbon], id, false);
     }
 }
 
