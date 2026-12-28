@@ -119,13 +119,24 @@ pub fn name(service: &Service, graph: &MolGraph, cancel: &Cancel) -> Result<Opti
             Vec::new()
         })
     };
-    let Ok(text) = (Engine { view: &view, ask: &ask }).name() else { return Ok(None) };
+    let Ok(text) = (Engine { view: &view, ask: &ask }).name() else {
+        // El motor no ha sabido: puede ser uno de los nombres que la IUPAC
+        // conserva y que no se deducen de ninguna regla.
+        return Ok(retained_name(service, &graph, cancel)?.map(|text| Name { text, omits: Vec::new() }));
+    };
     if let Some(error) = fault.take() {
         return Err(error);
     }
     let drawn = stereo::derive(service, &graph, cancel)?;
     let omits = omitted(&view, &text, &drawn);
     Ok(Some(Name { text, omits }))
+}
+
+/// Un nombre retenido, buscado por la identidad de la molécula.
+fn retained_name(service: &Service, graph: &MolGraph, cancel: &Cancel) -> Result<Option<String>, Fault> {
+    let answer = service.request_with(&payload(graph, "graph_to_inchi"), LIMIT_TIME, cancel, |_| {})?;
+    let key = answer["inchikey"].as_str().unwrap_or_default();
+    Ok(special::retained(key).map(str::to_owned))
 }
 
 /// Lo que hay en la molécula y el nombre no dice.
