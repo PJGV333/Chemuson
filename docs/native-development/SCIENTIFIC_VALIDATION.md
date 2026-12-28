@@ -112,7 +112,17 @@ Y cuatro familias que no tenían nombre y ahora lo tienen:
 
 ## 5. Diferencias que quedan, clasificadas
 
-### Alternativo válido (9 casos)
+> **De dónde sale cada cifra.** Las de este apartado y las del apartado 3
+> salen de una misma ejecución del ejemplo `cobertura`, que recorre los 120
+> casos del corpus y escribe la matriz: **102 iguales, 15 distintos y 3 sin
+> nombre**, o sea **18 diferencias**. Las cuentas de abajo suman esas 18.
+> Una versión anterior de este informe decía «20 diferencias que quedan»:
+> era de antes de corregir dos casos del propio corpus —el ácido
+> butanodioico, que estaba mal escrito como pentanodioico, y el metanotiol,
+> al que le faltaba la elisión de la «e»—, y se quedó sin actualizar. La
+> cifra correcta hoy es 18.
+
+### Alternativo válido (12 casos)
 El nombre describe la molécula sin ambigüedad, pero no es el preferido.
 
 - `pyrrole`, `imidazole`, `pyrazole` frente a `1H-pyrrole`, `1H-imidazole`,
@@ -121,9 +131,10 @@ El nombre describe la molécula sin ambigüedad, pero no es el preferido.
 - `oxazole`, `thiazole` frente a `1,3-oxazole`, `1,3-thiazole`: faltan los
   localizadores de los heteroátomos, que en el anillo de cinco con O/S y N
   sólo pueden ser 1 y 3.
-- `1-chloroethane`, `ethan-1-ol`, `1-ethoxyethane`, `ethan-1-amine`,
-  `ethane-1-thiol`: localizador redundante en una cadena de dos carbonos.
-  Es el estilo del motor y el que daba Python; sobra, pero no es falso.
+- `1-chloroethane`, `ethan-1-ol`, `1-ethoxyethane`, `ethan-1-amine`:
+  localizador redundante en una cadena de dos carbonos. Es el estilo del
+  motor y el que daba Python; sobra, pero no es falso. (El `ethane-1-thiol`
+  estaba en esta lista y ya no: ahora da `methanethiol` y `ethanethiol`.)
 - `ethanoate` por `acetate`: los dos son correctos; el sistemático es el que
   da el motor.
 - `methylsulfinylmethane` por `(methanesulfinyl)methane`: faltan los
@@ -131,30 +142,35 @@ El nombre describe la molécula sin ambigüedad, pero no es el preferido.
 - `2-methylidenepropanoic acid` por `2-methylprop-2-enoic acid`: describe la
   misma molécula; el preferido mete el doble enlace en la cadena.
 
-### Incompleto, pero avisado (2 casos)
+### Incompleto, pero avisado (1 caso del corpus)
 - `CC[NH3+]` → `ethan-1-amine`, con el aviso «el nombre no dice la carga».
-- `CC[O]` → `1-oxylethane`: «oxyl» es prefijo aceptado para –O•, pero el
-  nombre preferido sería del tipo «etoxidanilo». No es falso; es el segundo
-  de los dos defectos documentados frente a OPSIN, y se queda como
-  limitación conocida en vez de arreglarse con un nombre inventado.
 
-### Incorrecto pero avisado (2 casos)
+Fuera del corpus, y comprobado aparte: `CC[O]` → `1-oxylethane`. «Oxyl» es
+prefijo aceptado para –O•, pero el nombre preferido sería del tipo
+«etoxidanilo». No es falso; es el segundo de los dos defectos documentados
+frente a OPSIN, y se queda como limitación conocida en vez de arreglarse con
+un nombre inventado. No cuenta entre las 18 porque el corpus no trae
+radicales.
+
+### Incorrecto pero avisado (2 casos del corpus)
 El motor marca el nombre como vago («el nombre no dice la naturaleza exacta
 de algún sustituyente») y el panel lo enseña.
 
 - `NC(=O)CC(N)=O` → `3-amidopropanamide`, cuando es `propanediamide`: el
   motor no pone dos sufijos de amida.
 - `CSC` → `thiomethane`, cuando es `(methylsulfanyl)methane`.
-- Un biuret (`NC(=O)NC(N)=O`) sale como `acylamidomethanamide`, con el mismo
-  aviso: el sustituyente queda sin identificar. La prueba exige que, si da
-  un nombre, avise, y que no lo llame urea.
+Y fuera del corpus, con el mismo aviso: un biuret (`NC(=O)NC(N)=O`) sale como
+`acylamidomethanamide`, con el sustituyente sin identificar. La prueba exige
+que, si da un nombre, avise, y que no lo llame urea.
 
-### No soportada (3 casos en el corpus)
+### No soportada (3 casos del corpus)
 El motor calla, que es lo correcto mientras no sepa.
 
 - `C=Cc1ccccc1` (etenilbenceno) y los sustituyentes insaturados sobre anillo.
 - `CC(=O)c1ccccc1` (1-feniletan-1-ona) y las cetonas aril-alquílicas.
 - `COC(=O)c1ccccc1` (benzoato de metilo) y los ésteres de ácidos aromáticos.
+
+Y, fuera del corpus, otra familia en la que calla:
 - `CC(C)NC(C)C` (diisopropilamina): las aminas secundarias y terciarias ya
   tienen nombre —`N-methylmethanamine`, `N,N-diethylethan-1-amine`—, pero
   sólo cuando lo que cuelga del nitrógeno son cadenas lineales. Con dos
@@ -162,12 +178,17 @@ El motor calla, que es lo correcto mientras no sepa.
   calla, porque el nombre sólo sabría citar lo que cuelga del primero y
   antes de decir media verdad se queda como estaba.
 
-### Error de la referencia (1 caso)
+### Error de la referencia (ya no es una diferencia)
 Al escribir el corpus puse `OC(=O)CCC(=O)O` como ácido pentanodioico. Son
 cuatro carbonos: es el butanodioico, que es lo que decía el motor. Corregido
-en el corpus, que ahora trae los dos.
+en el corpus, que ahora trae los dos, de modo que ya no cuenta entre las
+diferencias: estaba entre las «20» de la versión anterior de este informe.
 
-## 6. Las dieciséis diferencias con OPSIN
+**Las cuentas cuadran**: 12 alternativos válidos + 1 incompleto avisado + 2
+incorrectos avisados + 3 sin nombre = 18, que son los 15 distintos y los 3
+sin nombre de la matriz.
+
+## 6. Las dieciséis diferencias con OPSIN: **no están cerradas**
 
 Los informes de la migración dicen que el modo corregido difería de OPSIN en
 **16 nombres**, y nombran dos clases: el sustituyente unido por doble enlace
@@ -184,11 +205,19 @@ Lo que se ha hecho con eso:
    limitación conocida.
 2. En vez de reconstruir una lista que no existe, se ha levantado el corpus
    de 120 casos de este informe, con referencias escritas a mano, y se han
-   clasificado **las 20 diferencias que quedan**, que es la información que
-   la cuenta de 16 pretendía resumir.
+   clasificado **las 18 diferencias que quedan**.
 3. Queda pendiente, y requiere autorización por ser dependencia externa
    nueva, usar OPSIN para lo que sirve: leer los nombres del motor y
    comprobar que la estructura reconstruida es la de partida.
+
+**Esto no cierra la discrepancia.** Son dos medidas distintas: aquélla era
+contra OPSIN y sobre un corpus que no se guardó; ésta es contra referencias
+escritas a mano sobre otro corpus. De los 16 casos de entonces sólo se han
+recuperado individualmente **dos**, los que el informe citaba por su nombre.
+Mientras los otros catorce no se recorran uno a uno —y para eso hace falta
+OPSIN instalado, que es una dependencia externa nueva y necesita
+autorización—, la discrepancia histórica se queda **abierta** y así consta
+también en `FEATURE_PARITY.md`.
 
 ## 7. Pruebas
 

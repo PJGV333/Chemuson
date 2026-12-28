@@ -150,7 +150,7 @@ final**, sin reiniciar fases ni deshacer lo hecho.
 - [x] **R1 (D1)** Secuencias de borrado desde aromáticos fusionados —coroneno
       incluido— hasta grafos acíclicos, comprobando el análisis después de
       cada edición, deshacer, rehacer, guardar, reabrir, copiar y pegar.
-- [ ] **R2 (D2)** No dar por cerrados los 16 casos de OPSIN sin recuperarlos
+- [x] **R2 (D2)** No dar por cerrados los 16 casos de OPSIN sin recuperarlos
       uno a uno; reconciliar las cifras del informe (102 coincidencias, 15
       diferencias y 3 ausencias frente a «20 diferencias») y decir de dónde
       sale cada una.

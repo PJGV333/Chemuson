@@ -677,6 +677,23 @@ caer sobre un lado del anillo ni el enlace cruzarlo, lo que antes no se
 comprobaba. El anillo de piranosa se ha dibujado algo menos aplastado —2,0
 en vez de 3,3— para que quepa. Las cuatro claves químicas no han cambiado.
 
-### R2, R7 y R9
+### R2 — las cifras de nomenclatura, con su procedencia
+
+Las del apartado 3 y las del 5 de `SCIENTIFIC_VALIDATION.md` salen de una
+misma ejecución del ejemplo `cobertura`: 120 casos, **102 iguales, 15
+distintos y 3 sin nombre**, o sea **18 diferencias**, y las categorías del
+apartado 5 suman ahora exactamente esas 18 (12 + 1 + 2 + 3). El «20» que
+decía el apartado 6 era de antes de corregir dos casos del propio corpus
+—el butanodioico mal escrito y el metanotiol sin elisión— y se ha corregido.
+
+Y lo principal: **la discrepancia histórica de los 16 casos con OPSIN no se
+declara cerrada**. De los 16 sólo se han recuperado individualmente dos, los
+que el informe citaba por su nombre; la lista nunca se guardó. Las 18
+diferencias del corpus nuevo son otra medida —contra referencias escritas a
+mano, no contra OPSIN— y no la sustituyen. Recorrer los catorce restantes
+pide OPSIN instalado, que es dependencia externa nueva y necesita
+autorización del propietario.
+
+### R7 y R9
 
 R9, al día en este documento. R2 y R7, en lo que sigue.
