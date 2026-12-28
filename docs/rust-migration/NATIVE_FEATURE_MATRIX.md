@@ -52,7 +52,7 @@ repositorio.
 | E7 | Numeración de átomos y estructuras | `gui/canvas/numbering*.py` | Números visibles y exportables | ninguna | media | `chemuson-document/src/numbering.rs`, `chemuson-render/src/numbering.rs` | Implementado y comprobado | `numbers_survive_copying_and_saving` | — | Falta mover o reescribir un número suelto |
 | E8 | Grupos R (Markush) | `markush/service.py` | Etiqueta R, R1… y lista de sustituyentes | ninguna | media | `chemuson-desktop/src/{inspector,analysis}.rs` | Implementado y comprobado | `r_groups_and_polymer_repeats_are_listed` | — | — |
 | E9 | Repetición de polímero | `markush/service.py` | Etiqueta «n» o «2-5» en los corchetes | ninguna | media | `chemuson-document/src/annotation.rs`, `chemuson-render/src/annotations.rs` | Implementado y comprobado | `r_groups_and_polymer_repeats_are_listed` | — | — |
-| E10 | Menú contextual del lienzo | `gui/canvas/canvas_context_menu.py` | Acciones según lo que haya debajo | ninguna | media | `chemuson-desktop/src/dialogs.rs` | Parcial | `interaction.rs` | — | Faltan entradas que Python tiene para orbitales y lóbulos |
+| E10 | Menú contextual del lienzo | `gui/canvas/canvas_context_menu.py` | Acciones según lo que haya debajo | ninguna | media | `chemuson-desktop/src/dialogs.rs` | Implementado y comprobado | `interaction.rs`, `orbitales.rs` | — | — |
 | E11 | Plantillas (incluidas y propias) | `gui/templates*.py` | Insertar, guardar, importar y exportar | ninguna | media | `chemuson-desktop/src/templates.rs` | Implementado y comprobado | `interaction.rs` | — | El catálogo nativo es más amplio que el de Python |
 
 ## 3. Química
@@ -64,7 +64,7 @@ repositorio.
 | Q3 | Patrón isotópico | `analysis/` | Picos y porcentajes | RDKit | media | `chemuson-chemistry/csrc/service.cpp` | Implementado y comprobado | `service.rs` | — | A resolución unitaria con centroides, a propósito |
 | Q4 | Limpiar dibujo (Clean 2D) y variantes | `clean2d/` | Mismo compuesto, mejor dibujo | RDKit | alta | `chemuson-chemistry/src/redraw.rs` | Implementado y comprobado | `chemistry.rs`; 2.600 estructuras con identidad conservada | `10-clean2d.png` | Rediseñado: propone candidatos y comprueba la identidad |
 | Q5 | Validar estructura | `validation/` | Avisos de valencia y de estereoquímica | RDKit | alta | `chemuson-document/src/stereo.rs`, `chemuson-desktop/src/review.rs` | Implementado y comprobado | `chemistry.rs`, `documents.rs` | — | — |
-| Q6 | Nomenclatura (ChemName) | `chemname/` | Nombre IUPAC | ninguna | alta | `chemuson-chemistry/src/naming/` | Parcial | 22.000 nombres idénticos a Python en modo heredado | — | El modo corregido tiene fallos conocidos (sustituyentes con doble enlace, «oxilo») y todavía no se muestra en la interfaz |
+| Q6 | Nomenclatura (ChemName) | `chemname/` | Nombre IUPAC | ninguna | alta | `chemuson-chemistry/src/naming/` | Parcial | 22.000 nombres idénticos a Python en modo heredado; `nombres.rs` | `10-analisis-nombre.png` | El modo corregido tiene fallos conocidos (sustituyentes con doble enlace, «oxilo»). Ya se muestra en el panel de análisis |
 | Q7 | Nombre a estructura | `name2structure/` | Nombres comunes y PubChem con permiso | red (sólo si se pide) | media | `chemuson-assistant/src/names.rs`, `chemuson-desktop/src/assistant.rs` | Implementado y comprobado | `servidor.rs`, `a_name_becomes_a_structure_and_is_inserted` | — | La lista interna tiene unos 80 nombres |
 | Q8 | Asistente molecular | `molecular_assistant/`, `gui/dialogs/molecular_assistant_dialog.py` | Pide la estructura a un servidor configurado | red hacia el servidor que indique el usuario | media | `chemuson-assistant/src/model.rs`, `chemuson-desktop/src/assistant.rs` | Implementado y comprobado | `servidor.rs` (servidor simulado local) | — | No guarda la clave; falta el modo «transformar la molécula seleccionada» en la interfaz |
 
@@ -74,7 +74,7 @@ repositorio.
 |---|---|---|---|---|---|---|---|---|---|---|
 | T1 | Visor 3D con medidas | `gui/viewer3d/` | Girar, medir y relajar | RDKit | media | `chemuson-desktop/src/{viewer3d,ballstick}.rs`, `chemuson-chemistry/src/model3d.rs` | Implementado y comprobado | `chemistry.rs`; 61 conformaciones iguales a Python | `13-visor3d.png` | Se dibuja en el procesador, sin OpenGL; falta construir y mover átomos dentro del visor |
 | T2 | Exportar XYZ, MOL y entradas de cálculo | `compchem/` | Gaussian, ORCA y NWChem | ninguna | baja | `chemuson-chemistry/src/model3d.rs` | Implementado sin prueba completa | `chemistry.rs` | — | Las opciones de cálculo son fijas; Python las dejaba elegir |
-| T3 | Panel de espectroscopía | `spectroscopy/service.py` | Predicción sencilla de señales | ninguna | baja | — | Pendiente | — | — | Nada hecho todavía |
+| T3 | Panel de espectroscopía | `spectroscopy/service.py` | Predicción sencilla de señales | ninguna | baja | — | Implementado y comprobado | `espectros.rs` | `10-espectros-1h.png`, `10-espectros-13c.png`, `10-espectros-masas.png` | Son estimaciones de entorno químico, no espectros: no hay multiplicidad ni acoplamiento, y el panel lo dice |
 
 ## 5. Diagramas y objetos de apoyo
 
@@ -93,7 +93,7 @@ repositorio.
 | A3 | Atajos de teclado y buscador de órdenes | `gui/shortcuts*.py` | Los mismos atajos que Python | ninguna | alta | `chemuson-desktop/src/commands.rs` | Implementado y comprobado | `catalogue.rs` | — | Imprimir usa Ctrl+Alt+P: en Python, Ctrl+P abre el buscador |
 | A4 | Tabla periódica | `gui/periodic_table*.py` | Elegir elemento | ninguna | media | `chemuson-desktop/src/elements.rs` | Implementado y comprobado | `interaction.rs` | `05-tabla-periodica.png` | — |
 | A5 | Guía rápida y «Acerca de» | `gui/help*.py` | Texto de ayuda | ninguna | baja | `chemuson-desktop/src/dialogs.rs` | Implementado y comprobado | `catalogue.rs` | — | — |
-| A6 | Buscar actualizaciones | `update/` | Avisa de una versión nueva | red | baja | — | Pendiente | — | — | Nada hecho; hay que decidir antes dónde se publican las versiones |
+| A6 | Buscar actualizaciones | `update/` | Avisa de una versión nueva | red | baja | — | Implementado y comprobado | `actualizaciones.rs`, contra un servidor de la propia prueba | `10-acerca-actualizaciones.png` | Sólo avisa: no descarga ni instala. Falta decidir con qué número se publica la edición nativa |
 | A7 | Empaquetado para Linux y Windows | `packaging/` | Ejecutable sin Python | ninguna | alta | `packaging/linux/build.sh`, `packaging/windows/build.ps1` | Parcial | Entrega de Linux armada y abierta: 18 MB en `.tar.gz` | — | Linux hecho y probado. **Windows ni siquiera compila aquí**: falta el objetivo en la máquina, y el guion apunta a `x86_64-pc-windows-msvc` |
 | A8 | Funcionamiento sin Python ni PyQt6 | — | Ningún proceso ni biblioteca de Python | ninguna | alta | todo el espacio `native/` | Implementado y comprobado | `sin-python.sh`: 19 comprobaciones, todas bien; `entrega.rs`: 8 controles negativos | `NATIVE_VALIDATION.md` §4 | El servicio químico mapea `libX11` y compañía aunque no las declare |
 

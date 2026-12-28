@@ -251,9 +251,49 @@ geométrico propio mueve átomos mientras recorre las parejas, así que una
 rejilla cambiaría el dibujo; y reducir a un solo candidato para moléculas
 grandes ahorraría 1440 ms pero exigiría mucha más evidencia para elegir cuál.
 
+## C10 — hecha
+
+El inventario (`docs/rust-migration/NATIVE_FEATURE_MATRIX.md`) tenía dos
+funciones pendientes y dos a medias. Ya no.
+
+**T3, espectros** (commit `6161a92b`). Panel con las señales de ¹H y ¹³C y los
+dos picos de masas, con las mismas reglas de `heuristic-v1` que la versión en
+Python. Tres diferencias, todas a mejor: los hidrógenos se cuentan con el
+modelo de valencia de la aplicación; la aromaticidad se percibe sobre el
+dibujo, porque un benceno importado viene en forma de Kekulé y la regla de
+Python no lo reconocía; y un carbono aromático unido a un oxígeno ya no se
+cuenta como carbonilo —en la aspirina eran tres; son dos—. **No son datos
+experimentales ni un espectro simulado**, y el panel lo dice en su primera
+línea.
+
+**A6, actualizaciones** (commit `b049f9c5`). En «Acerca de ChemUSON», sólo al
+pulsar el botón: ni comprobación automática al arrancar ni en segundo plano.
+Pregunta por los releases de `PJGV333/Chemuson`, los mismos que miraba la
+versión en Python. No envía nada del equipo —hay una prueba que lo
+comprueba— y no descarga ni instala nada. Sin dependencias nuevas: usa el
+cliente HTTP que ya tenía el asistente.
+
+**E10, orbitales** (commit `c5e91f2d`). El dibujo sabía pintar cada lóbulo con
+su color, su opacidad y su desplazamiento desde el principio; sólo el color
+tenía dónde pedirse. Ahora están los tres, con «Restablecer», y el menú del
+botón derecho lleva a ellos.
+
+**Q6, nombres** (commit `18570ac4`). El motor llevaba desde la migración con
+veintidós mil nombres comprobados contra Python, y no había dónde verlos. El
+panel de análisis abre ahora con el nombre; cuando el motor no sabe nombrar
+algo lo dice, y cuando el nombre deja fuera la carga, los isótopos, los
+electrones desapareados o la configuración, lo advierte.
+
+Lo demás de la lista de C10 ya estaba y se ha comprobado: plantillas y
+bibliotecas propias, exportación e importación, reacciones y anotaciones,
+numeración, visor 3D, asistente, herramientas de análisis, atajos y el
+selector de orientación de centros quirales —que en la versión nativa es el
+panel de revisión estereoquímica, con su «Reflejar»—.
+
 ## Siguiente paso
 
-C10: recuperar lo que la versión Python hacía y la nativa todavía no —
-espectroscopía, menús contextuales, bibliotecas personales, numeración,
-visor 3D, herramientas de análisis, atajos— empezando por inventariar qué
-falta de verdad y qué ya está.
+C11: multiplataforma, empaquetado y equipos modestos. Comprobar de verdad el
+objetivo de Windows —hoy ni siquiera compila aquí: falta el objetivo en la
+máquina— mirando los códigos de salida reales, sin `target-cpu=native` en el
+binario de distribución, y midiendo el arranque y la memoria con la
+configuración de la máquina de destino.
