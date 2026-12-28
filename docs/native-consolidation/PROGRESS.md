@@ -5,9 +5,9 @@ commits y seguir por donde dice «siguiente paso».
 
 - **Rama**: `migration/rust-core`. Nada publicado.
 - **HEAD al empezar la campaña**: `f89611ee`.
-- **Último commit de la campaña**: `191c90e1`.
-- **Fase en curso**: C3 (motor geométrico de uniones).
-- **Pruebas nativas**: 152, todas en verde.
+- **Último commit de la campaña**: `1e7bf310`.
+- **Fase en curso**: C4 (tipografía química).
+- **Pruebas nativas**: 161, todas en verde.
 
 ## Estado por fases
 
@@ -15,8 +15,8 @@ commits y seguir por donde dice «siguiente paso».
 |---|---|---|
 | C1 Aromaticidad, valencia e hidrógenos | **Hecha** | `SCIENTIFIC_VALIDATION.md` |
 | C2 Edición, Clean 2D y asíncronos | **Hecha** | `DECISIONS.md` D5 y D6 |
-| C3 Motor geométrico de uniones | En curso | — |
-| C4 Tipografía, cargas y etiquetas | Pendiente | — |
+| C3 Motor geométrico de uniones | **Hecha** | `VISUAL_VALIDATION.md` |
+| C4 Tipografía, cargas y etiquetas | En curso | — |
 | C5 Proyecciones especializadas | Pendiente | — |
 | C6 Plantillas | Pendiente | — |
 | C7 Interfaz y navegación | Pendiente | — |
@@ -95,11 +95,26 @@ cliente ya levantaba otro proceso auxiliar cuando el anterior moría; ahora hay
 una prueba que lo demuestra. La copia de recuperación sigue dependiendo de
 cualquier cambio, que es lo que debe hacer.
 
+## C3 — hecha
+
+Los cuatro defectos descritos están reproducidos en imágenes, corregidos y
+protegidos por ocho pruebas geométricas. Detalle en `VISUAL_VALIDATION.md`;
+evidencia en `03-uniones/`.
+
+El motor nuevo es `chemuson-render/src/junction.rs`: los trazos rectos
+terminan a escuadra y el vértice se cierra con la figura de sus cortes y sus
+ingletes, con límite para que un ángulo cerrado no saque una púa. Commit
+`443e7f89`.
+
+Queda para C13, como pide el encargo: la matriz completa de combinaciones y
+ángulos con su lámina de contacto, las cuñas sólidas y rayadas una por una, y
+la calidad editorial de moléculas enteras. Aquí se ha construido el motor, no
+el repaso editorial.
+
 ## Siguiente paso
 
-C3: el motor geométrico de las uniones de enlaces. Empezar por reproducir los
-defectos descritos —extremos redondeados que asoman de las cuñas, saltos de
-grosor, vértices deformados, uniones de Haworth— con imágenes antes/después, y
-estudiar la construcción conjunta de los enlaces que concurren en cada vértice.
-La geometría de dibujo se mantiene separada del grafo químico: ningún arreglo
-visual puede mover un átomo.
+C4: tipografía química. Repasar símbolos, hidrógenos implícitos, subíndices y
+superíndices, isótopos, cargas, radicales, pares de electrones, etiquetas
+propias, grupos abreviados y fórmulas, con métricas reales de la fuente y a
+distintos tamaños. Después, el panel de análisis: subíndices, unidades, y la
+distinción entre masa molar, masa monoisotópica y m/z.
