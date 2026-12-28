@@ -1,0 +1,412 @@
+//! Las órdenes. Cada una lee lo que necesita, pregunta a la química y
+//! devuelve un objeto JSON; ninguna escribe nada sin que se lo pidan.
+
+use std::path::{Path, PathBuf};
+
+use chemuson_chemistry::client::{Cancel, Service};
+use chemuson_chemistry::formats::{self, Format};
+use chemuson_chemistry::{elemental, naming, redraw};
+use chemuson_document::{persistence, Document, MolGraph};
+use serde_json::{json, Value};
+
+use crate::args::Args;
+use crate::salida::{failed, Answer, Code, Failure, API};
+
+pub fn run(args: &Args) -> Answer {
+    match args.order.as_str() {
+        "capabilities" => capabilities(args),
+        "draw" => draw(args),
+        "analyze" => analyze(args),
+        "validate" => validate(args),
+        "name" => name(args),
+        "clean2d" => clean2d(args),
+        "export" => export(args),
+        "elemental" => elemental_analysis(args),
+        other => Err(failed(Code::Usage, "unknown_command", format!("No conozco la orden «{other}»."))),
+    }
+}
+
+// --- lo que entra y lo que sale -------------------------------------------
+
+fn only(args: &Args, known: &[&str]) -> Result<(), Failure> {
+    args.only(known).map_err(|trouble| failed(Code::Usage, "unknown_option", trouble.message()))
+}
+
+/// El documento que se va a trabajar: de un archivo o de un SMILES.
+fn source(args: &Args, service: &Service) -> Result<(Document, String), Failure> {
+    match (args.text("--in"), args.text("--smiles")) {
+        (Some(_), Some(_)) => Err(failed(Code::Usage, "two_sources", "Elige una cosa: «--in» o «--smiles».")),
+        (Some(path), None) => Ok((read_document(Path::new(path))?, path.to_owned())),
+        (None, Some(smiles)) => {
+            let graph = from_smiles(service, smiles)?;
+            Ok((document_of(&graph), smiles.to_owned()))
+        }
+        (None, None) => Err(failed(Code::Usage, "no_source", "Dime qué molécula: «--in» o «--smiles».")),
+    }
+}
+
+fn read_document(path: &Path) -> Result<Document, Failure> {
+    persistence::load_file(path).map_err(|error| match error {
+        persistence::LoadError::Io(io) => {
+            failed(Code::Input, "cannot_read", format!("No se pudo leer «{}»: {io}", path.display()))
+        }
+        other => failed(
+            Code::Invalid,
+            "not_a_document",
+            format!("«{}» no es un documento de ChemUSON: {other}", path.display()),
+        ),
+    })
+}
+
+fn from_smiles(service: &Service, smiles: &str) -> Result<MolGraph, Failure> {
+    formats::from_smiles(service, smiles.trim()).map_err(|error| failed(Code::Invalid, "bad_smiles", error))
+}
+
+fn document_of(graph: &MolGraph) -> Document {
+    let mut document = Document::new();
+    document.amend(|document| {
+        for atom in graph.atoms() {
+            document.add_atom(atom.clone());
+        }
+        for bond in graph.bonds() {
+            document.add_bond(bond.clone());
+        }
+    });
+    document
+}
+
+fn service() -> Result<Service, Failure> {
+    Service::of_this_program().map_err(|error| {
+        failed(Code::Chemistry, "no_engine", format!("No se pudo arrancar el motor químico: {error}"))
+    })
+}
+
+fn chemistry<T>(result: Result<T, impl std::fmt::Display>) -> Result<T, Failure> {
+    result.map_err(|error| failed(Code::Chemistry, "chemistry_failed", error.to_string()))
+}
+
+/// Escribe sin pisar nada que no se haya autorizado pisar, y de una vez: un
+/// corte de luz a media escritura no deja el archivo anterior a medias.
+fn put(args: &Args, path: &Path, bytes: &[u8]) -> Result<Value, Failure> {
+    if path.exists() && !args.has("--force") {
+        return Err(failed(
+            Code::Exists,
+            "already_exists",
+            format!("«{}» ya existe. Añade «--force» si quieres sustituirlo.", path.display()),
+        ));
+    }
+    persistence::write_atomic(path, bytes).map_err(|error| {
+        failed(Code::Output, "cannot_write", format!("No se pudo escribir «{}»: {error}", path.display()))
+    })?;
+    Ok(json!({"path": path.display().to_string(), "bytes": bytes.len(),
+              "replaced": args.has("--force")}))
+}
+
+// --- las órdenes ----------------------------------------------------------
+
+/// El catálogo: qué órdenes hay, qué pide cada una y qué devuelve. Está
+/// pensado para que un programa lo lea —un servidor MCP, por ejemplo— sin
+/// tener que entender la ayuda escrita para personas.
+fn capabilities(args: &Args) -> Answer {
+    only(args, &[])?;
+    let order = |name: &str, about: &str, takes: Value, gives: Value| json!({"name": name, "summary": about, "arguments": takes, "result": gives});
+    let arg = |name: &str, about: &str, needed: bool| json!({"name": name, "summary": about, "required": needed, "takes_value": true});
+    let source = json!([
+        arg("--in", "documento .cmsn de partida", false),
+        arg("--smiles", "estructura escrita como SMILES", false),
+    ]);
+    Ok(json!({
+        "api": API,
+        "program": "chemuson-cli",
+        "version": env!("CARGO_PKG_VERSION"),
+        "offline": true,
+        "uses_python": false,
+        "asks_a_language_model": false,
+        "opens_a_port": false,
+        "overwrites_without_asking": false,
+        "commands": [
+            order("capabilities", "Este catálogo.", json!([]), json!(["api", "commands", "exit_codes"])),
+            order("draw", "Construye la estructura de un SMILES, con sus coordenadas.",
+                  json!([arg("--smiles", "estructura", true), arg("--out", "dónde guardar el .cmsn", false)]),
+                  json!(["atoms", "bonds", "formula", "written"])),
+            order("analyze", "Fórmula, masas, SMILES canónico, InChI y anillos.",
+                  source.clone(), json!(["formula", "weight", "monoisotopic", "smiles", "inchi",
+                                         "inchikey", "atoms", "bonds", "rings", "composition"])),
+            order("validate", "Comprueba valencias y aromáticos del documento.",
+                  source.clone(), json!(["valid", "issues"])),
+            order("name", "Nombre IUPAC de la estructura.",
+                  source.clone(), json!(["name", "omits"])),
+            order("clean2d", "Vuelve a dibujar las coordenadas.",
+                  json!([arg("--in", "documento", true), arg("--out", "destino", true),
+                         arg("--aim", "clean o tidy", false)]),
+                  json!(["moved", "quality", "written"])),
+            order("export", "Escribe el dibujo o la estructura en otro formato.",
+                  json!([arg("--in", "documento", false), arg("--smiles", "estructura", false),
+                         arg("--out", "destino; el formato sale de su extensión", true),
+                         arg("--format", "forzar el formato", false)]),
+                  json!(["format", "written", "losses"])),
+            order("elemental", "Análisis elemental de una fórmula.",
+                  json!([arg("--formula", "por ejemplo C6H6", true),
+                         arg("--found", "lo medido, «C:92.3,H:7.7»", false)]),
+                  json!(["formula", "weight", "percentages", "deviations"])),
+        ],
+        "general_options": [
+            arg("--force", "sustituye el destino si ya existe", false),
+            arg("--pretty", "JSON con sangrado", false),
+            arg("--quiet", "sin explicaciones por el error estándar", false),
+        ],
+        "exit_codes": [
+            {"code": 0, "name": "fine", "meaning": "hecho"},
+            {"code": 1, "name": "usage", "meaning": "la orden o sus opciones no se entienden"},
+            {"code": 2, "name": "input", "meaning": "no se pudo leer lo pedido"},
+            {"code": 3, "name": "invalid", "meaning": "no es un documento o una estructura válida"},
+            {"code": 4, "name": "chemistry", "meaning": "el motor químico no pudo"},
+            {"code": 5, "name": "exists", "meaning": "el destino ya existe y no se autorizó sustituirlo"},
+            {"code": 6, "name": "output", "meaning": "no se pudo escribir"},
+        ],
+        "formats": {
+            "read": ["cmsn", "smiles"],
+            "write": ["cmsn", "svg", "png", "mol", "smi", "inchi", "cml"],
+        },
+    }))
+}
+
+fn draw(args: &Args) -> Answer {
+    only(args, &["--smiles", "--out"])?;
+    let smiles = args
+        .text("--smiles")
+        .ok_or_else(|| failed(Code::Usage, "no_source", "Dime qué dibujar con «--smiles»."))?;
+    let service = service()?;
+    let graph = from_smiles(&service, smiles)?;
+    let document = document_of(&graph);
+    let formula = elemental::parse(&formula_of(&service, &graph)?).ok();
+    let mut result = json!({
+        "atoms": graph.atoms().len(),
+        "bonds": graph.bonds().len(),
+        "formula": formula.as_ref().map(elemental::Composition::formula),
+    });
+    if let Some(out) = args.text("--out") {
+        result["written"] = put(args, Path::new(out), persistence::to_string(&document).as_bytes())?;
+    }
+    Ok(result)
+}
+
+fn formula_of(service: &Service, graph: &MolGraph) -> Result<String, Failure> {
+    let summary = chemistry(formats::summary(service, graph, &Cancel::new()))?;
+    Ok(summary["formula"].as_str().unwrap_or_default().to_owned())
+}
+
+fn analyze(args: &Args) -> Answer {
+    only(args, &["--in", "--smiles"])?;
+    let service = service()?;
+    let (document, from) = source(args, &service)?;
+    let graph = document.graph().clone();
+    if graph.atoms().len() == 0 {
+        return Err(failed(Code::Invalid, "nothing_to_analyze", "No hay ningún átomo que analizar."));
+    }
+    let summary = chemistry(formats::summary(&service, &graph, &Cancel::new()))?;
+    let formula = summary["formula"].as_str().unwrap_or_default().to_owned();
+    let composition = elemental::parse(&formula).ok();
+    Ok(json!({
+        "source": from,
+        "atoms": graph.atoms().len(),
+        "bonds": graph.bonds().len(),
+        "formula": formula,
+        "weight": composition.as_ref().map(elemental::Composition::weight),
+        "monoisotopic": composition.as_ref().map(|c| c.monoisotopic_weight().0),
+        "composition": composition.as_ref().map(|c| {
+            c.percentages().into_iter().map(|(e, p)| json!({"element": e, "percent": p})).collect::<Vec<_>>()
+        }),
+        "summary": summary,
+    }))
+}
+
+fn validate(args: &Args) -> Answer {
+    only(args, &["--in", "--smiles"])?;
+    let service = service()?;
+    let (document, from) = source(args, &service)?;
+    let issues: Vec<Value> = document
+        .graph()
+        .valence_issues()
+        .iter()
+        .map(|issue| {
+            json!({"atom": issue.atom.to_string(), "element": issue.element, "problem": problem_name(issue.problem),
+                   "allowed": issue.allowed, "observed": issue.observed})
+        })
+        .collect();
+    Ok(json!({"source": from, "valid": issues.is_empty(), "issues": issues,
+              "atoms": document.graph().atoms().len()}))
+}
+
+fn problem_name(problem: chemuson_document::graph::ValenceProblem) -> &'static str {
+    use chemuson_document::graph::ValenceProblem as P;
+    match problem {
+        P::Exceeded => "exceeded",
+        P::Underfilled => "underfilled",
+        P::Mismatch => "mismatch",
+        P::Ambiguous => "ambiguous",
+        P::Unkekulizable => "unkekulizable",
+    }
+}
+
+fn name(args: &Args) -> Answer {
+    only(args, &["--in", "--smiles"])?;
+    let service = service()?;
+    let (document, from) = source(args, &service)?;
+    let found = chemistry(naming::name(&service, document.graph(), &Cancel::new()))?;
+    Ok(match found {
+        Some(name) => json!({"source": from, "name": name.text, "omits": name.omits}),
+        None => json!({"source": from, "name": Value::Null,
+                       "why": "El motor no sabe nombrar esta estructura."}),
+    })
+}
+
+fn clean2d(args: &Args) -> Answer {
+    only(args, &["--in", "--out", "--aim"])?;
+    let into = args
+        .text("--out")
+        .ok_or_else(|| failed(Code::Usage, "no_destination", "Dime dónde guardar con «--out»."))?;
+    let aim = match args.text("--aim").unwrap_or("clean") {
+        "tidy" => redraw::Aim::Tidy,
+        "clean" => redraw::Aim::Clean,
+        other => return Err(failed(Code::Usage, "bad_aim", format!("«{other}» no es «clean» ni «tidy»."))),
+    };
+    let service = service()?;
+    let (mut document, from) = source(args, &service)?;
+    let graph = document.graph().clone();
+    let length = document.settings().bond_length;
+    let everyone = graph.atoms().map(|atom| atom.id);
+    let molecules: Vec<_> = chemuson_chemistry::stereo::molecules_of(&graph, everyone)
+        .into_iter()
+        .filter(|molecule| molecule.len() > 1)
+        .collect();
+    let mut moved = 0;
+    let mut quality = Vec::new();
+    let mut projections = 0;
+    document.amend(|document| {
+        for molecule in &molecules {
+            // Las proyecciones —Haworth, silla, Fischer— se dejan como están:
+            // volver a dibujarlas les quitaría lo que dicen.
+            if redraw::is_projection(&graph, molecule) {
+                projections += 1;
+                continue;
+            }
+            let layouts = redraw::layouts(&service, &graph, molecule, length, aim, &Cancel::new());
+            let Ok(layouts) = layouts else { continue };
+            let Some(best) = layouts.first() else { continue };
+            quality.push(best.quality);
+            for (id, (x, y)) in &best.positions {
+                document.move_atom(*id, *x, *y);
+                moved += 1;
+            }
+            for (id, wedge) in &best.wedges {
+                document.edit_bond(*id, |bond| redraw::set_wedge(bond, *wedge));
+            }
+        }
+    });
+    let written = put(args, Path::new(into), persistence::to_string(&document).as_bytes())?;
+    Ok(json!({"source": from, "moved": moved, "molecules": molecules.len(),
+              "projections_left_alone": projections,
+              "quality": quality, "written": written}))
+}
+
+fn export(args: &Args) -> Answer {
+    only(args, &["--in", "--smiles", "--out", "--format"])?;
+    let into = args
+        .text("--out")
+        .ok_or_else(|| failed(Code::Usage, "no_destination", "Dime dónde guardar con «--out»."))?;
+    let path = PathBuf::from(into);
+    let extension = path.extension().and_then(|e| e.to_str()).unwrap_or_default().to_lowercase();
+    let kind = args.text("--format").unwrap_or(&extension).to_lowercase();
+    let service = service()?;
+    let (document, from) = source(args, &service)?;
+    let graph = document.graph().clone();
+    let mut losses = Value::Null;
+    let bytes: Vec<u8> = match kind.as_str() {
+        "cmsn" => persistence::to_string(&document).into_bytes(),
+        "svg" | "png" => picture(&document, &kind)?,
+        "mol" | "sdf" | "smi" | "smiles" | "inchi" | "inchikey" | "cml" => {
+            let format = match kind.as_str() {
+                "mol" | "sdf" => Format::Mol,
+                "smi" | "smiles" => Format::Smiles,
+                "inchi" => Format::Inchi,
+                "inchikey" => Format::InchiKey,
+                _ => Format::Cml,
+            };
+            let exported = chemistry(formats::export(&service, &graph, format))?;
+            let lost = &exported.losses;
+            losses = json!({"stereocenters": lost.centers, "double_bonds": lost.double_bonds,
+                            "descriptors": lost.descriptors, "changed": lost.changed,
+                            "unverified": lost.unverified,
+                            "warning": lost.warning(format.name())});
+            let mut text = exported.text;
+            if !text.ends_with('\n') {
+                text.push('\n');
+            }
+            text.into_bytes()
+        }
+        other => {
+            return Err(failed(
+                Code::Usage,
+                "unknown_format",
+                format!("No sé escribir «{other}». Prueba svg, png, mol, smi, inchi, cml o cmsn."),
+            ))
+        }
+    };
+    let written = put(args, &path, &bytes)?;
+    Ok(json!({"source": from, "format": kind, "written": written, "losses": losses}))
+}
+
+fn picture(document: &Document, kind: &str) -> Result<Vec<u8>, Failure> {
+    let scene = chemuson_render::build(document);
+    let area = scene
+        .bounds()
+        .ok_or_else(|| failed(Code::Invalid, "nothing_to_draw", "El documento está vacío."))?
+        .grown(12.0);
+    if kind == "svg" {
+        return Ok(chemuson_render::svg::write(&scene, area, None).into_bytes());
+    }
+    let pixmap = chemuson_render::png::image(&scene, area, 2.0, Some(chemuson_render::Color::WHITE))
+        .ok_or_else(|| failed(Code::Output, "picture_failed", "No se pudo componer la imagen."))?;
+    chemuson_render::png::encode(&pixmap, 2.0).map_err(|error| {
+        failed(Code::Output, "picture_failed", format!("No se pudo escribir el PNG: {error}"))
+    })
+}
+
+fn elemental_analysis(args: &Args) -> Answer {
+    only(args, &["--formula", "--found"])?;
+    let formula = args
+        .text("--formula")
+        .ok_or_else(|| failed(Code::Usage, "no_formula", "Dime la fórmula con «--formula»."))?;
+    let composition =
+        elemental::parse(formula).map_err(|error| failed(Code::Invalid, "bad_formula", error))?;
+    let percentages: Vec<Value> = composition
+        .percentages()
+        .into_iter()
+        .map(|(element, percent)| json!({"element": element, "percent": percent}))
+        .collect();
+    let mut result = json!({
+        "formula": composition.formula(),
+        "weight": composition.weight(),
+        "monoisotopic": composition.monoisotopic_weight().0,
+        "percentages": percentages,
+    });
+    if let Some(found) = args.text("--found") {
+        let mut measured = Vec::new();
+        for part in found.split(',').filter(|part| !part.trim().is_empty()) {
+            let (element, value) = part
+                .split_once(':')
+                .ok_or_else(|| failed(Code::Usage, "bad_found", "Lo medido se escribe «C:92.3,H:7.7»."))?;
+            let percent: f64 = value
+                .trim()
+                .parse()
+                .map_err(|_| failed(Code::Usage, "bad_found", format!("«{value}» no es un porcentaje.")))?;
+            let element = element.trim().to_owned();
+            let expected = composition.percent(&element);
+            measured.push(json!({"element": element, "found": percent, "expected": expected,
+                                 "difference": percent - expected}));
+        }
+        result["deviations"] = json!(measured);
+    }
+    Ok(result)
+}

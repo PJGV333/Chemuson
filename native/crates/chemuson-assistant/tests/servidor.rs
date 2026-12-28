@@ -134,3 +134,57 @@ fn a_name_is_looked_up_once_and_then_remembered() {
     assert_eq!(found.smiles, "CN1CCC[C@H]1c1cccnc1");
     let _ = std::fs::remove_dir_all(&folder);
 }
+
+/// Lo que se envía es la descripción y nada más: ni el documento, ni lo que
+/// hay alrededor, ni nada del equipo de quien pregunta.
+#[test]
+fn nothing_but_the_description_leaves_the_machine() {
+    let fake = serve(vec![(200, said("CCO"))]);
+    model::ask(&setup(&fake.url), "", "etanol").unwrap();
+    let (_, headers, body) = fake.seen.recv_timeout(Duration::from_secs(5)).unwrap();
+    let sent: serde_json::Value = serde_json::from_str(&body).unwrap();
+    // Dos mensajes: las reglas y lo que se escribió. Ninguno más.
+    let messages = sent["messages"].as_array().unwrap();
+    assert_eq!(messages.len(), 2);
+    assert_eq!(messages[1]["content"], "etanol");
+    // Y la cabecera con la que se presenta no lleva nada de nadie.
+    let lower = headers.to_lowercase();
+    assert!(!lower.contains("cookie"), "{headers}");
+    assert!(!lower.contains("x-"), "{headers}");
+    assert_eq!(
+        chemuson_assistant::net::AGENT,
+        concat!("ChemUSON/", env!("CARGO_PKG_VERSION")),
+        "la presentación no lleva datos de quien usa el programa"
+    );
+}
+
+/// La clave puede venir del entorno: así se trabaja con una credencial
+/// temporal sin escribirla en las preferencias ni en ningún archivo del
+/// programa. Lo que ChemUSON guarda de la configuración no la incluye.
+#[test]
+fn a_temporary_credential_can_come_from_the_environment() {
+    // La configuración que sí se guarda no tiene dónde meter una clave.
+    let stored = serde_json::to_value(setup("https://servidor/v1")).unwrap();
+    let keys: Vec<&str> = stored.as_object().unwrap().keys().map(String::as_str).collect();
+    assert!(!keys.iter().any(|key| key.contains("key") || key.contains("clave")), "{keys:?}");
+    assert!(!stored.to_string().to_lowercase().contains("secret"), "{stored}");
+
+    // Y la clave se lee de la variable o del archivo que ésta nombre, sin
+    // tocar el entorno de nadie.
+    let folder = std::env::temp_dir().join(format!("chemuson-clave-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let file = folder.join("credencial");
+    std::fs::write(&file, "  clave-de-un-rato\n").unwrap();
+    let path = file.to_str().unwrap().to_owned();
+    let only_file = |name: &str| (name == model::KEY_FILE_VARIABLE).then(|| path.clone());
+    assert_eq!(model::key_from(only_file).as_deref(), Some("clave-de-un-rato"));
+    let both = |name: &str| match name {
+        name if name == model::KEY_VARIABLE => Some("la-de-la-variable".to_owned()),
+        _ => Some(path.clone()),
+    };
+    assert_eq!(model::key_from(both).as_deref(), Some("la-de-la-variable"), "manda la variable");
+    assert_eq!(model::key_from(|_| None), None, "sin entorno, no hay clave");
+    // Una variable vacía no es una clave.
+    assert_eq!(model::key_from(|_| Some(String::new())), None);
+    _ = std::fs::remove_dir_all(&folder);
+}

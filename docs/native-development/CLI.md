@@ -1,0 +1,95 @@
+# `chemuson-cli` — ChemUSON sin ventana (D13)
+
+`native/crates/chemuson-cli`. Un solo ejecutable, sin ventana, sin Python,
+sin internet y sin modelos de lenguaje. El motor químico es el mismo que usa
+el editor: el programa se vuelve a ejecutar a sí mismo como servicio, igual
+que hace la aplicación de escritorio, así que no hay un segundo ejecutable
+que buscar.
+
+## Órdenes
+
+| Orden | Qué hace |
+| --- | --- |
+| `capabilities` | El catálogo, legible por una máquina. |
+| `draw --smiles S [--out f.cmsn]` | Construye la estructura con sus coordenadas. |
+| `analyze --in f \| --smiles S` | Fórmula, masas, SMILES canónico, InChI y anillos. |
+| `validate --in f \| --smiles S` | Valencias y aromáticos. |
+| `name --in f \| --smiles S` | Nombre IUPAC. |
+| `clean2d --in f --out g [--aim clean\|tidy]` | Vuelve a dibujar las coordenadas. |
+| `export --in f --out g [--format]` | `.cmsn .svg .png .mol .smi .inchi .cml` |
+| `elemental --formula F [--found "C:59.9,H:4.5"]` | Análisis elemental. |
+
+Generales: `--force` —sustituir el destino—, `--pretty` y `--quiet`.
+
+## El contrato
+
+Todo lo que se devuelve es un objeto JSON por la **salida estándar**, con la
+misma envoltura:
+
+```json
+{"chemuson": {"api": "1.0", "version": "0.1.0"},
+ "command": "analyze", "ok": true, "result": { … }}
+```
+
+Y cuando algo falla:
+
+```json
+{"chemuson": {…}, "command": "analyze", "ok": false,
+ "error": {"code": "cannot_read", "message": "…"}}
+```
+
+Las explicaciones para quien lo está leyendo van por el **error estándar**;
+con `--quiet`, no van. Las dos cosas nunca se mezclan.
+
+`api` es la versión del contrato: la primera cifra cambia si algo que estaba
+deja de estar o cambia de significado; la segunda, si se añade.
+
+## Códigos de salida
+
+| Código | Significa |
+| ---: | --- |
+| 0 | Hecho. |
+| 1 | La orden o sus opciones no se entienden. |
+| 2 | No se pudo leer lo pedido. |
+| 3 | No es un documento ni una estructura válida. |
+| 4 | El motor químico no pudo. |
+| 5 | El destino ya existe y no se autorizó sustituirlo. |
+| 6 | No se pudo escribir. |
+
+Los mismos códigos salen en `capabilities`, para que un guion no tenga que
+adivinarlos.
+
+## Lo que no hace
+
+- **No pisa nada sin permiso.** Si el destino existe, se niega con el código
+  5 y no toca el archivo. Con `--force` lo sustituye, y lo dice en el
+  resultado (`"replaced": true`).
+- **Escribe de una vez.** Cada archivo se escribe en uno temporal y se
+  renombra, así que una interrupción nunca deja a medias el anterior.
+- **No consulta nada fuera.** No hay ninguna llamada a la red en este
+  ejecutable: no depende del crate que la hace.
+- **No abre ningún puerto** ni levanta ningún servidor.
+- **No pregunta a ningún modelo** de lenguaje.
+
+Esas cinco promesas están en el catálogo como valores booleanos —`offline`,
+`uses_python`, `asks_a_language_model`, `opens_a_port`,
+`overwrites_without_asking`— y hay una prueba que las comprueba.
+
+## Preparación de MCP
+
+El catálogo es lo que haría falta para envolver esto en un servidor MCP: cada
+orden con su nombre, lo que pide, lo que devuelve y los códigos de salida.
+Un servidor así se escribiría **fuera** de ChemUSON, ejecutando este
+programa; ChemUSON no abre puertos por su cuenta, no se registra en ninguna
+configuración ajena y no toca los servidores que ya tenga quien lo use. Las
+pruebas automáticas del asistente usan un servidor simulado levantado en el
+propio proceso —`chemuson-assistant/tests/servidor.rs`—; nunca un servicio
+real.
+
+## Pruebas
+
+`crates/chemuson-cli/tests/ordenes.rs`, siete: el catálogo y sus promesas;
+dibujar, guardar, releer y analizar la aspirina; que nada se pisa sin
+`--force`; que cada forma de equivocarse tiene su código; que el resultado y
+las explicaciones no comparten canal; el análisis elemental frente a lo
+medido; y que limpiar escribe en otro sitio sin tocar el de partida.

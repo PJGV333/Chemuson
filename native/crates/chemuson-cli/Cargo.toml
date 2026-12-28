@@ -1,0 +1,21 @@
+[package]
+name = "chemuson-cli"
+description = "ChemUSON sin ventana: dibujar, analizar y exportar desde la línea de órdenes"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "chemuson-cli"
+path = "src/main.rs"
+
+[dependencies]
+chemuson-chemistry = { path = "../chemuson-chemistry" }
+chemuson-document = { path = "../chemuson-document" }
+chemuson-render = { path = "../chemuson-render" }
+serde_json = "1"
+
+[lints]
+workspace = true

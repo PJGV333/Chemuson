@@ -128,7 +128,13 @@ impl App {
 
     /// Pide la estructura al modelo configurado.
     fn start_assistant(&mut self, ask: &mut Assistant) {
-        let (what, key, setup) = (ask.what.trim().to_owned(), ask.key.clone(), ask.setup.clone());
+        // Si no se escribió ninguna clave, se mira el entorno: así se puede
+        // trabajar con una credencial temporal sin teclearla.
+        let key = match ask.key.trim().is_empty() {
+            true => model::key_from_environment().unwrap_or_default(),
+            false => ask.key.clone(),
+        };
+        let (what, setup) = (ask.what.trim().to_owned(), ask.setup.clone());
         if what.is_empty() {
             ask.error = Some(match &ask.source {
                 Some(_) => "Escribe qué cambio quieres en la selección.".to_owned(),
@@ -380,8 +386,19 @@ pub fn assistant_dialog(app: &mut App, ui: &mut Ui, ask: &mut Assistant) -> bool
         let field = egui::TextEdit::singleline(&mut ask.key)
             .password(true)
             .desired_width(f32::INFINITY)
-            .hint_text(if PROVIDERS[provider].2 { "necesaria" } else { "si hace falta" });
-        ui.add(field).on_hover_text("No se guarda: se olvida al cerrar esta ventana.");
+            .hint_text(match (model::key_from_environment().is_some(), PROVIDERS[provider].2) {
+                (true, _) => "la del entorno",
+                (false, true) => "necesaria",
+                (false, false) => "si hace falta",
+            });
+        let explanation = match model::key_from_environment().is_some() {
+            true => format!("Si lo dejas vacío se usa la clave de {}.", model::KEY_VARIABLE),
+            false => format!(
+                "No se guarda: se olvida al cerrar esta ventana. También puede venir de {} o de un archivo nombrado en {}.",
+                model::KEY_VARIABLE, model::KEY_FILE_VARIABLE
+            ),
+        };
+        ui.add(field).on_hover_text(explanation);
     });
     row(ui, &p, "Espera", |ui| {
         ui.add(DragValue::new(&mut ask.setup.seconds).range(10..=600).suffix(" s"));

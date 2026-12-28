@@ -24,7 +24,7 @@ Punto de recuperación para continuar sin reconstruir la conversación.
 | D10 validación científica y rendimiento | **primera vuelta hecha**; la segunda, tras D13 |
 | D11 orbitales | **hecha** |
 | D12 diagramas de energía | **hecha** |
-| D13 asistente, CLI y MCP | en curso |
+| D13 asistente, CLI y MCP | **hecha** |
 | R1–R9 revisión independiente | pendiente, antes de la validación final |
 
 Las nueve observaciones de la revisión independiente del 28-12-2026 están en
@@ -539,3 +539,42 @@ energías desiguales. El plano cuadrado no da EECC, porque depende de más de
 un parámetro y poner un número sería inventarlo.
 
 **Siguiente paso.** D13: el asistente, la CLI y la preparación de MCP.
+
+## D13 — el asistente, la línea de órdenes y la preparación de MCP
+
+**Auditoría del asistente.** `chemuson-assistant` estaba bien planteado: la
+respuesta del modelo se trata como información externa —se exige el objeto
+JSON exacto, con una sola clave, y se rechaza todo lo demás—, nunca se
+ejecuta nada de lo que diga, sólo se envía lo que la persona escribe —ni el
+documento, ni lo que hay alrededor— y la clave no viaja en claro a un
+servidor que no sea de esta máquina. La configuración que se guarda no tiene
+dónde meter una clave, y la que se escribe a mano se olvida al cerrar la
+ventana.
+
+**Lo añadido.** Credenciales temporales: si no se escribe ninguna clave, se
+toma la de `CHEMUSON_API_KEY`, o la del archivo que nombre
+`CHEMUSON_API_KEY_FILE` —que es como las entregan los gestores de secretos—.
+Nada de eso se guarda en ningún sitio. Un llavero del sistema haría falta
+autorizarlo: traería una dependencia externa nueva.
+
+**La línea de órdenes.** `chemuson-cli`, un crate nuevo con ocho órdenes
+—`capabilities`, `draw`, `analyze`, `validate`, `name`, `clean2d`, `export`
+y `elemental`—, contrato JSON versionado, salida y error separados y siete
+códigos de salida documentados. Está contado en [CLI.md](CLI.md).
+
+**Preparación de MCP.** El catálogo de `capabilities` es lo que un servidor
+MCP necesitaría para envolver el programa. El servidor se escribiría fuera:
+ChemUSON no abre puertos, no se registra en configuraciones ajenas y no toca
+los servidores de quien lo use.
+
+**Pruebas.** Siete en `chemuson-cli/tests/ordenes.rs` y dos nuevas en
+`chemuson-assistant/tests/servidor.rs` —que no sale de la máquina más que la
+descripción, y que la credencial puede venir del entorno—.
+
+**Limitaciones.** El nombre que da el motor para moléculas que no sabe
+nombrar del todo —la aspirina sale «ethanoate»— viene con la omisión
+declarada, pero es un nombre pobre: es una laguna conocida del motor, no de
+la orden. Un llavero del sistema queda pendiente de autorización.
+
+**Siguiente paso.** Las nueve observaciones de la revisión independiente
+(R1–R9) y la validación final.

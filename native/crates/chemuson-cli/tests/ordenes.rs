@@ -1,0 +1,192 @@
+//! La línea de órdenes, ejecutada de verdad: se mira lo que escribe, lo que
+//! deja escrito y con qué código termina.
+
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
+
+use serde_json::Value;
+
+fn run(args: &[&str]) -> (Value, String, i32) {
+    let out: Output =
+        Command::new(env!("CARGO_BIN_EXE_chemuson-cli")).args(args).output().expect("ejecutar chemuson-cli");
+    let stdout = String::from_utf8_lossy(&out.stdout).into_owned();
+    let value: Value = serde_json::from_str(stdout.trim())
+        .unwrap_or_else(|error| panic!("la salida no era JSON ({error}): {stdout}"));
+    (value, String::from_utf8_lossy(&out.stderr).into_owned(), out.status.code().unwrap_or(-1))
+}
+
+/// Una carpeta propia por prueba, que se borra al terminar.
+struct Folder(PathBuf);
+
+impl Folder {
+    fn new(name: &str) -> Folder {
+        let path = std::env::temp_dir().join(format!("chemuson-cli-{}-{name}", std::process::id()));
+        std::fs::create_dir_all(&path).expect("carpeta");
+        Folder(path)
+    }
+
+    fn at(&self, name: &str) -> PathBuf {
+        self.0.join(name)
+    }
+}
+
+impl Drop for Folder {
+    fn drop(&mut self) {
+        _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+fn text(path: &Path) -> String {
+    path.to_str().expect("ruta").to_owned()
+}
+
+/// El catálogo es la puerta de entrada de un programa que no sabe nada de
+/// ChemUSON: tiene que decir qué órdenes hay y qué promete el programa.
+#[test]
+fn the_catalogue_says_what_the_program_does_and_what_it_never_does() {
+    let (value, _, code) = run(&["capabilities"]);
+    assert_eq!(code, 0);
+    assert_eq!(value["ok"], true);
+    let result = &value["result"];
+    assert_eq!(result["api"], "1.0", "el contrato está versionado");
+    let names: Vec<&str> =
+        result["commands"].as_array().unwrap().iter().filter_map(|c| c["name"].as_str()).collect();
+    for expected in ["capabilities", "draw", "analyze", "validate", "name", "clean2d", "export", "elemental"]
+    {
+        assert!(names.contains(&expected), "falta la orden {expected}: {names:?}");
+    }
+    // Las promesas: ni Python, ni internet, ni modelos, ni puertos, ni pisar
+    // nada sin permiso. Están en el catálogo para que se puedan comprobar.
+    for promise in
+        ["offline", "uses_python", "asks_a_language_model", "opens_a_port", "overwrites_without_asking"]
+    {
+        assert!(result[promise].is_boolean(), "{promise} debería estar en el catálogo");
+    }
+    assert_eq!(result["offline"], true);
+    assert_eq!(result["uses_python"], false);
+    assert_eq!(result["asks_a_language_model"], false);
+    assert_eq!(result["opens_a_port"], false);
+    assert_eq!(result["overwrites_without_asking"], false);
+    // Y los códigos de salida, que un guion necesita para decidir.
+    let codes: Vec<i64> =
+        result["exit_codes"].as_array().unwrap().iter().filter_map(|c| c["code"].as_i64()).collect();
+    assert_eq!(codes, vec![0, 1, 2, 3, 4, 5, 6]);
+}
+
+/// Dibujar, guardar, volver a leer y analizar: la aspirina pesa lo que pesa.
+#[test]
+fn a_structure_can_be_drawn_saved_and_analysed_again() {
+    let folder = Folder::new("aspirina");
+    let file = folder.at("aspirina.cmsn");
+    let (value, _, code) = run(&["draw", "--smiles", "CC(=O)Oc1ccccc1C(=O)O", "--out", &text(&file)]);
+    assert_eq!(code, 0, "{value}");
+    assert_eq!(value["result"]["formula"], "C9H8O4");
+    assert_eq!(value["result"]["atoms"], 13, "los hidrógenos no se dibujan");
+    assert!(file.exists(), "el documento se escribió");
+
+    let (value, _, code) = run(&["analyze", "--in", &text(&file)]);
+    assert_eq!(code, 0);
+    let result = &value["result"];
+    assert_eq!(result["formula"], "C9H8O4");
+    let weight = result["weight"].as_f64().expect("peso");
+    assert!((weight - 180.16).abs() < 0.01, "{weight}");
+    let mono = result["monoisotopic"].as_f64().expect("monoisotópica");
+    assert!((mono - 180.042).abs() < 0.01, "{mono}");
+    // Y el análisis de lo leído dice lo mismo que el de lo escrito.
+    let (direct, _, _) = run(&["analyze", "--smiles", "CC(=O)Oc1ccccc1C(=O)O"]);
+    assert_eq!(direct["result"]["formula"], result["formula"]);
+}
+
+/// Nada se pisa sin autorización, y cuando se autoriza, se dice.
+#[test]
+fn nothing_is_overwritten_without_being_told_to() {
+    let folder = Folder::new("pisar");
+    let file = folder.at("dibujo.svg");
+    std::fs::write(&file, b"lo que ya estaba").expect("escribir");
+    let (value, said, code) = run(&["export", "--smiles", "CCO", "--out", &text(&file)]);
+    assert_eq!(code, 5, "el código de «ya existe»");
+    assert_eq!(value["error"]["code"], "already_exists");
+    assert!(said.contains("ya existe"), "y se explica por el error estándar: {said}");
+    assert_eq!(std::fs::read(&file).unwrap(), b"lo que ya estaba", "el archivo no se tocó");
+
+    let (value, _, code) = run(&["export", "--smiles", "CCO", "--out", &text(&file), "--force"]);
+    assert_eq!(code, 0, "{value}");
+    assert_eq!(value["result"]["written"]["replaced"], true);
+    let svg = std::fs::read_to_string(&file).unwrap();
+    assert!(svg.starts_with("<svg") || svg.contains("<svg"), "ahora hay un SVG");
+}
+
+/// Cada manera de equivocarse tiene su código, y el código es el que dice el
+/// catálogo. Un guion decide con esto.
+#[test]
+fn every_way_of_being_wrong_has_its_own_exit_code() {
+    let folder = Folder::new("errores");
+    let cases: [(&[&str], i32, &str); 6] = [
+        (&["pintar"], 1, "unknown_command"),
+        (&["analyze", "--smiles", "CCO", "--color", "rojo"], 1, "unknown_option"),
+        (&["analyze"], 1, "no_source"),
+        (&["analyze", "--in", "no-existe-de-verdad.cmsn"], 2, "cannot_read"),
+        (&["elemental", "--formula", "Xx2"], 3, "bad_formula"),
+        (&["analyze", "--smiles", "esto no es un smiles"], 3, "bad_smiles"),
+    ];
+    for (args, expected, name) in cases {
+        let (value, said, code) = run(args);
+        assert_eq!(code, expected, "{args:?} dio {value}");
+        assert_eq!(value["ok"], false);
+        assert_eq!(value["error"]["code"], name, "{args:?}");
+        assert!(!said.trim().is_empty(), "{args:?} no explicó nada");
+    }
+    // Un documento que no es un documento.
+    let bad = folder.at("roto.cmsn");
+    std::fs::write(&bad, b"{ esto no es JSON").expect("escribir");
+    let (value, _, code) = run(&["validate", "--in", &text(&bad)]);
+    assert_eq!(code, 3, "{value}");
+    assert_eq!(value["error"]["code"], "not_a_document");
+}
+
+/// Lo que se calla también importa: el resultado va por la salida estándar y
+/// las explicaciones por el error estándar, nunca mezclados.
+#[test]
+fn the_result_and_the_explanations_never_share_a_channel() {
+    let (value, said, code) = run(&["analyze", "--smiles", "CCO"]);
+    assert_eq!(code, 0);
+    assert!(said.trim().is_empty(), "una orden que sale bien no escribe por el error estándar: {said}");
+    assert_eq!(value["command"], "analyze");
+    assert_eq!(value["chemuson"]["api"], "1.0");
+    // Con --quiet, ni siquiera al fallar.
+    let (value, said, code) = run(&["elemental", "--formula", "Xx2", "--quiet"]);
+    assert_eq!(code, 3);
+    assert!(said.trim().is_empty(), "{said}");
+    assert_eq!(value["error"]["code"], "bad_formula", "pero el JSON lo sigue diciendo");
+}
+
+/// El análisis elemental compara lo calculado con lo medido.
+#[test]
+fn the_elemental_analysis_compares_what_was_measured() {
+    let (value, _, code) = run(&["elemental", "--formula", "C9H8O4", "--found", "C:59.9,H:4.5"]);
+    assert_eq!(code, 0);
+    let result = &value["result"];
+    assert_eq!(result["formula"], "C9H8O4");
+    let carbon = result["percentages"][0]["percent"].as_f64().unwrap();
+    assert!((carbon - 60.0).abs() < 0.01, "{carbon}");
+    let found = result["deviations"].as_array().unwrap();
+    assert_eq!(found.len(), 2);
+    let difference = found[0]["difference"].as_f64().unwrap();
+    assert!((difference + 0.101).abs() < 0.01, "{difference}");
+}
+
+/// Limpiar deja el documento en otro archivo y no toca el de partida.
+#[test]
+fn cleaning_writes_somewhere_else_and_leaves_the_original_alone() {
+    let folder = Folder::new("limpiar");
+    let (from, into) = (folder.at("antes.cmsn"), folder.at("despues.cmsn"));
+    run(&["draw", "--smiles", "CCCCCCO", "--out", &text(&from)]);
+    let before = std::fs::read(&from).expect("leer");
+    let (value, _, code) = run(&["clean2d", "--in", &text(&from), "--out", &text(&into)]);
+    assert_eq!(code, 0, "{value}");
+    assert!(value["result"]["moved"].as_u64().unwrap() > 0, "algo se movió");
+    assert_eq!(std::fs::read(&from).unwrap(), before, "el de partida sigue igual");
+    // Y lo limpiado sigue siendo la misma molécula.
+    let (value, _, _) = run(&["analyze", "--in", &text(&into)]);
+    assert_eq!(value["result"]["formula"], "C6H14O");
+}

@@ -611,6 +611,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "chemuson-cli"
+version = "0.1.0"
+dependencies = [
+ "chemuson-chemistry",
+ "chemuson-document",
+ "chemuson-render",
+ "serde_json",
+]
+
+[[package]]
 name = "chemuson-clipboard"
 version = "0.1.0"
 dependencies = [

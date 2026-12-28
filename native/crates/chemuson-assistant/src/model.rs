@@ -41,6 +41,39 @@ impl Default for Setup {
     }
 }
 
+/// Variable de entorno de la que se toma la clave cuando no se escribe a
+/// mano, y variable que nombra un archivo con la clave dentro. Así se puede
+/// trabajar con credenciales temporales —las de un gestor de secretos, por
+/// ejemplo— sin que la clave pase nunca por las preferencias, por un
+/// documento ni por este repositorio.
+pub const KEY_VARIABLE: &str = "CHEMUSON_API_KEY";
+pub const KEY_FILE_VARIABLE: &str = "CHEMUSON_API_KEY_FILE";
+
+/// La clave que ofrece el entorno, si la ofrece. Una clave guardada aquí
+/// vive lo que viva la sesión: ChemUSON no la escribe en ningún sitio.
+pub fn key_from_environment() -> Option<String> {
+    key_from(|name| std::env::var(name).ok())
+}
+
+/// La misma lectura, diciendo de dónde salen las variables: así se puede
+/// comprobar sin tocar el entorno del proceso.
+pub fn key_from(look: impl Fn(&str) -> Option<String>) -> Option<String> {
+    if let Some(key) = look(KEY_VARIABLE) {
+        let key = key.trim().to_owned();
+        if !key.is_empty() {
+            return Some(key);
+        }
+    }
+    let path = look(KEY_FILE_VARIABLE)?;
+    // Un archivo de credenciales es corto; si es enorme, no es lo que dice.
+    let size = std::fs::metadata(&path).ok()?.len();
+    if size > 8 * 1024 {
+        return None;
+    }
+    let key = std::fs::read_to_string(&path).ok()?.trim().to_owned();
+    (!key.is_empty()).then_some(key)
+}
+
 const MOST_BYTES: usize = 1024 * 1024;
 const LONGEST_PROMPT: usize = 8 * 1024;
 const LONGEST_SMILES: usize = 16 * 1024;

@@ -127,10 +127,20 @@ Estado: `[x]` hecho y comprobado, `[~]` empezado, `[ ]` pendiente.
 - [x] Objetos semánticos editables, no imágenes: cada nivel se edita en el
       panel y el resumen se recalcula.
 
-## D13 — Asistente, CLI y MCP
-- [ ] Auditoría del asistente.
-- [ ] CLI nativa con salida JSON estable.
-- [ ] Catálogo de capacidades legible por máquinas.
+## D13 — Asistente molecular, CLI nativa y preparación MCP
+- [x] Auditoría de `chemuson-assistant`: la respuesta del modelo es
+      información externa hasta validarla; no se ejecuta nada de lo que diga;
+      sólo se envía lo escrito, nunca el documento.
+- [x] Credenciales temporales por variable de entorno o archivo nombrado en
+      una variable; nada se guarda en el repositorio, los documentos, los
+      registros ni las preferencias.
+- [x] `chemuson-cli` con las ocho subórdenes pedidas, sin ventana.
+- [x] JSON estable y versionado, salida y error separados, códigos de salida
+      documentados y comprobados.
+- [x] No sobrescribir sin autorización explícita; escrituras atómicas.
+- [x] Sin Python, sin IA, sin servidor HTTP y sin consultas externas.
+- [x] Catálogo legible por máquinas para preparar MCP, sin abrir puertos ni
+      tocar configuraciones ajenas; pruebas con servidor simulado.
 
 ## R — Observaciones de la revisión independiente (28-12-2026, sobre `843f528f`)
 
