@@ -490,3 +490,108 @@ fn cleaning_right_after_moving_still_cleans() {
     assert_ne!(after, swapped, "el dibujo se quedó como estaba: {said}");
     assert!(!b.labels().is_empty(), "la limpieza no puede perder los descriptores");
 }
+
+/// Estira un dibujo para que la limpieza tenga trabajo, y devuelve dónde quedó.
+fn stretch(b: &mut Bench) -> Vec<(f64, f64)> {
+    let places: Vec<(chemuson_document::AtomId, f64, f64)> =
+        b.document().graph().atoms().map(|atom| (atom.id, atom.x, atom.y)).collect();
+    b.h.app.editor(|editor| {
+        editor.edit(|document, _| {
+            document.begin("Estirar");
+            for (id, x, y) in &places {
+                document.move_atom(*id, x + (y - 500.0) * 0.35, y - (x - 400.0) * 0.25);
+            }
+            document.commit();
+        });
+    });
+    b.document().graph().atoms().map(|atom| (atom.x, atom.y)).collect()
+}
+
+#[test]
+fn two_cleans_in_a_row_leave_one_drawing() {
+    // Pulsar Ctrl+K dos veces seguidas lanza dos cálculos. El segundo sale de
+    // un dibujo que el primero va a cambiar, así que debe descartarse solo:
+    // lo que no puede pasar es que se apliquen los dos a medias.
+    let mut b = bench();
+    b.insert("C1CCCCC1CCC");
+    let stretched = stretch(&mut b);
+    b.h.frame();
+    b.h.app.run(chemuson_desktop::commands::find("structure.clean"));
+    b.h.app.run(chemuson_desktop::commands::find("structure.clean"));
+    b.settle();
+
+    let after: Vec<(f64, f64)> = b.document().graph().atoms().map(|atom| (atom.x, atom.y)).collect();
+    assert_ne!(after, stretched, "ninguna de las dos limpió");
+    // Y el dibujo que queda está limpio: limpiarlo otra vez no lo mueve.
+    b.run("structure.clean");
+    let again: Vec<(f64, f64)> = b.document().graph().atoms().map(|atom| (atom.x, atom.y)).collect();
+    let moved = after
+        .iter()
+        .zip(&again)
+        .map(|((x1, y1), (x2, y2))| ((x1 - x2).powi(2) + (y1 - y2).powi(2)).sqrt())
+        .fold(0.0_f64, f64::max);
+    assert!(moved < 1.0, "la segunda limpieza movió el dibujo {moved:.2} px");
+}
+
+#[test]
+fn undoing_during_a_clean_keeps_what_was_undone() {
+    // Deshacer mientras se limpia devuelve el dibujo anterior. El resultado
+    // que llega después describe otro dibujo y no puede aplicarse encima.
+    let mut b = bench();
+    b.insert("C1CCCCC1CCC");
+    let original: Vec<(f64, f64)> = b.document().graph().atoms().map(|atom| (atom.x, atom.y)).collect();
+    let stretched = stretch(&mut b);
+    assert_ne!(stretched, original);
+    b.h.frame();
+    b.h.app.run(chemuson_desktop::commands::find("structure.clean"));
+    b.h.app.run(chemuson_desktop::commands::find("edit.undo"));
+    b.settle();
+
+    let after: Vec<(f64, f64)> = b.document().graph().atoms().map(|atom| (atom.x, atom.y)).collect();
+    assert_eq!(after, original, "la limpieza se aplicó sobre lo deshecho");
+}
+
+#[test]
+fn closing_a_tab_while_it_is_being_cleaned_is_harmless() {
+    // El resultado llega cuando ya no hay a quién dárselo: ni se aplica a otra
+    // pestaña ni se cae la aplicación.
+    let mut b = bench();
+    b.run("file.new");
+    let other = b.h.app.tab().expect("la pestaña nueva").id;
+    b.insert("C1CCCCC1CCC");
+    stretch(&mut b);
+    b.h.frame();
+    b.h.app.run(chemuson_desktop::commands::find("structure.clean"));
+    let index = b.h.app.active;
+    b.h.app.close_tab(index);
+    assert_ne!(b.h.app.tab().expect("queda otra").id, other, "no se cerró la pestaña");
+    b.settle();
+
+    assert!(b.document().graph().is_empty(), "la limpieza entró en la pestaña que quedaba");
+}
+
+#[test]
+fn rotating_right_after_pasting_turns_what_was_pasted() {
+    // Pegar deja encargada la estereoquímica de lo pegado. Girar enseguida no
+    // puede perderse ni girar otra cosa: lo pegado queda seleccionado y es lo
+    // que gira.
+    let mut b = bench();
+    b.insert("C[C@H](O)C(=O)O");
+    b.run("edit.select_all");
+    b.run("edit.copy");
+    b.run("file.new");
+    b.h.app.paste();
+    // Sin esperar: la orden de girar llega con la química aún en vuelo.
+    b.h.app.run(chemuson_desktop::commands::find("arrange.right_90"));
+    b.settle();
+
+    let graph = b.document().graph();
+    assert_eq!(graph.atoms().count(), 6, "lo pegado no está entero");
+    // Girar 90° deja el dibujo más alto que ancho, o al revés que antes.
+    let xs: Vec<f64> = graph.atoms().map(|atom| atom.x).collect();
+    let ys: Vec<f64> = graph.atoms().map(|atom| atom.y).collect();
+    let span =
+        |v: &[f64]| v.iter().cloned().fold(f64::MIN, f64::max) - v.iter().cloned().fold(f64::MAX, f64::min);
+    assert!(span(&ys) > span(&xs), "no giró: ancho {:.1}, alto {:.1}", span(&xs), span(&ys));
+    assert!(!b.labels().is_empty(), "lo pegado perdió sus descriptores");
+}

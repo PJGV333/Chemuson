@@ -18,6 +18,9 @@ pub struct Proposals {
     layouts: Vec<Vec<Layout>>,
 }
 
+/// Nombre del trabajo; sirve para que una orden nueva pare la anterior.
+const CLEANING: &str = "Limpiando el dibujo";
+
 fn apply(document: &mut Document, layout: &Layout) {
     for (id, (x, y)) in &layout.positions {
         document.move_atom(*id, *x, *y);
@@ -60,8 +63,16 @@ impl App {
                 _ => "Las proyecciones de Haworth y las sillas se dejan como están.",
             });
         }
+        // Dos órdenes seguidas no se calculan dos veces: la anterior salió de
+        // un dibujo que ésta va a cambiar, y en un equipo modesto ese cálculo
+        // de más se nota.
+        for job in &self.jobs.running {
+            if job.name == CLEANING {
+                job.cancel.cancel();
+            }
+        }
         self.work(
-            "Limpiando el dibujo",
+            CLEANING,
             move |service, cancel| {
                 molecules
                     .iter()
@@ -74,6 +85,9 @@ impl App {
                     return app.say("El dibujo cambió mientras se limpiaba; se deja como está.");
                 }
                 match result {
+                    // Si hay otra limpieza en marcha, ésta la paró la orden
+                    // siguiente y no el usuario: no hay nada que contarle.
+                    Err(Fault::Cancelled) if app.jobs.running.iter().any(|job| job.name == CLEANING) => {}
                     Err(Fault::Cancelled) => app.say("Limpieza cancelada"),
                     Err(fault) => app.fail(format!("No se pudo limpiar: {fault}")),
                     Ok(layouts) if aim == Aim::Another => {

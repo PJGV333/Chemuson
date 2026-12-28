@@ -145,14 +145,15 @@ fn shared_touches(before: Option<&Shared>, after: Option<&Shared>) -> Touches {
     let (Some(a), Some(b)) = (before, after) else {
         return Touches::everything();
     };
-    let mut touches = Touches::default();
-    // La longitud de enlace cambia dónde va todo; el resto de los ajustes, no.
-    touches.geometry = a.settings.bond_length != b.settings.bond_length;
-    touches.appearance = a.settings != b.settings || a.label_anchors != b.label_anchors;
-    // El estado de la revisión pendiente es información deducida, no dibujo.
-    touches.descriptors = a.stereo != b.stereo;
-    touches.geometry |= a.geometry3d != b.geometry3d;
-    touches
+    Touches {
+        topology: false,
+        // La longitud de enlace cambia dónde va todo; los demás ajustes, no.
+        geometry: a.settings.bond_length != b.settings.bond_length || a.geometry3d != b.geometry3d,
+        stereo: false,
+        // El estado de la revisión pendiente es información deducida, no dibujo.
+        descriptors: a.stereo != b.stereo,
+        appearance: a.settings != b.settings || a.label_anchors != b.label_anchors,
+    }
 }
 
 /// En qué se diferencian dos versiones de un átomo.
@@ -161,33 +162,34 @@ fn atom_touches(before: Option<&Atom>, after: Option<&Atom>) -> Touches {
         // Aparecer o desaparecer lo cambia todo.
         return Touches::everything();
     };
-    let mut touches = Touches::default();
-    touches.topology = a.element != b.element
-        || a.charge != b.charge
-        || a.isotope != b.isotope
-        || a.radical_electrons != b.radical_electrons
-        || a.explicit_h != b.explicit_h
-        || a.group_h_cap != b.group_h_cap
-        || a.no_implicit != b.no_implicit
-        || a.is_query != b.is_query
-        || a.is_coordination_center != b.is_coordination_center
-        || a.r_group_substituents != b.r_group_substituents
-        || a.oxidation_state != b.oxidation_state
-        || a.mapping != b.mapping
-        || a.extra != b.extra;
-    touches.geometry = a.x != b.x || a.y != b.y;
-    touches.descriptors = a.stereo_cip != b.stereo_cip
-        || a.stereo_axial != b.stereo_axial
-        || a.stereo_helical != b.stereo_helical
-        || a.stereo_si_re != b.stereo_si_re;
-    touches.appearance = a.is_explicit != b.is_explicit
-        || a.label_scale != b.label_scale
-        || a.sphere_radius != b.sphere_radius
-        || a.sphere_color != b.sphere_color
-        || a.sphere_filled != b.sphere_filled
-        || a.sphere_transparent != b.sphere_transparent
-        || a.opacity != b.opacity;
-    touches
+    Touches {
+        topology: a.element != b.element
+            || a.charge != b.charge
+            || a.isotope != b.isotope
+            || a.radical_electrons != b.radical_electrons
+            || a.explicit_h != b.explicit_h
+            || a.group_h_cap != b.group_h_cap
+            || a.no_implicit != b.no_implicit
+            || a.is_query != b.is_query
+            || a.is_coordination_center != b.is_coordination_center
+            || a.r_group_substituents != b.r_group_substituents
+            || a.oxidation_state != b.oxidation_state
+            || a.mapping != b.mapping
+            || a.extra != b.extra,
+        geometry: a.x != b.x || a.y != b.y,
+        stereo: false,
+        descriptors: a.stereo_cip != b.stereo_cip
+            || a.stereo_axial != b.stereo_axial
+            || a.stereo_helical != b.stereo_helical
+            || a.stereo_si_re != b.stereo_si_re,
+        appearance: a.is_explicit != b.is_explicit
+            || a.label_scale != b.label_scale
+            || a.sphere_radius != b.sphere_radius
+            || a.sphere_color != b.sphere_color
+            || a.sphere_filled != b.sphere_filled
+            || a.sphere_transparent != b.sphere_transparent
+            || a.opacity != b.opacity,
+    }
 }
 
 /// En qué se diferencian dos versiones de un enlace.
@@ -195,32 +197,33 @@ fn bond_touches(before: Option<&Bond>, after: Option<&Bond>) -> Touches {
     let (Some(a), Some(b)) = (before, after) else {
         return Touches::everything();
     };
-    let mut touches = Touches::default();
-    touches.topology = a.a1_id != b.a1_id
-        || a.a2_id != b.a2_id
-        || a.order != b.order
-        || a.is_aromatic != b.is_aromatic
-        || a.is_query != b.is_query
-        || a.donor_atom_id != b.donor_atom_id
-        || a.interaction_kind != b.interaction_kind
-        // El estilo decide si el enlace cuenta para la valencia.
-        || a.style.affects_valence() != b.style.affects_valence()
-        || a.extra != b.extra;
-    touches.stereo = a.style != b.style || a.stereo != b.stereo || a.ez_from_drawing != b.ez_from_drawing;
-    touches.descriptors = a.stereo_ez != b.stereo_ez
-        || a.stereo_axial != b.stereo_axial
-        || a.stereo_endo_exo != b.stereo_endo_exo
-        || a.stereo_helical != b.stereo_helical;
-    touches.appearance = a.display_order != b.display_order
-        || a.ring_id != b.ring_id
-        || a.length_px != b.length_px
-        || a.stroke_px != b.stroke_px
-        || a.color != b.color
-        || a.flex_curve_1 != b.flex_curve_1
-        || a.flex_curve_2 != b.flex_curve_2
-        || a.pi_offset_sign != b.pi_offset_sign
-        || a.opacity != b.opacity;
-    touches
+    Touches {
+        topology: a.a1_id != b.a1_id
+            || a.a2_id != b.a2_id
+            || a.order != b.order
+            || a.is_aromatic != b.is_aromatic
+            || a.is_query != b.is_query
+            || a.donor_atom_id != b.donor_atom_id
+            || a.interaction_kind != b.interaction_kind
+            // El estilo decide si el enlace cuenta para la valencia.
+            || a.style.affects_valence() != b.style.affects_valence()
+            || a.extra != b.extra,
+        geometry: false,
+        stereo: a.style != b.style || a.stereo != b.stereo || a.ez_from_drawing != b.ez_from_drawing,
+        descriptors: a.stereo_ez != b.stereo_ez
+            || a.stereo_axial != b.stereo_axial
+            || a.stereo_endo_exo != b.stereo_endo_exo
+            || a.stereo_helical != b.stereo_helical,
+        appearance: a.display_order != b.display_order
+            || a.ring_id != b.ring_id
+            || a.length_px != b.length_px
+            || a.stroke_px != b.stroke_px
+            || a.color != b.color
+            || a.flex_curve_1 != b.flex_curve_1
+            || a.flex_curve_2 != b.flex_curve_2
+            || a.pi_offset_sign != b.pi_offset_sign
+            || a.opacity != b.opacity,
+    }
 }
 
 impl Revisions {
