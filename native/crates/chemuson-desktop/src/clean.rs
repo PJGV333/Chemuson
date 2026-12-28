@@ -60,7 +60,7 @@ impl App {
         if molecules.is_empty() {
             return self.say(match projections {
                 0 => "No hay ninguna estructura que limpiar.",
-                _ => "Las proyecciones de Haworth y las sillas se dejan como están.",
+                _ => "Las proyecciones —Haworth, silla, Fischer— se dejan como están.",
             });
         }
         // Dos órdenes seguidas no se calculan dos veces: la anterior salió de

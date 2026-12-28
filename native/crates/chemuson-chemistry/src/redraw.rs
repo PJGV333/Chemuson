@@ -46,13 +46,52 @@ pub enum Aim {
     Another,
 }
 
-/// Una proyección de Haworth o una silla dejaría de serlo al redibujarla.
+/// Una proyección —Haworth, silla, Fischer— dejaría de serlo al redibujarla.
+///
+/// La de Haworth y la silla se reconocen por el borde grueso del anillo, que
+/// es perspectiva dibujada. La de Fischer no lleva ninguna marca: es la cruz
+/// lo que la delata, y por eso se mide.
 pub fn is_projection(graph: &MolGraph, molecule: &BTreeSet<AtomId>) -> bool {
     let rings = graph.ring_bonds();
-    graph
+    let thickened = graph
         .bonds()
         .filter(|b| molecule.contains(&b.a1_id) && rings.contains(&b.id))
-        .any(|b| b.style == BondStyle::Bold)
+        .any(|b| b.style == BondStyle::Bold);
+    thickened || is_fischer(graph, molecule)
+}
+
+/// Un centro de Fischer: cuatro enlaces en cruz, dos verticales y dos
+/// horizontales. En ese convenio los horizontales apuntan hacia quien mira,
+/// así que la cruz no es una casualidad del reparto: es la declaración.
+fn is_fischer_center(graph: &MolGraph, atom: AtomId) -> bool {
+    let Some(center) = graph.atom(atom) else { return false };
+    let mut vertical = 0;
+    let mut horizontal = 0;
+    let mut count = 0;
+    for (_, other) in graph.neighbors(atom) {
+        count += 1;
+        let (dx, dy) = (other.x - center.x, other.y - center.y);
+        let length = dx.hypot(dy);
+        if length < 1e-6 {
+            return false;
+        }
+        // Diez grados de margen: lo dibujado a mano no sale exacto.
+        let straight = 0.985;
+        if (dy / length).abs() > straight {
+            vertical += 1;
+        } else if (dx / length).abs() > straight {
+            horizontal += 1;
+        }
+    }
+    count == 4 && vertical == 2 && horizontal == 2
+}
+
+/// Dos centros en cruz unidos por la cadena vertical. Uno solo podría salir
+/// por casualidad; dos seguidos, no.
+fn is_fischer(graph: &MolGraph, molecule: &BTreeSet<AtomId>) -> bool {
+    let centers: BTreeSet<AtomId> =
+        molecule.iter().copied().filter(|atom| is_fischer_center(graph, *atom)).collect();
+    centers.iter().any(|atom| graph.neighbors(*atom).any(|(_, other)| centers.contains(&other.id)))
 }
 
 /// Copia de una molécula sin etiquetas guardadas: manda lo dibujado.
