@@ -397,3 +397,48 @@ fn the_hashes_are_told_apart() {
         );
     }
 }
+
+/// Hasta dónde llega la tinta por detrás del vértice, en la dirección
+/// opuesta a la bisectriz de los dos enlaces: es donde asoma el inglete.
+fn reach_behind(document: &Document, bisector: f64) -> f64 {
+    let shot = Shot::new(document, 24.0);
+    let (ux, uy) = ((bisector + 180.0f64).to_radians().cos(), -(bisector + 180.0f64).to_radians().sin());
+    let mut far = 0.0;
+    let mut step = 0.0;
+    while step < HALF - 1.0 {
+        if shot.ink_at(ux * step, uy * step) > 80 {
+            far = step;
+        }
+        step += 0.05;
+    }
+    far
+}
+
+#[test]
+fn a_thin_vertex_ends_round_and_a_thick_one_squared() {
+    // El remate del trazo fino es redondo —es como ha dibujado siempre
+    // ChemUSON y lo que el propietario prefiere—, y en un ángulo agudo eso
+    // se nota: con inglete la tinta asoma por detrás del vértice mucho más
+    // que con dos topes redondos, que se funden en una curva.
+    //
+    // El trazo grueso sigue terminando a escuadra, con su inglete: media
+    // pluma de tope redondo en una línea de cinco unidades y pico se ve como
+    // un alargamiento del enlace.
+    let thin = vertex(&[(BondStyle::Plain, 0.0), (BondStyle::Plain, 15.0)], LENGTH, None);
+    let round = reach_behind(&thin, 7.5);
+    // Media pluma: ni más, que sería un inglete, ni menos, que sería un
+    // corte a escuadra sin nada que cerrara el vértice.
+    let half = chemuson_render::EDITORIAL.stroke / 2.0;
+    assert!(
+        (round - half).abs() < 0.25,
+        "el remate del vértice fino asoma {round:.2}, y media pluma es {half:.2}"
+    );
+
+    let thick = vertex(&[(BondStyle::Bold, 0.0), (BondStyle::Bold, 15.0)], LENGTH, None);
+    let mitred = reach_behind(&thick, 7.5);
+    let thick_half = chemuson_render::EDITORIAL.stroke * 2.2 / 2.0;
+    assert!(
+        mitred > thick_half + 0.5,
+        "el vértice grueso no lleva inglete: asoma {mitred:.2} y su media pluma es {thick_half:.2}"
+    );
+}

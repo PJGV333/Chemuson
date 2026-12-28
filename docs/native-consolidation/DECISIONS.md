@@ -175,3 +175,46 @@ propietario pidió no repetir. Queda anotado, con los números medidos, para
 que lo decida él —y, si quiere, se puede añadir como un ajuste editorial
 elegible en vez de cambiar lo que hay.
 
+## Después de C13 — el remate del trazo fino
+
+### D10. El trazo fino termina redondo; el grueso, a escuadra
+
+El propietario revisó las comparaciones de C3 y C13 y dijo algo que no estaba
+escrito en ninguna parte: **los remates redondos son una elección suya**, no
+un descuido de la versión anterior. «Originalmente elegí deliberadamente los
+remates redondeados de ChemUSON porque proporcionan una apariencia agradable
+y limpia en la mayoría de las estructuras». La versión en Python dejaba
+elegir entre redondo y cuadrado. Y en los ángulos agudos —`simples-15` es el
+caso que nombró— prefiere el dibujo **anterior a C3**.
+
+Eso obliga a separar dos cosas que C3 había juntado:
+
+- **Un defecto geométrico** es un hueco blanco entre dos trazos, una muesca en
+  el contorno, un escalón de grosor o una punta que asoma. Hay que corregirlo.
+- **Un remate redondo no es un defecto.** Es un estilo, y es el de ChemUSON.
+
+Lo que se ha hecho:
+
+- El **trazo fino** vuelve a terminar redondo. En un vértice, dos topes
+  redondos se funden en una curva limpia y no hace falta rellenar nada: el
+  inglete sólo servía para sacar la punta que el propietario no quiere.
+- El **trazo grueso** sigue terminando a escuadra, con el inglete de C3
+  limitado a 2,2 semianchuras. Media pluma de tope redondo en una línea de
+  5,7 unidades se ve como un alargamiento del enlace, y ahí el inglete sí
+  resuelve un defecto: el hombro del grueso quedaba al aire.
+- El vértice sólo se rellena cuando llega a él un trazo grueso. Si todos son
+  finos, no hay nada que cerrar.
+
+**Resultado medido**: de las 26 uniones del catálogo, **22 vuelven a ser
+píxel por píxel las de antes de C3**. Las cuatro que no: `grueso-y-simple`
+—donde el inglete arregla el hombro—, `haworth` —donde cambió la punta de la
+cuña, que es otra cosa— y los dos rayados, `rayado-y-cuna` y
+`rayado-y-simple`, donde las rayas pasaron a cortarse a escuadra, que era uno
+de los ocho defectos que señaló el auditor.
+
+**La alternativa se conserva**: `DrawingStyle::round_ends` elige entre las dos
+y la prueba `a_thin_vertex_ends_round_and_a_thick_one_squared` comprueba las
+dos formas —con el inglete puesto falla, y dice por qué—. No se ha construido
+el panel de preferencias: eso es de la campaña siguiente, y aquí sólo queda
+el sitio donde enchufarlo.
+

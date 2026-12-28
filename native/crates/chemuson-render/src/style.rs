@@ -13,6 +13,15 @@ pub struct DrawingStyle {
     pub hash_stroke: f64,
     /// Separación visible entre la tinta de una etiqueta y el enlace.
     pub label_gap: f64,
+    /// Cómo termina el trazo fino: redondo, o a escuadra con el vértice
+    /// cerrado por un inglete.
+    ///
+    /// ChemUSON ha dibujado siempre con el remate redondo, y es lo que el
+    /// propietario prefiere: en un ángulo agudo dos topes redondos se funden
+    /// en una curva, mientras que el inglete saca una punta larga. La
+    /// alternativa se conserva aquí —la usan los trazos gruesos siempre— para
+    /// cuando haya dónde elegirla.
+    pub round_ends: bool,
 }
 
 pub const EDITORIAL: DrawingStyle = DrawingStyle {
@@ -25,6 +34,7 @@ pub const EDITORIAL: DrawingStyle = DrawingStyle {
     hash_max: 10.0,
     hash_stroke: 2.2,
     label_gap: 2.5,
+    round_ends: true,
 };
 
 impl DrawingStyle {

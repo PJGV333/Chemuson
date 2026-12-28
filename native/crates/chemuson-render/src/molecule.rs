@@ -465,6 +465,14 @@ impl<'a> Layout<'a> {
             arms.push(junction::Arm { u, half, cut, joins });
         }
         let (color, opacity) = ink?;
+        // Si todos los trazos que llegan son finos, sus topes redondos ya
+        // cierran el vértice y lo cierran mejor: el relleno sólo haría la
+        // punta que el propietario no quiere. El inglete se reserva para
+        // cuando hay un trazo grueso, que termina a escuadra.
+        let square = !self.style.round_ends;
+        if !square && !arms.iter().any(|arm| arm.joins && arm.half > self.style.stroke / 2.0 + 1e-6) {
+            return None;
+        }
         // Con tinta opaca el relleno se mete media pluma bajo los trazos para
         // que no quede un pelo claro entre figuras; con transparencia, no,
         // porque se vería más oscuro ahí.
