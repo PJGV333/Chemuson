@@ -223,11 +223,37 @@ está medida —haría falta una sesión aislada, queda para C12— y **Microsof
 Office no se ha probado**: no hay Windows ni Office en esta máquina, así que
 no se afirma nada sobre él.
 
+## C9 — hecha
+
+**Lo primero fue no sacar conclusiones.** Los 3493,95 ms del nativo frente a
+los 2003,70 ms del híbrido no comparan lo mismo: el nativo genera dos dibujos
+candidatos en vez de uno y, además, vuelve a derivar la estereoquímica de cada
+uno para comprobar que la molécula no ha cambiado. El reparto por fases está
+en [PERFORMANCE.md](PERFORMANCE.md): el 84 % del tiempo es RDKit generando
+coordenadas, y el código nativo que lo rodea es el 13 %.
+
+**Rejilla espacial** (`chemuson-geometry/src/grid.rs`): la puntuación de
+calidad pasa de 63 ms a 8 ms por dibujo con 914 átomos, y la limpieza entera
+de 3426 ms a 3244 ms. La cuenta sale idéntica hasta el último bit y hay una
+prueba que lo comprueba contra el recorrido completo. Commit `e4041157`.
+
+**Dos pruebas de regresión de calidad**, no de tiempo
+(`tests/limpieza.rs`): el naftaleno con cadena alifática que el propietario
+comprobó a mano, y que limpiar dos veces seguidas no estropea el dibujo. Miden
+longitudes de enlace, cruces, distancia de un átomo a un enlace ajeno y
+separación entre átomos sin unir. Comprobado que fallan si se quita la
+limpieza.
+
+**Memoria:** diez limpiezas seguidas no mueven la memoria residente.
+
+**Lo que se deja sin tocar, y por qué**, está en PERFORMANCE.md: el retoque
+geométrico propio mueve átomos mientras recorre las parejas, así que una
+rejilla cambiaría el dibujo; y reducir a un solo candidato para moléculas
+grandes ahorraría 1440 ms pero exigiría mucha más evidencia para elegir cuál.
+
 ## Siguiente paso
 
-C9: rendimiento y calidad de Clean 2D. Repetir la comparación con las mismas
-estructuras, coordenadas, restricciones y objetivos antes de sacar
-conclusiones; perfilar CPU y reservas de memoria; comprobar si hay
-optimizaciones de los primeros módulos en Rust que la aplicación no esté
-usando; y reconstruir el caso del naftaleno con cadena alifática como prueba
-de regresión permanente.
+C10: recuperar lo que la versión Python hacía y la nativa todavía no —
+espectroscopía, menús contextuales, bibliotecas personales, numeración,
+visor 3D, herramientas de análisis, atajos— empezando por inventariar qué
+falta de verdad y qué ya está.

@@ -49,3 +49,97 @@ propio archivo.
 300 ppp. SVG y EMF, que son vectoriales, cuestan entre diez y veinte veces
 menos. Un programa que acepte vectorial recibe antes el dibujo y además lo
 recibe mejor.
+
+## C9 — Clean 2D, en qué se va el tiempo
+
+La comparación que venía de la migración era ésta, con la misma molécula de
+914 átomos:
+
+| Versión | Clean 2D (ms) |
+| --- | ---: |
+| Python original, sin optimizar | sin medir |
+| Python optimizado | 9123,13 |
+| Híbrido Python + Rust | 2003,70 |
+| Nativo en `f89611ee` | 3493,95 |
+
+Leída sola, dice que el nativo es un 74 % más lento que el híbrido. **No es
+comparable**: no hacen el mismo trabajo. Esto es lo que hace el nativo, fase a
+fase, con esos mismos 914 átomos y 996 enlaces, medido con
+`examples/limpieza`:
+
+| Fase | ms | Quién |
+| --- | ---: | --- |
+| Preparar el esqueleto | 1,4 | nativo |
+| Derivar la estereoquímica de partida | 33 | RDKit |
+| Retoque geométrico propio | 255 | nativo |
+| **Generar los dibujos candidatos** | **2880** | **RDKit** |
+| Encajar cada candidato sobre el dibujo actual | 0,2 ×3 | nativo |
+| Puntuar la calidad de cada candidato | 63 ×3 | nativo |
+| Comprobar que la molécula sigue siendo la misma | 33 ×2–3 | RDKit |
+
+El 84 % del tiempo es **una sola cosa**: RDKit generando coordenadas. Y las
+genera **dos veces**, porque el nativo pide dos dibujos —uno con plantillas de
+anillo y otro sin ellas— y se queda con el mejor. A eso se añade lo que el
+híbrido no hacía en absoluto: **volver a derivar la estereoquímica de cada
+dibujo aceptado para comprobar que la molécula no ha cambiado**. Un dibujo
+que alterara una configuración se descarta.
+
+Es decir: por cada generación de coordenadas el nativo cuesta unos 1440 ms,
+frente a los 2003,70 ms que al híbrido le costaba toda la operación con una
+sola. No se afirma que el nativo sea más rápido —no se ha medido el híbrido
+otra vez— pero sí que **la diferencia de 3494 contra 2004 se explica por
+trabajo de más, no por código más lento**, y ese trabajo de más es lo que
+garantiza que limpiar no cambia la química.
+
+### Lo que se ha mejorado
+
+La puntuación de calidad comparaba cada enlace con todos los enlaces, cada
+átomo con todos los átomos y cada átomo con todos los enlaces: 2,2 millones de
+parejas con 914 átomos. Casi todas sumaban cero. Con una rejilla espacial
+—`chemuson-geometry/src/grid.rs`— sólo se miran las cercanas:
+
+| | Antes | Después |
+| --- | ---: | ---: |
+| Puntuar un dibujo de 914 átomos | 63 ms | 8 ms |
+| Clean 2D entero, 914 átomos | 3426 ms | 3244 ms |
+| Clean 2D entero, 496 átomos | 873 ms | 827 ms |
+
+**La cuenta no cambia ni en el último bit**: la rejilla sólo descarta parejas
+cuyo término vale exactamente cero, y las que quedan se suman en el mismo
+orden. Una prueba lo comprueba contra el recorrido completo con doce dibujos
+enredados y con cuarenta átomos amontonados en un punto.
+
+### Memoria
+
+Diez limpiezas seguidas de la misma molécula, mirando la memoria residente del
+proceso antes y después:
+
+| Caso | Antes | Tras diez limpiezas |
+| --- | ---: | ---: |
+| 100 átomos | 13,23 MiB | 13,27 MiB |
+| 496 átomos | 17,73 MiB | 17,73 MiB |
+| 914 átomos | 22,55 MiB | 22,55 MiB |
+
+No crece.
+
+### Lo que no se ha tocado
+
+El retoque geométrico propio (255 ms con 914 átomos) tiene dos recorridos que
+también comparan todo con todo, pero **mueven los átomos mientras recorren**,
+así que una rejilla cambiaría el resultado según el orden en que se visiten
+las parejas. Son 255 ms de 3244, y arriesgar el dibujo por un 8 % no
+compensa. Queda anotado en [REMAINING_WORK.md](REMAINING_WORK.md).
+
+Tampoco se ha reducido a un solo dibujo candidato para las moléculas grandes,
+aunque los dos salgan casi iguales —con 914 átomos puntúan 91803 y 91851, un
+0,05 % de diferencia—. Serían 1440 ms menos, pero elegir cuál de los dos se
+queda uno exigiría comprobarlo con muchas más moléculas que las dos medidas.
+
+### Lo que se midió sin querer, y conviene saber
+
+`retocar` —el objetivo que dice «iguala longitudes y ángulos sin cambiar la
+disposición»— **elige un dibujo rehecho desde cero en 23 de 24 moléculas**
+probadas (`examples/limpieza_corpus`). No es un defecto: el candidato se
+encaja antes sobre el dibujo actual, así que acaba pareciéndose a él y además
+siendo más regular. Pero significa que `retocar` no puede ahorrarse la llamada
+a RDKit, que era la optimización evidente.
