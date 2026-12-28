@@ -15,7 +15,7 @@ Punto de recuperación para continuar sin reconstruir la conversación.
 | D1 integridad química al editar | **hecha** |
 | D2 auditoría de nomenclatura | **hecha** |
 | D3 ampliación de nomenclatura | **hecha**, con lagunas anotadas |
-| D4 numeración química | pendiente |
+| D4 numeración química | **hecha** |
 | D5 análisis elemental avanzado | pendiente |
 | D6 hidratos, solvatos y candidatos | pendiente |
 | D7 preferencias gráficas | pendiente |
@@ -130,3 +130,50 @@ dependencia externa nueva.
 `deea13c8`.
 
 **Siguiente paso.** D4: numeración química, gráfica y personalizada.
+
+## D4 — numeración química, gráfica y propia
+
+**Objetivo.** Que se pueda numerar por el nombre, por la posición o a mano, y
+que nunca se confunda una cosa con otra.
+
+**Estado inicial.** Sólo había numeración gráfica: de izquierda a derecha y
+de abajo arriba, calculada al vuelo y sin guardar salvo al copiar. El motor
+de nombres calculaba localizadores y se los guardaba para sí.
+
+**Decisión de diseño.** Los números que no son por posición se **escriben en
+el documento**, en un mapa de átomo a texto. Así se guardan en el `.cmsn`,
+se copian con lo copiado, se deshacen como cualquier edición y valen tanto
+para los localizadores del nombre como para `1'`, `3a` o `Ha`. El motor no
+duplica reglas: la numeración química es exactamente la que el nombre usa,
+apuntada por el camino que da el nombre.
+
+**Implementación.** `View::number` y `Name::locants` en el motor, escritos
+por los tres caminos que numeran (cadena, anillo, heterociclo) y olvidados
+antes de cada intento. `Shared::numbers` en el documento, con persistencia,
+copia y deshacer. En el dibujo, el número escrito manda sobre el calculado,
+y si hay escritos no se rellenan los demás por posición. En el escritorio,
+`numbering.rs` con las órdenes «Numerar por el nombre (IUPAC)» y «Quitar los
+números escritos», el campo «Número» del inspector y el del menú contextual.
+
+**Pruebas.** `numeracion.rs`, seis con la aplicación de verdad: el nitrógeno
+de la piridina sale el uno, la gráfica y la química no coinciden, deshacer
+una numeración es un solo paso, los números sobreviven a guardar y abrir, el
+número escrito a mano se respeta tal cual, y una estructura cuyo nombre el
+motor no sabe dar se queda sin número y se dice.
+
+**Evidencias.** `~/Documentos/ChemUSON-evidencias/native-development/03-numeracion/`:
+las mismas cuatro moléculas con las tres numeraciones. Inspeccionadas: en la
+química el nitrógeno de la piridina es el 1, el carbono del propan-1-ol que
+lleva el OH es el 1 y el oxígeno no lleva número —el nombre no se lo da—, y
+en el o-xileno los dos carbonos con metilo son el 1 y el 2. En la gráfica
+esos mismos átomos llevan otros números, que es justamente el motivo de no
+enseñar una por la otra.
+
+**Limitaciones.** La numeración química numera el progenitor del nombre: los
+sustituyentes y los heteroátomos que el nombre no numera se quedan sin
+número. Las estructuras sin nombre no se numeran. Falta mover un número
+suelto con el ratón, que ya faltaba antes.
+
+**Commits.** `87f3b0b9`, `a131732d`, `635c0243`.
+
+**Siguiente paso.** D5: análisis elemental avanzado.

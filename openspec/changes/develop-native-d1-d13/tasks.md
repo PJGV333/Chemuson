@@ -32,9 +32,12 @@ Estado: `[x]` hecho y comprobado, `[~]` empezado, `[ ]` pendiente.
 - [x] Integración en el panel de análisis, al copiar y como anotación.
 
 ## D4 — Numeración química
-- [ ] Modalidades: química, gráfica, personalizada y de estructuras.
-- [ ] Localizadores compartidos con el motor de nomenclatura.
-- [ ] Persistencia en `.cmsn` y respeto del deshacer.
+- [x] Modalidades: química, gráfica, personalizada y de estructuras.
+- [x] Localizadores compartidos con el motor de nomenclatura, sin duplicar
+      reglas: son los del propio nombre.
+- [x] Persistencia en `.cmsn`, copia con lo copiado y deshacer en un paso.
+- [x] En el menú Ver, en el inspector y en el menú contextual.
+- [ ] Mover o reescribir un número suelto con el ratón.
 
 ## D5 — Análisis elemental avanzado
 - [ ] Ventana con las cinco secciones.

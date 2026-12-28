@@ -747,6 +747,24 @@ fn contextual(app: &mut App, ui: &mut Ui) {
                 }
             }
         });
+        // El número del átomo, a mano, desde el propio dibujo.
+        let written = app
+            .tab()
+            .and_then(|tab| tab.editor.document.atom_numbers().get(&atom).cloned())
+            .unwrap_or_default();
+        ui.menu_button("Número del átomo", |ui| {
+            let key = egui::Id::unique(("número contextual", atom));
+            let mut text = ui.data(|d| d.get_temp::<String>(key)).unwrap_or_else(|| written.clone());
+            let field = egui::TextEdit::singleline(&mut text).hint_text("1', 3a, Ha");
+            let response = ui.add(field.desired_width(150.0));
+            ui.data_mut(|d| d.insert_temp(key, text.clone()));
+            let enter = response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+            if enter || ui.button("Ponérselo").clicked() {
+                app.set_atom_number(atom, &text);
+                ui.data_mut(|d| d.remove::<String>(key));
+                ui.close();
+            }
+        });
         if ui.button("Usar como pivote de giro").clicked() {
             app.editor(|e| e.pivot = Some(atom));
             app.say("Selecciona el fragmento unido a ese átomo y gíralo.");
