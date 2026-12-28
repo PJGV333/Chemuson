@@ -8,18 +8,23 @@ hace con ello.
 
 | Dónde | Qué hace | Coste | Quién lo llama |
 | --- | --- | --- | --- |
-| `chemuson-core::ring_edges` | Para cada enlace, si está en algún ciclo: lo borra y busca camino alternativo | O(E·(V+E)) | `MolGraph::ring_bonds` |
+| `chemuson-core::ring_edges` | Para cada enlace, si está en algún ciclo, por puentes | O(V+E) **más** reconstruir el grafo en cada llamada | `MolGraph::ring_bonds` |
 | `chemuson-core::Graph::cycles_for_edges` | Ciclo mínimo que pasa por cada enlace, por BFS | O(E·(V+E)) | `prepare.rs` (proyecciones) |
 | `chemuson-core::cycle_basis` | Ciclos hasta un tamaño máximo | O(E·(V+E)) | `render/molecule.rs`, círculos aromáticos |
 | `naming/view.rs::View::rings` + `View::cycle` | **Otra vez** el ciclo mínimo por enlace, con su propio BFS | O(E·(V+E)) | todo el motor de nombres |
 | `geometry/polish.rs::has_cycle` | Si una componente tiene algún ciclo | O(V+E) | Clean 2D |
 
 Cinco implementaciones, tres de ellas del mismo concepto —el ciclo mínimo
-que pasa por un enlace— y ninguna compartida. Además, **ninguna cachea**:
-`MolGraph::ring_bonds()` reconstruye el vector de aristas y recorre el grafo
-entero cada vez que se la llama, y se la llama desde el renderizado, desde
-las proyecciones, desde `redraw`, desde el documento y desde el motor de
-nombres.
+que pasa por un enlace— y ninguna compartida.
+
+Conviene ser exacto con lo que es lento y lo que no: `core::ring_edges` ya
+resolvía la pertenencia por puentes, que es lineal, y eso estaba bien. Lo
+caro es lo otro: `MolGraph::ring_bonds()` **reconstruye el grafo entero**
+—índice en tabla hash y listas de vecinos— en cada llamada, y se la llama
+desde el renderizado, desde las proyecciones, desde `redraw`, desde el
+documento y desde el motor de nombres; y `naming::View::rings` hace una
+búsqueda en anchura **por cada enlace**, sin el atajo de los puentes, que sí
+es O(E·(V+E)).
 
 A eso se añade que `chemuson-core::Graph` y `naming::View` construyen cada
 una **su propia** lista de adyacencia a partir del mismo `MolGraph`, con

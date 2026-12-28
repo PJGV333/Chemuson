@@ -602,6 +602,7 @@ version = "0.1.0"
 dependencies = [
  "cc",
  "chemuson-core",
+ "chemuson-cpe",
  "chemuson-document",
  "chemuson-geometry",
  "roxmltree 0.20.0",
@@ -669,6 +670,7 @@ version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
  "chemuson-core",
+ "chemuson-cpe",
  "serde",
  "serde_json",
 ]

@@ -623,14 +623,16 @@ impl MolGraph {
     }
 
     /// Enlaces estructurales que forman parte de algún anillo.
+    ///
+    /// Lo contesta el motor de percepción, que lo resuelve de una pasada:
+    /// un enlace está en un ciclo si y sólo si no es un puente.
     pub fn ring_bonds(&self) -> HashSet<BondId> {
-        let structural: Vec<&Bond> = self.bonds().filter(|bond| bond.style.is_structural()).collect();
-        let edges: Vec<_> = structural.iter().map(|bond| (bond.a1_id, bond.a2_id)).collect();
-        structural
+        let photo = crate::perception::structural(self);
+        chemuson_cpe::topology::ring_bonds(&photo)
             .iter()
-            .zip(chemuson_core::ring_edges(&edges))
-            .filter(|(_, in_ring)| *in_ring)
-            .map(|(bond, _)| bond.id)
+            .enumerate()
+            .filter(|(_, in_ring)| **in_ring)
+            .map(|(bond, _)| photo.bond_id(bond))
             .collect()
     }
 

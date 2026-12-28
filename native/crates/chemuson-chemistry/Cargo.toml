@@ -19,6 +19,7 @@ unsafe_code = "deny"
 
 [dependencies]
 chemuson-core = { path = "../chemuson-core" }
+chemuson-cpe = { path = "../chemuson-cpe" }
 chemuson-document = { path = "../chemuson-document" }
 chemuson-geometry = { path = "../chemuson-geometry" }
 roxmltree = "0.20"

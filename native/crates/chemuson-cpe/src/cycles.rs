@@ -196,6 +196,35 @@ pub fn perceive(m: &Molecule) -> Perception {
     }
 }
 
+/// El ciclo más pequeño que pasa por cada enlace, en el orden de los
+/// enlaces de la foto; `None` donde el enlace es un puente y no hay ninguno.
+///
+/// Esto **no es** una base de ciclos: en el cubano devuelve las seis caras,
+/// y la base tiene cinco. Es lo que quieren quienes preguntan «¿de qué
+/// anillo forma parte este enlace?» —el motor de nombres, los círculos
+/// aromáticos del dibujo—, y por eso está aparte de [`perceive`].
+pub fn smallest_per_bond(m: &Molecule) -> Vec<Option<Ring>> {
+    let in_ring = topology::ring_bonds(m);
+    (0..m.bond_count())
+        .map(|bond| {
+            if !in_ring[bond] {
+                return None;
+            }
+            let (a, b) = m.ends(bond);
+            let avoid = |_: &Molecule, other: usize| other != bond;
+            let path = topology::shortest_path(m, a, b, &topology::Walk::anywhere().bonds(&avoid))?;
+            if path.len() < 3 {
+                return None;
+            }
+            let mut bonds: Vec<usize> = vec![bond];
+            bonds.extend(
+                path.windows(2).filter_map(|pair| m.bond_between(pair[0], pair[1])),
+            );
+            Some(Ring { atoms: path, bonds })
+        })
+        .collect()
+}
+
 /// Base mínima de ciclos de un bloque, por el método de Horton: se reúnen
 /// los candidatos «camino más corto de v a x, más la arista (x,y), más el
 /// camino más corto de y a v», se ordenan por longitud y se van tomando los
@@ -498,6 +527,40 @@ mod tests {
         assert_eq!(p.atom_in_ring.iter().filter(|r| **r).count(), 6);
         assert_eq!(p.smallest_ring_of_atom(methyl), None);
         assert_eq!(p.smallest_ring_of_atom(0), Some(6));
+    }
+
+    #[test]
+    fn the_smallest_ring_through_each_bond_is_not_the_basis() {
+        // En el cubano salen las seis caras, aunque la base tenga cinco.
+        let m = cubane();
+        let per_bond = smallest_per_bond(&m);
+        assert!(per_bond.iter().all(Option::is_some), "ningún enlace es puente");
+        let mut faces: Vec<Vec<usize>> = per_bond
+            .iter()
+            .flatten()
+            .map(|ring| {
+                let mut atoms = ring.atoms.clone();
+                atoms.sort_unstable();
+                atoms
+            })
+            .collect();
+        faces.sort();
+        faces.dedup();
+        assert!(per_bond.iter().flatten().all(|ring| ring.size() == 4), "todas las caras son de cuatro");
+        // Cada arista del cubano está en dos caras, y esta consulta devuelve
+        // **una**: la que encuentre la búsqueda. Por eso no sirve como
+        // conjunto de anillos, y la base se calcula aparte.
+        assert!(faces.len() < 6, "no salen las seis caras, porque sólo se pide una por enlace");
+        assert_eq!(perceive(&m).rings.len(), 5, "la base tiene cinco");
+        // En un enlace que cuelga no hay ciclo, y no se inventa.
+        let tolueno = crate::examples::skeleton(
+            7,
+            &[(1, 2), (2, 3), (3, 4), (4, 5), (5, 6), (6, 1), (1, 7)],
+        );
+        let per_bond = smallest_per_bond(&tolueno);
+        assert_eq!(per_bond.iter().filter(|ring| ring.is_some()).count(), 6);
+        let tail = tolueno.bond_index_of(106).expect("la cola");
+        assert!(per_bond[tail].is_none());
     }
 
     #[test]

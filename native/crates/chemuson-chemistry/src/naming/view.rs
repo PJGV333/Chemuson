@@ -1,7 +1,7 @@
 //! Lo que el motor de nombres pregunta sobre una molécula.
 
 use std::cell::{Cell, RefCell};
-use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use chemuson_document::{AtomId, MolGraph};
 
@@ -127,36 +127,20 @@ impl<'a> View<'a> {
     }
 
     /// Ciclo mínimo de cada enlace, sin repetir y de menor a mayor.
+    ///
+    /// Lo contesta el motor de percepción. **No es una base de ciclos**: en
+    /// el cubano devuelve caras, y la base tendría cinco. Es lo que el
+    /// motor de nombres pregunta: de qué anillo forma parte cada enlace.
     pub fn rings(&self) -> Vec<Set> {
-        let mut edges: Vec<_> = self.bonds.keys().copied().collect();
-        edges.sort_unstable();
-        let found: BTreeSet<Set> = edges.into_iter().filter_map(|(a, b)| self.cycle(a, b)).collect();
+        let photo = chemuson_document::perception::structural(self.graph);
+        let found: BTreeSet<Set> = chemuson_cpe::cycles::smallest_per_bond(&photo)
+            .into_iter()
+            .flatten()
+            .map(|ring| ring.atoms.iter().map(|index| photo.atom_id(*index)).collect())
+            .collect();
         let mut rings: Vec<Set> = found.into_iter().collect();
         rings.sort_by_key(BTreeSet::len);
         rings
-    }
-
-    fn cycle(&self, start: AtomId, end: AtomId) -> Option<Set> {
-        let mut previous = HashMap::from([(start, start)]);
-        let mut queue = VecDeque::from([start]);
-        while let Some(node) = queue.pop_front() {
-            if node == end {
-                let mut path = Set::from([end]);
-                let mut current = end;
-                while current != start {
-                    current = previous[&current];
-                    path.insert(current);
-                }
-                return (path.len() >= 3).then_some(path);
-            }
-            for next in self.neighbors(node) {
-                if !previous.contains_key(next) && !(node == start && *next == end) {
-                    previous.insert(*next, node);
-                    queue.push_back(*next);
-                }
-            }
-        }
-        None
     }
 }
 
