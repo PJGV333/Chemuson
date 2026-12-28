@@ -78,7 +78,7 @@ pub fn included() -> &'static [Template] {
         let data: Vec<Value> =
             serde_json::from_str(include_str!("../assets/plantillas.json")).unwrap_or_default();
         type Draw = fn(&mut Document);
-        let drawn: [(&str, &str, Draw); 7] = [
+        let drawn: [(&str, &str, Draw); 11] = [
             ("Azúcares", "α-D-Glucosa, Haworth", |d| projections::glucose(d, false, 40.0)),
             ("Azúcares", "β-D-Glucosa, Haworth", |d| projections::glucose(d, true, 40.0)),
             ("Azúcares", "β-D-Ribosa, Haworth", |d| projections::ribose(d, 40.0)),
@@ -88,6 +88,16 @@ pub fn included() -> &'static [Template] {
             ("Azúcares", "Anillo de furanosa", |d| projections::haworth(d, 5, &[], 40.0)),
             ("Esqueletos", "Ciclohexano en silla", |d| projections::chair(d, false, 40.0)),
             ("Esqueletos", "La otra silla", |d| projections::chair(d, true, 40.0)),
+            ("Esqueletos", "Ciclohexano en bote", |d| projections::boat(d, 40.0)),
+            ("Conformaciones", "Caballete alternado", |d| {
+                projections::sawhorse(d, &["H", "H", "H"], &["H", "H", "H"], true, 40.0)
+            }),
+            ("Conformaciones", "Caballete eclipsado", |d| {
+                projections::sawhorse(d, &["H", "H", "H"], &["H", "H", "H"], false, 40.0)
+            }),
+            ("Conformaciones", "Caballete del butano", |d| {
+                projections::sawhorse(d, &["CH3", "H", "H"], &["CH3", "H", "H"], true, 40.0)
+            }),
         ];
         for entry in &data {
             if let Some(document) = from_parts(entry) {

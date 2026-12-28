@@ -112,6 +112,56 @@ pub fn chair(d: &mut Document, flipped: bool, length: f64) {
     ring(d, &sites, false, &front);
 }
 
+/// Ciclohexano en bote. Las dos proas quedan arriba, a los lados, y entre
+/// ellas el borde del fondo; el de delante va debajo, más ancho y en negrita.
+/// El dibujo no es centrosimétrico como el de la silla: el bote tiene plano
+/// de simetría, y por eso las dos puntas suben las dos.
+const BOAT: [Site; 6] =
+    [(-1.25, -0.55), (-0.45, -0.15), (0.45, -0.15), (1.25, -0.55), (0.62, 0.35), (-0.62, 0.35)];
+
+/// Ciclohexano en bote; `length` es el lado nominal.
+pub fn boat(d: &mut Document, length: f64) {
+    let side = |i: usize| {
+        let (a, b) = (BOAT[i], BOAT[(i + 1) % 6]);
+        (a.0 - b.0).hypot(a.1 - b.1)
+    };
+    let scale = length * 6.0 / (0..6).map(side).sum::<f64>();
+    let sites: Vec<Site> = BOAT.iter().map(|(x, y)| (x * scale, y * scale)).collect();
+    ring(d, &sites, false, &[4]);
+}
+
+/// Caballete: dos carbonos unidos por un enlace que va hacia el fondo, con
+/// tres sustituyentes cada uno a 120°. `staggered` los pone alternados —el de
+/// delante abre hacia abajo y el del fondo hacia arriba—; si no, eclipsados.
+///
+/// Es una conformación, no una configuración: el dibujo dice cómo están
+/// girados los dos carbonos, no declara R ni S.
+pub fn sawhorse(d: &mut Document, front: &[&str; 3], back: &[&str; 3], staggered: bool, length: f64) {
+    // El enlace central se dibuja más largo que los demás: es lo que da la
+    // sensación de profundidad y lo que deja sitio a los seis sustituyentes.
+    // Eclipsado hace falta más sitio, porque los de atrás caen justo detrás
+    // de los de delante; su longitud es convenio gráfico, no una medida.
+    let axis = length * if staggered { 1.9 } else { 2.6 };
+    let (dx, dy) = (axis * 0.866, axis * 0.5);
+    let (first, second) = ((-dx / 2.0, dy / 2.0), (dx / 2.0, -dy / 2.0));
+    let (a, b) = (atom(d, "C", first), atom(d, "C", second));
+    bond(d, a, b, false);
+    // El de delante abre hacia abajo; el del fondo, hacia arriba si están
+    // alternados y como el de delante si están eclipsados.
+    let down = [(0.0, -1.0), (-0.866, 0.5), (0.866, 0.5)];
+    let up = [(0.0, 1.0), (0.866, -0.5), (-0.866, -0.5)];
+    // Eclipsados los dos carbonos llevan las mismas direcciones, giradas 30°
+    // para que ninguna caiga encima del enlace central y se vean las seis.
+    let flat = [(0.5, -0.866), (-1.0, 0.0), (0.5, 0.866)];
+    let (ahead, behind) = if staggered { (down, up) } else { (flat, flat) };
+    for (center, at, labels, turns) in [(a, first, front, ahead), (b, second, back, behind)] {
+        for (label, (ux, uy)) in labels.iter().zip(turns) {
+            let end = atom(d, label, (at.0 + ux * length, at.1 + uy * length));
+            bond(d, center, end, false);
+        }
+    }
+}
+
 /// Cadena de Fischer: grupos de los extremos y lado del OH de cada carbono.
 pub fn fischer(d: &mut Document, top: &str, right: &[bool], bottom: &str, length: f64) {
     let step = length * 1.6;

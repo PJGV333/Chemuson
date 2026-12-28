@@ -134,12 +134,16 @@ fn a_fischer_cross_declares_nothing_by_itself() {
 /// La referencia está escrita aquí: un retoque gráfico que la cambie tiene que
 /// notarse. Ninguna lleva capa estereoquímica, y es correcto: el dibujo dice
 /// la cara de cada grupo por su posición, no con cuñas.
-const TEMPLATES: [(&str, &str); 5] = [
+const TEMPLATES: [(&str, &str); 9] = [
     ("α-D-glucosa", "WQZGKKKJIJFFOK-UHFFFAOYSA-N"),
     ("β-D-glucosa", "WQZGKKKJIJFFOK-UHFFFAOYSA-N"),
     ("β-D-ribosa", "HMFHBZSHGGEWLO-UHFFFAOYSA-N"),
     ("Fischer de la glucosa", "GZCGUPFRVQAUEE-UHFFFAOYSA-N"),
     ("silla", "XDTMQSROBMDMFD-UHFFFAOYSA-N"),
+    ("bote", "XDTMQSROBMDMFD-UHFFFAOYSA-N"),
+    ("caballete alternado", "OTMSDBZUPAUEDD-UHFFFAOYSA-N"),
+    ("caballete eclipsado", "OTMSDBZUPAUEDD-UHFFFAOYSA-N"),
+    ("caballete del butano", "IJDNQMDRQITEOD-UHFFFAOYSA-N"),
 ];
 
 fn template(index: usize) -> Document {
@@ -149,7 +153,13 @@ fn template(index: usize) -> Document {
         1 => chemuson_editor::projections::glucose(&mut d, true, 40.0),
         2 => chemuson_editor::projections::ribose(&mut d, 40.0),
         3 => chemuson_editor::projections::fischer(&mut d, "CHO", &[true, false, true, true], "CH2OH", 40.0),
-        _ => chemuson_editor::projections::chair(&mut d, false, 40.0),
+        4 => chemuson_editor::projections::chair(&mut d, false, 40.0),
+        5 => chemuson_editor::projections::boat(&mut d, 40.0),
+        6 => chemuson_editor::projections::sawhorse(&mut d, &["H"; 3], &["H"; 3], true, 40.0),
+        7 => chemuson_editor::projections::sawhorse(&mut d, &["H"; 3], &["H"; 3], false, 40.0),
+        _ => {
+            chemuson_editor::projections::sawhorse(&mut d, &["CH3", "H", "H"], &["CH3", "H", "H"], true, 40.0)
+        }
     }
     d
 }
@@ -213,6 +223,39 @@ fn the_sugar_templates_are_drawn_to_scale() {
                 let apart = (one.x - other.x).hypot(one.y - other.y);
                 assert!(apart > 15.0, "{name}: {} y {} a {apart:.1}", one.element, other.element);
             }
+        }
+    }
+}
+
+#[test]
+fn a_sawhorse_shows_its_six_substituents() {
+    // Ninguno puede caer encima del enlace central ni encima de otro: un
+    // caballete sirve justamente para ver los seis a la vez.
+    for index in [6usize, 7, 8] {
+        let document = template(index);
+        let graph = document.graph();
+        let name = TEMPLATES[index].0;
+        let ends: Vec<_> = graph.atoms().filter(|a| graph.bonds_of(a.id).count() == 1).collect();
+        assert_eq!(ends.len(), 6, "{name}: no hay seis sustituyentes");
+        for (i, one) in ends.iter().enumerate() {
+            for other in ends.iter().skip(i + 1) {
+                let apart = (one.x - other.x).hypot(one.y - other.y);
+                assert!(apart > 20.0, "{name}: dos sustituyentes a {apart:.1}");
+            }
+        }
+        // Y el enlace central se ve: ningún sustituyente lo tapa.
+        let middle: Vec<_> = graph.atoms().filter(|a| graph.bonds_of(a.id).count() == 4).collect();
+        assert_eq!(middle.len(), 2, "{name}: el eje no son dos carbonos");
+        let (a, b) = (middle[0], middle[1]);
+        let axis = ((b.x - a.x), (b.y - a.y));
+        let span = axis.0.hypot(axis.1);
+        for end in &ends {
+            let from = if graph.bonds_of(a.id).any(|x| x.other(a.id) == end.id) { a } else { b };
+            let arm = (end.x - from.x, end.y - from.y);
+            let sign = if std::ptr::eq(from, a) { 1.0 } else { -1.0 };
+            let along = (arm.0 * axis.0 + arm.1 * axis.1) * sign / span;
+            let across = (arm.0 * axis.1 - arm.1 * axis.0).abs() / span;
+            assert!(along < 0.0 || across > 10.0, "{name}: un sustituyente tapa el eje");
         }
     }
 }

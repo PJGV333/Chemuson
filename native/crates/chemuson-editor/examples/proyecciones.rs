@@ -21,6 +21,14 @@ fn main() {
         ("silla", |d| projections::chair(d, false, 40.0)),
         ("la otra silla", |d| projections::chair(d, true, 40.0)),
         ("Fischer", |d| projections::fischer(d, "CHO", &[true, false, true, true], "CH2OH", 40.0)),
+        ("bote", |d| projections::boat(d, 40.0)),
+        ("caballete alternado", |d| projections::sawhorse(d, &["H", "H", "H"], &["H", "H", "H"], true, 40.0)),
+        ("caballete eclipsado", |d| {
+            projections::sawhorse(d, &["H", "H", "H"], &["H", "H", "H"], false, 40.0)
+        }),
+        ("caballete del butano", |d| {
+            projections::sawhorse(d, &["CH3", "H", "H"], &["CH3", "H", "H"], true, 40.0)
+        }),
     ];
 
     let (columns, step) = (4.0, 280.0);
