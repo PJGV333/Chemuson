@@ -349,3 +349,58 @@ de un núcleo— el fotograma más lento del ácido láctico pasa de 7,2 a 14,9 
 el camino por programa aguanta sin acelerador gráfico, y repartir el trabajo
 entre hilos vale lo que cuesta.
 
+## Después de C13 — la campaña de cierre
+
+Mismo ordenador y mismo método que en C13 (release, `examples/medidas`,
+medianas), sobre el mismo banco de 151 medidas. El archivo completo está en
+[medidas-cierre.json](medidas-cierre.json), junto al de C13.
+
+**No hay ninguna regresión.** La mediana del cambio es del −1,9 % y ninguna
+medida empeora más de un 2,3 %, que es ruido de medición. Lo que más baja:
+
+| Caso | C13 | Ahora | Cambio |
+| --- | ---: | ---: | ---: |
+| Copiar 500 átomos como SVG | 2,56 ms | 1,82 ms | −28,9 % |
+| Rehacer con 500 átomos | 3,12 ms | 2,71 ms | −13,1 % |
+| Deshacer con 900 átomos | 2,99 ms | 2,67 ms | −10,7 % |
+| Rehacer con 900 átomos | 6,07 ms | 5,43 ms | −10,5 % |
+| Pegar 900 átomos | 7,17 ms | 6,56 ms | −8,5 % |
+| Abrir 900 átomos | 8,50 ms | 7,92 ms | −6,8 % |
+
+La mejora viene del vértice: el relleno del inglete sólo se calcula cuando
+llega un trazo grueso, y en una molécula corriente no llega a ninguno.
+
+### Memoria: lo que se gasta y lo que se pierde
+
+Las cifras de `examples/memoria` son **acumuladas**: dicen dónde se gasta la
+memoria, no si se pierde. Para lo segundo el ejemplo repite ahora un ciclo
+completo —abrir una pestaña, dibujar una amida con anillo, seleccionarlo
+todo, duplicar, girar, deshacer dos veces y cerrar la pestaña— y mira si la
+cifra se estabiliza o si sube sin parar. Con `CICLOS=n` se piden más vueltas.
+
+| Momento | RSS |
+| --- | ---: |
+| Ventana vacía | 34,77 MiB |
+| Con el láctico dibujado | 42,67 MiB |
+| Dos documentos, tres paneles, lazo, captura y portapapeles | 59,27 MiB |
+| Tras 20 ciclos | 71,73 MiB |
+| Tras 40 ciclos | 71,77 MiB |
+| Tras 60 ciclos | 71,77 MiB |
+| Tras 80 ciclos | 71,81 MiB |
+
+Entre el ciclo 20 y el 80 el crecimiento medio es de **0,001 MiB por ciclo**,
+alrededor de un kilobyte: la cifra está plana. Los 12 MiB que separan el
+estado inicial de la meseta son caché y memoria que el asignador retiene, no
+una pérdida que crezca.
+
+Lo que esto permite decir, y lo que no:
+
+- **Sí**: en el camino de abrir, editar y cerrar documentos no hay una fuga
+  que crezca con el uso. Ochenta vueltas no mueven la cifra.
+- **No**: esto no prueba que no haya ninguna fuga en ninguna parte del
+  programa. No se han repetido así todos los caminos —importar, imprimir,
+  el visor 3D, el asistente—, ni se ha medido una sesión de horas.
+
+`procesos auxiliares sueltos al terminar: 0`: el servicio químico no deja
+nada detrás.
+
