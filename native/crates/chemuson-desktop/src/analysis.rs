@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 
 use chemuson_chemistry::elemental::{self, Composition, Found, Solvate};
+use chemuson_chemistry::naming::Name;
 use chemuson_chemistry::{formats, stereo, Cancel};
 use chemuson_document::{AtomId, Point, Rect, RichText, Selection};
 use egui::{Align, DragValue, Layout, Sense, Ui, Vec2};
@@ -156,8 +157,16 @@ pub(crate) mod rows {
     pub const WITHOUT_UNIT: [&str; 7] = [LOGP, DONORS, ACCEPTORS, ROTATABLE, RINGS, CSP3, LIPINSKI];
 }
 
-fn summary_text(value: &Value, composition: &Composition) -> String {
+fn summary_text(value: &Value, composition: &Composition, name: Option<&Name>) -> String {
+    // La fórmula va la primera: `write_analysis` le da formato de fórmula a
+    // esa línea y deja el resto en texto llano.
     let mut lines = vec![format!("Fórmula: {}", value["formula"].as_str().unwrap_or_default())];
+    if let Some(name) = name {
+        lines.push(format!("Nombre: {}", name.text));
+        if !name.omits.is_empty() {
+            lines.push(format!("El nombre no dice {}.", name.omits.join(", ")));
+        }
+    }
     lines.push(format!("Masa molar: {:.2} g/mol", weight_of(value, composition)));
     if let Some(mass) = value["exact_mass"].as_f64() {
         lines.push(format!("Masa monoisotópica: {mass:.4} Da"));
@@ -326,7 +335,11 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         &format!("{:.4}", value["exact_mass"].as_f64().unwrap_or_default()),
     );
     peaks(ui, app, &value);
-    let text = summary_text(&value, &composition);
+    let named = match app.analysis.name.clone() {
+        Some(Ok(Some(name))) => Some(name),
+        _ => None,
+    };
+    let text = summary_text(&value, &composition, named.as_ref());
     ui.add_space(6.0);
     ui.horizontal(|ui| {
         if ui.button("Copiar todo").clicked() {
@@ -620,7 +633,7 @@ mod tests {
             "descriptors": {"molecular_weight": 180.156},
             "peaks": [{"mz": 180.0634, "percent": 100.0}],
         });
-        let text = super::summary_text(&neutral, &super::Composition::default());
+        let text = super::summary_text(&neutral, &super::Composition::default(), None);
         assert!(text.contains("Masa molar: 180.16 g/mol"), "{text}");
         assert!(text.contains("Masa monoisotópica: 180.0634 Da"), "{text}");
         assert!(text.contains("Patrón isotópico (Da)"), "{text}");
@@ -629,7 +642,23 @@ mod tests {
             "descriptors": {"molecular_weight": 181.164},
             "peaks": [{"mz": 181.0707, "percent": 100.0}],
         });
-        let text = super::summary_text(&ion, &super::Composition::default());
+        let text = super::summary_text(&ion, &super::Composition::default(), None);
         assert!(text.contains("Patrón isotópico (m/z)"), "{text}");
+    }
+
+    #[test]
+    fn what_is_copied_carries_the_name_too() {
+        // El nombre va debajo de la fórmula: la primera línea sigue siendo la
+        // fórmula, que es la que se escribe con formato en la hoja.
+        let value = serde_json::json!({
+            "formula": "C24H12", "exact_mass": 300.0939, "charge": 0,
+            "descriptors": {"molecular_weight": 300.355}, "peaks": [],
+        });
+        let name = chemuson_chemistry::naming::Name { text: "coronene".to_owned(), omits: vec!["la carga"] };
+        let text = super::summary_text(&value, &super::Composition::default(), Some(&name));
+        let lines: Vec<&str> = text.lines().collect();
+        assert_eq!(lines[0], "Fórmula: C24H12");
+        assert_eq!(lines[1], "Nombre: coronene");
+        assert_eq!(lines[2], "El nombre no dice la carga.");
     }
 }

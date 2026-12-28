@@ -95,3 +95,39 @@ fn the_engine_says_when_it_cannot_name_or_cannot_say_it_all() {
         charged.omits
     );
 }
+
+/// D3: el panel nombra lo que el propietario dibuja, y lo que escribe en la
+/// hoja lleva el nombre además de la fórmula.
+#[test]
+fn the_panel_names_the_owners_molecules() {
+    for (smiles, name) in [
+        ("c1cc2ccc3ccc4ccc5ccc6ccc1c1c2c3c4c5c61", "coronene"),
+        ("O=C(Nc1ccccc1)Nc1ccccc1", "N,N'-diphenylurea"),
+        ("S=C(Nc1ccccc1)Nc1ccccc1", "N,N'-diphenylthiourea"),
+        ("Nc1nc(N)nc(N)n1", "1,3,5-triazine-2,4,6-triamine"),
+    ] {
+        let mut b = bench();
+        let shown = b.analysed(smiles);
+        assert!(shown.contains(&format!("Nombre: {name}")), "{smiles}: {shown}");
+    }
+}
+
+#[test]
+fn what_goes_on_the_sheet_carries_the_name() {
+    let mut b = bench();
+    b.analysed("c1cc2ccc3ccc4ccc5ccc6ccc1c1c2c3c4c5c61");
+    // El botón de escribir en la hoja deja una anotación con el análisis.
+    assert!(b.h.press_button("Escribir en la hoja"), "no está el botón");
+    b.settle();
+    let mut text = String::new();
+    b.h.app.editor(|editor| {
+        for item in editor.document.annotations() {
+            if let chemuson_document::AnnotationKind::Text(written) = &item.kind {
+                text.push_str(&written.content.text());
+                text.push('\n');
+            }
+        }
+    });
+    assert!(text.contains("coronene"), "lo escrito en la hoja no lleva el nombre: {text}");
+    assert!(text.contains("C24H12"), "ni la fórmula: {text}");
+}
