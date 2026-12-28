@@ -886,7 +886,7 @@ fn clipboard() -> Value {
                 let offer = make();
                 let format = offer.formats.iter().find(|format| format.mime == *mime).expect("el formato");
                 let data = format.data().expect("el PNG");
-                let (width, height, dpi) = png_facts(&data);
+                let (width, height, dpi) = png_facts(data);
                 entry["píxeles"] = json!(format!("{width}×{height}"));
                 entry["ppp declarados"] = json!(dpi);
             }
