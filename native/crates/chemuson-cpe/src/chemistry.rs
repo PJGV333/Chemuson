@@ -211,8 +211,29 @@ pub struct Huckel {
 /// electrones salen aquí como «no aromático».
 pub fn huckel(m: &Molecule, ring: &Ring) -> Huckel {
     let inside: std::collections::HashSet<usize> = ring.atoms.iter().copied().collect();
+    counted(m, &ring.atoms, &inside, &inside)
+}
+
+/// Lo mismo, pero contando dentro de un sistema de anillos: un enlace π que
+/// sale del anillo pero se queda **en el sistema** —el que comparten dos
+/// anillos fusionados— sí aporta, y uno que se va fuera del sistema —el
+/// carbonilo de una quinona— no.
+pub fn huckel_in_system(m: &Molecule, ring: &Ring, system: &[usize]) -> Huckel {
+    let inside: std::collections::HashSet<usize> = ring.atoms.iter().copied().collect();
+    let around: std::collections::HashSet<usize> = system.iter().copied().collect();
+    counted(m, &ring.atoms, &inside, &around)
+}
+
+/// La cuenta de electrones π de `atoms`. `inside` es el anillo; `around`,
+/// lo que cuenta como «dentro» para un enlace múltiple compartido.
+fn counted(
+    m: &Molecule,
+    atoms: &[usize],
+    inside: &std::collections::HashSet<usize>,
+    around: &std::collections::HashSet<usize>,
+) -> Huckel {
     let mut electrons = 0;
-    for atom in &ring.atoms {
+    for atom in atoms {
         let shell = shell(m, *atom);
         if shell.lone.is_none() {
             return Huckel {
@@ -221,17 +242,18 @@ pub fn huckel(m: &Molecule, ring: &Ring) -> Huckel {
                 reason: "hay un átomo fuera del grupo principal y no se pueden contar sus electrones",
             };
         }
-        let in_ring_multiple =
-            m.neighbors(*atom).iter().any(|n| inside.contains(&n.atom) && m.bonds()[n.bond].order > 1);
+        let shares_multiple =
+            m.neighbors(*atom).iter().any(|n| around.contains(&n.atom) && m.bonds()[n.bond].order > 1);
         let outside_multiple =
-            m.neighbors(*atom).iter().any(|n| !inside.contains(&n.atom) && m.bonds()[n.bond].order > 1);
-        if in_ring_multiple {
+            m.neighbors(*atom).iter().any(|n| !around.contains(&n.atom) && m.bonds()[n.bond].order > 1);
+        if shares_multiple {
             electrons += 1;
             continue;
         }
         if outside_multiple {
-            continue; // El π se va fuera del anillo.
+            continue; // El π se va fuera: no entra en este sistema.
         }
+        let _ = inside;
         let heteroatom = m.atoms()[*atom].z != 6;
         let pairs = shell.lone_pairs().unwrap_or(0);
         if pairs > 0 && (heteroatom || shell.charge < 0) {
@@ -305,10 +327,22 @@ pub fn aromaticity(m: &Molecule, rings: &crate::cycles::Perception) -> Vec<(Arom
             }
             let inside: std::collections::HashSet<usize> = ring.atoms.iter().copied().collect();
             let all_conjugated = ring.atoms.iter().all(|atom| contributes(m, *atom, &inside));
-            if all_conjugated {
-                (Aromatic::Yes, "anillo fusionado completamente conjugado")
-            } else {
-                (Aromatic::No, "el anillo fusionado tiene un átomo que no aporta orbital p")
+            if !all_conjugated {
+                return (Aromatic::No, "el anillo fusionado tiene un átomo que no aporta orbital p");
+            }
+            // Cuenta de Hückel dentro del sistema: el π compartido con el
+            // anillo de al lado cuenta, y el que se va fuera del sistema
+            // —el carbonilo de una quinona— no.
+            let atoms = system.map_or_else(Vec::new, |system| system.atoms.to_vec());
+            match huckel_in_system(m, ring, &atoms).electrons {
+                // Un enlace compartido reparte un electrón a cada anillo, y
+                // con anillos impares la cuenta por anillo sale impar: ahí
+                // esta cuenta no vale, y manda la conjugación. El azuleno es
+                // el caso: cinco y siete, aromático de diez electrones.
+                Some(count) if count % 2 == 1 => (Aromatic::Yes, "anillo fusionado completamente conjugado"),
+                Some(count) if count % 4 == 2 => (Aromatic::Yes, "anillo fusionado con 4n+2 electrones π"),
+                Some(_) => (Aromatic::No, "anillo fusionado conjugado, pero sin 4n+2 electrones π"),
+                None => (Aromatic::Unknown, "no se pudieron contar los electrones π"),
             }
         })
         .collect()
@@ -332,7 +366,104 @@ fn contributes(m: &Molecule, atom: usize, inside: &std::collections::HashSet<usi
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::examples;
     use crate::graph::{Atom, Bond, Molecule, Policy};
+
+    /// El anillo central de una quinona fusionada **no** es aromático: sus
+    /// dos carbonilos sacan el π fuera del sistema y la cuenta se queda en
+    /// cuatro electrones. Antes salía aromático por estar conjugado, y era
+    /// lo único que separaba al motor de RDKit en la batería de comparación.
+    #[test]
+    fn the_quinoid_ring_of_anthraquinone_is_not_aromatic() {
+        let m = examples::drawn(
+            &[
+                ("C", 0, 0),
+                ("C", 0, 0),
+                ("C", 1, 0),
+                ("C", 1, 0),
+                ("C", 1, 0),
+                ("C", 1, 0),
+                ("C", 0, 0),
+                ("C", 0, 0),
+                ("C", 1, 0),
+                ("C", 1, 0),
+                ("C", 1, 0),
+                ("C", 1, 0),
+                ("C", 0, 0),
+                ("C", 0, 0),
+                ("O", 0, 0),
+                ("O", 0, 0),
+            ],
+            &[
+                (1, 2, 1),
+                (2, 3, 2),
+                (3, 4, 1),
+                (4, 5, 2),
+                (5, 6, 1),
+                (6, 1, 2),
+                (7, 8, 1),
+                (8, 9, 2),
+                (9, 10, 1),
+                (10, 11, 2),
+                (11, 12, 1),
+                (12, 7, 2),
+                (1, 13, 1),
+                (13, 7, 1),
+                (8, 14, 1),
+                (14, 2, 1),
+                (13, 15, 2),
+                (14, 16, 2),
+            ],
+        );
+        let rings = crate::cycles::perceive(&m);
+        let judged = aromaticity(&m, &rings);
+        assert_eq!(rings.rings.len(), 3, "tres anillos");
+        assert_eq!(
+            judged.iter().filter(|(answer, _)| *answer == Aromatic::Yes).count(),
+            2,
+            "los dos bencénicos sí, el central no: {judged:?}"
+        );
+    }
+
+    /// El azuleno sí: cinco y siete, diez electrones π, aromático. Con la
+    /// cuenta por anillo sale impar —el enlace compartido reparte un
+    /// electrón a cada lado—, y ahí manda la conjugación.
+    #[test]
+    fn azulene_is_aromatic_on_both_rings() {
+        let m = examples::drawn(
+            &[
+                ("C", 1, 0),
+                ("C", 1, 0),
+                ("C", 1, 0),
+                ("C", 0, 0),
+                ("C", 0, 0),
+                ("C", 1, 0),
+                ("C", 1, 0),
+                ("C", 1, 0),
+                ("C", 1, 0),
+                ("C", 1, 0),
+            ],
+            &[
+                (1, 2, 2),
+                (2, 3, 1),
+                (3, 4, 2),
+                (4, 5, 1),
+                (5, 1, 1),
+                (5, 6, 2),
+                (6, 7, 1),
+                (7, 8, 2),
+                (8, 9, 1),
+                (9, 10, 2),
+                (10, 4, 1),
+            ],
+        );
+        let rings = crate::cycles::perceive(&m);
+        let judged = aromaticity(&m, &rings);
+        assert!(
+            judged.iter().all(|(answer, _)| *answer == Aromatic::Yes),
+            "los dos anillos del azuleno: {judged:?}"
+        );
+    }
 
     /// Un anillo con sus elementos, órdenes, hidrógenos y cargas.
     fn ring(elements: &[(&str, i32, i32)], orders: &[i32]) -> Molecule {

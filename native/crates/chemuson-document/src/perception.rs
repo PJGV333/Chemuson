@@ -7,6 +7,8 @@
 use chemuson_cpe::graph::{Atom as Seen, Bond as Link, Molecule};
 pub use chemuson_cpe::graph::{Link as Connection, Policy};
 
+/// El motor, para quien tenga el documento y no quiera nombrarlo aparte.
+pub use chemuson_cpe as engine;
 use chemuson_cpe::stereo;
 pub use chemuson_cpe::stereo::{Decision, Hand, Place, Side};
 use chemuson_cpe::AtomId;

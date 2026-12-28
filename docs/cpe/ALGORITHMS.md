@@ -77,6 +77,24 @@ topología.
   covalentes entran o no según el filtro `is_structural()`, que es una
   decisión gráfica, no química.
 
+## Aromaticidad de un anillo fusionado (CPE-6, revisado)
+
+Un anillo aislado se decide con Hückel. Uno fusionado, así:
+
+1. Si algún átomo del anillo no aporta orbital p, no es aromático.
+2. Si lo aportan todos, se cuentan sus electrones π **dentro del sistema de
+   anillos**: un π compartido con el anillo de al lado cuenta uno; uno que
+   se va fuera del sistema —el carbonilo de una quinona— no cuenta nada; un
+   par libre de heteroátomo o de carbanión cuenta dos.
+3. Si la cuenta es 4n+2, aromático. Si es par y no 4n+2, no.
+4. Si la cuenta sale **impar**, es que un enlace compartido ha repartido un
+   electrón a cada anillo y la cuenta por anillo no vale: ahí manda la
+   conjugación completa. Es el caso del azuleno, aromático de diez
+   electrones repartidos entre un anillo de cinco y otro de siete.
+
+El paso 2 es el que distingue el benceno de la antraquinona del anillo
+central de la misma antraquinona, que es una quinona y no un aromático.
+
 ## Prioridades de Cahn, Ingold y Prelog (CPE-10)
 
 `chemuson-cpe/src/cip.rs`. Ordena los sustituyentes de un átomo con el

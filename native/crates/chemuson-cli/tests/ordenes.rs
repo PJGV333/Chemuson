@@ -73,7 +73,7 @@ fn perceive_tells_the_rings_the_groups_and_the_symmetry() {
     assert_eq!(result["ring_systems"].as_array().expect("sistemas").len(), 1);
     assert_eq!(result["ring_systems"][0]["kind"], "fusionado");
     assert_eq!(result["symmetry_classes"], 3, "alfa, beta y los de la fusión");
-    assert_eq!(result["rings"][0]["why"], "anillo fusionado completamente conjugado");
+    assert_eq!(result["rings"][0]["why"], "anillo fusionado con 4n+2 electrones π");
 
     // Y una política que no existe se rechaza con el código de uso.
     let (value, _, code) = run(&["perceive", "--smiles", "CCO", "--policy", "inventada"]);

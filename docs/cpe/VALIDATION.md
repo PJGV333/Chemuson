@@ -142,3 +142,33 @@ escrito en `ALGORITHMS.md`: ahí las dos ramas del anillo son idénticas en
 constitución y sólo se separan por la configuración de los carbonos de en
 medio, que es justo lo que piden las reglas 3 a 5 de CIP, no implementadas.
 El motor dice que no puede decidirlo; no se inventa una letra.
+
+## Prueba diferencial contra RDKit: aromaticidad
+
+`crates/chemuson-desktop/tests/aromaticidad_modelos.rs`. Treinta y ocho
+estructuras dibujadas una vez, y dos modelos de aromaticidad contando los
+átomos que cada uno da por aromáticos: el del CPE y el de RDKit.
+
+Están los fáciles —benceno, tolueno, fenol, naftaleno, antraceno,
+fenantreno, pireno, bifenilo—, los heterociclos —piridina, pirimidina,
+pirazina, pirrol, furano, tiofeno, imidazol, tiazol, oxazol, tetrazol,
+1,2,3-triazol—, los fusionados con heteroátomo —indol, quinolina, purina,
+benzofurano, carbazol—, los iones —tropilio, ciclopentadienuro—, los que no
+son aromáticos —ciclohexano, ciclohexeno, ciclooctatetraeno,
+ciclopentadieno, ciclohexanona, 1,4-benzoquinona—, y los que se discuten
+—azuleno, 2-piridona, antraquinona, cafeína, morfina, borazina—.
+
+**Las treinta y ocho coinciden.**
+
+La última en caer fue la antraquinona. El criterio de «anillo fusionado
+completamente conjugado» daba su anillo central por aromático, y no lo es:
+es una quinona. Ahora un anillo fusionado se cuenta con Hückel **dentro de
+su sistema** —el π que comparte con el anillo de al lado cuenta, el que se
+va fuera del sistema, como el de un carbonilo, no—, y el central se queda
+en cuatro electrones. Cuando el reparto de un enlace compartido deja la
+cuenta impar, que es lo que pasa en el azuleno, la cuenta por anillo no
+vale y manda la conjugación completa. Queda dicho en `ALGORITHMS.md`.
+
+Para poder comparar hizo falta que el servicio químico dijera cuántos
+átomos da RDKit por aromáticos: es un campo nuevo, `aromatic_atoms`, en la
+respuesta de `graph_summary`. No cambia nada de lo que ya había.

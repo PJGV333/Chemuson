@@ -1282,6 +1282,12 @@ object graphSummary(const object &request) {
     result["formula"] = Descriptors::calcMolFormula(clean);
     result["exact_mass"] = Descriptors::calcExactMW(clean);
     result["rings"] = clean.getRingInfo()->numRings();
+    // Cuántos átomos da RDKit por aromáticos con su propio modelo. Sirve
+    // para comparar modelos de aromaticidad, que son convenios distintos.
+    unsigned aromatic = 0;
+    for (const Atom *atom : clean.atoms())
+      if (atom->getIsAromatic()) ++aromatic;
+    result["aromatic_atoms"] = aromatic;
     result["fraction_csp3"] = Descriptors::calcFractionCSP3(clean);
     massSpectrum(clean, result);
     return descriptorsOf(clean);

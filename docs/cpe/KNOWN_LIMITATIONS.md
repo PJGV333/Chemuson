@@ -69,6 +69,16 @@ nomenclatura y numeración IUPAC desde el motor (CPE-11), propiedades
 fisicoquímicas (CPE-12) y percepción incremental (CPE-13). El motor de
 nombres actual sigue siendo el de `chemuson-chemistry`, que no ha cambiado.
 
+## Aromaticidad
+
+Sigue sin medirse la planaridad, y un sistema fusionado de 4n electrones
+con la cuenta impar —donde manda la conjugación— saldría aromático. Lo que
+ya no pasa es dar por aromático el anillo quinoide de una antraquinona.
+
+El modelo coincide con el de RDKit en las treinta y ocho estructuras de la
+batería, pero **son dos convenios distintos**: coincidir en treinta y ocho
+no es un teorema.
+
 ## Prioridades CIP
 
 Están las reglas 1a, 1b y 2: número atómico, duplicados y cierres de
