@@ -13,8 +13,8 @@ Punto de recuperación para continuar sin reconstruir la conversación.
 | Fase | Estado |
 | --- | --- |
 | D1 integridad química al editar | **hecha** |
-| D2 auditoría de nomenclatura | pendiente |
-| D3 ampliación de nomenclatura | pendiente |
+| D2 auditoría de nomenclatura | **hecha** |
+| D3 ampliación de nomenclatura | **hecha**, con lagunas anotadas |
 | D4 numeración química | pendiente |
 | D5 análisis elemental avanzado | pendiente |
 | D6 hidratos, solvatos y candidatos | pendiente |
@@ -73,3 +73,60 @@ C20H26, que es exactamente lo que él esperaba.
 **Commits.** `64c9d3b6`, `d31f83f3`.
 
 **Siguiente paso.** D2: auditoría del motor de nomenclatura.
+
+## D2 y D3 — el motor de nombres
+
+**Objetivo.** Auditar el motor familia por familia, corregir lo que estuviera
+mal y cubrir las familias que el propietario necesita.
+
+**Estado inicial.** Dos modos: el antiguo, que reproduce Python sin
+diferencias en ~20 000 moléculas, y el corregido, que es el que usa el panel
+y del que los informes de la migración decían que difería de OPSIN en 16
+nombres, con dos clases identificadas y sin lista guardada.
+
+**Método.** Corpus de 120 casos en 21 familias con el nombre de referencia
+escrito a mano desde las reglas, no sacado del motor
+(`native/crates/chemuson-desktop/examples/cobertura.rs`). El informe completo,
+con la clasificación de cada diferencia, está en `SCIENTIFIC_VALIDATION.md`.
+
+**Problemas y causa raíz.** Siete errores químicos. El peor: con dos cadenas
+igual de largas, la cadena principal se elegía por identificadores menores,
+o sea por el orden en que se dibujó la molécula, así que el acetato de etilo
+cambiaba de nombre según por dónde se empezara. Otro: un sustituyente unido
+por doble enlace se nombraba como alquilo, y el nombre era el de otra
+molécula. Y el nitrógeno de una amida se citaba dos veces.
+
+**Decisión de diseño.** Los nombres retenidos van en un catálogo por clave
+InChI —identidad de la molécula, no posiciones ni orden de dibujo— y sólo se
+consultan cuando el motor no sabe, para no tapar un sistemático correcto.
+Las ureas tienen módulo propio porque la IUPAC las conserva como progenitor.
+Cada corrección va condicionada a no estar en modo antiguo.
+
+**Implementación.** `special.rs` (catálogo de 23 retenidos), `urea.rs`
+(nuevo), `linear.rs` (cadena principal por jerarquía, extremo de cadena de un
+átomo, elisión de la «e», nitrógeno de la amida), `render.rs` (localizadores:
+siempre, si hacen falta, nunca), `cyclic.rs` y `substituents.rs` (la regla
+—ylidene en un solo sitio), `analysis.rs` (el nombre en lo que se copia y se
+escribe en la hoja).
+
+**Pruebas.** `nombres_retenidos.rs` (3), `nomenclatura.rs` (8), dos nuevas en
+`nombres.rs` y una en la biblioteca. Suite completa: 254 en verde, 0 fallos.
+
+**Resultado.** 100 de 120 casos dan exactamente el nombre de referencia. De
+las 20 diferencias que quedan: 9 alternativas válidas, 2 incompletas pero
+avisadas, 3 incorrectas pero avisadas como vagas, 5 no soportadas (el motor
+calla) y 1 error del propio corpus, corregido.
+
+**Limitaciones.** Las aminas secundarias y terciarias (dimetilamina,
+trietilamina) siguen sin nombre: es la laguna más molesta. También los
+ésteres y cetonas aromáticos, los sustituyentes insaturados sobre anillo y
+las diamidas. OPSIN no está instalado; usarlo para leer los nombres del
+motor y reconstruir la estructura queda pendiente de autorización por ser
+dependencia externa nueva.
+
+**Evidencias.** `~/Documentos/ChemUSON-evidencias/native-development/02-nomenclatura/cobertura.tsv`.
+
+**Commits.** `ba1867e0`, `1a9c9c47`, `14793422`, `4e02f2aa`, `fa74117e`,
+`deea13c8`.
+
+**Siguiente paso.** D4: numeración química, gráfica y personalizada.

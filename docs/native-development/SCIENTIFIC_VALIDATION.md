@@ -1,0 +1,207 @@
+# Validación científica del motor de nombres (D2)
+
+Rama `migration/rust-core`. Auditoría hecha sobre `fa74117e`, con las
+correcciones que salieron de ella ya aplicadas (`ba1867e0`, `1a9c9c47`,
+`14793422`, `fa74117e`, `deea13c8`).
+
+## 1. Qué se auditó
+
+`native/crates/chemuson-chemistry/src/naming/`, 3 000 líneas repartidas en
+nueve módulos: `mod.rs` (entrada y avisos), `view.rs` (vista del grafo y
+anillos), `linear.rs` (cadenas, grupos característicos, sufijos),
+`cyclic.rs` (anillos y sistemas fusionados), `substituents.rs` (prefijos),
+`render.rs` (composición y numeración), `special.rs` (plantillas de azúcares
+y esteroides, y ahora el catálogo de nombres retenidos), `coordination.rs`,
+`pyrene.rs` y el nuevo `urea.rs`.
+
+El motor tiene dos modos:
+
+- **Modo antiguo** (`legacy_name`): reproduce exactamente lo que daba la
+  versión en Python, aciertos y errores. Es el contrato de ese modo y lo que
+  permite comparar. Sigue dando 0 diferencias en las ~20 000 moléculas con
+  las que se comprobó durante la migración.
+- **Modo corregido** (`name`): el que usa el panel de análisis. Es el que se
+  ha auditado.
+
+## 2. Método
+
+No se ha usado el propio motor como referencia: comparar un motor consigo
+mismo no valida nada. Tampoco se ha usado OPSIN como generador de nombres,
+porque no lo es: OPSIN lee nombres y reconstruye estructuras, y el
+propietario ya avisó de que no debía tratarse como un generador de nombres
+preferidos de la IUPAC. En esta máquina OPSIN no está instalado y traerlo
+sería una dependencia externa nueva; queda como comprobación pendiente de
+autorización, y para lo que sirve de verdad: leer los nombres que da el
+motor y comprobar que la estructura que reconstruye es la de partida.
+
+Lo que se ha hecho es:
+
+1. **Corpus de referencia escrito a mano** desde las reglas de la IUPAC, 120
+   casos repartidos en 21 familias químicas:
+   `native/crates/chemuson-desktop/examples/cobertura.rs`. Se ejecuta con
+   `cargo run -p chemuson-desktop --example cobertura --features rdkit --
+   <salida.tsv>` y deja una tabla con familia, estructura, referencia,
+   nombre corregido, nombre antiguo y veredicto.
+2. **Comprobación independiente de la identidad** de cada nombre retenido:
+   la prueba `nombres_retenidos.rs` recalcula las 23 claves InChI desde la
+   estructura y falla si una clave no corresponde, o si dos nombres
+   comparten clave (que es lo que pasa cuando un SMILES está mal escrito:
+   así se vio que el que tenía por isoquinolina era otra vez quinolina).
+3. **Clasificación caso por caso** de cada diferencia, en las categorías que
+   pidió el propietario.
+
+El corpus no cubre estereoquímica ni isótopos, que tienen sus propias
+pruebas en `nombres.rs` y en `estereo.rs`.
+
+## 3. Resultado por familia
+
+Tras las correcciones de esta campaña: **100 de 120 casos dan exactamente el
+nombre de referencia**, 15 dan un nombre distinto y 5 no dan nombre. En 63
+de los 120 el modo corregido ya no coincide con el antiguo.
+
+| Familia | Casos | Igual | Distinto | Sin nombre |
+| --- | --- | --- | --- | --- |
+| Hidrocarburos | 5 | 5 | 0 | 0 |
+| Insaturados | 6 | 6 | 0 | 0 |
+| Cicloalcanos | 6 | 6 | 0 | 0 |
+| Aromáticos policíclicos | 13 | 12 | 0 | 1 |
+| Heterociclos | 23 | 18 | 5 | 0 |
+| Halogenados | 7 | 6 | 1 | 0 |
+| Alcoholes | 8 | 7 | 1 | 0 |
+| Fenoles | 3 | 3 | 0 | 0 |
+| Éteres | 3 | 2 | 1 | 0 |
+| Aldehídos | 4 | 4 | 0 | 0 |
+| Cetonas | 5 | 4 | 0 | 1 |
+| Ácidos | 7 | 6 | 1 | 0 |
+| Ésteres | 3 | 2 | 0 | 1 |
+| Amidas | 5 | 4 | 1 | 0 |
+| Nitrilos | 2 | 2 | 0 | 0 |
+| Aminas | 6 | 3 | 1 | 2 |
+| Nitrocompuestos | 2 | 2 | 0 | 0 |
+| Azufrados | 4 | 2 | 2 | 0 |
+| Ureas y tioureas | 5 | 5 | 0 | 0 |
+| Triazinas | 1 | 1 | 0 | 0 |
+| Iones | 2 | 0 | 2 | 0 |
+
+## 4. Defectos encontrados y corregidos
+
+Los seis primeros son **errores químicos**: el nombre describía otra
+molécula o llevaba un localizador que no distingue nada.
+
+| Estructura | Daba | Da | Clase |
+| --- | --- | --- | --- |
+| `CC(=O)N` | `1-aminoethanamide` | `ethanamide` | Incorrecto: el nitrógeno de la amida se citaba dos veces, en el sufijo y como prefijo «amino». |
+| `C(=O)C(=C)CCCCC` | `2-methylheptanal` | `2-methylideneheptanal` | Incorrecto: un sustituyente unido por doble enlace se nombraba como alquilo, así que el nombre era el de otra molécula —y sin avisar. Era uno de los dos defectos que ya estaban documentados frente a OPSIN. |
+| `C=C1CCCCC1` | `methylcyclohexane` | `methylidenecyclohexane` | El mismo defecto en el camino de los anillos. La regla está ahora en un solo sitio. |
+| `C[N+](=O)[O-]`, `COC`, `CO`, `ClCCl` | `1-nitromethane`, `1-methoxymethane`, `methan-1-ol`, `1,1-dichloromethane` | `nitromethane`, `methoxymethane`, `methanol`, `dichloromethane` | Incorrecto: en un metano no hay más posición que la uno. |
+| `ClCBr` | `bromo-chloromethane` | `bromochloromethane` | Sin localizadores no hay nada que separar. |
+| `CCOC(C)=O` | `1-acetoxyethane` o `ethyl ethanoate` según cómo se dibujara | `ethyl ethanoate` siempre | Incorrecto y, peor, **dependiente del dibujo**: con dos cadenas igual de largas se elegía la de identificadores menores. Ahora manda el grupo característico principal, como dice la IUPAC. |
+| `CS` | `methanthiol` | `methanethiol` | La «e» del alcano sólo cae ante vocal. |
+
+Y cuatro familias que no tenían nombre y ahora lo tienen:
+
+| Familia | Ejemplos | Cómo |
+| --- | --- | --- |
+| Nombres retenidos | antraceno, fenantreno, pireno, criseno, **coroneno**, 9H-fluoreno, 1,1'-bifenilo, quinolina, isoquinolina, 1H-indol, 9H-carbazol, 9H-purina, piridazina, pirazina, oxolano, oxano, pirrolidina, piperidina, 1,4-dioxano, morfolina, tiolano, tiano, urea | Catálogo por clave InChI, consultado sólo cuando el motor no sabe: donde hay nombre sistemático correcto se prefiere el sistemático. |
+| Ureas y tioureas sustituidas | N-metilurea, N,N-dimetilurea, N,N'-dimetilurea, N,N'-difenilurea, **N,N'-difeniltiourea**, N-metil-N'-feniltiourea, N-bencilurea | Módulo propio: busca el núcleo N–C(=X)–N, nombra las ramas con el catálogo de sustituyentes de siempre y reparte los localizadores N y N'. |
+| Un solo carbono con carbonilo | metanal, ácido metanoico, metanamida | En una cadena de un átomo no hay vecino dentro de la cadena, así que el extremo estaba a cero y el sufijo nunca se ponía. |
+| Tioles | metanotiol, etanotiol | La elisión de la «e». |
+
+## 5. Diferencias que quedan, clasificadas
+
+### Alternativo válido (9 casos)
+El nombre describe la molécula sin ambigüedad, pero no es el preferido.
+
+- `pyrrole`, `imidazole`, `pyrazole` frente a `1H-pyrrole`, `1H-imidazole`,
+  `1H-pyrazole`: falta el hidrógeno indicado. Con un solo tautómero posible
+  no hay ambigüedad.
+- `oxazole`, `thiazole` frente a `1,3-oxazole`, `1,3-thiazole`: faltan los
+  localizadores de los heteroátomos, que en el anillo de cinco con O/S y N
+  sólo pueden ser 1 y 3.
+- `1-chloroethane`, `ethan-1-ol`, `1-ethoxyethane`, `ethan-1-amine`,
+  `ethane-1-thiol`: localizador redundante en una cadena de dos carbonos.
+  Es el estilo del motor y el que daba Python; sobra, pero no es falso.
+- `ethanoate` por `acetate`: los dos son correctos; el sistemático es el que
+  da el motor.
+- `methylsulfinylmethane` por `(methanesulfinyl)methane`: faltan los
+  paréntesis del nombre preferido.
+- `2-methylidenepropanoic acid` por `2-methylprop-2-enoic acid`: describe la
+  misma molécula; el preferido mete el doble enlace en la cadena.
+
+### Incompleto, pero avisado (2 casos)
+- `CC[NH3+]` → `ethan-1-amine`, con el aviso «el nombre no dice la carga».
+- `CC[O]` → `1-oxylethane`: «oxyl» es prefijo aceptado para –O•, pero el
+  nombre preferido sería del tipo «etoxidanilo». No es falso; es el segundo
+  de los dos defectos documentados frente a OPSIN, y se queda como
+  limitación conocida en vez de arreglarse con un nombre inventado.
+
+### Incorrecto pero avisado (2 casos)
+El motor marca el nombre como vago («el nombre no dice la naturaleza exacta
+de algún sustituyente») y el panel lo enseña.
+
+- `NC(=O)CC(N)=O` → `3-amidopropanamide`, cuando es `propanediamide`: el
+  motor no pone dos sufijos de amida.
+- `CSC` → `thiomethane`, cuando es `(methylsulfanyl)methane`.
+- Un biuret (`NC(=O)NC(N)=O`) sale como `acylamidomethanamide`, con el mismo
+  aviso: el sustituyente queda sin identificar. La prueba exige que, si da
+  un nombre, avise, y que no lo llame urea.
+
+### No soportada (5 casos)
+El motor calla, que es lo correcto mientras no sepa.
+
+- `C=Cc1ccccc1` (etenilbenceno) y los sustituyentes insaturados sobre anillo.
+- `CC(=O)c1ccccc1` (1-feniletan-1-ona) y las cetonas aril-alquílicas.
+- `COC(=O)c1ccccc1` (benzoato de metilo) y los ésteres de ácidos aromáticos.
+- `CNC`, `CN(C)C`: aminas secundarias y terciarias. El motor sólo pone el
+  sufijo «amina» cuando el nitrógeno lleva hidrógeno y nada más, así que la
+  dimetilamina y la trietilamina se quedan fuera. Es la laguna más molesta
+  de las que quedan.
+
+### Error de la referencia (1 caso)
+Al escribir el corpus puse `OC(=O)CCC(=O)O` como ácido pentanodioico. Son
+cuatro carbonos: es el butanodioico, que es lo que decía el motor. Corregido
+en el corpus, que ahora trae los dos.
+
+## 6. Las dieciséis diferencias con OPSIN
+
+Los informes de la migración dicen que el modo corregido difería de OPSIN en
+**16 nombres**, y nombran dos clases: el sustituyente unido por doble enlace
+que se nombraba como alquilo, y los radicales de oxígeno nombrados «oxyl».
+**La lista de los 16 no se guardó en el repositorio**, así que no se puede
+recorrer uno a uno: lo que hay es la cuenta y las dos clases.
+
+Lo que se ha hecho con eso:
+
+1. Las dos clases documentadas se han reproducido con el caso exacto que
+   citaba el informe (`C(=O)C(=C)CCCCC` y `CC[O]`). La primera está
+   corregida —y con ella todos los sustituyentes unidos por doble o triple
+   enlace, en cadena y en anillo—. La segunda está clasificada arriba como
+   limitación conocida.
+2. En vez de reconstruir una lista que no existe, se ha levantado el corpus
+   de 120 casos de este informe, con referencias escritas a mano, y se han
+   clasificado **las 20 diferencias que quedan**, que es la información que
+   la cuenta de 16 pretendía resumir.
+3. Queda pendiente, y requiere autorización por ser dependencia externa
+   nueva, usar OPSIN para lo que sirve: leer los nombres del motor y
+   comprobar que la estructura reconstruida es la de partida.
+
+## 7. Pruebas
+
+| Prueba | Qué fija |
+| --- | --- |
+| `nombres_retenidos.rs` | Las 23 claves del catálogo, recalculadas desde la estructura; que un retenido no tape un nombre sistemático correcto; el coroneno del propietario. |
+| `nomenclatura.rs` | Las once ureas y tioureas; que el nombre no dependa del orden de dibujo (tres SMILES por caso); que el biuret no pase por urea; los ocho nombres corregidos y, en paralelo, los que sigue dando el modo antiguo; las familias recuperadas; y un control de que la corrección de localizadores no se come los que hacen falta. |
+| `nombres.rs` | El panel: coroneno, difenilurea, difeniltiourea y melamina; y que lo que se escribe en la hoja lleva el nombre. |
+| `cobertura.rs` (ejemplo) | La matriz de 120 casos, para volver a correrla cuando se toque el motor. |
+
+Suite completa del workspace tras la campaña: **254 pruebas en verde, 0
+fallos**; `cargo fmt --all --check` y `cargo clippy --workspace
+--all-targets` sin avisos nuevos.
+
+## 8. Lo que no se ha tocado
+
+- El modo antiguo. Cada corrección va condicionada a no estar en ese modo, y
+  la prueba fija los dos lados.
+- Las plantillas de azúcares y esteroides de `special.rs`.
+- La nomenclatura de coordinación (`coordination.rs`), que tiene su propio
+  alcance y sus propias pruebas.
