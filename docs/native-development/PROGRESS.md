@@ -351,3 +351,48 @@ rehicieron dos veces hasta que se leían.
 hay versiones en color ni un icono propio para cada tipo de diagrama.
 
 **Siguiente paso.** D9: la auditoría funcional frente a la versión en Python.
+
+## D9 — la auditoría funcional
+
+**Objetivo.** Mirar, área por área, qué hacía la versión en Python y qué hace
+la nativa, y recuperar lo que faltara y mereciera la pena.
+
+**Cómo se hizo.** Partiendo del balance de la campaña anterior
+(`docs/native-consolidation/FEATURE_PARITY.md`, con ocho diferencias
+abiertas), se repasaron las ocho áreas que el propietario señaló y se exigió
+a cada fila una prueba que la sostenga. El resultado está en
+[FEATURE_PARITY.md](FEATURE_PARITY.md).
+
+**Lo que se recuperó.** Las **opciones de cálculo**. Las entradas de
+Gaussian, ORCA y NWChem salían con B3LYP/6-31G(d), 2000 MB, un procesador y
+«optimizar» fijos, y había que corregir el archivo a mano. Ahora se eligen el
+método, la base, qué se pide —energía, optimizar, frecuencias o las dos—, la
+memoria, los procesadores, la carga, la multiplicidad y el disolvente del
+modelo continuo, y lo elegido se recuerda. Cada programa lo escribe a su
+manera: `scrf=(pcm,…)` en Gaussian, `CPCM(…)` en ORCA y un bloque `cosmo` en
+NWChem; la memoria de ORCA se reparte por núcleo, que es como la pide.
+
+**Lo que se comprobó y ya estaba.** Las barras de desplazamiento; el
+recálculo de la numeración por posición al editar y al deshacer; los números
+en lo exportado —van como trazos de la letra, no como texto, y por eso no
+dependen de la tipografía de quien abra el archivo—; los grosores en dos
+niveles; y las plantillas.
+
+**Lo que sigue sin igualar, dicho sin rodeos.** Windows (nunca compilado),
+mover un número suelto con el ratón, construir átomos dentro del visor 3D,
+las flechas y los textos de ChemDraw, Microsoft Office (no comprobado: no hay
+Office aquí) y las 16 diferencias con OPSIN. **No se declara paridad
+completa.**
+
+**Pruebas.** `tests/calculo.rs`, seis: el método y la base son de quien
+calcula; una energía no pide nada más; el disolvente se escribe como quiere
+cada programa; la carga sale del dibujo salvo que se diga otra cosa; la
+ventana pregunta antes de guardar y recuerda lo elegido; y cancelar no
+exporta nada. Más dos nuevas en `tests/numeracion.rs`.
+
+**Nota de dependencias.** `chemuson-chemistry` pasa a usar `serde` con
+`derive` para guardar las opciones de cálculo. No es una dependencia externa
+nueva del proyecto: ya la usan `chemuson-document` y el escritorio, y venía
+dentro de `serde_json`, que esa caja ya tenía.
+
+**Siguiente paso.** D10: validación científica transversal y rendimiento.

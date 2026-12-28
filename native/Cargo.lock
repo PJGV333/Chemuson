@@ -606,6 +606,7 @@ dependencies = [
  "chemuson-geometry",
  "roxmltree 0.20.0",
  "rustix 1.1.7",
+ "serde",
  "serde_json",
 ]
 

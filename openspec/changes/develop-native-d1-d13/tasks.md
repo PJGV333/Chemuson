@@ -85,8 +85,13 @@ Estado: `[x]` hecho y comprobado, `[~]` empezado, `[ ]` pendiente.
       rehacerlo entero sería arriesgar sin ganar).
 
 ## D9 — Auditoría funcional selectiva
-- [ ] Matriz A–H contra Python 0.3.0-beta.4.
-- [ ] Recuperaciones de alcance razonable.
+- [x] Matriz A–H contra Python 0.3.0-beta.4, en
+      `docs/native-development/FEATURE_PARITY.md`, con la prueba que sostiene
+      cada fila.
+- [x] Recuperación de alcance razonable: las opciones de cálculo (método,
+      base, tarea, memoria, procesadores, carga, multiplicidad y disolvente)
+      para Gaussian, ORCA y NWChem.
+- [x] Dicho qué sigue sin igualar, sin declarar paridad completa.
 
 ## D10 — Validación científica y rendimiento
 - [ ] Corpus ampliado y pruebas diferenciales.

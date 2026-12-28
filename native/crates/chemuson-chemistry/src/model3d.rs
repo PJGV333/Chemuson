@@ -406,20 +406,146 @@ impl Model {
         self.electrons + 1
     }
 
-    /// Entrada para un programa de cálculo cuántico: `gaussian`, `orca` o `nwchem`.
-    pub fn quantum_input(&self, program: &str) -> String {
-        let (lines, charge, spin) = (self.lines(), self.charge, self.multiplicity());
+    /// Entrada para un programa de cálculo cuántico: `gaussian`, `orca` o
+    /// `nwchem`, con las opciones que haya elegido quien calcula.
+    pub fn quantum_input(&self, program: &str, how: &Calculation) -> String {
+        let lines = self.lines();
+        let charge = how.charge.unwrap_or(self.charge);
+        let spin = how.multiplicity.unwrap_or_else(|| self.multiplicity());
+        let (memory, procs) = (how.memory_mb.max(64), how.processors.max(1));
+        let (method, basis) = (how.method.trim(), how.basis.trim());
         match program {
-            "gaussian" => format!(
-                "%mem=2000MB\n%nprocshared=1\n# B3LYP/6-31G(d) opt\n\nChemUSON\n\n{charge} {spin}\n{lines}\n\n"
-            ),
-            "orca" => format!(
-                "! B3LYP def2-SVP opt\n%pal nprocs 1 end\n%maxcore 2000\n\n* xyz {charge} {spin}\n{lines}*\n"
-            ),
-            _ => format!(
-                "start chemuson\nmemory 2000 mb\ncharge {charge}\ngeometry units angstroms noautosym\n{lines}end\n\
-                 basis\n  * library 6-31g*\nend\ndft\n  xc b3lyp\n  mult {spin}\nend\ntask dft optimize\n"
-            ),
+            "gaussian" => {
+                let mut route = format!("# {method}/{basis}");
+                if let Some(task) = how.task.gaussian() {
+                    route += &format!(" {task}");
+                }
+                if let Some(solvent) = how.solvent() {
+                    route += &format!(" scrf=(pcm,solvent={solvent})");
+                }
+                format!(
+                    "%mem={memory}MB\n%nprocshared={procs}\n{route}\n\nChemUSON\n\n\
+                     {charge} {spin}\n{lines}\n\n"
+                )
+            }
+            "orca" => {
+                let mut keywords = format!("! {method} {basis}");
+                if let Some(task) = how.task.orca() {
+                    keywords += &format!(" {task}");
+                }
+                if let Some(solvent) = how.solvent() {
+                    keywords += &format!(" CPCM({solvent})");
+                }
+                let maxcore = (memory / procs).max(64);
+                format!(
+                    "{keywords}\n%pal nprocs {procs} end\n%maxcore {maxcore}\n\n\
+                     * xyz {charge} {spin}\n{lines}*\n"
+                )
+            }
+            _ => {
+                // NWChem quiere los nombres en minúscula y la base de su
+                // biblioteca; el disolvente va aparte, en COSMO.
+                let cosmo = match how.solvent() {
+                    Some(solvent) => format!("cosmo\n  solvent {}\nend\n", solvent.to_lowercase()),
+                    None => String::new(),
+                };
+                format!(
+                    "start chemuson\nmemory {memory} mb\ncharge {charge}\n\
+                     geometry units angstroms noautosym\n{lines}end\n\
+                     basis\n  * library {basis}\nend\n{cosmo}dft\n  xc {}\n  mult {spin}\nend\n{}",
+                    method.to_lowercase(),
+                    how.task.nwchem(),
+                )
+            }
+        }
+    }
+}
+
+/// Lo que se elige antes de mandar una molécula a calcular. Lo mismo vale
+/// para los tres programas; cada uno lo escribe a su manera.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct Calculation {
+    pub method: String,
+    pub basis: String,
+    pub task: Task,
+    pub memory_mb: u32,
+    pub processors: u32,
+    /// La carga y la multiplicidad del dibujo, si no se dice otra cosa.
+    pub charge: Option<i32>,
+    pub multiplicity: Option<i32>,
+    /// Disolvente del modelo continuo; vacío, en el vacío.
+    pub solvent: String,
+}
+
+impl Default for Calculation {
+    fn default() -> Self {
+        Calculation {
+            method: "B3LYP".into(),
+            basis: "6-31G(d)".into(),
+            task: Task::Optimize,
+            memory_mb: 2000,
+            processors: 1,
+            charge: None,
+            multiplicity: None,
+            solvent: String::new(),
+        }
+    }
+}
+
+impl Calculation {
+    fn solvent(&self) -> Option<&str> {
+        Some(self.solvent.trim()).filter(|s| !s.is_empty())
+    }
+}
+
+/// Qué se le pide al programa de cálculo.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum Task {
+    /// Energía en la geometría dada.
+    Energy,
+    #[default]
+    Optimize,
+    Frequencies,
+    /// Optimizar y después las frecuencias, que es lo que hace falta para
+    /// decir si lo optimizado es un mínimo.
+    OptimizeAndFrequencies,
+}
+
+impl Task {
+    fn gaussian(self) -> Option<&'static str> {
+        match self {
+            Task::Energy => None,
+            Task::Optimize => Some("opt"),
+            Task::Frequencies => Some("freq"),
+            Task::OptimizeAndFrequencies => Some("opt freq"),
+        }
+    }
+
+    fn orca(self) -> Option<&'static str> {
+        match self {
+            Task::Energy => Some("SP"),
+            Task::Optimize => Some("Opt"),
+            Task::Frequencies => Some("Freq"),
+            Task::OptimizeAndFrequencies => Some("Opt Freq"),
+        }
+    }
+
+    fn nwchem(self) -> &'static str {
+        match self {
+            Task::Energy => "task dft energy\n",
+            Task::Optimize => "task dft optimize\n",
+            Task::Frequencies => "task dft freq\n",
+            Task::OptimizeAndFrequencies => "task dft optimize\ntask dft freq\n",
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Task::Energy => "Energía",
+            Task::Optimize => "Optimizar",
+            Task::Frequencies => "Frecuencias",
+            Task::OptimizeAndFrequencies => "Optimizar y frecuencias",
         }
     }
 }

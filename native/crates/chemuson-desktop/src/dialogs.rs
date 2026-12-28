@@ -24,6 +24,8 @@ pub enum Dialog {
     PeriodicTable,
     /// Análisis elemental: fórmula, masas, lo encontrado y los solvatos.
     Elemental,
+    /// Opciones de una entrada de cálculo cuántico, antes de guardarla.
+    Calculation(&'static str),
     /// Texto con una estructura en SMILES, InChI, MOL o CML.
     Import {
         text: String,
@@ -70,6 +72,7 @@ pub fn show(app: &mut App, ctx: &Context) {
     let width: f32 = match &dialog {
         Dialog::PeriodicTable => 700.0,
         Dialog::Elemental => 600.0,
+        Dialog::Calculation(_) => 520.0,
         Dialog::Diagram(_) | Dialog::Print(_) => 640.0,
         Dialog::Assistant(_) => 580.0,
         Dialog::Guide | Dialog::Preferences | Dialog::Import { .. } => 560.0,
@@ -86,6 +89,7 @@ pub fn show(app: &mut App, ctx: &Context) {
                 Dialog::Recovery(copies) => recovery(app, ui, copies),
                 Dialog::Preferences => preferences(app, ui),
                 Dialog::PeriodicTable => periodic_table(app, ui),
+                Dialog::Calculation(program) => calculation(app, ui, program),
                 Dialog::Elemental => {
                     // El estado vive en la aplicación: así los trabajos que
                     // terminan más tarde saben dónde dejar su resultado.
@@ -401,6 +405,111 @@ fn sample_document() -> chemuson_document::Document {
     join(3, 4, 1, BondStyle::Wedge);
     join(3, 5, 1, BondStyle::Hashed);
     document
+}
+
+/// Lo que se manda a Gaussian, ORCA o NWChem: método, base, qué se pide,
+/// memoria, procesadores, carga, multiplicidad y disolvente. Antes salían
+/// fijos, y eso obligaba a corregir el archivo a mano.
+fn calculation(app: &mut App, ui: &mut Ui, program: &'static str) -> bool {
+    use chemuson_chemistry::model3d::Task;
+    let p = app.palette;
+    let name = match program {
+        "gaussian" => "Gaussian",
+        "orca" => "ORCA",
+        _ => "NWChem",
+    };
+    heading(ui, &p, &format!("Entrada de {name}"));
+    let how = &mut app.prefs.calculation;
+    row(ui, &p, "Método", |ui| {
+        ui.add(egui::TextEdit::singleline(&mut how.method).desired_width(140.0));
+        ui.menu_button("…", |ui| {
+            for known in ["B3LYP", "PBE0", "M06-2X", "wB97X-D", "TPSS", "HF", "MP2"] {
+                if ui.button(known).clicked() {
+                    how.method = known.to_owned();
+                    ui.close();
+                }
+            }
+        });
+    });
+    row(ui, &p, "Base", |ui| {
+        ui.add(egui::TextEdit::singleline(&mut how.basis).desired_width(140.0));
+        ui.menu_button("…", |ui| {
+            for known in ["6-31G(d)", "6-311+G(d,p)", "def2-SVP", "def2-TZVP", "cc-pVDZ", "cc-pVTZ"] {
+                if ui.button(known).clicked() {
+                    how.basis = known.to_owned();
+                    ui.close();
+                }
+            }
+        });
+    });
+    row(ui, &p, "Qué se pide", |ui| {
+        let options = [
+            (Task::Energy, "Energía", "Sólo la energía de la geometría dada"),
+            (Task::Optimize, "Optimizar", "Busca el mínimo"),
+            (Task::Frequencies, "Frecuencias", "Frecuencias en la geometría dada"),
+            (Task::OptimizeAndFrequencies, "Las dos", "Optimiza y después las frecuencias"),
+        ];
+        if let Some(chosen) = segmented(ui, &p, &options, Some(how.task)) {
+            how.task = chosen;
+        }
+    });
+    row(ui, &p, "Memoria", |ui| {
+        ui.add(DragValue::new(&mut how.memory_mb).range(128..=262144).speed(64).suffix(" MB"));
+    });
+    row(ui, &p, "Procesadores", |ui| {
+        ui.add(DragValue::new(&mut how.processors).range(1..=256));
+    });
+    row(ui, &p, "Disolvente", |ui| {
+        ui.add(egui::TextEdit::singleline(&mut how.solvent).desired_width(140.0).hint_text("en el vacío"));
+        ui.menu_button("…", |ui| {
+            for known in ["Water", "Methanol", "Acetonitrile", "DMSO", "Chloroform", "Toluene"] {
+                if ui.button(known).clicked() {
+                    how.solvent = known.to_owned();
+                    ui.close();
+                }
+            }
+        });
+    });
+    // La carga y la multiplicidad salen del dibujo si no se dicen aquí.
+    let mut own_charge = how.charge.is_some();
+    row(ui, &p, "Carga", |ui| {
+        if ui.checkbox(&mut own_charge, "a mano").changed() {
+            how.charge = own_charge.then(|| how.charge.unwrap_or(0));
+        }
+        if let Some(charge) = &mut how.charge {
+            ui.add(DragValue::new(charge).range(-10..=10));
+        }
+    });
+    let mut own_spin = how.multiplicity.is_some();
+    row(ui, &p, "Multiplicidad", |ui| {
+        if ui.checkbox(&mut own_spin, "a mano").changed() {
+            how.multiplicity = own_spin.then(|| how.multiplicity.unwrap_or(1));
+        }
+        if let Some(spin) = &mut how.multiplicity {
+            ui.add(DragValue::new(spin).range(1..=10));
+        }
+    });
+    ui.add_space(4.0);
+    ui.label(
+        egui::RichText::new(
+            "Sin marcar, la carga y la multiplicidad son las de lo dibujado. ChemUSON escribe la \
+             entrada; el cálculo lo hace el programa.",
+        )
+        .size(11.5)
+        .color(p.soft),
+    );
+    let mut open = true;
+    buttons(ui, |ui| {
+        if primary(ui, &p, "Guardar…").clicked() {
+            app.store_prefs();
+            app.ask_model(program);
+            open = false;
+        }
+        if secondary(ui, "Cancelar").clicked() {
+            open = false;
+        }
+    });
+    open
 }
 
 fn family(symbol: &str, row: u8, column: u8, p: &Palette) -> egui::Color32 {

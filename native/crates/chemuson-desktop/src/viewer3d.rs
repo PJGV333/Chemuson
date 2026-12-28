@@ -205,7 +205,7 @@ impl App {
         }
     }
 
-    fn ask_model(&mut self, format: &'static str) {
+    pub fn ask_model(&mut self, format: &'static str) {
         let (extension, filter): (&str, files::Filter) = match format {
             "xyz" => ("xyz", ("Coordenadas XYZ", &["xyz"])),
             "mol" => ("mol", ("Molfile con coordenadas 3D", &["mol"])),
@@ -225,9 +225,9 @@ impl App {
         let (text, extension) = match format {
             "xyz" => (Some(model.xyz(&title)), "xyz"),
             "mol" => (model.molfile(&title), "mol"),
-            "gaussian" => (Some(model.quantum_input(format)), "gjf"),
-            "orca" => (Some(model.quantum_input(format)), "inp"),
-            _ => (Some(model.quantum_input(format)), "nw"),
+            "gaussian" => (Some(model.quantum_input(format, &self.prefs.calculation)), "gjf"),
+            "orca" => (Some(model.quantum_input(format, &self.prefs.calculation)), "inp"),
+            _ => (Some(model.quantum_input(format, &self.prefs.calculation)), "nw"),
         };
         let Some(text) = text else {
             return self.fail("Un molfile V2000 admite como mucho 999 átomos.".into());
@@ -320,7 +320,12 @@ pub fn show(app: &mut App, ui: &mut Ui) {
                 ("nwchem", "Entrada de NWChem…"),
             ] {
                 if ui.button(name).clicked() {
-                    app.ask_model(format);
+                    // Los tres programas de cálculo preguntan primero qué se
+                    // les manda; los formatos de coordenadas, no.
+                    match format {
+                        "xyz" | "mol" => app.ask_model(format),
+                        _ => app.dialog = Some(crate::dialogs::Dialog::Calculation(format)),
+                    }
                 }
             }
         });

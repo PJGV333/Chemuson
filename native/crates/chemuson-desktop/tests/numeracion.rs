@@ -54,6 +54,24 @@ impl Bench {
         self.settle();
     }
 
+    /// Cuántos números pinta el dibujo ahora mismo.
+    fn painted(&mut self) -> usize {
+        let document = &self.h.app.tab().expect("hay documento").editor.document;
+        chemuson_render::build(document)
+            .nodes
+            .iter()
+            .filter(|node| matches!(node.object, chemuson_render::ObjectRef::Number(_)))
+            .count()
+    }
+
+    /// El SVG de lo dibujado, que es lo que se exporta.
+    fn exported(&mut self) -> String {
+        let document = &self.h.app.tab().expect("hay documento").editor.document;
+        let scene = chemuson_render::build(document);
+        let area = scene.bounds().expect("algo ocupa");
+        chemuson_render::svg::write(&scene, area, None)
+    }
+
     /// Número escrito de cada átomo, por elemento.
     fn written(&mut self) -> Vec<(String, String)> {
         let mut out = Vec::new();
@@ -182,4 +200,43 @@ fn a_structure_without_a_name_is_left_without_numbers() {
     let said = b.h.app.toast.as_ref().map(|toast| toast.text.clone()).unwrap_or_default();
     assert!(said.contains("nombre retenido") || said.contains("sin nombre"), "no lo dijo: {said}");
     assert!(b.h.app.setting(|s| s.numbering.atoms()));
+}
+
+/// La numeración gráfica se rehace sola al añadir o quitar átomos: es una
+/// cuenta por posición, no algo que se guarde.
+#[test]
+fn the_graphic_numbering_follows_what_is_drawn() {
+    let mut b = bench();
+    b.draw("CCO");
+    b.run("number.atoms");
+    let before = b.painted();
+    assert_eq!(before, 3, "{before}");
+    // Otra molécula más: los números llegan también a ella.
+    b.draw("CCCO");
+    b.settle();
+    let after = b.painted();
+    assert_eq!(after, 7, "{after}");
+    // Y al deshacer la inserción vuelven a ser tres.
+    b.h.key("Ctrl+Z");
+    b.settle();
+    assert_eq!(b.painted(), 3);
+}
+
+/// Los números salen en lo que se exporta, no sólo en la pantalla: una
+/// figura numerada tiene que llegar numerada al artículo. Van como trazos de
+/// la letra, no como texto, para que no dependan de la tipografía del lector.
+#[test]
+fn the_numbers_reach_the_exported_picture() {
+    let mut b = bench();
+    b.draw("c1ccncc1");
+    let plain = b.exported();
+    b.run("number.chemical");
+    assert_eq!(b.painted(), 6, "los seis localizadores del nombre");
+    let numbered = b.exported();
+    assert!(numbered.len() > plain.len() + 200, "{} frente a {}", numbered.len(), plain.len());
+    // Y al quitarlos, el dibujo vuelve a ser el de antes.
+    b.run("number.written_off");
+    b.run("number.off");
+    assert_eq!(b.painted(), 0);
+    assert_eq!(b.exported().len(), plain.len());
 }
