@@ -220,7 +220,9 @@ fi
 
 # --- 6. La ventana entera, si hay escritorio --------------------------------
 titulo "Aplicación gráfica"
-if [ -z "${WAYLAND_DISPLAY:-}${DISPLAY:-}" ]; then
+if [ "${binario##*/}" = "chemuson-cli" ]; then
+    echo "    esto es la CLI, que no abre ventana: nada que mirar aquí"
+elif [ -z "${WAYLAND_DISPLAY:-}${DISPLAY:-}" ]; then
     echo "    sin sesión gráfica: esta parte se comprueba aparte, en sesión aislada"
 else
     env -i PATH="$falsos:/usr/bin:/bin" HOME="$sala" \

@@ -8,10 +8,11 @@ version=$(sed -n 's/^version *= *"\(.*\)"/\1/p' "$raiz/Cargo.toml" | head -1)
 nombre=chemuson-$version-linux-x86_64
 
 cd "$raiz"
-cargo build --release -p chemuson-desktop
+cargo build --release -p chemuson-desktop -p chemuson-cli
 carpeta=$destino/$nombre
 rm -rf "$carpeta"
 install -D -m755 target/release/chemuson-desktop "$carpeta/bin/chemuson-desktop"
+install -D -m755 target/release/chemuson-cli "$carpeta/bin/chemuson-cli"
 install -D -m644 packaging/linux/chemuson.desktop "$carpeta/share/applications/chemuson.desktop"
 install -D -m644 crates/chemuson-desktop/assets/chemuson-icon-256.png \
   "$carpeta/share/icons/hicolor/256x256/apps/chemuson.png"
@@ -21,7 +22,9 @@ cat > "$carpeta/LÉEME.txt" <<TEXTO
 ChemUSON $version para Linux (x86-64)
 
 Para abrirlo: bin/chemuson-desktop
-Para instalarlo en el menú: copia share/ dentro de ~/.local/ y el ejecutable
+Para usarlo sin ventana, desde un guion o un agente: bin/chemuson-cli
+(empieza por «bin/chemuson-cli capabilities», que cuenta lo que sabe hacer).
+Para instalarlo en el menú: copia share/ dentro de ~/.local/ y los ejecutables
 donde prefieras.
 
 No necesita Python, ni PyQt6, ni entornos virtuales, ni instalar nada más.
