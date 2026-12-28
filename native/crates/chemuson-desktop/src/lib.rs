@@ -23,6 +23,7 @@ pub mod raster;
 pub mod review;
 pub mod runner;
 pub mod shell;
+pub mod spectra;
 pub mod templates;
 pub mod theme;
 pub mod toolbox;

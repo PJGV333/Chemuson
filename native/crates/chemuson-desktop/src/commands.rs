@@ -549,6 +549,15 @@ pub static COMMANDS: &[Command] = &[
         |a| a.show_panel(Panel::Analysis),
     ),
     command(
+        "panel.spectra",
+        "Espectros",
+        "Desplazamientos típicos de ¹H y ¹³C y los picos de masas, estimados.",
+        "spectrum",
+        "",
+        Sheet,
+        |a| a.show_panel(Panel::Spectra),
+    ),
+    command(
         "panel.model",
         "Modelo 3D",
         "Forma de la molécula en el espacio, medidas y energía.",

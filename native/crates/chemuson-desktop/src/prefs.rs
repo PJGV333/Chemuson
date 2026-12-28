@@ -23,6 +23,7 @@ pub enum Panel {
     Issues,
     Templates,
     Model,
+    Spectra,
     Sheet,
 }
 
@@ -37,6 +38,7 @@ pub struct Prefs {
     pub inspector: bool,
     pub inspector_width: f32,
     pub panel: Panel,
+    pub spectra: crate::spectra::Which,
     pub recent: Vec<PathBuf>,
     pub folder: Option<PathBuf>,
     pub autosave_seconds: u64,
@@ -99,6 +101,7 @@ impl Default for Prefs {
             inspector: true,
             inspector_width: 288.0,
             panel: Panel::Properties,
+            spectra: Default::default(),
             recent: Vec::new(),
             folder: None,
             autosave_seconds: 30,
