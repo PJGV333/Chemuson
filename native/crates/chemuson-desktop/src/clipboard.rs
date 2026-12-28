@@ -37,6 +37,8 @@ pub struct Board {
     failures: (Sender<String>, Receiver<String>),
     reads: (Sender<Read>, Receiver<Read>),
     reading: bool,
+    /// Lo que se lea va a un campo de texto de la ventana, no a la hoja.
+    for_field: bool,
 }
 
 impl Default for Board {
@@ -48,6 +50,7 @@ impl Default for Board {
             failures: std::sync::mpsc::channel(),
             reads: std::sync::mpsc::channel(),
             reading: false,
+            for_field: false,
         }
     }
 }
@@ -226,16 +229,64 @@ impl App {
     }
 
     pub fn paste(&mut self) {
+        self.board.for_field = false;
         // Mientras nadie más copie, no hace falta preguntar al sistema.
         if !self.board.system || (self.board.clip.is_some() && self.board.held.is_held()) {
             self.paste_own();
-        } else if !self.board.reading {
-            self.board.reading = true;
-            let (sender, ctx) = (self.board.reads.0.clone(), self.context());
-            chemuson_clipboard::read(WANTED, Duration::from_secs(4), move |content| {
-                let _ = sender.send(content);
-                ctx.request_repaint();
-            });
+        } else {
+            self.ask_the_system();
+        }
+    }
+
+    /// Pegar **dentro de un campo de texto de la ventana** —el de insertar
+    /// desde texto, el de la clave del asistente, el buscador—. egui no
+    /// tiene acceso al portapapeles del sistema en esta aplicación: el
+    /// portapapeles lo lleva ChemUSON, así que el texto hay que entregarlo
+    /// a egui como lo que espera, un suceso de pegado.
+    pub fn paste_into_field(&mut self) {
+        let ours = !self.board.system || (self.board.clip.is_some() && self.board.held.is_held());
+        if ours {
+            if let Some(text) = self.clip_text() {
+                self.give_to_field(&text);
+            }
+            return;
+        }
+        self.board.for_field = true;
+        self.ask_the_system();
+    }
+
+    fn ask_the_system(&mut self) {
+        if self.board.reading {
+            return;
+        }
+        self.board.reading = true;
+        let (sender, ctx) = (self.board.reads.0.clone(), self.context());
+        chemuson_clipboard::read(WANTED, Duration::from_secs(4), move |content| {
+            let _ = sender.send(content);
+            ctx.request_repaint();
+        });
+    }
+
+    /// Le da el texto al campo que tenga el foco.
+    fn give_to_field(&mut self, text: &str) {
+        let text = text.replace("\r\n", "\n").replace('\0', "");
+        let ctx = self.context();
+        ctx.input_mut(|input| input.events.push(egui::Event::Paste(text)));
+        ctx.request_repaint();
+    }
+
+    /// Copiar o cortar dentro de un campo de texto: a egui se le pide que
+    /// diga qué hay seleccionado, y lo que conteste sale al portapapeles.
+    pub fn field_event(&mut self, event: egui::Event) {
+        let ctx = self.context();
+        ctx.input_mut(|input| input.events.push(event));
+        ctx.request_repaint();
+    }
+
+    /// Lo que egui quiere poner en el portapapeles del sistema.
+    pub fn field_copied(&mut self, text: String) {
+        if !text.is_empty() {
+            self.copy_text(text);
         }
     }
 
@@ -262,7 +313,12 @@ impl App {
         }
         while let Ok(result) = self.board.reads.1.try_recv() {
             self.board.reading = false;
+            let for_field = std::mem::take(&mut self.board.for_field);
             match result {
+                Ok(Some(content)) if for_field => {
+                    let text = String::from_utf8_lossy(&content.data).into_owned();
+                    self.give_to_field(&text);
+                }
                 Ok(Some(content)) => self.paste_content(content),
                 Ok(None) => self.say("El portapapeles no contiene nada que se pueda pegar"),
                 Err(error) => self.fail(format!("No se pudo pegar: {error}")),

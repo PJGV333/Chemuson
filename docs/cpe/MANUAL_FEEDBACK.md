@@ -27,20 +27,30 @@ estéticas. Lo que hay que arreglar es la proyección gráfica, no la función.
 Comparar con las láminas históricas antes de tocar nada:
 `~/Documentos/ChemUSON-evidencias/native-development/09-orbitales/`.
 
-## E02 — No se puede pegar texto en «Insertar desde texto»
+## E02 — No se podía pegar texto en los campos de la ventana
 
-**Estado: ver PROGRESS.md.**
+**Qué pasaba.** Ctrl+V no hacía nada en «Insertar desde texto», ni en
+ninguno de los demás campos de la ventana: el nombre a estructura, la clave
+del asistente, el análisis elemental, el buscador, las preferencias.
 
-Ctrl+V no pega en el diálogo de insertar desde texto, con SMILES, InChI,
-nombres o texto corriente. Hay que auditar el camino completo: portapapeles
-nativo (Wayland y X11), eventos de teclado, egui, foco, ventanas modales,
-atajos globales y órdenes del editor. Cuando un campo de texto tiene el
-foco, el portapapeles tiene que ir al campo, no al lienzo.
+**Por qué.** ChemUSON lleva su propio portapapeles, con su código para
+Wayland y para X11, y por eso `egui-winit` está compilado **sin** su función
+de portapapeles. Sin ella, egui nunca recibe el suceso de pegado que sus
+campos de texto esperan, así que el campo no se entera de nada. No era un
+problema de foco, ni de modales, ni de Wayland: era que faltaba el puente.
 
-Comprobar además Ctrl+C, Ctrl+X, Ctrl+A, deshacer dentro del campo, menú
-contextual, pegado de varias líneas y pegado desde otra aplicación, en los
-campos de: nombre a estructura, SMILES, InChI, análisis elemental, asistente,
-etiquetas, preferencias y buscadores.
+**Qué se ha hecho.** Cuando un campo tiene el foco, Ctrl+V, Ctrl+C y Ctrl+X
+se recogen antes de que lleguen a las órdenes de la aplicación y se
+convierten en lo que egui entiende: al pegar, el texto del portapapeles de
+ChemUSON se le entrega como suceso de pegado; al copiar o cortar, lo que
+egui dice que hay seleccionado sale al portapapeles de ChemUSON. El pegado
+en la hoja no cambia.
+
+**Estado: corregido.** Tres pruebas en `tests/pegado.rs`: el campo se llena
+con el texto del portapapeles y se puede seguir escribiendo detrás, el
+pegado no toca la hoja, y copiar y cortar dentro del campo funcionan. La
+lectura del portapapeles del sistema es la misma que ya usaba el pegado en
+la hoja, que el propietario tiene comprobada.
 
 ## E03 — Nombre IUPAC complejo a estructura (calixareno)
 

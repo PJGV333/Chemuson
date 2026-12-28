@@ -78,6 +78,27 @@ pub fn show(app: &mut App, ui: &mut Ui) {
     dialogs::show(app, ui.ctx());
     search(app, ui.ctx());
     toast(app, ui.ctx());
+    copied_away(app, ui);
+}
+
+/// Lo que un campo de texto ha querido copiar sale por el portapapeles de
+/// ChemUSON, que es el único que esta aplicación tiene. Se recoge al final
+/// del fotograma, cuando los campos ya han visto sus pulsaciones.
+fn copied_away(app: &mut App, ui: &Ui) {
+    let copied: Vec<String> = ui.ctx().output_mut(|out| {
+        let mut taken = Vec::new();
+        out.commands.retain(|command| match command {
+            egui::OutputCommand::CopyText(text) => {
+                taken.push(text.clone());
+                false
+            }
+            _ => true,
+        });
+        taken
+    });
+    for text in copied {
+        app.field_copied(text);
+    }
 }
 
 /// Atajos de órdenes. Se retiran del fotograma para que no los vea nadie más.
@@ -85,9 +106,18 @@ fn shortcuts(app: &mut App, ui: &Ui, free: bool) {
     let writing = ui.ctx().egui_wants_keyboard_input();
     let typing = app.editing_text();
     let mut run: Vec<&'static Command> = Vec::new();
+    // Portapapeles dentro de un campo de texto de la ventana. egui no lo
+    // tiene: en ChemUSON el portapapeles es propio, así que estas tres
+    // pulsaciones se convierten aquí en lo que egui entiende.
+    let mut field: Vec<Key> = Vec::new();
     ui.input_mut(|i| {
         i.events.retain(|event| {
             let Event::Key { key, pressed: true, modifiers, .. } = event else { return true };
+            let clipboard = modifiers.command && !modifiers.alt && !modifiers.shift;
+            if writing && clipboard && matches!(key, Key::V | Key::C | Key::X) {
+                field.push(*key);
+                return false;
+            }
             let plain = !modifiers.command && !modifiers.alt;
             // Suprimir, flechas y letras sueltas las decide el lienzo.
             if plain && !key.name().starts_with('F') {
@@ -105,6 +135,13 @@ fn shortcuts(app: &mut App, ui: &Ui, free: bool) {
             false
         });
     });
+    for key in field {
+        match key {
+            Key::V => app.paste_into_field(),
+            Key::C => app.field_event(Event::Copy),
+            _ => app.field_event(Event::Cut),
+        }
+    }
     if typing && free && !writing {
         inspector::text_shortcuts(app, ui);
     }

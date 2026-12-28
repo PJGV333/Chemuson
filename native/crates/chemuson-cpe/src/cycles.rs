@@ -217,9 +217,7 @@ pub fn smallest_per_bond(m: &Molecule) -> Vec<Option<Ring>> {
                 return None;
             }
             let mut bonds: Vec<usize> = vec![bond];
-            bonds.extend(
-                path.windows(2).filter_map(|pair| m.bond_between(pair[0], pair[1])),
-            );
+            bonds.extend(path.windows(2).filter_map(|pair| m.bond_between(pair[0], pair[1])));
             Some(Ring { atoms: path, bonds })
         })
         .collect()
@@ -553,10 +551,7 @@ mod tests {
         assert!(faces.len() < 6, "no salen las seis caras, porque sólo se pide una por enlace");
         assert_eq!(perceive(&m).rings.len(), 5, "la base tiene cinco");
         // En un enlace que cuelga no hay ciclo, y no se inventa.
-        let tolueno = crate::examples::skeleton(
-            7,
-            &[(1, 2), (2, 3), (3, 4), (4, 5), (5, 6), (6, 1), (1, 7)],
-        );
+        let tolueno = crate::examples::skeleton(7, &[(1, 2), (2, 3), (3, 4), (4, 5), (5, 6), (6, 1), (1, 7)]);
         let per_bond = smallest_per_bond(&tolueno);
         assert_eq!(per_bond.iter().filter(|ring| ring.is_some()).count(), 6);
         let tail = tolueno.bond_index_of(106).expect("la cola");
