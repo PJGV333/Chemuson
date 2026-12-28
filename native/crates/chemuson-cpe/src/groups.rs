@@ -393,6 +393,9 @@ fn oxygen(around: &Around, atom: usize, add: &mut impl FnMut(Kind, usize, Vec<us
     if links.iter().any(|(_, order, _)| *order > 1) {
         return; // Un carbonilo lo dice su carbono.
     }
+    if around.aromatic(atom) {
+        return; // El oxígeno del furano no es un éter.
+    }
     // Un oxígeno pegado a un carbonilo es parte de un éster, un ácido o un
     // anhídrido, y eso ya lo ha dicho el carbono.
     if links.iter().any(|(other, _, _)| around.is_carbonyl(*other)) {

@@ -10,9 +10,9 @@ para seguir sin repetir trabajo.
 | Objetivo | Un núcleo de percepción química en Rust, compartido por todos los módulos. |
 | Rama | `migration/rust-core`. Sin push, sin merge, sin etiquetas. |
 | HEAD al empezar | `b0acc9775886d701907b9af20a56e2c91646b5e5` |
-| Último commit estable | `0c52bab4` — el acortamiento de la segunda línea |
-| Fase actual | CPE-6 (percepción química y electrónica) |
-| Suite | 380 pruebas, 0 fallos. Clippy: 5 avisos históricos de `naming/`. |
+| Último commit estable | el de los documentos de la campaña |
+| Fase actual | CPE-6, 7, 8 y 14 hechas; siguiente, lo que el propietario priorice de CPE-9 a CPE-13 |
+| Suite | 405 pruebas, 0 fallos. Clippy: 5 avisos históricos de `naming/`. |
 
 ## Fases
 
@@ -24,12 +24,12 @@ para seguir sin repetir trabajo.
 | CPE-3 | Matrices | **Hecha**. `matrices.rs`: adyacencia, grados, laplaciana, incidencia, distancias, acotadas. |
 | CPE-4 | Recorridos y topología | **Hecha**. `topology.rs`: distancias, caminos, componentes, puentes, articulaciones, bloques. |
 | CPE-5 | Ciclos y sistemas de anillos | **Hecha**. `cycles.rs`: Horton por bloques, sistemas, clases, ambigüedad declarada. |
-| CPE-6 | Percepción química y electrónica | Pendiente. |
-| CPE-7 | Simetría y equivalencia | Pendiente. |
-| CPE-8 | Grupos funcionales | Pendiente. |
+| CPE-6 | Percepción química y electrónica | **Hecha**. `chemistry.rs`: valencia, pares libres, hibridación, insaturación, Hückel. |
+| CPE-7 | Simetría y equivalencia | **Hecha**. `symmetry.rs`: refinamiento de colores, clases y órbitas. |
+| CPE-8 | Grupos funcionales | **Hecha**. `groups.rs`: catálogo de treinta y siete. |
 | CPE-9 a CPE-13 | Estereoquímica, prioridades, nomenclatura, propiedades, cachés | Pendientes. |
-| CPE-14 | Integración productiva | **Empezada**: `MolGraph::ring_bonds` y `naming::View::rings` ya preguntan al núcleo. Falta `render/molecule.rs`, `chemistry/prepare.rs` y la CLI. |
-| CPE-15 | Validación independiente | Pendiente. |
+| CPE-14 | Integración productiva | **Empezada**: `MolGraph::ring_bonds`, `naming::View::rings` y la orden `perceive` de la CLI. Falta `render/molecule.rs` y `chemistry/prepare.rs`. |
+| CPE-15 | Validación independiente | **Parcial**: veintisiete moléculas en `VALIDATION.md`, sin comparación con otro programa. |
 
 ## Observaciones del propietario
 
@@ -68,8 +68,14 @@ desde `c2c97965`.
 
 ## Próxima acción concreta
 
-CPE-6: `chemistry.rs` en `chemuson-cpe` —valencia, electrones de valencia,
-carga formal, grado de insaturación, hibridación y aromaticidad perceptiva
-con el criterio de Hückel sobre los sistemas de anillos que ya da `cycles`—,
-con la regla de que cada respuesta lleve su `Origin` y de que lo que no se
-pueda decidir se diga como desconocido en vez de inventarse.
+Lo que queda, por orden de provecho:
+
+1. **Terminar CPE-14**: que `render/molecule.rs` deje de usar `cycle_basis`
+   con tope de ocho —hoy un macrociclo no recibe círculo aromático— y que
+   `chemistry/prepare.rs` pregunte al motor.
+2. **CPE-13, las cachés**, que es lo que arreglaría el coste medido: hace
+   falta un contador de ediciones en `MolGraph`, y hay que ponerlo en todas
+   las rutas de edición o no ponerlo.
+3. **CPE-9, estereoquímica y CIP**, que es la fase grande que falta.
+4. Los pendientes 17.A–E de la campaña anterior y la observación E01 de los
+   orbitales, que no se han tocado.

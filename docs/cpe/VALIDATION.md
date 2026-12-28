@@ -1,0 +1,102 @@
+# Validación del motor de percepción
+
+Lo que sigue se ha medido ejecutando la orden `chemuson-cli perceive` sobre
+cada molécula, con el motor químico real leyendo el SMILES. No son valores
+copiados de ningún sitio: son la salida del programa, y las referencias con
+las que se comparan están dichas aparte.
+
+## Las veintisiete moléculas
+
+Columna «anillos»: `A` aromático, `n` no aromático, con su tamaño.
+«Sist.»: sistemas de anillos. «Clases»: clases de equivalencia de átomos.
+«W»: índice de Wiener de los átomos pesados.
+
+| Molécula | Átomos | Anillos | Sist. | Clases | W | Grupos funcionales |
+| --- | ---: | --- | ---: | ---: | ---: | --- |
+| benceno | 6 | A6 | 1 | 1 | 27 | — |
+| naftaleno | 10 | A6 A6 | 1 | 3 | 109 | — |
+| antraceno | 14 | A6 A6 A6 | 1 | 4 | 279 | — |
+| pireno | 16 | A6 A6 A6 A6 | 1 | 5 | 362 | — |
+| piridina | 6 | A6 | 1 | 4 | 27 | — |
+| pirrol | 5 | A5 | 1 | 3 | 15 | — |
+| furano | 5 | A5 | 1 | 3 | 15 | — |
+| tiofeno | 5 | A5 | 1 | 3 | 15 | — |
+| imidazol | 5 | A5 | 1 | 5 | 15 | — |
+| ciclooctatetraeno | 8 | n8 | 1 | 1 | 64 | alqueno |
+| ciclohexano | 6 | n6 | 1 | 1 | 27 | — |
+| cubano | 8 | n4 n4 n4 n4 n4 | 1 | 1 | 48 | — |
+| adamantano | 10 | n6 n6 n6 | 1 | 2 | 96 | — |
+| norbornano | 7 | n5 n5 | 1 | 3 | 36 | — |
+| aspirina | 13 | A6 | 1 | 13 | 246 | ácido carboxílico, éster |
+| paracetamol | 11 | A6 | 1 | 9 | 166 | amida, fenol |
+| cafeina | 14 | A5 A6 | 1 | 14 | 258 | lactama |
+| glucosa | 12 | n6 | 1 | 12 | 182 | alcohol primario, alcohol secundario, hemiacetal |
+| colesterol | 28 | n5 n6 n6 n6 | 1 | 27 | 2022 | alcohol secundario, alqueno |
+| 18-corona-6 | 18 | n18 | 1 | 2 | 729 | éter |
+| morfina | 21 | n5 n6 n6 n6 A6 | 1 | 21 | 712 | alcohol secundario, alqueno, amina terciaria, fenol, éter |
+| cisteina | 7 | —| 0 | 7 | 46 | amina primaria, tiol, ácido carboxílico |
+| acido-sulfanilico | 11 | A6 | 1 | 8 | 152 | amina aromática, ácido sulfónico |
+| nitrobenceno | 9 | A6 | 1 | 7 | 88 | nitro |
+| benzonitrilo | 8 | A6 | 1 | 6 | 64 | nitrilo |
+| azuleno | 10 | A5 A7 | 1 | 6 | 107 | — |
+| azobenceno | 14 | A6 A6 | 2 | 5 | 343 | azo |
+
+## Contra qué se compara
+
+**Índice de Wiener.** Benceno 27, naftaleno 109, antraceno 279: son los
+valores conocidos de esos grafos, y salen exactos. El cubano da 48, que es
+lo que da el grafo del cubo —cada vértice tiene tres vecinos a distancia 1,
+tres a 2 y uno a 3: 8 × 12 / 2 = 48—. El ciclohexano da 27 como el benceno,
+porque el índice de Wiener sólo mira el grafo.
+
+**Anillos.** El cubano da cinco anillos de cuatro para seis caras, y lo
+declara ambiguo. El adamantano, tres de seis; el norbornano, dos de cinco;
+el 18-corona-6, uno de dieciocho —que el código anterior, con su tope de
+ocho, no veía—; la morfina, cinco; el colesterol, cuatro.
+
+**Aromaticidad.** Salen aromáticos benceno, naftaleno, antraceno, pireno,
+piridina, pirrol, furano, tiofeno, imidazol, azuleno, y el anillo bencénico
+de la aspirina, el paracetamol, la cafeína, la morfina, el nitrobenceno, el
+benzonitrilo, el azobenceno y el ácido sulfanílico. No salen aromáticos el
+ciclooctatetraeno —ocho electrones π— ni el ciclohexano, ni los anillos
+saturados de la morfina y el colesterol. Es lo que diría un químico en los
+veintisiete casos.
+
+**Clases de equivalencia.** Benceno 1, naftaleno 3 —alfa, beta y fusión—,
+antraceno 4, pireno 5, piridina 4, azuleno 6, adamantano 2 —cuatro CH y
+seis CH₂—, 18-corona-6 dos —el oxígeno y el carbono—. Coinciden con lo que
+se cuenta mirando la simetría de cada molécula.
+
+**Grupos funcionales.** Aspirina: éster y ácido carboxílico. Paracetamol:
+amida y fenol, y ni un alcohol. Cafeína: las dos lactamas. Glucosa: el
+hemiacetal del carbono anomérico, el alcohol primario del C6 y los
+secundarios. Morfina: fenol, alcohol secundario, éter, amina terciaria y el
+doble enlace. Cisteína: amina primaria, tiol y ácido. Ácido sulfanílico:
+amina aromática y ácido sulfónico. Todos correctos, y ninguno de más.
+
+## Lo que esta validación no cubre
+
+- **No hay comparación con otro programa.** Sería lo suyo —RDKit, OpenBabel,
+  ChemDraw—, y no se ha hecho: haría falta instalarlos y acordar qué
+  significa «lo mismo» en cada campo, porque la percepción de anillos y la
+  aromaticidad difieren entre programas por definición, no por error.
+- **No hay moléculas raras.** Faltan metales de transición, radicales,
+  betaínas, especies hipervalentes, sales dobles y polímeros. De los
+  metales el motor ya dice que no contesta; de los demás, no se sabe.
+- **No se ha validado la estereoquímica**, porque no está hecha (CPE-9).
+- **Los nombres IUPAC no pasan por el motor todavía**: los sigue dando
+  `chemuson-chemistry`, con las dieciséis diferencias con OPSIN que ya
+  estaban documentadas y que esta campaña no ha tocado.
+
+## Cómo repetirlo
+
+```
+cargo run --release -p chemuson-cli -- perceive --smiles "c1ccccc1O" --pretty
+```
+
+Y las pruebas del motor, que son las que fijan el comportamiento:
+
+```
+cargo test -p chemuson-cpe      # 65 pruebas
+cargo test -p chemuson-cli      # 8, una de ellas de «perceive»
+```

@@ -278,10 +278,16 @@ pub enum Aromatic {
 ///
 /// **Un anillo fusionado, no.** La regla de Hückel es para anillos
 /// aislados: el pireno tiene dieciséis electrones π y es aromático, y
-/// dieciséis no son 4n+2. Para un sistema fusionado lo que se comprueba es
-/// que **todos** sus átomos aporten un orbital p al sistema —que esté
+/// dieciséis no son 4n+2. De un anillo fusionado lo que se comprueba es que
+/// **todos sus átomos** aporten un orbital p —que el anillo esté
 /// completamente conjugado—, que es el criterio que se usa en la práctica.
-/// Queda dicho aquí para que nadie lo confunda con Hückel.
+/// Así el benceno de la morfina sale aromático aunque esté pegado a tres
+/// anillos saturados, y los saturados no.
+///
+/// Queda dicho para que nadie lo confunda con Hückel, y con su límite: un
+/// anillo fusionado y conjugado de 4n electrones —el pentaleno, que es
+/// antiaromático— saldría aquí como aromático. Decidirlo bien exige un
+/// cálculo que este motor no hace.
 pub fn aromaticity(m: &Molecule, rings: &crate::cycles::Perception) -> Vec<(Aromatic, &'static str)> {
     rings
         .rings
@@ -297,15 +303,12 @@ pub fn aromaticity(m: &Molecule, rings: &crate::cycles::Perception) -> Vec<(Arom
                     None => (Aromatic::Unknown, "no se pudieron contar los electrones π"),
                 };
             }
-            let Some(system) = system else {
-                return (Aromatic::Unknown, "el anillo no está en ningún sistema");
-            };
-            let inside: std::collections::HashSet<usize> = system.atoms.iter().copied().collect();
-            let all_conjugated = system.atoms.iter().all(|atom| contributes(m, *atom, &inside));
+            let inside: std::collections::HashSet<usize> = ring.atoms.iter().copied().collect();
+            let all_conjugated = ring.atoms.iter().all(|atom| contributes(m, *atom, &inside));
             if all_conjugated {
-                (Aromatic::Yes, "sistema fusionado completamente conjugado")
+                (Aromatic::Yes, "anillo fusionado completamente conjugado")
             } else {
-                (Aromatic::No, "el sistema fusionado tiene un átomo que no aporta orbital p")
+                (Aromatic::No, "el anillo fusionado tiene un átomo que no aporta orbital p")
             }
         })
         .collect()
