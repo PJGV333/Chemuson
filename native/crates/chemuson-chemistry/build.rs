@@ -40,6 +40,31 @@ mod rdkit {
             .cargo_metadata(false)
             .compile("chemuson_service");
         let out = PathBuf::from(env::var_os("OUT_DIR").unwrap());
+        // Con las herramientas de Microsoft las bibliotecas se llaman de otra
+        // forma y no hay que unirlas: su enlazador busca en todas las que se
+        // le dan, sin importar el orden, así que basta con nombrarlas.
+        //
+        // **Esta rama no se ha compilado nunca**: en la máquina donde se
+        // escribió no hay ni el objetivo de Windows ni RDKit para Windows.
+        // Está escrita porque la rama de GNU —`ar -M` y `g++`— fallaría allí
+        // con seguridad, y así al menos hay por dónde empezar. Véase
+        // `docs/native-consolidation/REMAINING_WORK.md`.
+        if env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc") {
+            let mut libraries: Vec<PathBuf> = fs::read_dir(&library)
+                .unwrap()
+                .map(|entry| entry.unwrap().path())
+                .filter(|path| path.extension().is_some_and(|end| end == "lib"))
+                .collect();
+            libraries.sort();
+            println!("cargo:rustc-link-search=native={}", out.display());
+            println!("cargo:rustc-link-search=native={}", library.display());
+            println!("cargo:rustc-link-lib=static=chemuson_service");
+            for path in &libraries {
+                let name = path.file_stem().unwrap_or_default().to_string_lossy();
+                println!("cargo:rustc-link-lib=static={name}");
+            }
+            return;
+        }
         let mut archives = vec![out.join("libchemuson_service.a")];
         let mut found: Vec<PathBuf> = fs::read_dir(&library)
             .unwrap()

@@ -143,3 +143,39 @@ probadas (`examples/limpieza_corpus`). No es un defecto: el candidato se
 encaja antes sobre el dibujo actual, así que acaba pareciéndose a él y además
 siendo más regular. Pero significa que `retocar` no puede ahorrarse la llamada
 a RDKit, que era la optimización evidente.
+
+## C11 — con dos núcleos
+
+La máquina de destino tiene **dos núcleos y cuatro hilos**; ésta tiene
+dieciséis y treinta y dos. Para ver de qué partes del programa depende el
+paralelismo se repitieron las medidas atando el proceso a dos núcleos
+(`taskset -c 0,1`). **Esto no simula la máquina lenta**: los núcleos siguen
+siendo los de un Ryzen 9. Sólo dice qué operaciones se reparten entre hilos y
+cuáles no.
+
+| Operación | 100 átomos, dos núcleos | 100 átomos, treinta y dos hilos |
+| --- | ---: | ---: |
+| Abrir | 1,19 ms | 1,27 ms |
+| Guardar | 0,44 ms | 0,49 ms |
+| Insertar | 27,07 ms | 25,59 ms |
+| Deshacer | 0,59 ms | 0,60 ms |
+| Repintar la vista | 0,39 ms | 0,40 ms |
+| Clean 2D (terminar) | 70,87 ms | 74,10 ms |
+| **Mover la selección** | **115,25 ms** | **76,20 ms** |
+| **Seleccionar con el lazo** | **98,05 ms** | **64,21 ms** |
+
+Casi todo es igual. Lo que cambia son las dos operaciones que repintan muchos
+fotogramas seguidos: arrastrar una selección y recorrer el lienzo con el
+lazo, que tardan **la mitad más**. Es lo esperable: el dibujo se rasteriza
+por zonas en varios hilos (`raster.rs`), tantos como pida la superficie hasta
+un máximo de ocho o el número de núcleos, lo que sea menor. Con dos núcleos
+usa dos.
+
+Conviene saberlo: en la máquina de destino, arrastrar una estructura de cien
+átomos será la operación que más se note, y no por falta de optimización sino
+porque es la única que no puede repartirse más.
+
+**El dibujo es siempre por software.** No hay wgpu, ni OpenGL, ni Vulkan en
+ninguna parte: la ventana es `softbuffer` —un rectángulo de píxeles— y el
+rasterizador es propio. La ruta por software no es una alternativa de
+emergencia; es la única que hay, así que no puede quedarse atrás.

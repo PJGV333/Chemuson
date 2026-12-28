@@ -126,3 +126,20 @@ que se está usando, en vez de afirmar que hay una actualización.
 Falta una decisión del propietario: con qué número sale la edición nativa y
 si se publica en el mismo repositorio. Hasta entonces la comprobación es
 sólo informativa, y no descarga ni instala nada.
+
+## La compilación para Windows no se ha probado jamás
+
+`crates/chemuson-chemistry/build.rs` tiene desde ahora una rama para las
+herramientas de Microsoft, porque la que había —`ar -M` para unir las
+bibliotecas de RDKit y `g++ -print-file-name` para encontrar `libstdc++.a`—
+no funciona allí. **Esa rama no se ha compilado nunca.** Para probarla hacen
+falta tres cosas que esta máquina no tiene y que no se instalan sin
+permiso:
+
+1. Un objetivo de Windows en `rustup` (`x86_64-pc-windows-msvc` o `-gnu`).
+2. RDKit compilado para Windows, con Boost.
+3. O, en su lugar, una máquina con Windows y Visual Studio, o un trabajo de
+   integración continua en `windows-latest`.
+
+Hasta entonces, A7 del inventario sigue siendo «Parcial» con razón, y nadie
+debería decir que ChemUSON nativo funciona en Windows.

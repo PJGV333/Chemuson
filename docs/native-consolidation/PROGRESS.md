@@ -290,10 +290,51 @@ numeración, visor 3D, asistente, herramientas de análisis, atajos y el
 selector de orientación de centros quirales —que en la versión nativa es el
 panel de revisión estereoquímica, con su «Reflejar»—.
 
+## C11 — hecha en Linux; Windows queda bloqueado, y se explica por qué
+
+**Lo que se ha comprobado aquí, con el código de salida real de cada orden**
+(sin tuberías que lo oculten, que es como se perdió un fallo en la campaña
+anterior):
+
+- `cargo build --release -p chemuson-desktop` → 0.
+- `packaging/linux/build.sh` → 0. Paquete de 19 MB, programa de 41 MB.
+- `packaging/comprobaciones/sin-python.sh` → 0. **19 comprobaciones, todas
+  bien**: ninguna biblioteca de Python ni de Qt, ningún proceso hijo, ningún
+  intérprete llamado, y RDKit 2026.03.6 e InChI 1.07.3 contestando.
+- El programa del paquete, no el del árbol de compilación, atiende peticiones
+  del servicio químico.
+- **Nada de `target-cpu=native`**: el perfil de publicación es `lto = "thin"`,
+  `codegen-units = 1`, `strip = "symbols"`, y no hay `RUSTFLAGS` ni
+  `.cargo/config.toml` que añadan nada.
+- Compilación real —no `cargo check`— **a 32 bits**
+  (`i686-unknown-linux-gnu`) de `chemuson-document`, `-geometry`, `-render`,
+  `-editor` y `-chemistry` sin RDKit: todas a 0. El código no da por hecho el
+  tamaño de un puntero.
+- El escritorio entero sin RDKit (`--no-default-features`) compila: la
+  comprobación de otras plataformas sigue siendo posible sin la química.
+- Lo que depende del sistema está bien separado: `/proc/self/exe` con su
+  alternativa, e impresión por portal en Linux, `explorer` en Windows y
+  `open` en macOS.
+
+**Windows está bloqueado en esta máquina, y no sólo por falta de objetivo.**
+Hay tres cosas, en orden de dificultad:
+
+1. No está instalado ningún objetivo de Windows en `rustup`, ni mingw-w64 en
+   el sistema. Instalarlos es una decisión del propietario.
+2. No hay RDKit compilado para Windows. Es la parte grande.
+3. **El script de compilación no contemplaba Windows en absoluto.** Unía las
+   bibliotecas de RDKit con `ar -M` y preguntaba a `g++` dónde está
+   `libstdc++.a`: ninguna de las dos existe con las herramientas de
+   Microsoft. Se ha escrito la rama que les corresponde —el enlazador de
+   MSVC no necesita que se unan— pero **no se ha compilado nunca**, y así
+   está dicho en el propio archivo.
+
+Las medidas con dos núcleos están en [PERFORMANCE.md](PERFORMANCE.md).
+
 ## Siguiente paso
 
-C11: multiplataforma, empaquetado y equipos modestos. Comprobar de verdad el
-objetivo de Windows —hoy ni siquiera compila aquí: falta el objetivo en la
-máquina— mirando los códigos de salida reales, sin `target-cpu=native` en el
-binario de distribución, y midiendo el arranque y la memoria con la
-configuración de la máquina de destino.
+C12: validación integral. Medir el arranque de verdad —proceso nuevo, primera
+ventana, primer fotograma completo, primera interacción aceptada, primera
+respuesta química, en frío y en caliente—, repasar los 38 casos de identidad
+estereoquímica y comprobar la transferencia real del portapapeles en una
+sesión aislada.
