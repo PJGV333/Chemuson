@@ -213,6 +213,11 @@ pub fn to_value(document: &Document) -> Value {
     let anchors: Map<String, Value> =
         document.label_anchors().iter().map(|(id, anchor)| (id.to_string(), anchor.clone().into())).collect();
     canvas.insert("label_anchors".into(), anchors.into());
+    let numbers: Map<String, Value> =
+        document.atom_numbers().iter().map(|(id, text)| (id.to_string(), text.clone().into())).collect();
+    if !numbers.is_empty() {
+        canvas.insert("atom_numbers".into(), numbers.into());
+    }
     if let Some(geometry) = document.geometry3d() {
         canvas.insert("geometry3d".into(), geometry.clone());
     }
@@ -547,6 +552,11 @@ pub fn from_value(value: Value) -> Result<Document, LoadError> {
         .filter_map(|(id, anchor)| Some((id.parse().ok()?, anchor.as_str()?.to_owned())))
         .filter(|(id, anchor)| !anchor.is_empty() && document.graph().atom(*id).is_some())
         .collect();
+    let numbers: BTreeMap<AtomId, String> = take_object(&mut canvas, "atom_numbers")
+        .into_iter()
+        .filter_map(|(id, text)| Some((id.parse().ok()?, text.as_str()?.to_owned())))
+        .filter(|(id, text)| !text.is_empty() && document.graph().atom(*id).is_some())
+        .collect();
     let geometry3d = canvas.remove("geometry3d").filter(Value::is_object);
 
     let convention = root.remove("stereo_convention");
@@ -571,7 +581,7 @@ pub fn from_value(value: Value) -> Result<Document, LoadError> {
         pending_ez,
         needs_ez_scan: !ez_current,
     };
-    document.load_shared(settings, anchors, stereo, geometry3d);
+    document.load_shared(settings, anchors, numbers, stereo, geometry3d);
     document.extra_root = root;
     document.extra_model = model;
     document.extra_canvas = canvas;

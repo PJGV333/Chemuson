@@ -152,7 +152,7 @@ fn shared_touches(before: Option<&Shared>, after: Option<&Shared>) -> Touches {
         stereo: false,
         // El estado de la revisión pendiente es información deducida, no dibujo.
         descriptors: a.stereo != b.stereo,
-        appearance: a.settings != b.settings || a.label_anchors != b.label_anchors,
+        appearance: a.settings != b.settings || a.label_anchors != b.label_anchors || a.numbers != b.numbers,
     }
 }
 
@@ -243,6 +243,9 @@ type Change<T> = (Option<Box<T>>, Option<Box<T>>);
 struct Shared {
     settings: Settings,
     label_anchors: BTreeMap<AtomId, String>,
+    /// Número escrito de cada átomo: el que puso el motor de nombres o el
+    /// que escribió quien dibuja. Vacío mientras se numere por posición.
+    numbers: BTreeMap<AtomId, String>,
     stereo: StereoState,
     geometry3d: Option<Value>,
 }
@@ -388,6 +391,7 @@ impl Document {
             shared: Shared {
                 settings: Settings::default(),
                 label_anchors: BTreeMap::new(),
+                numbers: BTreeMap::new(),
                 stereo: StereoState::default(),
                 geometry3d: None,
             },
@@ -433,6 +437,10 @@ impl Document {
     }
     pub fn label_anchors(&self) -> &BTreeMap<AtomId, String> {
         &self.shared.label_anchors
+    }
+    /// Números escritos, si los hay. Mandan sobre los calculados.
+    pub fn atom_numbers(&self) -> &BTreeMap<AtomId, String> {
+        &self.shared.numbers
     }
     pub fn stereo(&self) -> &StereoState {
         &self.shared.stereo
@@ -1002,6 +1010,28 @@ impl Document {
         }
     }
 
+    /// Pone o quita el número escrito de un átomo.
+    pub fn set_atom_number(&mut self, atom: AtomId, number: Option<String>) {
+        let number = number.filter(|text| !text.trim().is_empty());
+        if self.shared.numbers.get(&atom) != number.as_ref() {
+            self.edit_shared("Cambiar el número", |shared| match number {
+                Some(number) => _ = shared.numbers.insert(atom, number),
+                None => _ = shared.numbers.remove(&atom),
+            });
+            self.revisions.appearance += 1;
+        }
+    }
+
+    /// Escribe de una vez los números de varios átomos, en un solo paso del
+    /// historial: deshacer una numeración entera es una sola orden.
+    pub fn set_atom_numbers(&mut self, numbers: BTreeMap<AtomId, String>) {
+        if self.shared.numbers == numbers {
+            return;
+        }
+        self.edit_shared("Numerar", |shared| shared.numbers = numbers);
+        self.revisions.appearance += 1;
+    }
+
     pub fn set_label_anchor(&mut self, atom: AtomId, anchor: Option<String>) {
         if self.shared.label_anchors.get(&atom) != anchor.as_ref() {
             self.edit_shared("Cambiar ancla", |shared| match anchor {
@@ -1026,10 +1056,11 @@ impl Document {
         &mut self,
         settings: Settings,
         label_anchors: BTreeMap<AtomId, String>,
+        numbers: BTreeMap<AtomId, String>,
         stereo: StereoState,
         geometry3d: Option<Value>,
     ) {
-        self.shared = Shared { settings, label_anchors, stereo, geometry3d };
+        self.shared = Shared { settings, label_anchors, numbers, stereo, geometry3d };
     }
 
     // --- Operaciones sobre conjuntos -----------------------------------

@@ -208,6 +208,13 @@ fn copy_into(source: &Document, selection: &Selection, target: &mut Document, dx
             target.set_label_anchor(*new, Some(anchor.clone()));
         }
     }
+    // Lo copiado se lleva su número escrito, como ya se llevaba el suyo
+    // calculado.
+    for (id, number) in source.atom_numbers() {
+        if let Some(new) = atoms.get(id) {
+            target.set_atom_number(*new, Some(number.clone()));
+        }
+    }
     let (reviews, contradictions) = stereo::pending_for_copy(graph, target.graph(), source.stereo(), &atoms);
     let undecided = |id: &BondId| {
         source.stereo().pending_ez.contains(id)

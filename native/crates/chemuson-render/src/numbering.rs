@@ -99,8 +99,17 @@ impl Layout<'_> {
         let family = &document.settings().font_family;
         if mode.atoms() {
             let font = Font::resolve(family, 6.5, false, false);
+            let written = document.atom_numbers();
             for atom in graph.atoms() {
-                let value = numbers.atoms[&atom.id].to_string();
+                // El número escrito manda: es el que puso el motor de nombres
+                // o el que escribió quien dibuja. Si un átomo no lo tiene, no
+                // se le inventa uno por posición: la numeración escrita es de
+                // la molécula, no del orden del dibujo.
+                let value = match written.get(&atom.id) {
+                    Some(text) => text.clone(),
+                    None if !written.is_empty() => continue,
+                    None => numbers.atoms[&atom.id].to_string(),
+                };
                 let ink = font.ink(&value);
                 let radius = ink.width().hypot(ink.height()) / 2.0;
                 let Gap { toward: u, half, double, inside_ring } = best_gap(graph, atom);
