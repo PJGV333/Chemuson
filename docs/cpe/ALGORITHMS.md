@@ -1,0 +1,73 @@
+# Inventario de algoritmos (auditoría CPE-0)
+
+Auditoría de los doce crates nativos a 28 de diciembre de 2026, sobre
+`b0acc977`. Lo que sigue es lo que **de verdad hay**, dónde está y qué se
+hace con ello.
+
+## 1. El hallazgo principal: la percepción de anillos está escrita cinco veces
+
+| Dónde | Qué hace | Coste | Quién lo llama |
+| --- | --- | --- | --- |
+| `chemuson-core::ring_edges` | Para cada enlace, si está en algún ciclo: lo borra y busca camino alternativo | O(E·(V+E)) | `MolGraph::ring_bonds` |
+| `chemuson-core::Graph::cycles_for_edges` | Ciclo mínimo que pasa por cada enlace, por BFS | O(E·(V+E)) | `prepare.rs` (proyecciones) |
+| `chemuson-core::cycle_basis` | Ciclos hasta un tamaño máximo | O(E·(V+E)) | `render/molecule.rs`, círculos aromáticos |
+| `naming/view.rs::View::rings` + `View::cycle` | **Otra vez** el ciclo mínimo por enlace, con su propio BFS | O(E·(V+E)) | todo el motor de nombres |
+| `geometry/polish.rs::has_cycle` | Si una componente tiene algún ciclo | O(V+E) | Clean 2D |
+
+Cinco implementaciones, tres de ellas del mismo concepto —el ciclo mínimo
+que pasa por un enlace— y ninguna compartida. Además, **ninguna cachea**:
+`MolGraph::ring_bonds()` reconstruye el vector de aristas y recorre el grafo
+entero cada vez que se la llama, y se la llama desde el renderizado, desde
+las proyecciones, desde `redraw`, desde el documento y desde el motor de
+nombres.
+
+A eso se añade que `chemuson-core::Graph` y `naming::View` construyen cada
+una **su propia** lista de adyacencia a partir del mismo `MolGraph`, con
+`HashMap` por átomo, en cada llamada.
+
+## 2. El resto del inventario
+
+| Algoritmo | Dónde | Clase | Qué se hace |
+| --- | --- | --- | --- |
+| Grafo mutable, átomos y enlaces | `chemuson-document/graph.rs` | **A** | Es el modelo autoritativo. No se toca. |
+| Vecinos, incidencias, grado | `MolGraph` | **A** | Se queda; el CPE lo consume. |
+| Componentes conexas | `MolGraph::component(s)` y `core::Graph::components` | **C** | Duplicado; una sola en el CPE. |
+| Pertenencia a anillo | las cinco de arriba | **C** | Consolidado en `cpe::cycles`. |
+| Base de ciclos | `core::cycle_basis` | **B** | Al CPE, con la base mínima de verdad. |
+| Emparejamiento de Kekulé | `document/kekule.rs` | **A** | Correcto y probado (emparejamiento máximo). Se queda. |
+| Valencia, hidrógenos implícitos | `document/graph.rs` | **A** | Se queda; el CPE lo lee. |
+| Aromaticidad declarada | banderas de `Atom`/`Bond` + `kekule` | **B** | El CPE la expone como *declarada*, distinta de la percibida. |
+| Nomenclatura | `chemistry/naming/*` | **C** sólo en su parte topológica | La topología pasa al CPE; las reglas se quedan. |
+| Estereoquímica y CIP | `chemistry/stereo.rs` + RDKit | **E** | RDKit sigue mandando; el CPE no lo sustituye. |
+| Proyecciones | `chemistry/projection.rs` | **F** | Especializado, se queda. |
+| Clean 2D | `geometry/polish.rs` | **F** | Especializado; consumirá topología del CPE. |
+| Conversión a RDKit | `chemistry/prepare.rs` | **E** | Se queda. |
+| Fórmula, masa, isótopos | `chemistry/elemental.rs` | **A** | Se queda; el CPE lo reexporta como descriptor. |
+
+Clases: **A** reutilizable tal cual · **B** reutilizable adaptando · **C**
+hay que consolidar · **D** hay que sustituir · **E** mejor delegarlo a RDKit
+· **F** conviene que siga especializado.
+
+## 3. Lo que el CPE se lleva, y lo que no
+
+**Se lleva** (topología pura, sin química de modelo): adyacencia compacta,
+componentes, recorridos, distancias, puentes, puntos de articulación,
+ciclos, sistemas de anillos, matrices y descriptores topológicos.
+
+**No se lleva**: el grafo mutable, la persistencia, la geometría 2D, el
+Clean 2D, las reglas de nomenclatura, la estereoquímica CIP y la conversión
+a RDKit. Esos módulos **consultan** al CPE en vez de reimplementar su
+topología.
+
+## 4. Riesgo científico detectado en la auditoría
+
+- `core::cycle_basis` tiene un **tope de tamaño** (8 en el renderizado): un
+  macrociclo de 24 miembros —un éter corona, un calixareno— no aparece. Para
+  pintar círculos aromáticos da igual; para percepción química, no.
+- `naming::View::rings` devuelve «el ciclo mínimo de cada enlace», que **no
+  es** una base de ciclos ni el conjunto de anillos relevantes. En
+  policíclicos puenteados puede quedarse corto.
+- Ninguna de las cinco implementaciones dice de qué **política de
+  conectividad** habla: los enlaces de coordinación y las interacciones no
+  covalentes entran o no según el filtro `is_structural()`, que es una
+  decisión gráfica, no química.
