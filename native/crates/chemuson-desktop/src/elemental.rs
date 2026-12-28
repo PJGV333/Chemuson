@@ -49,6 +49,10 @@ pub struct Elemental {
     pub components: usize,
     pub candidates: Vec<Solvate>,
     pub searching: Option<Cancel>,
+    /// Qué búsqueda es la que vale. Una que termine después de cancelarla,
+    /// de cambiar los ajustes o de cerrar la ventana trae otra revisión y su
+    /// resultado se tira: si no, lo viejo pisaría lo nuevo.
+    pub revision: u64,
     pub order: Order,
     pub note: Option<String>,
 }
@@ -72,13 +76,59 @@ impl Default for Elemental {
             components: 1,
             candidates: Vec::new(),
             searching: None,
+            revision: next_revision(),
             order: Order::default(),
             note: None,
         }
     }
 }
 
+/// Un número distinto cada vez, para toda la aplicación: así una ventana
+/// cerrada y vuelta a abrir no recoge el resultado de la anterior.
+fn next_revision() -> u64 {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static NEXT: AtomicU64 = AtomicU64::new(1);
+    NEXT.fetch_add(1, Ordering::Relaxed)
+}
+
 impl Elemental {
+    /// Lo que se está enseñando deja de valer: lo que venga de antes se tira.
+    fn moved_on(&mut self) {
+        self.candidates.clear();
+        self.note = None;
+        self.revision = next_revision();
+        if let Some(job) = self.searching.take() {
+            job.cancel();
+        }
+    }
+
+    /// Las dos puertas que usan las pruebas para simular lo que sólo pasa
+    /// con el reloj en la mano: un resultado que llega tarde.
+    pub fn moved_on_for_tests(&mut self) {
+        self.moved_on();
+    }
+
+    /// Recibe el resultado de la búsqueda `revision`, como haría el trabajo
+    /// de verdad: si no es la que está en vigor, no entra.
+    pub fn accept_for_tests(&mut self, revision: u64, formulas: Vec<String>) {
+        if self.revision != revision {
+            return;
+        }
+        self.candidates = formulas
+            .into_iter()
+            .map(|formula| Solvate {
+                formula,
+                weight: 0.0,
+                deltas: Vec::new(),
+                deviation: 0.0,
+                passes: true,
+                components: 0,
+                decidable: true,
+                twin: None,
+            })
+            .collect();
+    }
+
     /// La fórmula con la que se trabaja ahora mismo.
     fn formula(&self) -> Result<String, String> {
         match self.source {
@@ -126,19 +176,29 @@ impl App {
 
     /// Lanza la búsqueda de solvatos. Quien llama guarda el `Cancel`; el
     /// resultado se escribe en el estado de la ventana cuando llega.
-    fn search_solvates(&mut self, base: Composition, found: Found, how: elemental::Search) -> Cancel {
+    /// `mine` es la revisión de la ventana que pide la búsqueda. El estado
+    /// de la ventana se saca de la aplicación mientras se dibuja, así que la
+    /// revisión la pone quien llama, no esta función.
+    fn search_solvates(
+        &mut self,
+        base: Composition,
+        found: Found,
+        how: elemental::Search,
+        mine: u64,
+    ) -> Cancel {
         self.work(
             "Buscando solvatos",
-            move |_, cancel| {
-                let list = elemental::solvates(&base, &found, &how, cancel);
-                list.into_iter().take(LIST).collect::<Vec<_>>()
-            },
-            move |app, list| {
+            move |_, cancel| elemental::hunt(&base, &found, &how, cancel),
+            move |app, mut out| {
+                // Lo que llega tarde, cuando ya se canceló, se cambiaron los
+                // ajustes o se cerró la ventana, no pisa lo que haya ahora.
+                if app.elemental.revision != mine {
+                    return;
+                }
                 app.elemental.searching = None;
-                app.elemental.note = (list.len() == LIST).then(|| {
-                    "Se enseñan los primeros; afina los equivalentes si hacen falta más.".to_owned()
-                });
-                app.elemental.candidates = list;
+                app.elemental.note = out.warning();
+                out.candidates.truncate(LIST);
+                app.elemental.candidates = out.candidates;
             },
         )
     }
@@ -146,6 +206,19 @@ impl App {
 
 /// Cuántos candidatos se guardan de una búsqueda.
 const LIST: usize = 40;
+
+/// Un número con sus puntos de millar, como se escribe en español.
+fn thousands(value: u128) -> String {
+    let digits = value.to_string();
+    let mut out = String::new();
+    for (i, c) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
+            out.push('.');
+        }
+        out.push(c);
+    }
+    out
+}
 
 impl Elemental {
     /// Pregunta al motor químico la fórmula de lo dibujado o de la selección.
@@ -429,17 +502,18 @@ fn measured(app: &mut App, ui: &mut Ui, state: &mut Elemental, composition: &Com
 fn hydrates(app: &mut App, ui: &mut Ui, state: &mut Elemental, composition: &Composition, found: &Found) {
     let p = app.palette;
     section(ui, &p, "HIDRATOS Y SOLVATOS");
-    if found.is_empty() {
-        says(ui, "Hace falta algún porcentaje encontrado para buscar candidatos.", p.soft, 11.5);
-        return;
-    }
+    // La biblioteca se puede preparar sin haber medido nada: elegir los
+    // disolventes del montaje o añadir el que falte es trabajo de antes del
+    // análisis. Lo que necesita porcentajes es la búsqueda, no la lista.
+    let mut touched = false;
     ui.horizontal_wrapped(|ui| {
         for (name, _, on) in &mut state.solvents {
-            if ui.checkbox(on, &*name).changed() {
-                state.candidates.clear();
-            }
+            touched |= ui.checkbox(on, &*name).changed();
         }
     });
+    if touched {
+        state.moved_on();
+    }
     ui.horizontal(|ui| {
         let field = egui::TextEdit::singleline(&mut state.adding)
             .desired_width(150.0)
@@ -454,7 +528,7 @@ fn hydrates(app: &mut App, ui: &mut Ui, state: &mut Elemental, composition: &Com
                 Ok(_) => {
                     state.solvents.push((formula.clone(), formula, true));
                     state.adding.clear();
-                    state.candidates.clear();
+                    state.moved_on();
                 }
                 Err(problem) => app.fail(problem),
             }
@@ -462,44 +536,69 @@ fn hydrates(app: &mut App, ui: &mut Ui, state: &mut Elemental, composition: &Com
     });
     row(ui, &p, "Equivalentes hasta", |ui| {
         if ui.add(DragValue::new(&mut state.equivalents).range(0.25..=12.0).speed(0.25)).changed() {
-            state.candidates.clear();
+            state.moved_on();
         }
     });
     row(ui, &p, "De cuánto en cuánto", |ui| {
         if ui.add(DragValue::new(&mut state.step).range(0.05..=1.0).speed(0.05).max_decimals(2)).changed() {
-            state.candidates.clear();
+            state.moved_on();
         }
     });
     row(ui, &p, "Disolventes juntos", |ui| {
         if ui.add(DragValue::new(&mut state.components).range(1..=3)).changed() {
-            state.candidates.clear();
+            state.moved_on();
         }
     });
+    let how = elemental::Search {
+        solvents: state.chosen().into_iter().map(str::to_owned).collect(),
+        equivalents: state.equivalents,
+        step: state.step,
+        components: state.components,
+        tolerance: state.tolerance,
+    };
+    // Cuántas combinaciones saldrían, dicho antes de pedirlas: así se ve
+    // venir una búsqueda que no cabe en lugar de encontrarse con el equipo
+    // pensando.
+    let combinations = elemental::combinations(&how, how.solvents.len());
+    let too_many = combinations > elemental::LIMIT_COMBINATIONS;
     ui.horizontal(|ui| {
         let busy = state.searching.is_some();
         if busy {
             if ui.button("Cancelar").clicked() {
-                if let Some(job) = state.searching.take() {
-                    job.cancel();
-                }
+                // Cancelar cambia de revisión: lo que llegue de la búsqueda
+                // parada ya no es lo que se está enseñando.
+                state.moved_on();
             }
             says(ui, "Buscando…", p.soft, 12.0);
-        } else if ui.add_enabled(!state.chosen().is_empty(), egui::Button::new("Buscar candidatos")).clicked()
-        {
-            let how = elemental::Search {
-                solvents: state.chosen().into_iter().map(str::to_owned).collect(),
-                equivalents: state.equivalents,
-                step: state.step,
-                components: state.components,
-                tolerance: state.tolerance,
-            };
-            state.candidates.clear();
-            state.searching = Some(app.search_solvates(composition.clone(), found.clone(), how));
+        } else {
+            let ready = !how.solvents.is_empty() && !found.is_empty() && !too_many;
+            if ui.add_enabled(ready, egui::Button::new("Buscar candidatos")).clicked() {
+                state.moved_on();
+                let mine = state.revision;
+                let job = app.search_solvates(composition.clone(), found.clone(), how.clone(), mine);
+                state.searching = Some(job);
+            }
         }
-        if state.chosen().is_empty() {
+        if how.solvents.is_empty() {
             says(ui, "Elige los disolventes usados.", p.soft, 12.0);
+        } else if found.is_empty() {
+            says(ui, "Escribe algún porcentaje encontrado para buscar.", p.soft, 12.0);
+        } else if !too_many {
+            says(ui, format!("{} combinaciones", thousands(combinations)), p.faint, 11.5);
         }
     });
+    if too_many && !how.solvents.is_empty() {
+        says(
+            ui,
+            format!(
+                "Serían {} combinaciones: demasiadas. Sube el paso, baja los equivalentes o \
+                 quita disolventes.",
+                thousands(combinations)
+            ),
+            p.danger,
+            11.5,
+        );
+    }
     if state.candidates.is_empty() {
         return;
     }
@@ -531,7 +630,7 @@ fn hydrates(app: &mut App, ui: &mut Ui, state: &mut Elemental, composition: &Com
             says(ui, &candidate.formula, p.text, 12.5);
             says(ui, format!("{:.2} g/mol", candidate.weight), p.soft, 11.5);
             let fit = if candidate.decidable {
-                format!("χ² red. {:.2}", candidate.score)
+                format!("desviación {:.2}", candidate.deviation)
             } else {
                 "sin grados de libertad".to_owned()
             };

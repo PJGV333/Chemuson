@@ -183,3 +183,102 @@ fn what_is_copied_is_the_line_a_paper_carries() {
     assert!(text.starts_with("Anal. Calcd for C10H12N2O:"), "{text}");
     assert!(text.contains("Found: C, 68.10; H, 6.90; N, 15.80."), "{text}");
 }
+
+/// Un resultado que llega tarde no pisa lo que se está mirando. Pasaba: se
+/// cancelaba una búsqueda o se cambiaban los ajustes, la anterior terminaba
+/// después y escribía sus candidatos encima de los nuevos.
+#[test]
+fn a_late_result_does_not_overwrite_what_is_on_screen() {
+    let mut b = bench();
+    b.open();
+    b.typed("C10H12N2O");
+    for (element, value) in [("C", "64.84"), ("H", "7.07"), ("N", "15.12")] {
+        b.h.app.elemental.found.insert(element.to_owned(), value.to_owned());
+    }
+    for (name, _, on) in &mut b.h.app.elemental.solvents {
+        *on = name == "H2O";
+    }
+    b.settle();
+    assert!(b.h.press_button("Buscar candidatos"));
+    b.settle();
+    assert!(b.says("C10H12N2O·0.5H2O"), "{:?}", b.h.labels());
+    let revision = b.h.app.elemental.revision;
+
+    // Ahora se cambian los ajustes: lo que hubiera en marcha deja de valer.
+    b.h.app.elemental.equivalents = 1.0;
+    b.h.app.elemental.moved_on_for_tests();
+    b.settle();
+    assert!(b.h.app.elemental.candidates.is_empty(), "la lista anterior se retira");
+    assert_ne!(b.h.app.elemental.revision, revision, "y la búsqueda es otra");
+
+    // Un resultado de la búsqueda vieja, llegando ahora, no entra.
+    let old = b.h.app.elemental.revision - 1;
+    b.h.app.elemental.accept_for_tests(old, vec!["lo-de-antes".to_owned()]);
+    assert!(b.h.app.elemental.candidates.is_empty(), "lo viejo no pisa lo nuevo");
+    // Y el de la búsqueda en vigor, sí.
+    let now = b.h.app.elemental.revision;
+    b.h.app.elemental.accept_for_tests(now, vec!["lo-de-ahora".to_owned()]);
+    assert_eq!(b.h.app.elemental.candidates.len(), 1);
+}
+
+/// Cerrar la ventana con una búsqueda en marcha y volver a abrirla: lo que
+/// termine de la anterior no se cuela en la nueva.
+#[test]
+fn closing_and_opening_again_leaves_the_old_search_behind() {
+    let mut b = bench();
+    b.open();
+    let first = b.h.app.elemental.revision;
+    b.h.app.dialog = None;
+    b.settle();
+    b.open();
+    let second = b.h.app.elemental.revision;
+    assert_ne!(first, second, "una ventana nueva es otra búsqueda");
+    b.h.app.elemental.accept_for_tests(first, vec!["lo-de-la-ventana-anterior".to_owned()]);
+    assert!(b.h.app.elemental.candidates.is_empty(), "{:?}", b.h.app.elemental.candidates.len());
+}
+
+/// La biblioteca de disolventes se prepara antes de medir nada: elegir los
+/// del montaje o añadir el que falte no debería pedir porcentajes.
+#[test]
+fn the_solvent_library_works_before_anything_has_been_measured() {
+    let mut b = bench();
+    b.open();
+    b.typed("C10H12N2O");
+    // Sin ningún porcentaje encontrado.
+    b.h.app.elemental.found.clear();
+    b.h.app.elemental.adding = "C3H8O".to_owned();
+    b.settle();
+    assert!(b.h.press_button("Añadir"), "la biblioteca tiene que estar a mano: {:?}", b.h.labels());
+    b.settle();
+    assert!(b.h.app.elemental.solvents.iter().any(|(_, f, on)| f == "C3H8O" && *on));
+    // Buscar, en cambio, sí necesita algo que comparar, y lo dice.
+    assert!(b.says("Escribe algún porcentaje encontrado"), "{:?}", b.h.labels());
+}
+
+/// Una búsqueda que no cabe se ve venir: se cuenta antes y se avisa, en vez
+/// de dejar el equipo pensando o quedarse sin memoria.
+#[test]
+fn a_search_that_does_not_fit_is_announced_before_it_runs() {
+    let mut b = bench();
+    b.open();
+    b.typed("C10H12N2O");
+    b.h.app.elemental.found.insert("C".to_owned(), "64.84".to_owned());
+    for (name, _, on) in &mut b.h.app.elemental.solvents {
+        *on = ["H2O", "MeOH", "EtOH", "Acetona", "MeCN"].contains(&&**name);
+    }
+    b.h.app.elemental.equivalents = 12.0;
+    b.h.app.elemental.step = 0.05;
+    b.h.app.elemental.components = 3;
+    b.settle();
+    assert!(b.says("demasiadas"), "{:?}", b.h.labels());
+    // Y el botón, aunque se pulse, no la empieza.
+    b.h.press_button("Buscar candidatos");
+    b.settle();
+    assert!(b.h.app.elemental.searching.is_none(), "no debería haber empezado nada");
+    assert!(b.h.app.elemental.candidates.is_empty());
+    // Con un paso razonable, la misma búsqueda sí cabe.
+    b.h.app.elemental.step = 1.0;
+    b.h.app.elemental.equivalents = 2.0;
+    b.settle();
+    assert!(!b.says("demasiadas"), "{:?}", b.h.labels());
+}

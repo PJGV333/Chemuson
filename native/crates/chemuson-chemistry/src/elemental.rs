@@ -379,10 +379,26 @@ pub struct Solvate {
     pub weight: f64,
     /// Encontrado menos calculado, por elemento.
     pub deltas: Vec<(String, f64)>,
-    /// Chi cuadrado reducido: la suma de las diferencias al cuadrado, cada una
-    /// medida en tolerancias, repartida entre los grados de libertad. Un valor
-    /// de 1 quiere decir que las diferencias son del tamaño de la tolerancia.
-    pub score: f64,
+    /// **Índice de desviación normalizada**, no un chi cuadrado:
+    ///
+    /// ```text
+    /// D = √( Σ (δᵢ / tolerancia)² / (n − k) )
+    /// ```
+    ///
+    /// con δᵢ la diferencia encontrado − calculado de cada elemento, n los
+    /// elementos medidos y k los equivalentes ajustados. D = 1 quiere decir
+    /// que las diferencias son, en conjunto, del tamaño de la tolerancia;
+    /// menos de 1, que el candidato queda dentro de ella.
+    ///
+    /// La tolerancia es **editorial** —lo que una revista admite, ±0,40
+    /// puntos por omisión—, no la desviación típica de la medida. Por eso
+    /// esto no es un χ² y de aquí no sale ninguna probabilidad: no se puede
+    /// decir «este candidato tiene un 95 % de ser el bueno». Para un χ² de
+    /// verdad harían falta las incertidumbres experimentales de cada
+    /// porcentaje, que un análisis elemental corriente no da. Lo que sí dice
+    /// D es cuál de los candidatos se aparta menos, y en qué medida respecto
+    /// de lo que se considera admisible.
+    pub deviation: f64,
     pub passes: bool,
     /// Cuántos disolventes lleva: cada uno es un parámetro que se ajusta.
     pub components: usize,
@@ -416,6 +432,83 @@ impl Default for Search {
     }
 }
 
+/// Cuántas combinaciones tendría que probar una búsqueda. Se calcula
+/// **antes** de probar ninguna: con doce equivalentes, pasos de 0,05 y tres
+/// disolventes a la vez, cinco candidatos dan más de ciento treinta millones
+/// de combinaciones, y eso ni se empieza.
+pub fn combinations(how: &Search, solvents: usize) -> u128 {
+    let steps = u128::from((how.equivalents / how.step.max(0.01) + 1e-9).floor().max(0.0) as u64);
+    let most = how.components.min(solvents);
+    let mut total: u128 = 0;
+    // Σ_{k=1..c} C(s,k) · pasos^k, con tope para no desbordar al contarlas.
+    let mut choose: u128 = 1;
+    for k in 1..=most {
+        choose = choose.saturating_mul((solvents - k + 1) as u128) / k as u128;
+        total = total.saturating_add(choose.saturating_mul(steps.saturating_pow(k as u32)));
+        if total >= LIMIT_COMBINATIONS * 1000 {
+            return total;
+        }
+    }
+    total
+}
+
+/// Más combinaciones que esto no se prueban: se avisa y se pide acotar la
+/// búsqueda. Un millón se recorre en menos de un segundo en un equipo
+/// modesto; cien millones no se recorren.
+pub const LIMIT_COMBINATIONS: u128 = 1_000_000;
+
+/// Cuántos candidatos se conservan mientras se busca. Pasado el doble, la
+/// lista se poda y se queda con los mejores: así la memoria no crece con el
+/// tamaño de la búsqueda, sólo con este número.
+pub const KEPT: usize = 200;
+
+/// Por qué se paró una búsqueda.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Stop {
+    /// Habría que probar demasiadas combinaciones: no se probó ninguna.
+    TooMany,
+    /// Quien buscaba la paró.
+    Cancelled,
+}
+
+/// Lo que devuelve una búsqueda: los candidatos y qué pasó al buscarlos.
+#[derive(Clone, Debug, Default)]
+pub struct Hunt {
+    pub candidates: Vec<Solvate>,
+    /// Las que había que probar, contadas antes de empezar.
+    pub combinations: u128,
+    /// Las que se probaron de verdad.
+    pub tried: u64,
+    pub stopped: Option<Stop>,
+}
+
+impl Hunt {
+    /// Lo que hay que decirle a quien buscaba, si hay algo que decirle.
+    pub fn warning(&self) -> Option<String> {
+        match self.stopped {
+            Some(Stop::TooMany) => Some(format!(
+                "Son demasiadas combinaciones ({}): no se ha probado ninguna.                  Sube el paso, baja los equivalentes o quita disolventes.",
+                big(self.combinations)
+            )),
+            Some(Stop::Cancelled) => Some("Búsqueda cancelada.".to_owned()),
+            None if self.candidates.len() == KEPT => {
+                Some(format!("Se han probado {} combinaciones y se enseñan las mejores.", big(self.tried.into())))
+            }
+            None => None,
+        }
+    }
+}
+
+/// Un número grande escrito como se dice.
+fn big(value: u128) -> String {
+    match value {
+        0..=9_999 => value.to_string(),
+        10_000..=999_999 => format!("{} mil", value / 1_000),
+        1_000_000..=999_999_999 => format!("{} millones", value / 1_000_000),
+        _ => format!("{} mil millones", value / 1_000_000_000),
+    }
+}
+
 /// Hidratos y solvatos ordenados por lo bien que explican lo encontrado. Son
 /// candidatos: con varios disolventes casi cualquier dato se puede ajustar.
 pub fn solvates(
@@ -424,36 +517,61 @@ pub fn solvates(
     how: &Search,
     cancel: &crate::client::Cancel,
 ) -> Vec<Solvate> {
+    hunt(base, found, how, cancel).candidates
+}
+
+/// La misma búsqueda, contando lo que ha pasado: cuántas combinaciones había,
+/// cuántas se probaron y por qué se paró, si se paró.
+pub fn hunt(base: &Composition, found: &Found, how: &Search, cancel: &crate::client::Cancel) -> Hunt {
     let (step, tolerance) = (how.step, how.tolerance);
     let max_components = how.components;
     let steps = (how.equivalents / step.max(0.01) + 1e-9).floor() as u32;
     let entries: Vec<(&str, Composition)> =
         how.solvents.iter().filter_map(|formula| Some((&**formula, parse(formula).ok()?))).collect();
-    let mut all = Vec::new();
+    // Antes de probar nada, cuántas habría. Una búsqueda que no cabe no se
+    // empieza: ni se reserva memoria ni se deja al equipo pensando.
+    let mut out = Hunt { combinations: combinations(how, entries.len()), ..Hunt::default() };
+    if out.combinations > LIMIT_COMBINATIONS {
+        out.stopped = Some(Stop::TooMany);
+        return out;
+    }
+    let mut all: Vec<Solvate> = Vec::new();
     let mut chosen: Vec<Part> = Vec::new();
     // Recorre las combinaciones en profundidad, sin repetir disolvente.
+    // Devuelve si hay que seguir: cancelar corta la recursión de verdad, no
+    // se queda recorriendo el resto sin hacer nada.
     fn visit(
         from: usize,
         chosen: &mut Vec<Part>,
         limits: (usize, u32, usize),
-        each: &mut dyn FnMut(&[Part]),
-    ) {
-        each(chosen);
+        each: &mut dyn FnMut(&[Part]) -> bool,
+    ) -> bool {
+        if !each(chosen) {
+            return false;
+        }
         if chosen.len() == limits.2 {
-            return;
+            return true;
         }
         for solvent in from..limits.0 {
             for times in 1..=limits.1 {
                 chosen.push((solvent, times));
-                visit(solvent + 1, chosen, limits, each);
+                let more = visit(solvent + 1, chosen, limits, each);
                 chosen.pop();
+                if !more {
+                    return false;
+                }
             }
         }
+        true
     }
+    let mut tried: u64 = 0;
+    let mut cancelled = false;
     visit(0, &mut chosen, (entries.len(), steps, max_components), &mut |parts| {
         if cancel.is_cancelled() {
-            return;
+            cancelled = true;
+            return false;
         }
+        tried += 1;
         let mut composition = base.clone();
         let mut formula = base.formula();
         for (solvent, times) in parts {
@@ -471,30 +589,51 @@ pub fn solvates(
         all.push(Solvate {
             formula,
             weight: composition.weight(),
-            score: if free > 0.0 { (square / free).sqrt() } else { f64::INFINITY },
+            deviation: if free > 0.0 { (square / free).sqrt() } else { f64::INFINITY },
             passes: deltas.iter().all(|(_, delta)| delta.abs() <= tolerance + TINY),
             components: parts.len(),
             decidable: free > 0.0,
             twin: None,
             deltas,
         });
+        // La lista no crece con la búsqueda: pasado el doble de lo que se
+        // conserva, se ordena y se queda con los mejores.
+        if all.len() >= KEPT * 2 {
+            sort_candidates(&mut all);
+            all.truncate(KEPT);
+        }
+        true
     });
-    all.sort_by(|a, b| {
-        b.decidable
-            .cmp(&a.decidable)
-            .then(a.score.total_cmp(&b.score))
-            .then(a.components.cmp(&b.components))
-            .then(a.weight.total_cmp(&b.weight))
-    });
+    out.tried = tried;
+    if cancelled {
+        out.stopped = Some(Stop::Cancelled);
+    }
+    sort_candidates(&mut all);
+    all.truncate(KEPT);
     // Dos composiciones que dan los mismos porcentajes no las separa un
-    // análisis elemental, por mucho que una salga antes en la lista.
+    // análisis elemental, por mucho que una salga antes en la lista. El
+    // umbral es la tolerancia en vigor: lo que el método no resuelve, no lo
+    // resuelve. Sobre la lista ya acotada, esto son como mucho KEPT²
+    // comparaciones.
     for i in 0..all.len() {
         let twin = all[..i].iter().find(|other| {
-            other.deltas.iter().zip(&all[i].deltas).all(|((_, a), (_, b))| (a - b).abs() < 0.05)
+            other.deltas.iter().zip(&all[i].deltas).all(|((_, a), (_, b))| (a - b).abs() < tolerance)
         });
         all[i].twin = twin.map(|other| other.formula.clone());
     }
-    all
+    out.candidates = all;
+    out
+}
+
+fn sort_candidates(all: &mut [Solvate]) {
+    all.sort_by(|a, b| {
+        b.decidable
+            .cmp(&a.decidable)
+            .then(a.deviation.total_cmp(&b.deviation))
+            .then(a.components.cmp(&b.components))
+            .then(a.weight.total_cmp(&b.weight))
+            .then(a.formula.cmp(&b.formula))
+    });
 }
 
 #[cfg(test)]
@@ -570,6 +709,98 @@ mod tests {
         assert!(list.is_empty(), "no debería haber mirado ni un candidato");
     }
 
+    /// Una búsqueda que no cabe no se empieza: se cuenta antes y se dice.
+    #[test]
+    fn an_impossible_search_is_counted_before_it_is_run() {
+        let base = parse("C10H12N2O").unwrap();
+        let found: Found = base.percentages().into_iter().collect();
+        // Doce equivalentes, pasos de 0,05 y tres disolventes a la vez sobre
+        // cinco: ciento treinta y ocho millones de combinaciones.
+        let how = Search {
+            solvents: formulas(&["H2O", "CH4O", "C2H6O", "C3H6O", "C2H3N"]),
+            equivalents: 12.0,
+            step: 0.05,
+            components: 3,
+            ..Search::default()
+        };
+        // 5·240 + 10·240² + 10·240³ = 138 817 200.
+        assert_eq!(combinations(&how, 5), 138_817_200, "el recuento previo");
+        let started = std::time::Instant::now();
+        let out = hunt(&base, &found, &how, &Default::default());
+        assert_eq!(out.stopped, Some(Stop::TooMany));
+        assert_eq!(out.tried, 0, "no se probó ninguna");
+        assert!(out.candidates.is_empty(), "ni se reservó memoria para ellas");
+        assert!(started.elapsed().as_millis() < 200, "y se contestó enseguida");
+        let warning = out.warning().expect("tiene que avisar");
+        assert!(warning.contains("millones") && warning.contains("paso"), "{warning}");
+    }
+
+    /// Una búsqueda grande pero posible no se queda con todo en memoria.
+    #[test]
+    fn a_big_search_keeps_only_the_best_candidates() {
+        let base = parse("C10H12N2O").unwrap();
+        let found: Found = base.percentages().into_iter().collect();
+        let how = Search {
+            solvents: formulas(&["H2O", "CH4O", "C2H6O"]),
+            equivalents: 6.0,
+            step: 0.25,
+            components: 3,
+            ..Search::default()
+        };
+        let out = hunt(&base, &found, &how, &Default::default());
+        assert_eq!(out.stopped, None);
+        assert!(out.tried > 10_000, "se probaron muchas: {}", out.tried);
+        assert_eq!(out.candidates.len(), KEPT, "pero se guardan las mejores y nada más");
+        // El mejor sigue siendo el que explica el dato: la poda no se lleva
+        // por delante al bueno.
+        assert_eq!(out.candidates[0].formula, base.formula());
+        assert!(out.candidates[0].deviation < 1e-9);
+        // Y el aviso dice que se enseñan las mejores.
+        assert!(out.warning().unwrap().contains("mejores"));
+    }
+
+    /// Cancelar corta la recursión, no la deja dando vueltas en balde.
+    #[test]
+    fn cancelling_really_stops_the_walk() {
+        let base = parse("C10H12N2O").unwrap();
+        let found: Found = base.percentages().into_iter().collect();
+        let how = Search {
+            solvents: formulas(&["H2O", "CH4O", "C2H6O"]),
+            equivalents: 6.0,
+            step: 0.25,
+            components: 3,
+            ..Search::default()
+        };
+        let cancel = crate::client::Cancel::new();
+        cancel.cancel();
+        let started = std::time::Instant::now();
+        let out = hunt(&base, &found, &how, &cancel);
+        assert_eq!(out.stopped, Some(Stop::Cancelled));
+        assert_eq!(out.tried, 0);
+        assert!(started.elapsed().as_millis() < 100, "no siguió recorriendo nada");
+    }
+
+    /// El índice de desviación es lo que dice ser: la media cuadrática de
+    /// las diferencias medidas en tolerancias, no un chi cuadrado.
+    #[test]
+    fn the_deviation_index_is_what_it_says_it_is() {
+        let base = parse("C10H12N2O").unwrap();
+        // Un dato exacto da cero; uno desviado justo una tolerancia en cada
+        // elemento da uno, sea cual sea la tolerancia.
+        let exact: Found = base.percentages().into_iter().collect();
+        let how = Search { solvents: formulas(&["H2O"]), equivalents: 0.0, ..Search::default() };
+        let out = hunt(&base, &exact, &how, &Default::default());
+        assert!(out.candidates[0].deviation < 1e-12);
+        for tolerance in [0.2, 0.4, 1.0] {
+            let off: Found = base.percentages().into_iter().map(|(e, v)| (e, v + tolerance)).collect();
+            let how = Search { tolerance, ..how.clone() };
+            let out = hunt(&base, &off, &how, &Default::default());
+            let d = out.candidates[0].deviation;
+            assert!((d - 1.0).abs() < 1e-9, "tolerancia {tolerance}: {d}");
+            assert!(out.candidates[0].passes, "justo en el borde, pasa");
+        }
+    }
+
     #[test]
     fn a_hydrate_explains_its_own_analysis() {
         let base = parse("C10H12N2O").unwrap();
@@ -579,7 +810,7 @@ mod tests {
         let how = Search { solvents: formulas(&["H2O", "CH4O"]), ..Search::default() };
         let list = solvates(&base, &found, &how, &Default::default());
         assert_eq!(list[0].formula, "C10H12N2O·0.5H2O");
-        assert!(list[0].passes && list[0].score < 1e-6);
+        assert!(list[0].passes && list[0].deviation < 1e-6);
         assert_eq!(list.len(), 17);
         assert!(publication_line("C10H12N2O", &base, &found).contains("Found: C, "));
     }

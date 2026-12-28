@@ -201,16 +201,26 @@ dos disolventes y tres elementos medidos casi cualquier dato encaja. Un
 criterio que premie el ajuste sin contar los parámetros convierte eso en una
 falsa certeza.
 
-**Decisión de diseño.** El criterio es el chi cuadrado reducido:
+**Decisión de diseño.** El criterio es un **índice de desviación
+normalizada** —así se llama desde la revisión de diciembre de 2026; antes se
+le llamaba χ² reducido, que es lo que no es—:
 
-    χ²_red = ( Σ (δ_i / tolerancia)² ) / (n − k)
+    D = √( Σ (δ_i / tolerancia)² / (n − k) )
 
 con δ_i la diferencia encontrado − calculado de cada elemento, n los
-elementos medidos y k los disolventes ajustados. Un valor de 1 quiere decir
-que las diferencias son del tamaño de la tolerancia. Cuando k ≥ n no hay
-grados de libertad: el candidato no se puede juzgar, se dice y se ordena al
-final. Además, dos candidatos cuyos porcentajes no se separan ni medio punto
-se marcan como indistinguibles, porque un análisis elemental no los separa.
+elementos medidos y k los equivalentes ajustados. D = 1 quiere decir que las
+diferencias son, en conjunto, del tamaño de la tolerancia; menos de 1, que
+el candidato cabe dentro de ella. **La tolerancia es editorial** —lo que una
+revista admite, ±0,40 puntos por omisión—, no la desviación típica de la
+medida, así que de D no sale ninguna probabilidad: no se puede decir que un
+candidato tenga un 95 % de ser el bueno. Para un χ² de verdad harían falta
+las incertidumbres experimentales de cada porcentaje, que un análisis
+elemental corriente no da. Cuando k ≥ n no hay grados de libertad: el
+candidato no se puede juzgar, se dice y se ordena al final. Además, dos
+candidatos cuyos porcentajes no se separan **más que la tolerancia en vigor**
+se marcan como indistinguibles, porque un análisis elemental no los separa;
+el umbral era un valor fijo de 0,05 puntos, que no tenía que ver con lo que
+el método resuelve.
 
 **Implementación.** `elemental::Search` reúne los ajustes de la búsqueda;
 `solvates` devuelve también cuántos componentes lleva cada candidato, si es
@@ -252,8 +262,25 @@ lee como un grupo.
 `~/Documentos/ChemUSON-evidencias/native-development/04-elemental/`:
 `dibujado.png` (cafeína: C8H10N4O2, 194,19 g/mol de masa molar y 194,0804 Da
 de masa monoisotópica) y `solvatos.png` (C10H12N2O con C 64,84, H 7,07 y N
-15,12 encontrados: el hemihidrato sale el primero con χ² reducido 0,01 y
+15,12 encontrados: el hemihidrato sale el primero con desviación 0,01 y
 diferencias de 0,00, y los de metanol detrás). Las dos inspeccionadas.
+
+**Protecciones de la búsqueda** (revisión de diciembre de 2026). Las
+combinaciones se cuentan **antes** de probar ninguna: con doce equivalentes,
+pasos de 0,05, tres disolventes a la vez y cinco en la biblioteca son
+138 817 200, y una búsqueda así ni se empieza —se dice cuántas serían y qué
+aflojar—. Por debajo del millón se recorre, conservando sólo los doscientos
+mejores candidatos: la memoria no crece con el tamaño de la búsqueda.
+Cancelar corta la recursión de verdad en lugar de dejarla recorriendo el
+resto sin hacer nada. La detección de indistinguibles queda sobre la lista
+ya acotada. Hay cuatro pruebas de esto, con el reloj en la mano.
+
+**Resultados que llegan tarde** (misma revisión). Cada búsqueda lleva un
+número de revisión; cancelarla, cambiar un ajuste, tocar la biblioteca o
+cerrar y volver a abrir la ventana estrenan otro, y un resultado con un
+número viejo se tira en vez de pisar lo que se está mirando. La biblioteca de
+disolventes, además, ya se puede preparar sin haber medido nada: lo que
+necesita porcentajes es la búsqueda, no la lista.
 
 **Limitaciones.** Los candidatos se enseñan de doce en doce y se guardan
 cuarenta. La tabla se ordena por ajuste, masa o fórmula, no por cada

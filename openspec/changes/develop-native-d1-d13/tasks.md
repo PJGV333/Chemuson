@@ -53,7 +53,7 @@ Estado: `[x]` hecho y comprobado, `[~]` empezado, `[ ]` pendiente.
 ## D6 — Hidratos, solvatos y candidatos
 - [x] Composición manual y biblioteca de disolventes a la que se añade.
 - [x] Equivalentes, paso y disolventes a la vez, configurables.
-- [x] Búsqueda de candidatos con criterio de ajuste documentado (chi cuadrado
+- [x] Búsqueda de candidatos con criterio de ajuste documentado (índice de desviación
       reducido) que no favorece los modelos con más componentes.
 - [x] Aviso de composiciones indistinguibles y de la falta de grados de
       libertad.
@@ -154,17 +154,17 @@ final**, sin reiniciar fases ni deshacer lo hecho.
       uno a uno; reconciliar las cifras del informe (102 coincidencias, 15
       diferencias y 3 ausencias frente a «20 diferencias») y decir de dónde
       sale cada una.
-- [ ] **R3 (D6)** El criterio de ajuste no es un chi cuadrado reducido:
+- [x] **R3 (D6)** El criterio de ajuste no es un chi cuadrado reducido:
       renombrarlo —índice de desviación normalizada— y documentar
       definición, interpretación y límites. Revisar el umbral de
       indistinguibilidad: 0,05 en el código frente a «medio punto» en la
       documentación.
-- [ ] **R4 (D6)** Crecimiento combinatorio: estimación previa, límites de
+- [x] **R4 (D6)** Crecimiento combinatorio: estimación previa, límites de
       memoria y trabajo, conservación acotada de los mejores, cancelación
       efectiva de la recursión, estrategia eficiente para los
       indistinguibles, aviso cuando se pasa del límite y pruebas de que un
       caso extremo no bloquea ni agota la memoria.
-- [ ] **R5 (D6)** Resultados asíncronos: descartar respuestas de búsquedas
+- [x] **R5 (D6)** Resultados asíncronos: descartar respuestas de búsquedas
       canceladas o con parámetros ya cambiados; comportamiento al cerrar y
       reabrir la ventana con cálculos pendientes; poder añadir disolventes
       sin escribir porcentajes encontrados.
