@@ -131,3 +131,68 @@ fn the_whole_catalogue_draws_and_so_does_what_came_before() {
         assert!(!draw(kind).is_empty(), "{kind} dejó de dibujarse");
     }
 }
+
+/// La observación E01 del propietario: los cuatro híbridos sp³ se leían
+/// como un borrón. Cada lóbulo tiene que seguir siendo suyo —su relleno y
+/// su contorno— para poder contarlos, y los lóbulos no pueden taparse unos
+/// a otros más de lo imprescindible.
+#[test]
+fn the_hybrids_of_an_atom_can_be_counted() {
+    use chemuson_document::{Orbital, Point};
+    use chemuson_render::scene::Prim;
+    use kurbo::Shape;
+
+    let draw = |kind: &str, edge: Option<bool>| {
+        chemuson_render::orbital::draw(&Orbital {
+            kind: kind.to_owned(),
+            anchor0: Point::new(0.0, 0.0),
+            anchor1: Point::new(0.0, -120.0),
+            stroke_shaded_lobes: edge,
+            part_styles: serde_json::Value::Null,
+        })
+    };
+    for (kind, lobes) in [("sp2_shaded", 3), ("sp3_shaded", 4)] {
+        let prims = draw(kind, None);
+        let fills: Vec<kurbo::BezPath> = prims
+            .iter()
+            .filter_map(|prim| match prim {
+                Prim::Fill { path, .. } => Some(path.clone()),
+                _ => None,
+            })
+            .collect();
+        let strokes = prims.iter().filter(|prim| matches!(prim, Prim::Stroke { .. })).count();
+        assert_eq!(fills.len(), lobes, "{kind}: un relleno por lóbulo");
+        assert_eq!(strokes, lobes, "{kind}: y su contorno, que es lo que deja contarlos");
+
+        // Cuánto se tapan: se mira por muestreo cuántos puntos caen dentro
+        // de más de un lóbulo.
+        let (mut covered, mut sum) = (0_u32, 0_u32);
+        let area = fills.iter().fold(fills[0].bounding_box(), |box_of, p| box_of.union(p.bounding_box()));
+        let step = area.width().max(area.height()) / 200.0;
+        let mut y = area.min_y();
+        while y <= area.max_y() {
+            let mut x = area.min_x();
+            while x <= area.max_x() {
+                let inside = fills.iter().filter(|p| p.contains(kurbo::Point::new(x, y))).count();
+                if inside > 0 {
+                    covered += 1;
+                }
+                sum += inside as u32;
+                x += step;
+            }
+            y += step;
+        }
+        let overlap = 1.0 - f64::from(covered) / f64::from(sum);
+        // Antes de la corrección: 22 % en el sp² y 25 % en el sp³, sin
+        // contorno ninguno. Dos lóbulos que nacen del mismo átomo se tocan
+        // —eso es verdad y no se esconde—, pero no se funden.
+        assert!(overlap < 0.25, "{kind}: los lóbulos se tapan demasiado, {:.1} %", overlap * 100.0);
+    }
+    // Y lo que diga el documento manda: un orbital puede pedir que no se le
+    // dibuje el contorno, o pedirlo donde no lo lleva de serie.
+    assert_eq!(
+        draw("sp3_shaded", Some(false)).iter().filter(|p| matches!(p, Prim::Stroke { .. })).count(),
+        0
+    );
+    assert_eq!(draw("p_shaded", Some(true)).iter().filter(|p| matches!(p, Prim::Stroke { .. })).count(), 2);
+}

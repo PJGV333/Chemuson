@@ -349,11 +349,17 @@ Cifras completas en `PERFORMANCE.md`.
 
 ## 24. Observaciones manuales pendientes
 
-Quedan dos, las dos de la sección 16:
+Queda una, de la sección 16:
 
-- **E01, los orbitales híbridos**: sin tocar.
 - **E03, el calixareno**: sin tocar; sigue como caso de referencia.
 - **E05**: no es aprobación, y no se ha tratado como tal.
+
+**E01, los orbitales híbridos: hecha**, a falta de que el propietario la
+mire en la aplicación. Cada lóbulo de un montaje lleva ahora su contorno, el
+estrechamiento deja de deformarlo, los lóbulos se separan del núcleo y la
+figura se inserta mayor. Se probó y se descartó subir el nivel del contorno:
+no estrecha nada, porque la forma de ψ no depende de la escala radial. La
+función no se ha tocado.
 
 Los cinco pendientes de la sección 17 están hechos, cada uno con sus
 pruebas, y en `MANUAL_FEEDBACK.md` se cuenta cómo:
@@ -378,7 +384,7 @@ asignación de configuración; no hay cachés.
 | --- | --- |
 | `cargo build --workspace` | 0 |
 | `cargo build --release -p chemuson-desktop -p chemuson-cli` | 0 |
-| `cargo test --workspace` | 0 — **420 pruebas, 0 fallos** |
+| `cargo test --workspace` | 0 — **421 pruebas, 0 fallos** |
 | `cargo fmt --all --check` | 0 |
 | `cargo clippy --workspace --all-targets` | 0, con los **5 avisos históricos** de `naming/` y ninguno nuevo |
 | `sin-python.sh` ventana | 19 de 19 |

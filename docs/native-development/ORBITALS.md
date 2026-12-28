@@ -64,6 +64,39 @@ partes radiales son la misma, queda la forma angular `1 + λ·cos θ`:
 Cuanto más carácter s, más dirigido el híbrido. Eso se enseña en clase y
 aquí sale de la función, no de la mano que dibuja. Hay prueba de ello.
 
+### Varios híbridos en el mismo átomo
+
+Los montajes —los tres sp² de un carbono trigonal, los cuatro sp³ de uno
+tetraédrico— se dibujan con el lóbulo grande de cada híbrido, porque el
+pequeño de atrás queda tapado por los demás. Tres o cuatro de esos lóbulos
+alrededor del mismo punto se funden en un borrón, y el propietario lo dijo
+en la observación E01: no se leían.
+
+Lo primero que se probó fue subir el nivel del contorno, y **no sirve**: la
+forma de ψ no depende de la escala radial, así que un contorno más alto da
+la misma figura más pequeña y algo ahuecada por dentro. El lóbulo del 10 %
+de un híbrido es ancho porque la parte radial `r·e^(−r/2)` tiene cola larga
+y la angular `1 + λ·cos θ` dirige poco. Eso es así y queda dicho.
+
+Lo que se hace, y es **convención de dibujo, no función nueva**:
+
+| Qué | Cuánto | Para qué |
+| --- | ---: | --- |
+| Contorno del lóbulo | línea del propio tono | Se ve dónde acaba cada uno |
+| Estrechamiento lateral | 0,50 | Caben tres o cuatro sin fundirse |
+| Separación del núcleo | 0,06 del largo | Los contornos se cruzan menos |
+| Tamaño al insertar | 1,10 del enlace | La figura deja de salir apretada |
+
+El escorzo del cuarto sp³ —el que apunta a quien mira— se dibuja al 0,62: es
+escorzo, no un orbital más pequeño. El solape medido entre lóbulos baja del
+22 % al 19 % en el sp² y del 25 % al 24 % en el sp³, pero lo que cambia de
+verdad es que ahora **se pueden contar**: hay un relleno y un contorno por
+lóbulo, y así lo comprueba la prueba `the_hybrids_of_an_atom_can_be_counted`.
+
+El contorno se puede quitar o pedir en cualquier orbital desde el panel de
+propiedades. El campo `stroke_shaded_lobes` del `.cmsn`, que estaba en el
+formato sin que nadie lo mirara, es el que lo guarda.
+
 Los **de enlace** no se componen juntando lóbulos: se calculan como lo que
 son, la suma y la resta de las funciones de los dos átomos, a la distancia de
 un enlace de verdad —2,9 radios de Bohr entre dos carbonos de enlace
@@ -100,7 +133,7 @@ puesto a mano siga aplicándose donde se puso.
 
 ## 5. Pruebas y evidencias
 
-`crates/chemuson-render/tests/armonicos.rs`, seis pruebas: cuántos lóbulos
+`crates/chemuson-render/tests/armonicos.rs`, siete pruebas: cuántos lóbulos
 da cada función, que las fases se alternan alrededor del átomo, que el σ*
 tiene su nodo y el π* sus cuatro lóbulos, que el lóbulo de atrás crece con el
 carácter p, que los nodos están donde la función se anula —el cono mágico del
@@ -110,3 +143,6 @@ heredado incluido.
 Lámina comparativa:
 `~/Documentos/ChemUSON-evidencias/native-development/09-orbitales/catalogo.png`
 y su versión vectorial `catalogo.svg`, inspeccionadas.
+
+Los híbridos, antes y después de E01:
+`~/Documentos/ChemUSON-evidencias/cpe/03-hibridos/`.

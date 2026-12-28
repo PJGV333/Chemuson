@@ -632,6 +632,20 @@ fn one_annotation(app: &mut App, ui: &mut Ui, note: &Annotation) {
                     });
                 }
             });
+            // El contorno de los lóbulos sombreados. Viene puesto donde hace
+            // falta —los tres sp² y los cuatro sp³—, y aquí se puede quitar o
+            // pedir en cualquier otro.
+            let by_default = chemuson_render::orbital::edges_by_default(&orbital.kind);
+            let mut edge = orbital.stroke_shaded_lobes.unwrap_or(by_default);
+            row(ui, &p, "Contorno", |ui| {
+                if ui.checkbox(&mut edge, "de cada lóbulo").changed() {
+                    note_edit(app, id, "contorno del lóbulo", move |a| {
+                        if let AnnotationKind::Orbital(o) = &mut a.kind {
+                            o.stroke_shaded_lobes = Some(edge);
+                        }
+                    });
+                }
+            });
             for part in chemuson_render::orbital::parts(&orbital.kind) {
                 let style = orbital.part_styles.get(part);
                 let number = |key: &str, fallback: f64| {

@@ -6,23 +6,46 @@ corregida, en qué commit, o por qué sigue abierta.
 
 ## E01 — Los orbitales híbridos se leen peor que antes
 
-**Estado: abierta.**
+**Estado: hecha.** Falta que el propietario la mire en la aplicación.
 
 El propietario prefiere el estilo sombreado de ChemUSON al de ChemDraw y
-quiere conservarlo. Lo que ha empeorado, en sus palabras: los híbridos, los
-cuatro sp³, la superposición de lóbulos, la dificultad para ver la
+quiere conservarlo. Lo que había empeorado, en sus palabras: los híbridos,
+los cuatro sp³, la superposición de lóbulos, la dificultad para ver la
 orientación espacial, figuras demasiado compactas y lóbulos poco
 diferenciados.
 
-Qué hay que mirar, por este orden: el punto de vista y la proyección (las
-formas se calculan en un corte, y los cuatro sp³ no caben en un plano), el
-orden de profundidad y la oclusión, la escala y el estrechamiento que se
-aplica a los compuestos (`narrow`, hoy 0,40 para sp² y sp³ — se bajó desde
-0,62 para que no fueran un borrón, y puede haberse pasado), los contornos y
-las fases.
+Lo primero que se probó fue **subir el nivel del contorno** para estrechar
+el lóbulo, y no sirve: la forma de ψ no depende de la escala radial, así que
+un contorno más alto da la misma figura más pequeña y algo ahuecada por
+dentro. El lóbulo del 10 % de un híbrido es ancho porque la parte radial
+tiene cola larga y la angular `1 + λ·cos θ` dirige poco. Queda escrito en
+`ORBITALS.md`: la función no se toca para que el dibujo salga más bonito.
 
-**No** se debe quitar la base matemática de los armónicos por razones
-estéticas. Lo que hay que arreglar es la proyección gráfica, no la función.
+Lo que sí se ha hecho, todo en el dibujo:
+
+- **Contorno de cada lóbulo** en los montajes de varios —los tres sp², los
+  cuatro sp³—. Era lo que faltaba: sin línea, los rellenos se funden en una
+  mancha y da igual lo que midan. Con línea se cuentan.
+- El estrechamiento lateral pasa de 0,40 —que deformaba el lóbulo en una
+  hoja— a **0,50**, y cada lóbulo se separa del núcleo **0,06** de su largo,
+  que es lo que hace que los contornos dejen de cruzarse en el centro.
+- El tamaño al insertar sube de 0,92 a **1,10** del enlace: era eso lo que
+  hacía la figura compacta, porque la caja tiene que repartirse entre cuatro
+  lóbulos y no entre dos.
+- El cuarto sp³, el que apunta a quien mira, se dibuja al **0,62**: es
+  escorzo, y así está dicho en el código.
+- El campo `stroke_shaded_lobes` del `.cmsn`, que estaba en el formato sin
+  que nadie lo mirara, ahora manda: el contorno se puede quitar o pedir en
+  cualquier orbital desde el panel de propiedades.
+
+Solape medido entre lóbulos: 22,4 → 18,9 % en el sp², 25,4 → 24,2 % en el
+sp³. Lo que cambia de verdad no es ese número, sino que hay un relleno y un
+contorno por lóbulo. Prueba: `the_hybrids_of_an_atom_can_be_counted`.
+
+Los híbridos sueltos y el resto del catálogo **no se han tocado**.
+
+Láminas antes y después:
+`~/Documentos/ChemUSON-evidencias/cpe/03-hibridos/`.
 
 Comparar con las láminas históricas antes de tocar nada:
 `~/Documentos/ChemUSON-evidencias/native-development/09-orbitales/`.

@@ -30,6 +30,10 @@ pub struct Lobe {
 const GRID: usize = 240;
 /// La línea de nivel, en fracción del máximo de |ψ| en el plano. Es el
 /// mismo criterio para todos: así los tamaños relativos significan algo.
+///
+/// Subirlo no estrecha un lóbulo: la forma de `ψ` no depende de la escala
+/// radial, así que un contorno más alto da la misma figura más pequeña y
+/// algo más ahuecada por dentro. Lo que se dibuja ancho es ancho.
 const LEVEL: f64 = 0.10;
 
 /// La función de onda de cada familia en su plano de corte, sin normalizar.
@@ -126,17 +130,17 @@ fn pi_field(same_phase: bool, x: f64, y: f64) -> f64 {
 /// Los lóbulos de un orbital atómico o de un híbrido.
 pub fn lobes(family: &str) -> Vec<Lobe> {
     let reach = span(family);
-    contours(reach, |x, y| wave(family, x, y))
+    contours(reach, LEVEL, |x, y| wave(family, x, y))
 }
 
 /// Los lóbulos de un orbital de enlace: `sigma`/`sigma_star` con dos
 /// híbridos sp enfrentados, `pi`/`pi_star` con dos p paralelos.
 pub fn bonding(kind: &str) -> Vec<Lobe> {
     match kind {
-        "sigma" => contours(8.0, |x, y| sigma_field(true, x, y)),
-        "sigma_star" => contours(8.0, |x, y| sigma_field(false, x, y)),
-        "pi" => contours(8.0, |x, y| pi_field(true, x, y)),
-        "pi_star" => contours(8.0, |x, y| pi_field(false, x, y)),
+        "sigma" => contours(8.0, LEVEL, |x, y| sigma_field(true, x, y)),
+        "sigma_star" => contours(8.0, LEVEL, |x, y| sigma_field(false, x, y)),
+        "pi" => contours(8.0, LEVEL, |x, y| pi_field(true, x, y)),
+        "pi_star" => contours(8.0, LEVEL, |x, y| pi_field(false, x, y)),
         _ => Vec::new(),
     }
 }
@@ -144,7 +148,7 @@ pub fn bonding(kind: &str) -> Vec<Lobe> {
 /// La línea de nivel de una función en un cuadrado, por cuadrículas: se
 /// miran los cuatro lados de cada celda, se marca por dónde cruza el nivel y
 /// se encadenan los trozos. Sale un contorno cerrado por lóbulo.
-fn contours(start: f64, field: impl Fn(f64, f64) -> f64) -> Vec<Lobe> {
+fn contours(start: f64, fraction: f64, field: impl Fn(f64, f64) -> f64) -> Vec<Lobe> {
     // La caja crece hasta que la función ya no vale nada en el borde.
     let mut reach = start;
     let (values, level) = loop {
@@ -162,7 +166,7 @@ fn contours(start: f64, field: impl Fn(f64, f64) -> f64) -> Vec<Lobe> {
         if largest < 1e-12 {
             return Vec::new();
         }
-        let level = largest * LEVEL;
+        let level = largest * fraction;
         let border = (0..=GRID)
             .flat_map(|i| {
                 [

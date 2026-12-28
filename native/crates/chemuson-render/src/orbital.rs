@@ -30,6 +30,11 @@ struct Layer {
     negative: bool,
     #[serde(default)]
     light: String,
+    /// Si el lóbulo sombreado lleva además su contorno. Se usa cuando hay
+    /// varios lóbulos en el mismo átomo: sin línea, los rellenos se funden
+    /// en un solo borrón y no se ve cuántos hay.
+    #[serde(default)]
+    edge: bool,
 }
 
 #[derive(Deserialize)]
@@ -101,6 +106,13 @@ fn find(kind: &str) -> (&'static Glyph, &'static [Layer], &'static str) {
     split(kind).unwrap_or_else(|| split(DEFAULT_KIND).expect("existe el orbital por defecto"))
 }
 
+/// Si este dibujo lleva de serie el contorno de los lóbulos sombreados.
+/// Lo llevan los montajes de varios lóbulos en el mismo átomo, donde sin
+/// línea no se ve cuántos hay; un documento puede pedir lo contrario.
+pub fn edges_by_default(kind: &str) -> bool {
+    find(kind).1.iter().any(|layer| layer.edge)
+}
+
 pub fn display_name(kind: &str) -> String {
     let (glyph, _, style) = find(kind);
     format!("{} ({style})", glyph.label)
@@ -146,6 +158,16 @@ fn light(direction: &str) -> (f64, f64) {
         "southwest" => (-d, d),
         "center" => (0.0, 0.0),
         _ => (-d, -d),
+    }
+}
+
+/// El tono del contorno de un lóbulo sombreado: el extremo oscuro de su
+/// propio degradado, para que la línea sea del lóbulo y no tinta ajena.
+fn edge_color(layer: &Layer, own: Option<Color>) -> Color {
+    let (_, gray) = stops(layer)[3];
+    match own {
+        None => Color::rgb(gray, gray, gray).mix(Color::BLACK, 0.35),
+        Some(color) => color.mix(Color::BLACK, 0.45),
     }
 }
 
@@ -217,7 +239,7 @@ pub fn draw(item: &Orbital) -> Vec<Prim> {
     ]) * Affine::translate((-glyph.center[0], -glyph.center[1]));
     layers
         .iter()
-        .map(|layer| {
+        .flat_map(|layer| {
             let own = item.part_styles.get(&layer.part);
             let number = |key: &str| own.and_then(|s| s.get(key)).and_then(|v| v.as_f64());
             let color = own.and_then(|s| s.get("color")).and_then(|v| v.as_str()).and_then(Color::parse);
@@ -225,14 +247,26 @@ pub fn draw(item: &Orbital) -> Vec<Prim> {
             let offset = (number("offset_x").unwrap_or(0.0), number("offset_y").unwrap_or(0.0));
             let path = place * Affine::translate(offset) * &glyph.paths[&layer.part];
             let ink = color.unwrap_or(Color::rgb(0x11, 0x11, 0x11)).with_alpha(opacity);
-            match layer.paint {
+            let one = match layer.paint {
                 Fill::Outline => Prim::stroke(path, stroke, ink),
                 Fill::Solid => Prim::fill(path, ink),
                 Fill::Shaded => {
                     let paint = shade(layer, &path, color, opacity);
+                    // El contorno del lóbulo, cuando el dibujo lo pide o el
+                    // documento lo manda: con varios lóbulos en el mismo
+                    // átomo, los rellenos se funden y sin línea no se ve
+                    // cuántos hay.
+                    if item.stroke_shaded_lobes.unwrap_or(layer.edge) {
+                        let edge = edge_color(layer, color).with_alpha(opacity);
+                        return vec![
+                            Prim::Fill { path: path.clone(), paint },
+                            Prim::stroke(path, stroke * 0.55, edge),
+                        ];
+                    }
                     Prim::Fill { path, paint }
                 }
-            }
+            };
+            vec![one]
         })
         .collect()
 }
@@ -257,18 +291,25 @@ mod computed {
     use super::{Fill, Glyph, Layer};
     use crate::harmonics::{self, Lobe};
 
-    fn layer(part: &str, paint: Fill, gradient: &str, negative: bool) -> Layer {
+    fn layer(part: &str, paint: Fill, gradient: &str, negative: bool, edge: bool) -> Layer {
         Layer {
             part: part.to_owned(),
             paint,
             gradient: gradient.to_owned(),
             negative,
             light: "northwest".to_owned(),
+            edge,
         }
     }
 
     /// Un dibujo terminado: las partes con su forma y su signo.
-    fn glyph(label: &str, scale: f64, parts: Vec<(String, BezPath, bool)>, gradient: &str) -> Glyph {
+    fn glyph(
+        label: &str,
+        scale: f64,
+        parts: Vec<(String, BezPath, bool)>,
+        gradient: &str,
+        edge: bool,
+    ) -> Glyph {
         let mut outline = Vec::new();
         let mut shaded = Vec::new();
         let mut solid = Vec::new();
@@ -280,9 +321,9 @@ mod computed {
                 before.extend(path);
                 continue;
             }
-            outline.push(layer(&name, Fill::Outline, "", !positive));
-            shaded.push(layer(&name, Fill::Shaded, gradient, !positive));
-            solid.push(layer(&name, Fill::Solid, "", !positive));
+            outline.push(layer(&name, Fill::Outline, "", !positive, false));
+            shaded.push(layer(&name, Fill::Shaded, gradient, !positive, edge));
+            solid.push(layer(&name, Fill::Solid, "", !positive, false));
             paths.insert(name, path);
         }
         Glyph {
@@ -308,41 +349,58 @@ mod computed {
             .collect()
     }
 
-    /// Gira un juego de partes y les cambia el nombre. `narrow` las estrecha
-    /// por los lados: puestos tres o cuatro alrededor del mismo átomo, los
-    /// contornos anchos se montan unos sobre otros y no se distingue cuántos
-    /// hay. Es un apaño de dibujo y sólo se usa en los compuestos.
-    fn turned(
-        parts: &[(String, BezPath, bool)],
-        degrees: f64,
-        narrow: f64,
-        name: &str,
-    ) -> (String, BezPath, bool) {
-        let about = Affine::rotate(degrees.to_radians()) * Affine::scale_non_uniform(narrow, 1.0);
-        let mut joined = BezPath::new();
-        // Sólo el lóbulo grande: puestos tres o cuatro en el mismo átomo,
-        // los pequeños quedan detrás de los otros y no se ven.
-        for (_, path, _) in parts.iter().filter(|(part, _, _)| part == "major") {
-            joined.extend(about * path.clone());
-        }
-        (name.to_owned(), joined, true)
+    /// El lóbulo grande de un híbrido, el que apunta al enlace. Es el único
+    /// que se dibuja cuando hay tres o cuatro en el mismo átomo: el pequeño
+    /// de atrás queda tapado por los otros.
+    fn directed(family: &str) -> BezPath {
+        harmonics::lobes(family)
+            .into_iter()
+            .max_by(|a, b| a.reach.total_cmp(&b.reach))
+            .expect("el híbrido tiene lóbulo")
+            .path
     }
+
+    /// Gira el lóbulo, lo estrecha de lado y le pone nombre.
+    ///
+    /// El estrechamiento es una convención de dibujo, no una forma nueva: el
+    /// contorno del 10 % de un híbrido es casi tan ancho como largo —la
+    /// parte radial tiene cola larga y la angular `1 + λ·cos θ` dirige
+    /// poco—, así que tres o cuatro alrededor del mismo átomo se ven como un
+    /// borrón. Lo que se estrecha es el dibujo, no la función.
+    fn turned(path: &BezPath, degrees: f64, narrow: f64, name: &str) -> (String, BezPath, bool) {
+        let about = Affine::rotate(degrees.to_radians())
+            * Affine::translate((0.0, -APART))
+            * Affine::scale_non_uniform(narrow, 1.0);
+        (name.to_owned(), about * path.clone(), true)
+    }
+
+    /// Cuánto se estrechan de lado los híbridos de un montaje. Ver
+    /// [`turned`].
+    const NARROW: f64 = 0.50;
+
+    /// Cuánto se separa del núcleo cada lóbulo de un montaje, en fracción
+    /// de su longitud. Los contornos se cruzan menos y se ve dónde empieza
+    /// cada uno; lo de en medio sigue siendo el mismo átomo.
+    const APART: f64 = 0.06;
 
     pub fn catalogue() -> HashMap<String, Glyph> {
         let mut all = HashMap::new();
-        let mut add = |key: &str, label: &str, scale: f64, parts, gradient: &str| {
-            all.insert(key.to_owned(), glyph(label, scale, parts, gradient));
+        // `edged` marca los montajes de varios lóbulos: ésos llevan además
+        // su contorno.
+        let mut add = |key: &str, label: &str, scale: f64, parts, gradient: &str, edged: bool| {
+            all.insert(key.to_owned(), glyph(label, scale, parts, gradient, edged));
         };
 
         // --- Atómicos ---------------------------------------------------
-        add("s", "Orbital s", 0.84, named(harmonics::lobes("s"), &["sphere"]), "radial");
-        add("p", "Orbital p", 0.92, named(harmonics::lobes("p"), &["bottom", "top"]), "linear");
+        add("s", "Orbital s", 0.84, named(harmonics::lobes("s"), &["sphere"]), "radial", false);
+        add("p", "Orbital p", 0.92, named(harmonics::lobes("p"), &["bottom", "top"]), "linear", false);
         add(
             "d",
             "Orbital d (x²−y²)",
             0.92,
             named(harmonics::lobes("d"), &["bottom", "right", "left", "top"]),
             "linear",
+            false,
         );
         add(
             "dz2",
@@ -350,6 +408,7 @@ mod computed {
             0.98,
             named(harmonics::lobes("dz2"), &["bottom", "ring", "ring", "top"]),
             "linear",
+            false,
         );
 
         // --- Los f que caben en un corte --------------------------------
@@ -362,56 +421,64 @@ mod computed {
                 &["lobe_1", "ring_lower", "ring_lower", "ring_upper", "ring_upper", "lobe_0"],
             ),
             "linear",
+            false,
         );
         let six = ["lobe_0", "lobe_1", "lobe_2", "lobe_3", "lobe_4", "lobe_5"];
-        add("fxz2", "Orbital fxz²", 0.98, named(harmonics::lobes("fxz2"), &six), "linear");
+        add("fxz2", "Orbital fxz²", 0.98, named(harmonics::lobes("fxz2"), &six), "linear", false);
         // Los dos que no caben en un plano. Se ofrece el corte que los
         // enseña, dicho en el nombre; el dibujo heredado de ocho lóbulos se
         // queda con su clave de siempre para los documentos que lo usaron.
         let four = ["lobe_0", "lobe_1", "lobe_2", "lobe_3"];
-        add("fxyzcut", "Orbital fxyz (corte)", 0.98, named(harmonics::lobes("fxyz"), &four), "linear");
+        add("fxyzcut", "Orbital fxyz (corte)", 0.98, named(harmonics::lobes("fxyz"), &four), "linear", false);
         add(
             "fzx2y2cut",
             "Orbital fz(x²−y²) (corte)",
             0.98,
             named(harmonics::lobes("fzx2y2"), &four),
             "linear",
+            false,
         );
-        add("f", "Orbital fx(x²−3y²)", 0.98, named(harmonics::lobes("f"), &six), "linear");
+        add("f", "Orbital fx(x²−3y²)", 0.98, named(harmonics::lobes("f"), &six), "linear", false);
 
         // --- Híbridos ---------------------------------------------------
-        let sp = named(harmonics::lobes("sp_lobe"), &["major"]);
-        add("sp_lobe", "Híbrido sp", 0.88, sp.clone(), "linear");
-        let sp2 = named(harmonics::lobes("sp2_lobe"), &["minor", "major"]);
-        add("sp2_lobe", "Híbrido sp²", 0.88, sp2.clone(), "linear");
-        let sp3 = named(harmonics::lobes("sp3_lobe"), &["minor", "major"]);
-        add("sp3_lobe", "Híbrido sp³", 0.88, sp3.clone(), "linear");
+        add("sp_lobe", "Híbrido sp", 0.88, named(harmonics::lobes("sp_lobe"), &["major"]), "linear", false);
+        add(
+            "sp2_lobe",
+            "Híbrido sp²",
+            0.88,
+            named(harmonics::lobes("sp2_lobe"), &["minor", "major"]),
+            "linear",
+            false,
+        );
+        add(
+            "sp3_lobe",
+            "Híbrido sp³",
+            0.88,
+            named(harmonics::lobes("sp3_lobe"), &["minor", "major"]),
+            "linear",
+            false,
+        );
         // Los tres sp² de un carbono trigonal, a 120°.
+        let one = directed("sp2_lobe");
         let trigonal = vec![
-            turned(&sp2, 0.0, 0.40, "top"),
-            turned(&sp2, 120.0, 0.40, "left"),
-            turned(&sp2, 240.0, 0.40, "right"),
+            turned(&one, 0.0, NARROW, "top"),
+            turned(&one, 120.0, NARROW, "left"),
+            turned(&one, 240.0, NARROW, "right"),
         ];
-        add("sp2", "Tres híbridos sp²", 0.92, trigonal, "linear");
+        add("sp2", "Tres híbridos sp²", 1.10, trigonal, "linear", true);
         // Y los cuatro sp³ de un carbono tetraédrico, proyectados: tres
-        // abiertos a 120° y el cuarto hacia quien mira, más corto.
-        let mut tetrahedral = vec![
-            turned(&sp3, 0.0, 0.40, "top"),
-            turned(&sp3, 120.0, 0.40, "left"),
-            turned(&sp3, 240.0, 0.40, "right"),
+        // abiertos a 120° y el cuarto hacia quien mira. El de delante se
+        // dibuja más corto porque apunta fuera del papel: eso es el
+        // escorzo, no otro orbital más pequeño.
+        let one = directed("sp3_lobe");
+        let ahead = Affine::scale(0.62) * Affine::rotate(std::f64::consts::PI) * one.clone();
+        let tetrahedral = vec![
+            turned(&one, 0.0, NARROW, "top"),
+            turned(&one, 120.0, NARROW, "left"),
+            turned(&one, 240.0, NARROW, "right"),
+            turned(&ahead, 0.0, NARROW, "bottom"),
         ];
-        let ahead: Vec<(String, BezPath, bool)> = sp3
-            .iter()
-            .map(|(name, path, positive)| {
-                (
-                    name.clone(),
-                    Affine::scale(0.58) * Affine::rotate(std::f64::consts::PI) * path.clone(),
-                    *positive,
-                )
-            })
-            .collect();
-        tetrahedral.push(turned(&ahead, 0.0, 0.40, "bottom"));
-        add("sp3", "Cuatro híbridos sp³", 0.92, tetrahedral, "linear");
+        add("sp3", "Cuatro híbridos sp³", 1.10, tetrahedral, "linear", true);
 
         // --- De enlace: dos átomos, en fase y en oposición --------------
         add(
@@ -420,6 +487,7 @@ mod computed {
             0.96,
             named(harmonics::bonding("sigma"), &["bond"]),
             "elliptical",
+            false,
         );
         add(
             "sigma_star",
@@ -427,6 +495,7 @@ mod computed {
             0.96,
             named(harmonics::bonding("sigma_star"), &["minor_left", "minor_right"]),
             "linear",
+            false,
         );
         add(
             "pi_bonding",
@@ -434,6 +503,7 @@ mod computed {
             0.98,
             named(harmonics::bonding("pi"), &["lower", "upper"]),
             "linear",
+            false,
         );
         add(
             "pi_star",
@@ -441,6 +511,7 @@ mod computed {
             0.98,
             named(harmonics::bonding("pi_star"), &["lower_left", "lower_right", "upper_left", "upper_right"]),
             "linear",
+            false,
         );
         all
     }
