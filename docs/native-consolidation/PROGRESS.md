@@ -196,10 +196,38 @@ traducen todos (`Mayús`, `Supr`, `RePág`, `AvPág`, flechas). «Sólo» lleva
 tilde en los siete sitios donde aparece: es una elección de estilo
 consistente, no una falta.
 
+## C8 — hecha en lo que no depende de otra máquina
+
+**El orden de oferta no se ha tocado**, como decidió el propietario:
+fragmento, molfile, SVG, PNG, EMF. Ahora está escrito en una prueba
+(`tests/portapapeles.rs`), así que cambiarlo exige cambiar la prueba y
+explicar por qué.
+
+**Copiar como una sola imagen.** Nuevas órdenes «Copiar como PNG», «como SVG»
+y «como EMF»: ofrecen esa imagen y nada más. Es la salida para un programa
+que elige mal entre los formatos ofrecidos —si sólo hay uno, no tiene nada
+que elegir— sin tocar las rutas que ya funcionan. Commit `be5d5d1b`.
+
+**Menos bytes.** El fragmento que se entrega pasó de 150 kB a 40 kB con 100
+átomos y de 746 kB a 198 kB con 500: ya no va sangrado ni lleva campos
+vacíos. Es lo que recibía WordCraft como «43 páginas de JSON»; ahora serían
+once. **Eso no demuestra la causa de aquel problema**, y no se afirma: lo que
+se ha hecho es entregar menos y ofrecer una salida explícita.
+
+**Medidas por fases** en `PERFORMANCE.md`: copia interna, publicación de la
+oferta, generación de cada formato, pegado y primer fotograma editable. La
+publicación sale en 0,00 ms porque los formatos se calculan a petición.
+
+**Lo que no se ha podido comprobar.** La transferencia real a otro programa no
+está medida —haría falta una sesión aislada, queda para C12— y **Microsoft
+Office no se ha probado**: no hay Windows ni Office en esta máquina, así que
+no se afirma nada sobre él.
+
 ## Siguiente paso
 
-C8: portapapeles y compatibilidad ofimática. Mantener el orden de oferta
-actual, que funciona en LibreOffice Writer y ONLYOFFICE, y medir por separado
-copia interna, publicación de formatos, generación, transferencia, pegado y
-primer fotograma editable. No afirmar compatibilidad con Microsoft Office sin
-haberla probado.
+C9: rendimiento y calidad de Clean 2D. Repetir la comparación con las mismas
+estructuras, coordenadas, restricciones y objetivos antes de sacar
+conclusiones; perfilar CPU y reservas de memoria; comprobar si hay
+optimizaciones de los primeros módulos en Rust que la aplicación no esté
+usando; y reconstruir el caso del naftaleno con cadena alifática como prueba
+de regresión permanente.
