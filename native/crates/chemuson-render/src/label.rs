@@ -185,14 +185,14 @@ fn reflow_group(label: &str, open: Point, chosen: Option<&str>) -> (String, Opti
             }
             anchor.to_owned()
         }
-        None => {
-            let anchor = tokens[0].0.clone();
-            if !anchor_first {
-                tokens.rotate_left(1);
-            }
-            anchor
-        }
+        None => tokens[0].0.clone(),
     };
+    if !anchor_first {
+        // Escrito hacia la izquierda, el grupo entero se lee al revés:
+        // CH₂OH se escribe HOH₂C y OCH₃ se escribe H₃CO. Mover sólo el átomo
+        // unido daría H₂OHC, que no es nada.
+        tokens.reverse();
+    }
     let text: String = tokens.into_iter().map(|(_, token)| token).collect();
     (format!("{text}{charge}"), Some(anchor))
 }
@@ -660,6 +660,42 @@ impl Label {
             }
             _ => {}
         });
+    }
+
+    /// Caja de la tinta de la etiqueta, en coordenadas del documento.
+    pub fn box_at(&self, origin: Point) -> Option<kurbo::Rect> {
+        let mut edges = self.outline.iter().flat_map(|(a, b)| [a, b]);
+        let first = edges.next()?;
+        let mut box_of = kurbo::Rect::new(first.x, first.y, first.x, first.y);
+        for point in edges {
+            box_of = box_of.union(kurbo::Rect::new(point.x, point.y, point.x, point.y));
+        }
+        Some(box_of + kurbo::Vec2::new(origin.x, origin.y))
+    }
+
+    /// Tramo del segmento que entra en la etiqueta, de 0 a 1, o nada si pasa
+    /// de largo. Se usa la caja de la tinta con un respiro alrededor: es lo
+    /// que hace un buen editor químico, y recortar contra la silueta exacta
+    /// dejaría dientes en el trazo.
+    pub fn blocks(&self, origin: Point, from: Point, to: Point, gap: f64) -> Option<(f64, f64)> {
+        let box_of = self.box_at(origin)?.inflate(gap, gap);
+        let (dx, dy) = (to.x - from.x, to.y - from.y);
+        let mut near: f64 = 0.0;
+        let mut far: f64 = 1.0;
+        for (start, delta, low, high) in
+            [(from.x, dx, box_of.x0, box_of.x1), (from.y, dy, box_of.y0, box_of.y1)]
+        {
+            if delta.abs() < 1e-9 {
+                if start < low || start > high {
+                    return None;
+                }
+                continue;
+            }
+            let (one, two) = ((low - start) / delta, (high - start) / delta);
+            near = near.max(one.min(two));
+            far = far.min(one.max(two));
+        }
+        (near < far).then_some((near, far))
     }
 
     /// Alcance de la tinta en la dirección `u` dentro de la banda lateral

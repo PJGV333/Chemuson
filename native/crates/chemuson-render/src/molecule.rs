@@ -471,9 +471,96 @@ impl<'a> Layout<'a> {
         Some(Node::new(ObjectRef::Atom(atom.id), -5.0, opacity, prims))
     }
 
+    /// Corta los trazos de un enlace allí donde cruzan el rótulo de un átomo
+    /// que no es suyo. Sin esto, la línea atraviesa la palabra y ninguna de
+    /// las dos se lee; es lo que hace cualquier editor químico, y no cambia
+    /// la química: sólo deja de pintar lo que tapaba una letra.
+    fn cut_at_labels(&self, bond: &Bond, prims: Vec<Prim>) -> Vec<Prim> {
+        let blockers: Vec<(Point, &Label)> = self
+            .labels
+            .iter()
+            .filter(|(id, _)| **id != bond.a1_id && **id != bond.a2_id)
+            .filter_map(|(id, label)| {
+                let atom = self.graph.atom(*id)?;
+                Some((Point::new(atom.x, atom.y), label))
+            })
+            .collect();
+        if blockers.is_empty() {
+            return prims;
+        }
+        let gap = self.style.label_gap * 0.8;
+        let pieces = |from: Point, to: Point| -> Vec<(Point, Point)> {
+            let mut cuts: Vec<(f64, f64)> = blockers
+                .iter()
+                .filter_map(|(at, label)| label.blocks(*at, from, to, gap))
+                .map(|(a, b)| (a.max(0.0), b.min(1.0)))
+                .filter(|(a, b)| b > a)
+                .collect();
+            if cuts.is_empty() {
+                return vec![(from, to)];
+            }
+            cuts.sort_by(|a, b| a.0.total_cmp(&b.0));
+            let at = |t: f64| Point::new(from.x + (to.x - from.x) * t, from.y + (to.y - from.y) * t);
+            let mut out = Vec::new();
+            let mut start = 0.0;
+            for (a, b) in cuts {
+                if a > start {
+                    out.push((at(start), at(a)));
+                }
+                start = start.max(b);
+            }
+            if start < 1.0 {
+                out.push((at(start), at(1.0)));
+            }
+            out
+        };
+        prims
+            .into_iter()
+            .map(|prim| match prim {
+                Prim::Stroke { path, width, color, cap, dash } => {
+                    let elements: Vec<kurbo::PathEl> = path.iter().collect();
+                    // Las curvas y los cierres se dejan como están.
+                    let straight = elements
+                        .iter()
+                        .all(|el| matches!(el, kurbo::PathEl::MoveTo(_) | kurbo::PathEl::LineTo(_)));
+                    if !straight {
+                        return Prim::Stroke { path, width, color, cap, dash };
+                    }
+                    let mut cut = kurbo::BezPath::new();
+                    let mut current: Option<Point> = None;
+                    let mut whole = true;
+                    for element in elements {
+                        match element {
+                            kurbo::PathEl::MoveTo(to) => current = Some(Point::new(to.x, to.y)),
+                            kurbo::PathEl::LineTo(to) => {
+                                let next = Point::new(to.x, to.y);
+                                if let Some(from) = current {
+                                    let parts = pieces(from, next);
+                                    whole &= parts.len() == 1 && parts[0] == (from, next);
+                                    for (a, b) in parts {
+                                        cut.move_to((a.x, a.y));
+                                        cut.line_to((b.x, b.y));
+                                    }
+                                }
+                                current = Some(next);
+                            }
+                            _ => {}
+                        }
+                    }
+                    if whole {
+                        return Prim::Stroke { path, width, color, cap, dash };
+                    }
+                    Prim::Stroke { path: cut, width, color, cap, dash }
+                }
+                other => other,
+            })
+            .collect()
+    }
+
     pub fn bond_node(&self, bond: &Bond) -> Option<Node> {
         let (a, b) = (self.graph.atom(bond.a1_id)?, self.graph.atom(bond.a2_id)?);
         let mut prims = bond::draw(bond, a, b, &self.context(bond)?, self.style);
+        prims = self.cut_at_labels(bond, prims);
         // Una cuña de tipo desconocido se guarda como `either` sobre un enlace liso.
         if bond.stereo == BondStereo::Either && bond.style == BondStyle::Plain && bond.order == 1 {
             let mut wavy = bond.clone();
