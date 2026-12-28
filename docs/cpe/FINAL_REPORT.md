@@ -399,7 +399,7 @@ asignación de configuración; no hay cachés.
 | --- | --- |
 | `cargo build --workspace` | 0 |
 | `cargo build --release -p chemuson-desktop -p chemuson-cli` | 0 |
-| `cargo test --workspace` | 0 — **436 pruebas, 0 fallos** |
+| `cargo test --workspace` | 0 — **440 pruebas, 0 fallos** |
 | `cargo fmt --all --check` | 0 |
 | `cargo clippy --workspace --all-targets` | 0, con los **5 avisos históricos** de `naming/` y ninguno nuevo |
 | `sin-python.sh` ventana | 19 de 19 |

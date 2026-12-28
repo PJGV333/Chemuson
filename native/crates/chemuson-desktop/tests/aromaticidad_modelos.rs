@@ -137,3 +137,29 @@ fn the_engine_and_rdkit_see_the_same_aromatic_atoms() {
     // aparece una nueva, esta prueba falla y hay que mirarla.
     assert!(differences.is_empty(), "diferencias nuevas: {differences:?}");
 }
+
+/// Y de paso, los anillos: cuántos ve cada uno. La base de ciclos del
+/// motor y el SSSR de RDKit tienen que tener el mismo tamaño —el número
+/// ciclomático es el mismo grafo—, aunque los anillos elegidos puedan no
+/// ser los mismos cuando la base no es única.
+#[test]
+fn the_engine_and_rdkit_count_the_same_rings() {
+    use chemuson_document::perception::engine as cpe;
+    let mut b = bench();
+    let mut differences: Vec<String> = Vec::new();
+    for (name, smiles) in CORPUS {
+        b.draw(smiles);
+        let graph = b.h.app.tab().expect("una hoja").editor.document.graph().clone();
+        let service = b.h.app.jobs.service.clone();
+        let summary = formats::summary(&service, &graph, &chemuson_chemistry::client::Cancel::new())
+            .expect("RDKit resume la estructura");
+        let theirs = summary["rings"].as_u64().expect("RDKit cuenta sus anillos") as usize;
+        let m = perception::structural(&graph);
+        let mine = cpe::cycles::perceive(&m).rings.len();
+        if mine != theirs {
+            differences.push(format!("{name}: el motor {mine}, RDKit {theirs}"));
+        }
+    }
+    println!("anillos: diferencias {differences:?}");
+    assert!(differences.is_empty(), "{differences:?}");
+}

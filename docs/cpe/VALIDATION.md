@@ -169,6 +169,10 @@ en cuatro electrones. Cuando el reparto de un enlace compartido deja la
 cuenta impar, que es lo que pasa en el azuleno, la cuenta por anillo no
 vale y manda la conjugación completa. Queda dicho en `ALGORITHMS.md`.
 
+En las mismas treinta y ocho se compara también **cuántos anillos** ve cada
+uno: la base de ciclos del motor y el SSSR de RDKit tienen el mismo tamaño,
+que es el número ciclomático del grafo. Coinciden las treinta y ocho.
+
 Para poder comparar hizo falta que el servicio químico dijera cuántos
 átomos da RDKit por aromáticos: es un campo nuevo, `aromatic_atoms`, en la
 respuesta de `graph_summary`. No cambia nada de lo que ya había.
