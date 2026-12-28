@@ -168,9 +168,38 @@ Dos defectos de tipografía salieron de mirar las plantillas: un grupo escrito
 hacia la izquierda se invertía mal (`CH2OH` daba «H2OHC» en vez de «HOH2C») y
 un `NH2` con el enlace por debajo se escribía apilado. Los dos corregidos.
 
+## C7 — hecha
+
+La disposición no se ha tocado: lienzo central, barra de herramientas,
+inspector contextual, pestañas, panel de análisis, visor 3D, buscador de
+órdenes y la identidad azul petróleo siguen donde estaban, como pide el
+encargo.
+
+**Barras de desplazamiento (observación O9).** Hechas, una por eje. Aparecen
+sólo cuando hay algo fuera de la ventana; el recorrido es lo que ocupa el
+dibujo con un margen de 40 unidades, unido a lo que se esté viendo.
+Arrastrarlas mueve la vista y no el dibujo, y mientras el puntero está encima
+el editor no recibe el ratón, porque si no una barra sería también un trazo.
+Tres pruebas en `tests/interfaz.rs`. Commit `e836479a`.
+
+**Resoluciones y escalados.** La ventana se dibuja ahora sin abrirla con el
+ejemplo `ventana`. Comprobadas 1024×768 al 100 %, 1280×1024 al 125 %,
+1920×1080 al 150 % y 2560×1440 al 200 %: en las cuatro caben los menús, la
+barra de herramientas entera, la columna de herramientas, el lienzo con sus
+dos barras, el inspector y la barra de estado. Capturas en `07-interfaz/`.
+
+**Castellano.** Revisados los 1032 textos visibles del escritorio y del
+editor. No se ha encontrado ningún defecto: no falta ninguna tilde, no hay
+inglés a la vista —lo que lo parece son identificadores internos de órdenes y
+de iconos—, el tratamiento de tú es uniforme y los nombres de teclas se
+traducen todos (`Mayús`, `Supr`, `RePág`, `AvPág`, flechas). «Sólo» lleva
+tilde en los siete sitios donde aparece: es una elección de estilo
+consistente, no una falta.
+
 ## Siguiente paso
 
-C7: refinamiento de la interfaz sin rediseño. Lo primero, la observación O9
-del propietario: barras de desplazamiento horizontal y vertical en el lienzo.
-Después, comprobar resoluciones de 1024×768 a 2560×1440 con escalados del 100
-al 200 %, y repasar el castellano de todos los mensajes visibles.
+C8: portapapeles y compatibilidad ofimática. Mantener el orden de oferta
+actual, que funciona en LibreOffice Writer y ONLYOFFICE, y medir por separado
+copia interna, publicación de formatos, generación, transferencia, pegado y
+primer fotograma editable. No afirmar compatibilidad con Microsoft Office sin
+haberla probado.
