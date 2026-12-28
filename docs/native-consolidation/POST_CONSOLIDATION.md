@@ -9,9 +9,9 @@ probar la edición nativa a mano sabiendo exactamente qué tiene delante.
 | | Commit |
 | --- | --- |
 | Último publicado en GitHub al empezar | `ddabec34` |
-| Final de esta campaña | el último de la lista de abajo |
+| Final de esta campaña | `fc60e943` |
 
-Ocho commits, todos en `migration/rust-core`, ninguno en `main`, sin
+Diez commits, todos en `migration/rust-core`, ninguno en `main`, sin
 etiquetas, sin fusiones y sin subir nada:
 
 | Commit | Qué |
@@ -24,6 +24,8 @@ etiquetas, sin fusiones y sin subir nada:
 | `bd49f124` | Prueba: el mismo dibujo salga por donde salga. |
 | `cd0f4d95` | Memoria: un ciclo repetido dice lo que una cuenta acumulada no dice. |
 | `71b23c8f` | La lista de las herramientas de diagnóstico. |
+| `afff8c73` | Este informe, y el OpenSpec al día. |
+| `fc60e943` | La campaña de cierre en las dos páginas que se leen antes. |
 
 ## 2. Qué había quedado a medias
 
