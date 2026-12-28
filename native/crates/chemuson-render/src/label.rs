@@ -566,9 +566,13 @@ fn add_electrons(graph: &MolGraph, builder: &mut Builder<'_>, visible: bool, col
     }
     let bonds: Vec<Point> =
         graph.neighbors(atom.id).map(|(_, other)| Point::new(other.x - atom.x, other.y - atom.y)).collect();
-    let ink = if visible { builder.ink() } else { kurbo::Rect::new(-2.0, -2.0, 2.0, 2.0) };
+    // Sin etiqueta —un carbono oculto con carga— no hay símbolo del que ser
+    // exponente: el signo se escribe casi del tamaño del elemento y se
+    // aparta del vértice, o queda encima de los enlaces y no se lee.
+    let room = if visible { 0.0 } else { font.size * 0.5 };
+    let ink = if visible { builder.ink() } else { kurbo::Rect::new(-room, -room, room, room) };
     let mut taken: Vec<kurbo::Rect> = Vec::new();
-    let small = font.scaled(SCRIPT_SCALE * 1.05);
+    let small = font.scaled(if visible { SCRIPT_SCALE * 1.05 } else { 0.9 });
     let pad = font.size * 0.05;
     let mut place = |size: (f64, f64)| -> kurbo::Rect {
         let (w, h) = size;

@@ -637,3 +637,36 @@ fn a_result_lands_in_its_own_tab_not_in_the_one_on_screen() {
     assert_ne!(after, stretched, "la limpieza se perdió al cambiar de pestaña");
     assert_eq!(b.document().graph().atoms().count(), 3, "la pestaña de delante es la del etanol");
 }
+
+#[test]
+fn crowded_labels_do_not_sit_on_top_of_each_other() {
+    // Un poliol tiene un OH por carbono y poco sitio entre ellos. Dos rótulos
+    // superpuestos no se leen, y el que los coloca tiene que notarlo.
+    let mut b = bench();
+    b.insert("OCC(O)C(O)C(O)C(O)CO");
+    let scene = chemuson_render::build(b.document());
+    let mut labels: Vec<(chemuson_document::AtomId, [f64; 4])> = Vec::new();
+    for node in &scene.nodes {
+        let chemuson_render::ObjectRef::Atom(id) = node.object else { continue };
+        let mut ink = [f64::MAX, f64::MAX, f64::MIN, f64::MIN];
+        for prim in &node.prims {
+            let box_of = chemuson_render::Prim::bounds(prim);
+            ink =
+                [ink[0].min(box_of.x0), ink[1].min(box_of.y0), ink[2].max(box_of.x1), ink[3].max(box_of.y1)];
+        }
+        if ink[2] > ink[0] && ink[3] > ink[1] {
+            labels.push((id, ink));
+        }
+    }
+    assert!(labels.len() >= 6, "esperaba los seis OH, hay {}", labels.len());
+    let area = |r: [f64; 4]| (r[2] - r[0]) * (r[3] - r[1]);
+    for (i, (first, one)) in labels.iter().enumerate() {
+        for (second, other) in labels.iter().skip(i + 1) {
+            let shared =
+                [one[0].max(other[0]), one[1].max(other[1]), one[2].min(other[2]), one[3].min(other[3])];
+            let overlap = if shared[2] > shared[0] && shared[3] > shared[1] { area(shared) } else { 0.0 };
+            let part = overlap / area(*one).min(area(*other));
+            assert!(part < 0.05, "los rótulos de {first} y {second} se pisan en un {:.0} %", part * 100.0);
+        }
+    }
+}
