@@ -147,13 +147,23 @@ impl<'a> Layout<'a> {
     /// Anillos aromáticos completos que se dibujan con un círculo. Se admiten
     /// hasta dos enlaces con cuña o trazo grueso de una proyección.
     fn find_circles(&mut self) {
-        let edges: Vec<(AtomId, AtomId)> = self
-            .graph
-            .bonds()
-            .filter(|bond| self.ring_bonds.contains(&bond.id))
-            .map(|bond| (bond.a1_id, bond.a2_id))
+        // Los anillos los da el motor de percepción. Antes se pedían con un
+        // tope de ocho átomos, y un macrociclo aromático —un [18]anuleno, el
+        // anillo de una porfirina— se quedaba sin círculo por tamaño.
+        let photo = chemuson_document::perception::topology(self.graph);
+        let mut seen: HashSet<Vec<AtomId>> = HashSet::new();
+        let rings: Vec<Vec<AtomId>> = chemuson_cpe::cycles::smallest_per_bond(&photo)
+            .into_iter()
+            .flatten()
+            .map(|ring| ring.atoms.iter().map(|atom| photo.atom_id(*atom)).collect::<Vec<AtomId>>())
+            .filter(|ring| ring.len() >= 3)
+            .filter(|ring| {
+                let mut key = ring.clone();
+                key.sort_unstable();
+                seen.insert(key)
+            })
             .collect();
-        for ring in chemuson_core::cycle_basis(&edges, 8) {
+        for ring in rings {
             let bonds: Option<Vec<&Bond>> = (0..ring.len())
                 .map(|i| self.graph.bond_between(ring[i], ring[(i + 1) % ring.len()]))
                 .collect();
@@ -691,4 +701,54 @@ fn sphere(atom: &Atom, style: &DrawingStyle, prims: &mut Vec<Prim>) {
     }
     let border = if atom.sphere_filled { base.mix(Color::BLACK, 0.45) } else { base };
     prims.push(Prim::stroke(circle, (style.stroke * 0.7).max(0.8), border));
+}
+
+#[cfg(test)]
+mod tests {
+    use chemuson_document::{Atom, Bond, Document};
+
+    /// Un anillo aromático de `size` átomos, en círculo.
+    fn annulene(size: usize) -> Document {
+        let mut document = Document::new();
+        document.edit_settings(|settings| settings.use_aromatic_circles = true);
+        let radius = 30.0 * size as f64 / 6.0;
+        let ids: Vec<_> = (0..size)
+            .map(|i| {
+                let angle = std::f64::consts::TAU * i as f64 / size as f64;
+                document.add_atom(Atom::new("C", 200.0 + radius * angle.cos(), 200.0 + radius * angle.sin()))
+            })
+            .collect();
+        for i in 0..size {
+            let mut bond = Bond::new(ids[i], ids[(i + 1) % size]);
+            bond.order = if i % 2 == 0 { 2 } else { 1 };
+            bond.is_aromatic = true;
+            document.add_bond(bond);
+        }
+        document
+    }
+
+    /// Cuántos círculos aromáticos tiene el dibujo.
+    fn circles(document: &Document) -> usize {
+        let style = crate::style::current();
+        super::Layout::new(document, &style).circles.len()
+    }
+
+    #[test]
+    fn an_aromatic_macrocycle_gets_its_circle() {
+        assert_eq!(circles(&annulene(6)), 1, "el benceno, como siempre");
+        // Y los grandes, que antes se quedaban fuera por el tope de ocho
+        // átomos con el que se pedían los anillos.
+        assert_eq!(circles(&annulene(10)), 1, "[10]anuleno");
+        assert_eq!(circles(&annulene(18)), 1, "[18]anuleno");
+    }
+
+    #[test]
+    fn a_ring_that_is_not_aromatic_gets_no_circle() {
+        let mut document = annulene(6);
+        let ids: Vec<_> = document.graph().bonds().map(|bond| bond.id).collect();
+        for id in ids {
+            document.edit_bond(id, |bond| bond.is_aromatic = false);
+        }
+        assert_eq!(circles(&document), 0);
+    }
 }

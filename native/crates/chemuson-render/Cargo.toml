@@ -10,6 +10,7 @@ publish.workspace = true
 [dependencies]
 base64 = "0.22"
 chemuson-core = { path = "../chemuson-core" }
+chemuson-cpe = { path = "../chemuson-cpe" }
 chemuson-document = { path = "../chemuson-document" }
 chemuson-io = { path = "../chemuson-io" }
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "bmp", "webp", "tiff"] }
