@@ -467,6 +467,11 @@ impl Document {
     }
 
     fn commit_with(&mut self, merge_key: Option<String>) -> bool {
+        // Dentro del paso que se está cerrando, y sólo en el más exterior:
+        // así la reparación se deshace junto con la edición que la provocó.
+        if self.depth == 1 {
+            self.settle_aromatics();
+        }
         self.depth = self.depth.saturating_sub(1);
         if self.depth > 0 {
             return self.open.as_ref().is_some_and(|step| !step.is_empty());
@@ -523,6 +528,69 @@ impl Document {
             self.undo.drain(..dropped);
         }
         true
+    }
+
+    /// Una marca aromática es una propiedad del anillo, no del enlace.
+    ///
+    /// Si una edición rompe el ciclo, los enlaces que quedan fuera de todo
+    /// anillo ya no pueden ser aromáticos: RDKit rechaza la molécula entera
+    /// —«non-ring atom marked aromatic»— y el usuario se queda sin análisis.
+    /// Aquí se reparan sólo esos, que es lo que la edición ha invalidado: un
+    /// sistema aromático que siga cerrado conserva sus marcas.
+    ///
+    /// Antes de quitarles la marca se les fija el reparto de dobles enlaces
+    /// que tenían como sistema aromático, para que la cadena que queda sea la
+    /// que el dibujo decía —un polieno— y no una fila de enlaces simples.
+    fn settle_aromatics(&mut self) {
+        if !self.something_went_away() || !self.graph.bonds().any(|bond| bond.is_aromatic) {
+            return;
+        }
+        let in_ring = self.graph.ring_bonds();
+        let stale: Vec<BondId> = self
+            .graph
+            .bonds()
+            .filter(|bond| bond.is_aromatic && !in_ring.contains(&bond.id))
+            .map(|bond| bond.id)
+            .collect();
+        if stale.is_empty() {
+            return;
+        }
+        // Lo que el usuario veía dibujado manda: si esos enlaces ya llevaban
+        // su número de líneas, se quedan como estaban y sólo pierden la marca.
+        // Mezclar lo dibujado con un reparto nuevo daría disparates, como un
+        // cumuleno donde había un polieno.
+        //
+        // El reparto sólo se calcula cuando ninguno de ellos tenía líneas que
+        // conservar, que es como entra un anillo aromático de un bloque MOL
+        // con enlaces de tipo 4: ahí, sin reparto, la cadena saldría toda de
+        // enlaces simples y la fórmula sería otra.
+        let drawn = stale.iter().any(|id| {
+            self.graph.bond(*id).is_some_and(|bond| bond.display_order.is_some() || bond.order >= 2)
+        });
+        let kekule = (!drawn).then(|| crate::kekule::orders(&self.graph, None)).unwrap_or_default();
+        for id in stale {
+            let order = kekule.get(&id).copied();
+            self.edit_bond(id, |bond| {
+                bond.is_aromatic = false;
+                if let Some(order) = order {
+                    bond.order = order;
+                }
+                bond.display_order = None;
+            });
+        }
+    }
+
+    /// ¿El paso abierto ha hecho desaparecer algún átomo o enlace?
+    ///
+    /// Sólo quitar cosas puede dejar una marca aromática fuera de su anillo.
+    /// Añadir, no: mientras se dibuja un ciclo a mano, los primeros enlaces
+    /// todavía no cierran nada y no por eso dejan de ser aromáticos.
+    fn something_went_away(&self) -> bool {
+        let Some(step) = self.open.as_ref() else {
+            return false;
+        };
+        step.bonds.iter().any(|(id, (before, _))| before.is_some() && self.graph.bond(*id).is_none())
+            || step.atoms.iter().any(|(id, (before, _))| before.is_some() && self.graph.atom(*id).is_none())
     }
 
     /// Completa el último paso con un cambio derivado de él, como un R/S que

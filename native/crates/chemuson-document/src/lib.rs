@@ -5,6 +5,7 @@ pub mod document;
 pub mod elements;
 pub mod fragment;
 pub mod graph;
+pub mod kekule;
 pub mod numbering;
 pub mod persistence;
 pub mod richtext;

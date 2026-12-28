@@ -467,6 +467,12 @@ Built build(const object &request) {
     if (const int isotope = integer(data, "isotope")) atom->setIsotope(isotope);
     if (const int radical = integer(data, "radical_electrons"); radical > 0) atom->setNumRadicalElectrons(radical);
     if (const auto cip = text(data, "stereo_cip"); !cip.empty()) atom->setProp("_ChemusonStereoCIP", cip);
+    // Los hidrógenos de un heteroátomo aromático: sin ellos no se puede
+    // kekulizar un pirrol, un indol ni un imidazol.
+    if (get(data, "hydrogens") && !get(data, "hydrogens")->is_null()) {
+      atom->setNumExplicitHs(integer(data, "hydrogens"));
+      atom->setNoImplicit(true);
+    }
     const int id = integer(data, "id");
     const unsigned index = mol.addAtom(atom.release(), false, true);
     built.byId[id] = index;

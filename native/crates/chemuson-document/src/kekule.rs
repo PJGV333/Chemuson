@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 
-use chemuson_document::{AtomId, BondId, Document, MolGraph};
+use crate::{AtomId, BondId, Document, MolGraph};
 
 /// Átomos que no pueden recibir un doble enlace dentro del anillo.
 fn is_saturated(graph: &MolGraph, id: AtomId) -> bool {
@@ -24,7 +24,11 @@ fn is_saturated(graph: &MolGraph, id: AtomId) -> bool {
     match (&*atom.element, atom.charge) {
         ("O" | "S" | "Se" | "Te", 0) => true,
         ("N" | "P" | "As", 0) => degree >= 3 || hydrogens > 0 || outside > 0,
-        ("N" | "P", -1) | ("C", -1) | ("B", 0) => true,
+        // Un carbono catiónico de un anillo aromático —el tropilio— tiene el
+        // orbital p vacío: no aporta electrones y no recibe doble enlace,
+        // igual que el boro neutro. Sin esto, un anillo impar no se puede
+        // repartir y la molécula se queda sin kekulizar.
+        ("N" | "P", -1) | ("C", -1 | 1) | ("B", 0) => true,
         _ => false,
     }
 }

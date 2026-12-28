@@ -632,6 +632,18 @@ impl MolGraph {
     }
 
     pub fn bond_order_sum(&self, atom: AtomId) -> f64 {
+        if self.is_charged_aromatic_carbon(atom) {
+            // Un carbono con carga dentro de un aromático no reparte medio
+            // enlace por cada lado: el catión no tiene electrones que poner
+            // —tropilio— y el anión los tiene ya apareados
+            // —ciclopentadienuro—. En los dos casos sus enlaces del anillo
+            // valen uno cada uno, y así le queda sitio para su hidrógeno.
+            return self
+                .bonds_of(atom)
+                .filter(|bond| bond.style.affects_valence())
+                .map(|bond| if bond.is_aromatic { 1.0 } else { bond.valence_contribution() })
+                .sum();
+        }
         let shared: f64 = self.bonds_of(atom).map(Bond::valence_contribution).sum();
         if shared.fract().abs() < 1e-6 {
             return shared;
@@ -680,6 +692,15 @@ impl MolGraph {
             .filter(|(bond, other)| bond.style.affects_valence() && other.element == "H")
             .count();
         self.assigned_hydrogens(id) + drawn as i32
+    }
+
+    /// Carbono con carga rodeado de enlaces aromáticos.
+    fn is_charged_aromatic_carbon(&self, id: AtomId) -> bool {
+        let Some(atom) = self.atom(id) else { return false };
+        atom.element == "C"
+            && (atom.charge == 1 || atom.charge == -1)
+            && self.bonds_of(id).filter(|bond| bond.style.affects_valence()).all(|bond| bond.is_aromatic)
+            && self.bonds_of(id).any(|bond| bond.is_aromatic)
     }
 
     fn aromatic_neighbors(&self, id: AtomId) -> impl Iterator<Item = AtomId> + '_ {

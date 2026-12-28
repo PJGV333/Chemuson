@@ -26,6 +26,12 @@ pub fn payload(graph: &MolGraph, mode: &str) -> Value {
                 "stereo_axial": atom.stereo_axial,
                 "stereo_helical": atom.stereo_helical,
                 "stereo_si_re": atom.stereo_si_re,
+                // Un heteroátomo de un anillo marcado aromático es ambiguo
+                // para RDKit: un nitrógeno de pirrol aporta dos electrones y
+                // lleva un hidrógeno, y uno de piridina ni lo uno ni lo otro.
+                // Sin ese dato no puede kekulizar el anillo y se queda sin
+                // molécula. El documento sí lo sabe, así que se lo decimos.
+                "hydrogens": ambiguous_hydrogens(graph, atom),
             })
         })
         .collect();
@@ -50,6 +56,18 @@ pub fn payload(graph: &MolGraph, mode: &str) -> Value {
         })
         .collect();
     json!({"mode": mode, "chain": [], "atoms": atoms, "bonds": bonds})
+}
+
+/// Hidrógenos de un heteroátomo aromático, o nada si no hace falta decirlo.
+fn ambiguous_hydrogens(graph: &MolGraph, atom: &Atom) -> Option<i32> {
+    const AMBIGUOUS: [&str; 8] = ["N", "P", "As", "O", "S", "Se", "Te", "B"];
+    let aromatic = graph.bonds_of(atom.id).any(|bond| bond.is_aromatic && bond.style.affects_valence());
+    // Y también los que llevan carga: un carbono de tropilio tiene su
+    // hidrógeno aunque la valencia aromática diga que no le cabe.
+    if !aromatic || !(AMBIGUOUS.contains(&&*atom.element) || atom.charge != 0) {
+        return None;
+    }
+    Some(graph.implicit_hydrogens(atom.id) + graph.assigned_hydrogens(atom.id))
 }
 
 pub(crate) fn flipped(y: f64) -> f64 {
