@@ -198,3 +198,51 @@ fn the_junction_keeps_its_shape_at_any_zoom() {
         (seen.iter().cloned().fold(f64::MAX, f64::min), seen.iter().cloned().fold(f64::MIN, f64::max));
     assert!(high - low < 0.06, "la unión cambia de forma con el zoom: {seen:?}");
 }
+
+#[test]
+fn the_same_junction_comes_out_of_every_output() {
+    // Pantalla y SVG salen de la misma escena, así que la unión debe verse
+    // igual en las dos. Lo mismo vale para PDF, EMF, PNG y el portapapeles:
+    // todos reciben esta escena, no una copia dibujada aparte.
+    let document = vertex((BondStyle::Bold, BondStyle::Plain), 109.5);
+    let scene = chemuson_render::build(&document);
+    let area = scene.bounds().expect("hay dibujo").grown(4.0);
+    let text = chemuson_render::svg::write(&scene, area, Some(chemuson_render::Color::WHITE));
+    assert!(!text.contains("NaN"));
+    let tree = resvg::usvg::Tree::from_str(&text, &resvg::usvg::Options::default()).expect("el svg");
+    let direct =
+        chemuson_render::png::image(&scene, area, 8.0, Some(chemuson_render::Color::WHITE)).expect("png");
+    let mut other = resvg::tiny_skia::Pixmap::new(direct.width(), direct.height()).expect("mapa");
+    resvg::render(&tree, resvg::tiny_skia::Transform::from_scale(8.0, 8.0), &mut other.as_mut());
+    let different = direct.data().iter().zip(other.data()).filter(|(a, b)| a.abs_diff(**b) > 60).count();
+    // Las diferencias que deja el suavizado de bordes están en el borde: un
+    // punto distinto tiene al lado alguno que coincide. Si el dibujo fuera
+    // otro habría manchas enteras distintas.
+    let (w, h) = (direct.width() as usize, direct.height() as usize);
+    let (bytes, theirs) = (direct.data(), other.data());
+    let differs = |x: usize, y: usize| {
+        let j = (y * w + x) * 4;
+        bytes[j + 2].abs_diff(theirs[j + 2]) > 60
+    };
+    let mut inside = 0;
+    for y in 1..h - 1 {
+        for x in 1..w - 1 {
+            if differs(x, y) && differs(x - 1, y) && differs(x + 1, y) && differs(x, y - 1) && differs(x, y + 1)
+            {
+                inside += 1;
+            }
+        }
+    }
+    assert!(inside * 1000 < w * h, "{inside} de {} puntos son manchas, no bordes", w * h);
+
+    // Y la unión está de verdad en la escena, no la pinta cada salida por su
+    // cuenta: hay un relleno asociado al átomo del vértice.
+    let fills = scene
+        .nodes
+        .iter()
+        .filter(|node| matches!(node.object, chemuson_render::ObjectRef::Atom(_)))
+        .flat_map(|node| &node.prims)
+        .filter(|prim| matches!(prim, chemuson_render::Prim::Fill { .. }))
+        .count();
+    assert_eq!(fills, 1, "el vértice no dejó su figura en la escena");
+}
