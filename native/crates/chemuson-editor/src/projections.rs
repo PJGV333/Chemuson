@@ -63,26 +63,40 @@ pub fn haworth(d: &mut Document, size: usize, groups: &[(usize, &str, bool)], le
     let lowest = sites.iter().map(|p| p.1).fold(f64::MIN, f64::max);
     let middle = (highest + lowest) / 2.0;
     let axis = sites.iter().map(|p| p.0).sum::<f64>() / sites.len() as f64;
-    let mut ends: Vec<(usize, Site)> = Vec::new();
+    // Dos carbonos de la misma cara pueden caer en la misma vertical —el de
+    // delante y el del fondo del mismo lado—, y entonces el de delante
+    // atravesaría el vértice del otro. Cuando pasa, el sustituyente se
+    // inclina hacia afuera: sigue leyéndose arriba o abajo, que es lo que
+    // tiene que decir, y deja de pisar nada.
+    let clear = |ends: &[Site], from: Site, to: Site| {
+        let (vx, vy) = (to.0 - from.0, to.1 - from.1);
+        let span = vx.hypot(vy);
+        let far_from_ring = sites.iter().all(|site| {
+            if (site.0 - from.0).abs() < 0.01 && (site.1 - from.1).abs() < 0.01 {
+                return true;
+            }
+            let t = (((site.0 - from.0) * vx + (site.1 - from.1) * vy) / (span * span)).clamp(0.0, 1.0);
+            (from.0 + vx * t - site.0).hypot(from.1 + vy * t - site.1) > length * 0.35
+        });
+        let far_from_others = ends.iter().all(|other| (other.0 - to.0).hypot(other.1 - to.1) > length * 0.55);
+        far_from_ring && far_from_others
+    };
+    let mut ends: Vec<Site> = Vec::new();
     for (carbon, _, up) in groups {
         let site = sites[*carbon];
         let behind = site.1 < middle;
         let reach = length * if behind == *up { 1.0 } else { 0.45 };
-        ends.push((*carbon, (site.0, if *up { highest - reach } else { lowest + reach })));
+        let y = if *up { highest - reach } else { lowest + reach };
+        let away = if site.0 < axis { -1.0 } else { 1.0 };
+        let lean = length * 0.7;
+        let chosen = [0.0, away * lean, -away * lean]
+            .into_iter()
+            .map(|dx| (site.0 + dx, y))
+            .find(|end| clear(&ends, site, *end))
+            .unwrap_or((site.0, y));
+        ends.push(chosen);
     }
-    // Dos carbonos de la misma cara pueden caer en la misma vertical: el de
-    // delante y el del fondo del mismo lado. Entonces el de fuera se separa
-    // hacia afuera, que sigue leyéndose arriba o abajo sin dudar, y así su
-    // enlace no atraviesa el rótulo del otro.
-    for i in 0..ends.len() {
-        let apart = |a: Site, b: Site| (a.0 - b.0).abs() < length * 0.55 && a.1.signum() == b.1.signum();
-        let crowded = (0..ends.len())
-            .any(|j| j != i && apart(ends[i].1, ends[j].1) && ends[j].1 .1.abs() < ends[i].1 .1.abs());
-        if crowded {
-            let away = if ends[i].1 .0 < axis { -1.0 } else { 1.0 };
-            ends[i].1 .0 += away * length * 0.5;
-        }
-    }
+    let ends: Vec<(usize, Site)> = groups.iter().map(|(carbon, _, _)| *carbon).zip(ends).collect();
     for ((carbon, label, _), (_, end)) in groups.iter().zip(ends) {
         let id = atom(d, label, end);
         bond(d, ids[*carbon], id, false);
@@ -164,7 +178,10 @@ pub fn sawhorse(d: &mut Document, front: &[&str; 3], back: &[&str; 3], staggered
 
 /// Cadena de Fischer: grupos de los extremos y lado del OH de cada carbono.
 pub fn fischer(d: &mut Document, top: &str, right: &[bool], bottom: &str, length: f64) {
-    let step = length * 1.6;
+    // Algo más largo que un enlace normal, para que quepan H y OH a los
+    // lados sin apretarse, pero a la misma escala que el resto: una Fischer
+    // se pega en un dibujo que ya existe.
+    let step = length * 1.15;
     let height = (right.len() + 1) as f64 * step;
     let mut previous = atom(d, top, (0.0, -height / 2.0));
     for (i, oh_right) in right.iter().enumerate() {
