@@ -27,10 +27,17 @@ pub struct Arm {
     pub joins: bool,
 }
 
-/// Cuánto puede alargarse un inglete antes de convertirse en una púa: entre
-/// dos enlaces casi paralelos la intersección se va al infinito, y lo que toca
-/// es cortar en bisel.
-const MITER_LIMIT: f64 = 4.0;
+/// Cuánto puede alargarse un inglete antes de convertirse en una púa, medido
+/// en medias anchuras de trazo. La distancia del pico al vértice es
+/// `media anchura / sen(ángulo/2)`, así que el límite dice a partir de qué
+/// ángulo se corta en bisel: con 2,2 se conservan los ingletes de 54° en
+/// adelante —los de la química de siempre: 60°, 90°, 109°, 120°— y se biselan
+/// los más cerrados, donde el pico se iba muy por delante del vértice.
+///
+/// El valor anterior, 4,0, dejaba pasar ingletes de hasta 3,86 medias
+/// anchuras a 30°: una púa que el propietario y el auditor señalaron como
+/// peor que el extremo redondo de antes.
+const MITER_LIMIT: f64 = 2.2;
 
 fn add(p: Point, d: Point, t: f64) -> Point {
     Point::new(p.x + d.x * t, p.y + d.y * t)
@@ -71,9 +78,21 @@ fn corner(center: Point, i: Arm, j: Arm) -> Option<Point> {
     let (ci, cj) = (add(add(center, i.u, i.cut), ni, i.half), add(add(center, j.u, j.cut), nj, -j.half));
     let point = meet(ci, i.u, cj, j.u)?;
     // Entre dos trazos casi paralelos la intersección se va lejos y el pico
-    // sería una púa: ahí se corta en bisel. El límite es relativo al grosor,
-    // así que la figura es la misma a cualquier escala.
-    (center.distance(point) <= MITER_LIMIT * i.half.max(j.half)).then_some(point)
+    // sería una púa. En vez de quitarlo de golpe —que haría saltar la figura
+    // al girar un enlace un grado— se acorta: el pico llega hasta donde dice
+    // el límite y ahí se queda. Así, cerrando el ángulo poco a poco, la
+    // unión cambia poco a poco. El límite es relativo al grosor, de manera
+    // que la figura es la misma a cualquier escala.
+    let far = center.distance(point);
+    let limit = MITER_LIMIT * i.half.max(j.half);
+    if far <= limit {
+        return Some(point);
+    }
+    if far <= 1e-9 {
+        return None;
+    }
+    let u = Point::new((point.x - center.x) / far, (point.y - center.y) / far);
+    Some(add(center, u, limit))
 }
 
 /// Los dos extremos del corte a escuadra de un trazo, de derecha a izquierda.
@@ -126,8 +145,21 @@ fn hull(mut points: Vec<Point>) -> Vec<Point> {
 ///
 /// Un trazo que no llega al vértice —un rayado empieza separado— cuenta para
 /// el orden angular, pero ni aporta corte ni se le busca inglete.
+///
+/// Cuando al vértice llega **un solo** trazo recto y lo que tiene enfrente es
+/// una cuña o un rayado, no hay dos bordes que ingletear: el corte a escuadra
+/// se quedaría asomando por fuera de la silueta, que es justo lo que se vio
+/// en `cuña-simple-30`. Ahí el remate es un redondeo controlado del ancho del
+/// propio trazo, que es lo que había antes de la campaña y lo que se veía
+/// mejor. En un extremo libre de verdad —un metilo, sin nada enfrente— no se
+/// redondea nada: alargaría el enlace media pluma sin motivo.
 pub fn patch(center: Point, arms: &[Arm], bleed: f64) -> Vec<Point> {
-    if arms.iter().filter(|arm| arm.joins).count() < 2 {
+    let joining = arms.iter().filter(|arm| arm.joins).count();
+    if joining == 1 && arms.len() >= 2 {
+        let arm = arms.iter().find(|arm| arm.joins).expect("hay uno");
+        return round_off(add(center, arm.u, arm.cut), arm.half, arm.u);
+    }
+    if joining < 2 {
         return Vec::new();
     }
     let mut order: Vec<usize> = (0..arms.len()).collect();
@@ -143,10 +175,48 @@ pub fn patch(center: Point, arms: &[Arm], bleed: f64) -> Vec<Point> {
             let (a, b) = cap(center, i, bleed);
             points.push(a);
             points.push(b);
+            // Los bordes del trazo también cuentan donde está el átomo, no
+            // sólo donde el trazo empieza: un enlace grueso se retira un poco
+            // para no asomar por delante del fino, y sin estos dos puntos la
+            // figura corta el hombro del grueso en diagonal y deja una muesca
+            // justo donde vuelve a empezar su tinta.
+            let n = perp(i.u);
+            points.push(add(center, n, i.half));
+            points.push(add(center, n, -i.half));
         }
         if i.joins && j.joins {
-            points.extend(corner(center, i, j));
+            match corner(center, i, j) {
+                Some(point) => points.push(point),
+                // Sin inglete que valga, el hueco se cierra redondeando: un
+                // bisel recto entre dos cortes a escuadra deja los picos de
+                // los cortes asomando, y se ve el escalón. El redondeo es del
+                // ancho del trazo más ancho de los dos, así que no se sale de
+                // la silueta por ningún lado.
+                None => points.extend(round_off(add(center, i.u, i.cut.min(j.cut)), i.half.max(j.half), i.u)),
+            }
         }
     }
     hull(points)
+}
+
+/// Un remate redondo del ancho del trazo, como polígono.
+///
+/// Son suficientes puntos para que el borde siga leyéndose redondo ampliado
+/// al 1600 %: el error de cuerda queda por debajo de media centésima del
+/// radio.
+fn round_off(center: Point, radius: f64, from: Point) -> Vec<Point> {
+    if radius <= 1e-9 {
+        return Vec::new();
+    }
+    const SIDES: usize = 48;
+    // El primer punto va en la dirección de un enlace, no en la del eje de
+    // coordenadas: así el redondeo gira con el dibujo en vez de quedarse
+    // clavado al papel, y mover un átomo no cambia la figura de forma.
+    let first = angle_of(from);
+    (0..SIDES)
+        .map(|i| {
+            let angle = first + std::f64::consts::TAU * i as f64 / SIDES as f64;
+            Point::new(center.x + radius * angle.cos(), center.y + radius * angle.sin())
+        })
+        .collect()
 }
