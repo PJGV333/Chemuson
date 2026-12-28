@@ -61,11 +61,17 @@ fn a_urea_is_named_the_same_however_it_is_drawn() {
 }
 
 #[test]
-fn a_biuret_gets_no_name_instead_of_a_wrong_one() {
-    // Dos núcleos de urea encadenados no son una urea sustituida: el motor
-    // calla en vez de inventar.
+fn a_biuret_is_not_passed_off_as_a_urea() {
+    // Dos núcleos de urea encadenados no son una urea sustituida. El módulo
+    // de ureas no lo toca; el motor general le saca un nombre con un
+    // sustituyente sin identificar, y entonces tiene que avisar de ello.
     let service = service();
-    assert_eq!(named(&service, "NC(=O)NC(N)=O"), None);
+    let graph = formats::from_smiles(&service, "NC(=O)NC(N)=O").expect("se pudo leer");
+    let name = naming::name(&service, &graph, &Cancel::default()).expect("el motor contestó");
+    if let Some(name) = name {
+        assert!(!name.text.ends_with("urea"), "lo llamó urea: {}", name.text);
+        assert!(!name.omits.is_empty(), "{} no avisó de lo que no dice", name.text);
+    }
 }
 
 /// Nombres que la versión en Python daba mal y ahora están bien.
@@ -106,6 +112,46 @@ fn the_old_mode_still_answers_like_python() {
         ("S=C(Nc1ccccc1)Nc1ccccc1", None),
     ] {
         assert_eq!(as_python(&service, smiles).as_deref(), python, "{smiles}");
+    }
+}
+
+/// La cadena principal es la que lleva el grupo que manda, no la que se
+/// dibujó primero.
+#[test]
+fn the_main_chain_does_not_depend_on_the_drawing() {
+    let service = service();
+    for (ways, name) in [
+        (["CCOC(C)=O", "O=C(C)OCC", "CC(=O)OCC"], "ethyl ethanoate"),
+        (["CCCOC(=O)CC", "CCC(=O)OCCC", "O=C(CC)OCCC"], "propyl propanoate"),
+        (["CC(=O)OC", "COC(C)=O", "O=C(C)OC"], "methyl ethanoate"),
+    ] {
+        for smiles in ways {
+            assert_eq!(named(&service, smiles).as_deref(), Some(name), "{smiles}");
+        }
+    }
+}
+
+/// Familias que el motor no cubría y ahora sí, con el nombre comprobado
+/// contra las reglas, no contra el propio motor.
+#[test]
+fn the_families_that_were_missing_have_a_name_now() {
+    let service = service();
+    for (smiles, name) in [
+        // Un solo carbono: la cadena no tiene vecinos dentro, y el sufijo se
+        // quedaba sin poner.
+        ("C=O", "methanal"),
+        ("C(=O)O", "methanoic acid"),
+        ("NC=O", "methanamide"),
+        // La «e» del alcano sólo cae ante vocal.
+        ("CS", "methanethiol"),
+        // En dos carbonos el motor escribe el localizador, como en
+        // «ethan-1-ol»: sobra, pero no es falso.
+        ("CCS", "ethane-1-thiol"),
+        // Y los nombres retenidos que ninguna regla deduce.
+        ("C1COCCN1", "morpholine"),
+        ("c1cc2ccc3ccc4ccc5ccc6ccc1c1c2c3c4c5c61", "coronene"),
+    ] {
+        assert_eq!(named(&service, smiles).as_deref(), Some(name), "{smiles}");
     }
 }
 

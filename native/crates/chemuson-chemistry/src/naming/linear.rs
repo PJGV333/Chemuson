@@ -29,6 +29,84 @@ struct Occurrence {
 
 /// La cadena de carbonos más larga dentro de `allowed`; entre iguales, la de
 /// identificadores menores.
+/// Jerarquía de los grupos característicos: cuanto menor, más manda. Es la
+/// misma lista que decide el sufijo del nombre.
+pub fn seniority(kind: &str) -> usize {
+    match kind {
+        "acid" | "sulfonic_acid" => 0,
+        "carboxylate" | "sulfonate" => 1,
+        "ester" => 2,
+        "amide" => 3,
+        "nitrile" => 4,
+        "aldehyde" => 5,
+        "ketone" => 6,
+        "alcohol" | "thiol" => 7,
+        _ => 8,
+    }
+}
+
+/// La cadena principal: la más larga que además lleve el grupo que manda.
+///
+/// Con dos cadenas igual de largas, `longest_chain` se quedaba con la de
+/// identificadores menores, que es el orden en que se dibujó la molécula: el
+/// acetato de etilo salía «1-acetoxyethane» o «ethyl ethanoate» según por
+/// dónde se hubiera empezado a dibujar. La IUPAC dice que la cadena principal
+/// es la que lleva el grupo característico principal, y eso no depende del
+/// dibujo.
+pub fn main_chain(view: &View, allowed: impl Fn(AtomId) -> bool + Copy) -> Vec<AtomId> {
+    let first = longest_chain(view, allowed);
+    if view.legacy || first.len() < 2 {
+        return first;
+    }
+    let rank =
+        |chain: &[AtomId]| functional_group(view, chain).map_or(usize::MAX, |group| seniority(group.kind));
+    let best = rank(&first);
+    if best == 0 {
+        return first;
+    }
+    let mut chosen = (best, first);
+    for chain in longest_chains(view, allowed, chosen.1.len()) {
+        let rank = rank(&chain);
+        if (rank, &chain) < (chosen.0, &chosen.1) {
+            chosen = (rank, chain);
+        }
+    }
+    chosen.1
+}
+
+/// Todas las cadenas de esa longitud, cada una en su forma canónica.
+fn longest_chains(view: &View, allowed: impl Fn(AtomId) -> bool, length: usize) -> Vec<Vec<AtomId>> {
+    let carbons: Vec<AtomId> = view.atoms().filter(|a| allowed(*a) && view.is(*a, "C")).collect();
+    let inside: Set = carbons.iter().copied().collect();
+    let mut found: Vec<Vec<AtomId>> = Vec::new();
+    for start in &carbons {
+        let mut from = HashMap::from([(*start, (*start, 1usize))]);
+        let mut queue = VecDeque::from([*start]);
+        while let Some(node) = queue.pop_front() {
+            if from[&node].1 == length {
+                let mut path = vec![node];
+                while path[path.len() - 1] != *start {
+                    path.push(from[&path[path.len() - 1]].0);
+                }
+                let reversed: Vec<AtomId> = path.iter().rev().copied().collect();
+                let canon = path.min(reversed);
+                if !found.contains(&canon) {
+                    found.push(canon);
+                }
+                continue;
+            }
+            for next in view.inside(node, &inside) {
+                let length = from[&node].1;
+                from.entry(next).or_insert_with(|| {
+                    queue.push_back(next);
+                    (node, length + 1)
+                });
+            }
+        }
+    }
+    found
+}
+
 pub fn longest_chain(view: &View, allowed: impl Fn(AtomId) -> bool) -> Vec<AtomId> {
     let mut carbons: Vec<AtomId> = view.atoms().filter(|a| allowed(*a) && view.is(*a, "C")).collect();
     carbons.sort_unstable();
@@ -67,6 +145,10 @@ fn locant(chain: &[AtomId], atom: AtomId) -> Option<usize> {
 
 pub fn functional_group(view: &View, chain: &[AtomId]) -> Option<Functional> {
     let set: Set = chain.iter().copied().collect();
+    // En una cadena de un solo carbono no hay vecino dentro de la cadena: el
+    // extremo está a cero. Sin esto, el metanal y el ácido metanoico se
+    // quedaban sin nombre. En modo antiguo se conserva lo que daba Python.
+    let terminal = usize::from(chain.len() > 1 || view.legacy);
     let mut found: Vec<Occurrence> = Vec::new();
     let mut add = |kind, atom, aux: Vec<AtomId>, prefix, suffix| {
         let same = |o: &Occurrence| (o.kind, o.atom, o.prefix, o.suffix) == (kind, atom, prefix, suffix);
@@ -84,7 +166,7 @@ pub fn functional_group(view: &View, chain: &[AtomId]) -> Option<Functional> {
         let mut acid = None;
         if let ([double], [single]) = (carbonyl.as_slice(), oxygens.as_slice()) {
             let hydrogens = view.hydrogens(*single);
-            if view.heavy(*single).len() == 1 && in_chain == 1 {
+            if view.heavy(*single).len() == 1 && in_chain == terminal {
                 if hydrogens >= 1 {
                     add("acid", atom, vec![*double, *single], "carboxy", "oic acid");
                     acid = Some(*single);
@@ -94,7 +176,8 @@ pub fn functional_group(view: &View, chain: &[AtomId]) -> Option<Functional> {
                 }
             }
         }
-        if let ([double], 1) = (carbonyl.as_slice(), in_chain) {
+        if (carbonyl.len(), in_chain) == (1, terminal) {
+            let double = &carbonyl[0];
             let bridging =
                 |o: &&AtomId| Some(**o) != acid && view.hydrogens(**o) == 0 && view.heavy(**o).len() == 2;
             if let Some(single) = oxygens.iter().find(bridging) {
@@ -116,20 +199,22 @@ pub fn functional_group(view: &View, chain: &[AtomId]) -> Option<Functional> {
             }
         }
         if let ([double], 1) = (carbonyl.as_slice(), outside.len()) {
-            match in_chain {
-                1 => add("aldehyde", atom, vec![*double], "oxo", "al"),
-                2 => add("ketone", atom, vec![*double], "oxo", "one"),
-                _ => {}
+            if in_chain == terminal {
+                add("aldehyde", atom, vec![*double], "oxo", "al");
+            } else if in_chain == 2 {
+                add("ketone", atom, vec![*double], "oxo", "one");
             }
         }
-        if let ([nitrogen], 1, 1) = (nitriles.as_slice(), outside.len(), in_chain) {
-            add("nitrile", atom, vec![*nitrogen], "cyano", "nitrile");
+        if let ([nitrogen], 1) = (nitriles.as_slice(), outside.len()) {
+            if in_chain == terminal {
+                add("nitrile", atom, vec![*nitrogen], "cyano", "nitrile");
+            }
         }
         // El nitrógeno de una amida ya está contado en el sufijo: volver a
         // citarlo como «amino» daba «1-aminoethanamide» en vez de
         // «ethanamide». En modo antiguo se conserva, porque ese modo
         // reproduce lo que daba la versión en Python.
-        let amide_nitrogen = (!view.legacy && carbonyl.len() == 1 && in_chain == 1)
+        let amide_nitrogen = (!view.legacy && carbonyl.len() == 1 && in_chain == terminal)
             .then(|| nitrogens.first().copied())
             .flatten();
         for &next in outside
@@ -148,17 +233,7 @@ pub fn functional_group(view: &View, chain: &[AtomId]) -> Option<Functional> {
         }
     }
     let place = |atom: AtomId| locant(chain, atom).unwrap_or(999);
-    let rank = |kind: &str| match kind {
-        "acid" | "sulfonic_acid" => 0,
-        "carboxylate" | "sulfonate" => 1,
-        "ester" => 2,
-        "amide" => 3,
-        "nitrile" => 4,
-        "aldehyde" => 5,
-        "ketone" => 6,
-        "alcohol" | "thiol" => 7,
-        _ => 8,
-    };
+    let rank = seniority;
     let primary = (0..found.len()).min_by_key(|i| (rank(found[*i].kind), place(found[*i].atom)))?;
     let several = !view.legacy && !matches!(found[primary].kind, "ester" | "amide");
     let named: Vec<usize> = (0..found.len())
@@ -283,8 +358,11 @@ pub fn parent_name(
     let ending = suffix.map(|(name, _)| name);
     let several = suffix.is_some_and(|(_, at)| at.len() > 1);
     let count = if several { multiplier(suffix.map_or(0, |(_, at)| at.len()))? } else { "" };
-    // La «e» final cae sólo ante vocal.
-    let keeps_e = several || matches!(ending, None | Some("nitrile" | "sulfonic acid" | "sulfonate"));
+    // La «e» final cae sólo ante vocal: «thiol» empieza por consonante, así
+    // que es «methanethiol» y no «methanthiol».
+    let keeps_e = several
+        || matches!(ending, None | Some("nitrile" | "sulfonic acid" | "sulfonate"))
+        || (bare && ending == Some("thiol"));
     let base = if double.is_empty() {
         if keeps_e {
             parent.clone()
@@ -292,7 +370,8 @@ pub fn parent_name(
             parent.trim_end_matches('e').to_owned()
         }
     } else {
-        let terminal_e = several || matches!(ending, None | Some("nitrile"));
+        let terminal_e =
+            several || matches!(ending, None | Some("nitrile")) || (bare && ending == Some("thiol"));
         let (text, many) = unsaturated(double, terminal_e)?;
         let root = parent.trim_end_matches("ane");
         format!("{root}{}-{text}", if many && !root.ends_with('a') { "a" } else { "" })
@@ -370,7 +449,7 @@ impl Engine<'_> {
         }
         let mut chain = match chain {
             Some(chain) => chain.to_vec(),
-            None => longest_chain(view, |_| true),
+            None => main_chain(view, |_| true),
         };
         if chain.is_empty() {
             return Err(Unsupported);
