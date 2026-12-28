@@ -60,6 +60,8 @@ pub struct App {
     pub viewer: crate::viewer3d::Viewer,
     pub library: crate::templates::Library,
     pub dialog: Option<Dialog>,
+    /// Lo que se sabe de una versión nueva, si alguien lo ha preguntado.
+    pub updates: Option<crate::updates::Found>,
     pub search: Option<crate::shell::Search>,
     pub toast: Option<Toast>,
     pub menu: Option<(chemuson_document::Point, bool)>,
@@ -107,6 +109,7 @@ impl App {
             viewer: Default::default(),
             library: Default::default(),
             dialog: None,
+            updates: None,
             search: None,
             toast: None,
             menu: None,

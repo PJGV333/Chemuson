@@ -27,6 +27,7 @@ pub mod spectra;
 pub mod templates;
 pub mod theme;
 pub mod toolbox;
+pub mod updates;
 pub mod viewer3d;
 pub mod widgets;
 

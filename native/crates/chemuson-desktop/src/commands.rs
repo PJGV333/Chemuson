@@ -687,6 +687,18 @@ pub static COMMANDS: &[Command] = &[
         a.dialog = Some(Dialog::Guide)
     }),
     command("help.about", "Acerca de ChemUSON", "", "", "", Nothing, |a| a.dialog = Some(Dialog::About)),
+    command(
+        "help.updates",
+        "Buscar actualizaciones",
+        "Pregunta a GitHub si hay una versión más nueva. No envía nada de este equipo.",
+        "",
+        "",
+        Nothing,
+        |a| {
+            a.dialog = Some(Dialog::About);
+            a.look_for_updates(crate::updates::RELEASES.to_owned());
+        },
+    ),
 ];
 
 pub fn find(id: &str) -> &'static Command {
@@ -867,7 +879,7 @@ pub static MENUS: &[(&str, &[Entry])] = &[
             Run("structure.previous_issue"),
         ],
     ),
-    ("Ayuda", &[Run("help.guide"), Run("app.search"), Line, Run("help.about")]),
+    ("Ayuda", &[Run("help.guide"), Run("app.search"), Line, Run("help.updates"), Run("help.about")]),
 ];
 
 impl App {

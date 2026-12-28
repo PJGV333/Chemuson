@@ -97,3 +97,32 @@ Un enlace que cruza el rótulo de un átomo ajeno ya se corta (commit
 átomos distintos que se acercan tanto que se tocan. En las plantillas no
 ocurre —hay una prueba que lo comprueba—, pero un dibujo del usuario puede
 producirlo.
+
+## El retoque geométrico sigue comparando todo con todo
+
+`chemuson-geometry/src/polish.rs` separa átomos y rótulos recorriendo todas
+las parejas, y **mueve los átomos mientras recorre**: el resultado depende del
+orden en que se visitan. La rejilla de `grid.rs` haría ese recorrido casi
+lineal —255 ms de los 3244 de una limpieza de 914 átomos— pero habría que
+mantenerla al día conforme los átomos se mueven para que el resultado no
+cambie. No se ha hecho: son 255 ms, y el dibujo vale más.
+
+## Dos dibujos candidatos para una molécula grande
+
+Con 914 átomos, los dos candidatos que pide Clean 2D puntúan 91803 y 91851:
+un 0,05 % de diferencia por 1440 ms de cálculo. Quedarse con uno solo a partir
+de cierto tamaño ahorraría casi la mitad del tiempo, pero elegir cuál exige
+comprobarlo con muchas más moléculas grandes de las dos que hay medidas.
+
+## La edición nativa numera sus versiones por su cuenta
+
+El paquete nativo va por la 0.1.0 y la última versión en Python era la
+0.3.0-beta.4. «Buscar actualizaciones» pregunta a los *releases* de
+`PJGV333/Chemuson` —los mismos que consultaba la versión en Python— así que
+cualquier cosa publicada desde la edición anterior saldrá como «más
+reciente». Por eso el diálogo dice **las dos** versiones, la publicada y la
+que se está usando, en vez de afirmar que hay una actualización.
+
+Falta una decisión del propietario: con qué número sale la edición nativa y
+si se publica en el mismo repositorio. Hasta entonces la comprobación es
+sólo informativa, y no descarga ni instala nada.

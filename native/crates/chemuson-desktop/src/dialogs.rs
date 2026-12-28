@@ -538,8 +538,59 @@ fn about(app: &mut App, ui: &mut Ui, p: &Palette) -> bool {
         .size(12.0)
         .color(p.faint),
     );
-    let _ = app;
+    ui.add_space(10.0);
+    updates(app, ui, p);
     buttons(ui, |ui| !primary(ui, p, "Cerrar").clicked())
+}
+
+/// La única parte del programa que sale a la red por su cuenta, y sólo
+/// cuando se pulsa el botón.
+fn updates(app: &mut App, ui: &mut Ui, p: &Palette) {
+    use crate::updates::Found;
+    match app.updates.clone() {
+        None => {
+            if ui.button("Buscar actualizaciones").clicked() {
+                app.look_for_updates(crate::updates::RELEASES.to_owned());
+            }
+            ui.label(
+                egui::RichText::new(
+                    "Pregunta a GitHub por la última versión publicada. No se envía nada de este \
+                     equipo ni se descarga nada.",
+                )
+                .size(11.5)
+                .color(p.faint),
+            );
+        }
+        Some(Found::Asking) => {
+            ui.label(egui::RichText::new("Preguntando…").color(p.soft));
+        }
+        Some(Found::UpToDate) => {
+            ui.label(egui::RichText::new("Ya tienes la última versión publicada.").color(p.text));
+        }
+        Some(Found::Newest(release)) => {
+            // Se dicen las dos versiones: la edición nativa numera por su
+            // cuenta y lo publicado puede venir de la edición anterior, así
+            // que quien mira tiene que poder juzgarlo.
+            ui.label(
+                egui::RichText::new(format!(
+                    "La última versión publicada es la {}; aquí tienes la {}.",
+                    release.version,
+                    crate::VERSION
+                ))
+                .font(semibold(13.0))
+                .color(p.text),
+            );
+            if !release.page.is_empty() {
+                ui.hyperlink_to("Ver la página de la versión", &release.page);
+            }
+        }
+        Some(Found::Trouble(why)) => {
+            ui.label(egui::RichText::new(format!("No se pudo comprobar: {why}")).color(p.soft));
+            if ui.button("Volver a intentarlo").clicked() {
+                app.updates = None;
+            }
+        }
+    }
 }
 
 /// Campo que aparece encima del átomo para escribir su etiqueta.
