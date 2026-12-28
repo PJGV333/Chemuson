@@ -96,3 +96,43 @@ La cancelada no dice nada por la barra de estado, porque no la pidió nadie.
 su resultado se iba a descartar de todas formas. En el i3-3220, con dos
 núcleos, dos redibujos simultáneos de una estructura grande son la diferencia
 entre esperar y no poder trabajar.
+
+### D7. La perspectiva de una Haworth se dibuja, no se insinúa
+
+**Decisión.** El anillo de una Haworth es un hexágono achatado con el borde de
+delante más largo que el del fondo, y los sustituyentes salen verticales, a
+una altura para los carbonos del fondo y otra, más corta, para los de delante.
+Si la vertical de uno atravesaría el vértice del fondo, ese sustituyente se
+inclina hacia afuera hasta despejarlo.
+
+**Por qué.** En una Haworth la vertical es lo que dice de qué cara está cada
+grupo: es información química, no decoración, y por eso no se reparte
+alrededor del carbono «hacia donde haya hueco», que es lo que hacía la versión
+anterior —heredada del Python— y lo que montaba dos rótulos uno encima de
+otro. La inclinación sólo entra cuando hace falta y deja la vertical dominando
+(más de 1,8 a 1), que es lo que mantiene la lectura.
+
+**Lo que no se hizo.** Mover el carbono del anillo para hacer sitio: el encargo
+lo prohíbe y con razón, porque el anillo dejaría de ser una perspectiva.
+
+### D8. Una plantilla responde de su molécula, no sólo de su dibujo
+
+**Decisión.** La fórmula y el InChIKey de las noventa plantillas están escritos
+en una prueba. Cualquier retoque de coordenadas tiene que dejarlos iguales.
+
+**Por qué.** Arreglar un trazado es tocar números que están al lado de los que
+definen la molécula. La prueba separa las dos cosas: el cubano cambió de
+dibujo y no de molécula, y eso se demuestra, no se afirma. La prueba incluye
+además que ningún enlace pase cerca de un átomo ajeno, que era exactamente el
+defecto del cubano, y que todas vengan a la misma escala, porque una plantilla
+se pega en un dibujo que ya existe.
+
+### D9. El caballete eclipsado se dibuja con sitio
+
+**Decisión.** El eje del caballete eclipsado se dibuja más largo que el del
+alternado y los dos juegos de sustituyentes van girados 30°.
+
+**Por qué.** Eclipsado quiere decir que los de atrás caen justo detrás de los
+de delante; dibujado literalmente no se ve ninguno de los seis, y un caballete
+sirve justamente para verlos. La longitud del enlace central de un caballete
+es convenio gráfico, no una medida, así que alargarlo no afirma nada falso.

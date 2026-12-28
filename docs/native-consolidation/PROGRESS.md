@@ -124,10 +124,53 @@ masa, y patrón isotópico en dalton o en m/z según la estructura tenga carga.
 La unidad va en el nombre de la fila, así que al pulsarla se sigue copiando
 sólo el número. Commits `992e68d1` y `66c4c5ea`.
 
+## C5 — hecha
+
+Las proyecciones ya se distinguen de lo que declaran. Una línea gruesa del
+borde anterior de una Haworth no es una cuña: el servicio sólo traduce a
+estereoquímica MDL los estilos `wedge` y `hashed`, y ahora hay cinco pruebas
+que lo fijan —engrosar no cambia ni la fórmula ni los avisos, y Clean 2D deja
+la proyección como está—. La Fischer se reconoce por su geometría (dos
+centros en cruz unidos entre sí) y entra en la misma protección. Commit
+`bb6016d1`.
+
+Lo que el dibujo **no** declara también quedó medido: α y β-D-glucosa dan hoy
+el mismo InChIKey, `WQZGKKKJIJFFOK-UHFFFAOYSA-N`, sin capa estereoquímica. Es
+correcto —una Haworth dice la cara por la posición, no con cuñas— y está
+anotado en `REMAINING_WORK.md` por si el propietario quiere que la plantilla
+declare además la configuración.
+
+## C6 — hecha
+
+Las noventa plantillas incluidas se dibujaron con el motor de verdad y se
+miraron una a una; la identidad química de todas está ahora escrita en
+`crates/chemuson-desktop/tests/plantillas.rs` como referencia declarada.
+Ninguna estaba mal escrita químicamente. Cuatro estaban mal trazadas:
+
+| Plantilla | Defecto | Arreglo |
+| --- | --- | --- |
+| Cubano | un enlace pasaba por encima de dos átomos: parecía tres cuadrados | cubo en perspectiva |
+| Adamantano | descentrado, con el cruce pegado a un vértice | proyección simétrica, cruce en el centro |
+| Biciclo[2.2.2]octano | un enlace de 23 y el puente invisible | hexágono con el puente a la vista |
+| Porfina | macrociclo irregular | cuatro simetrías, nitrógenos hacia dentro |
+
+Las dos prioridades del encargo —azúcares y caballete— están hechas. La
+Haworth se rehízo entera: hexágono achatado de perspectiva, sustituyentes
+verticales a dos alturas por cara y, cuando uno atravesaría el vértice del
+fondo, inclinación hacia afuera. El caballete y el bote no existían; se
+añaden con butano alternado como caso de uso. La Fischer venía a escala 1,6 y
+ahora va a la de todos.
+
+Ninguno de los arreglos cambió un InChIKey. Commits `63b75504`, `56159c83`,
+`4f58a3a9`, `866fe3db`, `7fd75126`.
+
+Dos defectos de tipografía salieron de mirar las plantillas: un grupo escrito
+hacia la izquierda se invertía mal (`CH2OH` daba «H2OHC» en vez de «HOH2C») y
+un `NH2` con el enlace por debajo se escribía apilado. Los dos corregidos.
+
 ## Siguiente paso
 
-C5: proyecciones especializadas. Distinguir con rigor perspectiva gráfica,
-configuración estereoquímica, conformación, orientación de sustituyentes,
-orden de enlace y engrosamiento editorial. En particular: una línea gruesa
-que dibuja el borde anterior de una proyección de Haworth no puede convertirse
-en una declaración estereoquímica tetraédrica.
+C7: refinamiento de la interfaz sin rediseño. Lo primero, la observación O9
+del propietario: barras de desplazamiento horizontal y vertical en el lienzo.
+Después, comprobar resoluciones de 1024×768 a 2560×1440 con escalados del 100
+al 200 %, y repasar el castellano de todos los mensajes visibles.
