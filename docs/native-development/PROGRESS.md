@@ -396,3 +396,62 @@ nueva del proyecto: ya la usan `chemuson-document` y el escritorio, y venía
 dentro de `serde_json`, que esa caja ya tenía.
 
 **Siguiente paso.** D10: validación científica transversal y rendimiento.
+
+## D10 — validación científica y rendimiento (primera vuelta)
+
+**Objetivo.** Comprobar que lo construido es correcto y que no se ha perdido
+rendimiento, y mirar los azúcares de cerca. La segunda vuelta va después de
+D11–D13, como pide la campaña.
+
+### Rendimiento, medido contra el comienzo de la campaña
+
+Mismo equipo, misma sesión, cada caso en su propio proceso, con el documento
+de 914 átomos y 996 enlaces:
+
+| Operación | `01bd7961` | Ahora |
+| --- | ---: | ---: |
+| Abrir | 7,83 ms | 7,73 ms |
+| Guardar | 3,85 ms | 4,02 ms |
+| Repintar | 4,25 ms | 4,29 ms |
+| Copiar | 1,21 ms | 1,21 ms |
+| Pegar | 6,42 ms | 6,40 ms |
+| Deshacer | 2,62 ms | 2,67 ms |
+| Rehacer | 5,30 ms | 5,43 ms |
+| Girar 90° | 3,12 ms | 3,16 ms |
+| Mover la selección | 312,30 ms | 310,19 ms |
+| Lazo | 222,85 ms | 219,48 ms |
+| Insertar | 1564,62 ms | 1594,55 ms |
+| Clean 2D completo | 3272,98 ms | 3340,62 ms |
+| Fotograma más lento | 20,18 ms | 20,77 ms |
+
+Todo dentro del ruido de la máquina. Arranque: 8,17 ms hasta poder editar.
+Memoria: 48 MiB la ventana vacía, 60 MiB tras cincuenta aperturas y cierres
+—0,007 MiB por ciclo, no hay fuga— y 131 MiB con los 914 átomos.
+
+**Una regresión encontrada y arreglada.** La memoria con 914 átomos había
+subido de 125,83 a 140,73 MiB. La causa era la comprobación de aromáticos
+que entró en D1: resolvía el emparejamiento de todo el documento en cada
+edición, y ese documento son 83 bencenos. Se añadió el atajo de los anillos
+pares —un ciclo par siempre se reparte, que es un teorema— y volvió a
+131,25 MiB sin cambiar los tiempos (`715b7936`).
+
+### Azúcares y anómeros
+
+Aquí apareció lo gordo: **las proyecciones no declaraban estereoquímica**, de
+modo que la α-D-glucosa y la β-D-glucosa eran la misma molécula para el motor
+químico. Está contado entero en
+[SCIENTIFIC_VALIDATION.md](SCIENTIFIC_VALIDATION.md), parte II, con la
+decisión de diseño en `AGENT_REPORT.md`. Ahora las cuatro plantillas de
+proyección salen con los descriptores que les tocan, comprobados uno a uno
+contra los de libro.
+
+**Evidencias.** `07-rendimiento/medidas-d10.json` y
+`08-azucares/{alfa-glucosa,beta-glucosa,beta-ribosa,fischer-glucosa}.png`,
+las cuatro inspeccionadas.
+
+**Limitaciones.** La sesión gráfica de verdad —abrir la ventana con el ratón
+y usarla— va en la validación final, como el resto de las comprobaciones de
+Wayland. Y queda el defecto gráfico del OH del C3 en las glucosas de
+Haworth, que se inclina y cruza el borde del anillo.
+
+**Siguiente paso.** D11: los orbitales.

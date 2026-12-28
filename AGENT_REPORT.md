@@ -363,3 +363,51 @@ Este addendum supersede únicamente los estados de “builds reales NOT BUILT”
 - **Documentos privados.** Los catorce `.cmsn` del propietario se analizaron en copia, fuera del
   repositorio; los originales no se modificaron y su contenido no se publica. No hay ninguno en
   los commits, ni binarios, ni entornos, ni dependencias descargadas.
+
+---
+
+# Decisión de diseño — las proyecciones declaran estereoquímica (campaña D1–D13, fase D10)
+
+**Rama** `migration/rust-core`. **Fecha** 2026-12-28.
+
+## Qué se cambió
+
+Hasta ahora ChemUSON no leía la estereoquímica de una proyección de Haworth
+ni de una de Fischer. Era una decisión tomada a propósito en una campaña
+anterior, escrita en `native/crates/chemuson-desktop/tests/proyecciones.rs`:
+«una cruz de Fischer dibujada con trazos lisos no lleva cuñas, así que no
+declara R ni S», y «ninguna [plantilla] lleva capa estereoquímica, y es
+correcto».
+
+Al auditar los azúcares para D10 resultó que esa decisión hacía que **la
+α-D-glucosa y la β-D-glucosa fueran la misma molécula para el motor**: las
+dos daban `WQZGKKKJIJFFOK-UHFFFAOYSA-N`, glucosa sin configuración. Lo mismo
+la β-D-ribosa y la proyección de Fischer de la D-glucosa.
+
+Una proyección **sí** declara la configuración: para eso existe el convenio.
+Se ha cambiado la decisión y ahora se lee, levantando el dibujo al espacio
+antes de mandarlo al motor químico (`chemuson-chemistry/src/projection.rs`).
+La comprobación es contra los descriptores de libro de cada azúcar, uno a
+uno, y las cuatro plantillas salen exactas; el detalle está en
+[`docs/native-development/SCIENTIFIC_VALIDATION.md`](docs/native-development/SCIENTIFIC_VALIDATION.md).
+
+## Qué implica
+
+- Tres pruebas que fijaban la decisión anterior se han reescrito con la
+  nueva, con el porqué dentro. No se han rebajado: la que comprobaba que una
+  cruz suelta no declara nada **sigue** comprobándolo, y hay dos pruebas
+  nuevas, una contra los descriptores de libro y otra de que un dibujo plano
+  corriente no se vuelve estereoquímico por este camino.
+- **Un documento antiguo con una Haworth o una cadena de Fischer pasa a
+  declarar lo que su dibujo dice.** El archivo `.cmsn` no cambia; cambia lo
+  que el motor lee en él. Es lo correcto químicamente, pero es un cambio de
+  lectura sobre documentos que ya existen, y por eso queda anotado aquí.
+- Las conformaciones —silla, bote, caballete— se siguen sin leer, y una cruz
+  suelta tampoco: hacen falta dos cruces encadenadas.
+
+## Lo que se pide al propietario
+
+Nada bloquea el trabajo. Es una decisión de diseño que se ha tomado con
+evidencia y que se señala por si quiere revisarla: si prefiere que las
+proyecciones sigan sin declarar configuración, la lectura se desactiva
+quitando la llamada a `projection::spatial` en `prepare::payload`.

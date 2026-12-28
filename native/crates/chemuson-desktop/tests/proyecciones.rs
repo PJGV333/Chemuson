@@ -1,9 +1,17 @@
 //! Proyecciones: lo que el dibujo declara y lo que no.
 //!
 //! Una proyección de Haworth engruesa el borde anterior del anillo para dar
-//! perspectiva. Esa línea gruesa es un recurso gráfico; no dice nada de la
-//! configuración de ningún carbono, y el programa no puede entenderla como
-//! una cuña.
+//! perspectiva, y los sustituyentes salen rectos hacia arriba o hacia abajo
+//! de ese plano. Ese par de cosas **es** la declaración: el convenio dice de
+//! qué cara está cada grupo, igual que una cuña lo dice en un dibujo plano.
+//! El borde grueso por sí solo no es una cuña —no declara nada del carbono
+//! que toca—, pero el conjunto del dibujo sí dice la configuración, y el
+//! programa la lee (`chemuson_chemistry::projection`).
+//!
+//! Hasta la campaña D10 no la leía, y entonces la α-D-glucosa y la
+//! β-D-glucosa eran para el motor la misma molécula: glucosa sin
+//! estereoquímica. Eso era una pérdida de información química, no una
+//! cautela.
 #![cfg(feature = "rdkit")]
 
 use chemuson_chemistry::{formats, worker, Service};
@@ -44,16 +52,19 @@ fn graph_of(document: &Document) -> MolGraph {
 }
 
 #[test]
-fn a_thick_front_edge_is_perspective_and_not_a_wedge() {
+fn a_thick_front_edge_is_perspective_read_as_perspective() {
     let service = service();
+    // El anillo en perspectiva con un OH arriba y otro abajo dice que están
+    // en caras opuestas: trans. Eso se lee.
     let drawn = haworth(BondStyle::Bold);
     let smiles = formats::to_smiles(&service, &graph_of(&drawn)).expect("el SMILES");
-    assert!(
-        !smiles.contains('@') && !smiles.contains('/') && !smiles.contains('\\'),
-        "el borde grueso se leyó como estereoquímica: {smiles}"
-    );
-    // Y no es que el dibujo no tenga centros posibles: con cuñas sí los
-    // declara. Lo que cambia es lo que dibujó el usuario, no el anillo.
+    assert!(smiles.contains('@'), "la perspectiva no se leyó: {smiles}");
+    // Y sin el borde grueso no hay perspectiva que leer: un hexágono liso
+    // con dos sustituyentes verticales es un dibujo plano sin declarar.
+    let plain = haworth(BondStyle::Plain);
+    let flat = formats::to_smiles(&service, &graph_of(&plain)).expect("el SMILES");
+    assert!(!flat.contains('@'), "un anillo liso no declara nada: {flat}");
+    // Con cuñas también declara, por el otro camino.
     let wedged = haworth(BondStyle::Wedge);
     let other = formats::to_smiles(&service, &graph_of(&wedged)).expect("el SMILES");
     assert!(other.contains('@'), "con cuñas debería declarar configuración: {other}");
@@ -118,27 +129,44 @@ fn a_fischer_projection_is_a_projection_too() {
 }
 
 #[test]
-fn a_fischer_cross_declares_nothing_by_itself() {
-    // ChemUSON no inventa configuraciones: una cruz de Fischer dibujada con
-    // trazos lisos no lleva cuñas, así que no declara R ni S. Lo que no puede
-    // pasar es que se invente una, ni que el dibujo cambie de fórmula.
+fn a_lone_cross_declares_nothing_but_a_fischer_chain_does() {
+    // Cuatro enlaces en ángulo recto salen en cualquier dibujo hecho a
+    // escuadra: una cruz suelta no es una proyección y no declara nada.
     let service = service();
+    let mut lone = Document::new();
+    let center = lone.add_atom(Atom::new("C", 0.0, 0.0));
+    for (dx, dy, label) in [(0.0, -40.0, "CH3"), (0.0, 40.0, "CH3"), (-40.0, 0.0, "O"), (40.0, 0.0, "N")] {
+        let arm = lone.add_atom(Atom::new(label, dx, dy));
+        lone.add_bond(Bond::new(center, arm)).expect("el brazo");
+    }
+    let alone = formats::to_smiles(&service, &graph_of(&lone)).expect("el SMILES");
+    assert!(!alone.contains('@'), "una cruz suelta se inventó una configuración: {alone}");
+
+    // La cadena de cruces sí es una proyección de Fischer, y ahí los brazos
+    // horizontales apuntan hacia quien mira: eso declara la configuración.
     let mut document = Document::new();
     chemuson_editor::projections::fischer(&mut document, "CHO", &[true, false], "CH2OH", 40.0);
     let smiles = formats::to_smiles(&service, &graph_of(&document)).expect("el SMILES");
-    assert!(!smiles.contains('@'), "se inventó una configuración: {smiles}");
+    assert!(smiles.contains('@'), "la cruz de Fischer no se leyó: {smiles}");
     assert!(document.graph().valence_issues().is_empty(), "la cruz levantó un aviso de valencia");
 }
 
 /// Las plantillas de proyección y la identidad química de lo que insertan.
 /// La referencia está escrita aquí: un retoque gráfico que la cambie tiene que
-/// notarse. Ninguna lleva capa estereoquímica, y es correcto: el dibujo dice
-/// la cara de cada grupo por su posición, no con cuñas.
+/// notarse.
+///
+/// Las de Haworth y la de Fischer llevan su capa estereoquímica, y las claves
+/// son las de la molécula de verdad —comprobadas contra el SMILES de cada
+/// azúcar y contra sus descriptores de libro—: α-D-glucopiranosa
+/// (2S,3R,4S,5S,6R), β-D-glucopiranosa (2R,3R,4S,5S,6R), β-D-ribofuranosa
+/// (2R,3R,4S,5R) y D-glucosa abierta (2R,3S,4R,5R). La silla, el bote y el
+/// caballete no: son conformaciones, y de esas el dibujo no declara
+/// configuración.
 const TEMPLATES: [(&str, &str); 9] = [
-    ("α-D-glucosa", "WQZGKKKJIJFFOK-UHFFFAOYSA-N"),
-    ("β-D-glucosa", "WQZGKKKJIJFFOK-UHFFFAOYSA-N"),
-    ("β-D-ribosa", "HMFHBZSHGGEWLO-UHFFFAOYSA-N"),
-    ("Fischer de la glucosa", "GZCGUPFRVQAUEE-UHFFFAOYSA-N"),
+    ("α-D-glucosa", "WQZGKKKJIJFFOK-DVKNGEFBSA-N"),
+    ("β-D-glucosa", "WQZGKKKJIJFFOK-VFUOTHLCSA-N"),
+    ("β-D-ribosa", "HMFHBZSHGGEWLO-TXICZTDVSA-N"),
+    ("Fischer de la glucosa", "GZCGUPFRVQAUEE-SLPGGIOYSA-N"),
     ("silla", "XDTMQSROBMDMFD-UHFFFAOYSA-N"),
     ("bote", "XDTMQSROBMDMFD-UHFFFAOYSA-N"),
     ("caballete alternado", "OTMSDBZUPAUEDD-UHFFFAOYSA-N"),
@@ -258,4 +286,54 @@ fn a_sawhorse_shows_its_six_substituents() {
             assert!(along < 0.0 || across > 10.0, "{name}: un sustituyente tapa el eje");
         }
     }
+}
+
+/// Los descriptores que lee el motor en cada azúcar, uno a uno, contra los
+/// del libro. Es la comprobación independiente: no se compara con otra
+/// versión de ChemUSON, sino con la configuración que la química asigna a
+/// cada carbono de esos azúcares.
+#[test]
+fn every_sugar_carbon_gets_the_configuration_the_books_give_it() {
+    let service = service();
+    // En la numeración del oxano, la posición 2 es el carbono anomérico.
+    let expected: [(&str, usize, &[&str]); 4] = [
+        // α-D-glucopiranosa, (2S,3R,4S,5S,6R).
+        ("α-D-glucosa", 0, &["S", "R", "S", "S", "R"]),
+        // β-D-glucopiranosa, (2R,3R,4S,5S,6R): sólo cambia el anomérico.
+        ("β-D-glucosa", 1, &["R", "R", "S", "S", "R"]),
+        // β-D-ribofuranosa, (2R,3R,4S,5R).
+        ("β-D-ribosa", 2, &["R", "R", "S", "R"]),
+        // D-glucosa de cadena abierta, (2R,3S,4R,5R).
+        ("Fischer de la glucosa", 3, &["R", "S", "R", "R"]),
+    ];
+    for (name, index, descriptors) in expected {
+        let document = template(index);
+        let graph = graph_of(&document);
+        let drawn = chemuson_chemistry::stereo::derive(&service, &graph, &Default::default())
+            .expect("la estereoquímica del dibujo");
+        let read: Vec<&str> = drawn.cip.values().map(|cip| cip.as_str()).collect();
+        assert_eq!(read, descriptors, "{name} no sale con la configuración que le toca");
+        assert!(drawn.unspecified_centers.is_empty(), "{name} dejó centros sin declarar");
+    }
+}
+
+/// Y lo que no es una proyección sigue sin declarar nada: un dibujo plano
+/// corriente no se vuelve estereoquímico por este camino.
+#[test]
+fn an_ordinary_drawing_is_not_touched_by_the_projection_reading() {
+    let service = service();
+    let mut document = Document::new();
+    // Ciclohexano con dos OH, sin borde grueso ni cuñas.
+    let places = [(0.0, 0.0), (40.0, -23.0), (80.0, 0.0), (80.0, 46.0), (40.0, 69.0), (0.0, 46.0)];
+    let ring: Vec<i64> = places.iter().map(|(x, y)| document.add_atom(Atom::new("C", *x, *y))).collect();
+    for i in 0..6 {
+        document.add_bond(Bond::new(ring[i], ring[(i + 1) % 6])).expect("el anillo");
+    }
+    for (index, dy) in [(0_usize, -40.0), (3, 40.0)] {
+        let anchor = document.graph().atom(ring[index]).expect("el carbono").clone();
+        let branch = document.add_atom(Atom::new("O", anchor.x, anchor.y + dy));
+        document.add_bond(Bond::new(ring[index], branch)).expect("el sustituyente");
+    }
+    let smiles = formats::to_smiles(&service, &graph_of(&document)).expect("el SMILES");
+    assert!(!smiles.contains('@'), "un dibujo plano no declara configuración: {smiles}");
 }

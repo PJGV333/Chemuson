@@ -393,6 +393,8 @@ struct Built {
   Mol mol;
   IdMap ids;
   std::string error;
+  /// El dibujo traía profundidad: la configuración se lee de la geometría.
+  bool spatial = false;
 
   std::optional<unsigned> index(int id) const {
     for (const auto &[atom, i] : ids)
@@ -404,6 +406,14 @@ struct Built {
 
 void applyGraphStereo(Built &built, const object &request) {
   RWMol &mol = *built.mol;
+  if (built.spatial) {
+    // Con coordenadas espaciales la configuración está en la geometría: no
+    // hay cuñas que interpretar.
+    try {
+      MolOps::assignStereochemistryFrom3D(mol);
+    } catch (const std::exception &) {
+    }
+  }
   try {
     MolOps::assignChiralTypesFromBondDirs(mol, -1, true);
   } catch (const std::exception &) {
@@ -519,13 +529,24 @@ Built build(const object &request) {
     }
   }
   if (placed) {
+    // Una proyección —Haworth, Fischer— dice la estereoquímica con su
+    // convenio de dibujo, no con cuñas. Quien la dibuja manda la profundidad
+    // de cada átomo en «z», y entonces el conformero es de verdad espacial y
+    // la configuración se lee de ahí.
+    bool spatial = false;
+    for (const value &item : atoms) {
+      if (std::abs(real(item.as_object(), "z")) > 1e-9) spatial = true;
+    }
     auto conformer = std::make_unique<Conformer>(mol.getNumAtoms());
-    conformer->set3D(false);
+    conformer->set3D(spatial);
     for (const value &item : atoms) {
       const object &data = item.as_object();
-      conformer->setAtomPos(built.byId.at(integer(data, "id")), {real(data, "x"), real(data, "y"), 0.0});
+      conformer->setAtomPos(
+          built.byId.at(integer(data, "id")),
+          {real(data, "x"), real(data, "y"), real(data, "z")});
     }
     mol.addConformer(conformer.release(), true);
+    built.spatial = spatial;
   }
   try {
     applyGraphStereo(built, request);

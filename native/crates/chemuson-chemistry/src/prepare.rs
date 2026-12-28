@@ -11,14 +11,20 @@ use serde_json::{json, Value};
 
 /// Petición con el grafo. RDKit usa la Y hacia arriba y el lienzo hacia abajo.
 pub fn payload(graph: &MolGraph, mode: &str) -> Value {
+    // Una proyección dice la configuración con su convenio de dibujo, no con
+    // cuñas. Si la hay, va con profundidad para que el motor la lea de la
+    // geometría; si no, el dibujo es plano, como siempre.
+    let lifted = crate::projection::spatial(graph);
     let atoms: Vec<Value> = graph
         .atoms()
         .map(|atom| {
+            let (x, y, z) = lifted.get(&atom.id).copied().unwrap_or((atom.x, atom.y, 0.0));
             json!({
                 "id": atom.id,
                 "element": atom.element,
-                "x": atom.x,
-                "y": flipped(atom.y),
+                "x": x,
+                "y": flipped(y),
+                "z": z,
                 "formal_charge": atom.charge,
                 "isotope": atom.isotope,
                 "radical_electrons": atom.radical_electrons,

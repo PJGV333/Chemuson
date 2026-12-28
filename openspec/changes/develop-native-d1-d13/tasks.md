@@ -94,8 +94,13 @@ Estado: `[x]` hecho y comprobado, `[~]` empezado, `[ ]` pendiente.
 - [x] Dicho qué sigue sin igualar, sin declarar paridad completa.
 
 ## D10 — Validación científica y rendimiento
-- [ ] Corpus ampliado y pruebas diferenciales.
-- [ ] Medidas comparadas con la consolidación anterior.
+- [x] Rendimiento medido contra el comienzo de la campaña, caso por caso, con
+      el documento de 914 átomos; sin pérdida, y una regresión de memoria
+      encontrada y arreglada.
+- [x] Azúcares y proyecciones: las de Haworth y la de Fischer ya declaran la
+      configuración, comprobada contra los descriptores de libro.
+- [ ] Segunda vuelta después de D11–D13.
+- [ ] Sesión gráfica real (va en la validación final).
 
 ## D11 — Orbitales
 - [ ] Inventario y clasificación A–F.

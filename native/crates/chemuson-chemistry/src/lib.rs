@@ -15,6 +15,7 @@ pub mod model3d;
 pub mod molfile;
 pub mod naming;
 pub mod prepare;
+pub mod projection;
 pub mod redraw;
 pub mod spectra;
 pub mod stereo;

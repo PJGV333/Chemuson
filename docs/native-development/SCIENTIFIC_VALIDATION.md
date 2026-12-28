@@ -1,4 +1,6 @@
-# Validación científica del motor de nombres (D2)
+# Validación científica (D2, D10)
+
+## Parte I — el motor de nombres (D2)
 
 Rama `migration/rust-core`. Auditoría hecha sobre `fa74117e`, con las
 correcciones que salieron de ella ya aplicadas (`ba1867e0`, `1a9c9c47`,
@@ -208,3 +210,98 @@ fallos**; `cargo fmt --all --check` y `cargo clippy --workspace
 - Las plantillas de azúcares y esteroides de `special.rs`.
 - La nomenclatura de coordinación (`coordination.rs`), que tiene su propio
   alcance y sus propias pruebas.
+
+---
+
+# Parte II — los azúcares y las proyecciones (D10)
+
+Rama `migration/rust-core`, sobre `715b7936`.
+
+## 1. Lo que se encontró
+
+Las cuatro plantillas de proyección —α-D-glucosa y β-D-glucosa de Haworth,
+β-D-ribosa de Haworth y la de Fischer de la D-glucosa— **daban la misma
+clave InChI las dos glucosas**:
+
+```
+α-D-Glucosa, Haworth   WQZGKKKJIJFFOK-UHFFFAOYSA-N
+β-D-Glucosa, Haworth   WQZGKKKJIJFFOK-UHFFFAOYSA-N
+```
+
+El sufijo `UHFFFAOYSA` dice que no hay capa estereoquímica: para el motor
+químico las dos eran glucosa sin configuración, y lo mismo la ribosa y la
+proyección de Fischer. Quien dibujaba un anómero y pedía el nombre, el InChI,
+el SMILES o un MOL, lo perdía por el camino.
+
+La causa: una proyección no lleva cuñas. Dice la configuración con su
+convenio de dibujo —el anillo visto de canto, con el borde de delante
+engrosado y cada sustituyente recto hacia arriba o hacia abajo de ese plano;
+en la de Fischer, los brazos horizontales de cada cruce hacia quien mira—, y
+el motor recibía un dibujo plano sin cuñas, que es exactamente una molécula
+sin declarar.
+
+Era una decisión tomada antes a propósito («una cruz de Fischer dibujada con
+trazos lisos no declara R ni S»), y es una pérdida de información química,
+no una cautela: el dibujo **sí** lo declara.
+
+## 2. Qué se hizo
+
+`chemuson-chemistry/src/projection.rs` levanta el dibujo al espacio antes de
+mandarlo al motor —**el dibujo no se toca**, es sólo lo que se le manda—:
+
+- **Haworth**: el anillo pasa a ser plano y horizontal; su altura dibujada se
+  convierte en profundidad —lo de abajo viene hacia quien mira, que es lo que
+  dice el borde grueso—, y cada sustituyente conserva de qué cara está.
+- **Fischer**: los brazos horizontales de cada cruce se adelantan hacia quien
+  mira. Hace falta una cadena de dos cruces o más: cuatro enlaces en ángulo
+  recto salen en cualquier dibujo hecho a escuadra, y una cruz suelta no
+  declara nada.
+
+El servicio químico acepta ahora una profundidad por átomo y, cuando la hay,
+lee la configuración de la geometría en lugar de buscar cuñas.
+
+## 3. Cómo se comprobó
+
+No se ha comparado ChemUSON consigo mismo. La referencia son los
+descriptores que la química asigna a cada carbono de esos azúcares, y las
+claves InChI de cada molécula:
+
+| Proyección | Lo que lee ChemUSON | Lo que le toca | Clave InChI |
+| --- | --- | --- | --- |
+| α-D-glucopiranosa, Haworth | 2S,3R,4S,5S,6R | (2S,3R,4S,5S,6R) | `WQZGKKKJIJFFOK-DVKNGEFBSA-N` |
+| β-D-glucopiranosa, Haworth | 2R,3R,4S,5S,6R | (2R,3R,4S,5S,6R) | `WQZGKKKJIJFFOK-VFUOTHLCSA-N` |
+| β-D-ribofuranosa, Haworth | 2R,3R,4S,5R | (2R,3R,4S,5R) | `HMFHBZSHGGEWLO-TXICZTDVSA-N` |
+| D-glucosa, Fischer | 2R,3S,4R,5R | (2R,3S,4R,5R) | `GZCGUPFRVQAUEE-SLPGGIOYSA-N` |
+
+Las dos glucosas se distinguen ahora, y **sólo** en el carbono anomérico,
+que es justamente lo que separa un anómero del otro. Las claves coinciden
+además con las del SMILES de cada azúcar escrito aparte.
+
+Pruebas: `chemuson-desktop/tests/proyecciones.rs`, diez, entre ellas
+`every_sugar_carbon_gets_the_configuration_the_books_give_it` y
+`an_ordinary_drawing_is_not_touched_by_the_projection_reading`; y
+`tests/plantillas.rs`, que comprueba la identidad química de las 79
+plantillas.
+
+Evidencias: `~/Documentos/ChemUSON-evidencias/native-development/08-azucares/`,
+las cuatro inspeccionadas. Las dos glucosas se diferencian a simple vista en
+el OH anomérico —abajo en la α, arriba en la β— y la de Fischer tiene el
+patrón de la D-glucosa: OH a la derecha, izquierda, derecha y derecha.
+
+## 4. Lo que cambia para quien ya tenía dibujos
+
+Un documento antiguo con una Haworth o una cadena de Fischer **pasa a
+declarar** la configuración que su dibujo dice. El archivo no cambia; cambia
+lo que el motor lee en él. Es lo correcto, pero es un cambio de lectura, y
+queda anotado aquí y en `AGENT_REPORT.md`.
+
+## 5. Lo que no se lee
+
+- **La silla, el bote y el caballete** son conformaciones, no proyecciones de
+  configuración: ahí el dibujo no declara, y se sigue sin leer nada. Una
+  silla con sustituyentes axiales y ecuatoriales no entra en el detector,
+  porque los ecuatoriales no salen verticales.
+- **Defecto gráfico conocido**: en las dos glucosas de Haworth, el OH del C3
+  se inclina hacia arriba y a la izquierda —no cabe recto, porque el C5 está
+  justo encima— y cruza el borde del anillo. Se ve en las evidencias. No
+  afecta a la química: la cara se sigue leyendo bien.
