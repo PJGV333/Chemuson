@@ -86,7 +86,14 @@ if ! textos=$(strings -a "$binario" 2>/dev/null); then
 elif [ -z "$textos" ]; then
     sin_comprobar "strings no encontró ningún texto: algo va mal"
 else
-    sospechas=$(printf '%s\n' "$textos" | grep -iE "libpython|PyQt[0-9]|site-packages|dist-packages|/usr/bin/python|pyo3" | head -5)
+    # Los nombres largos se buscan sin mirar mayúsculas. «pyo3» no: son
+    # cuatro letras, y en un ejecutable sin recortar —el de depuración pasa
+    # de 600 MB— aparece por casualidad cualquier secuencia de cuatro bytes
+    # («pYO3» salió así). Las grafías reales son tres, y la que usan los
+    # símbolos y las rutas de ese crate es siempre la minúscula.
+    sospechas=$(printf '%s\n' "$textos" |
+        grep -E "[Ll][Ii][Bb][Pp][Yy][Tt][Hh][Oo][Nn]|[Pp][Yy][Qq][Tt][0-9]|site-packages|dist-packages|/usr/bin/python|pyo3|PyO3|PYO3" |
+        head -5)
     if [ -n "$sospechas" ]; then
         printf '    %s\n' "$sospechas"
         falla "el ejecutable menciona Python"
