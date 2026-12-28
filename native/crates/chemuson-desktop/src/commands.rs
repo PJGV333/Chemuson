@@ -198,6 +198,15 @@ pub static COMMANDS: &[Command] = &[
     command("copy.inchikey", "Copiar como InChIKey", "", "", "", Structure, |a| a.copy_as("inchikey")),
     command("copy.mol", "Copiar como Molfile", "", "", "", Structure, |a| a.copy_as("mol")),
     command("copy.cml", "Copiar como CML", "", "", "", Structure, |a| a.copy_as("cml")),
+    command("copy.png", "Copiar como PNG", "Una imagen y nada más, a 300 ppp.", "", "", Content, |a| {
+        a.copy_image("image/png", "png", "PNG")
+    }),
+    command("copy.svg", "Copiar como SVG", "Una imagen y nada más, en vectorial.", "", "", Content, |a| {
+        a.copy_image("image/svg+xml", "svg", "SVG")
+    }),
+    command("copy.emf", "Copiar como EMF", "Una imagen y nada más, para Office.", "", "", Content, |a| {
+        a.copy_image("image/x-emf", "emf", "EMF")
+    }),
     command(
         "structure.import",
         "Insertar desde texto…",
@@ -727,7 +736,17 @@ pub static MENUS: &[(&str, &[Entry])] = &[
             Run("edit.copy"),
             Sub(
                 "Copiar como",
-                &[Run("copy.smi"), Run("copy.inchi"), Run("copy.inchikey"), Run("copy.mol"), Run("copy.cml")],
+                &[
+                    Run("copy.png"),
+                    Run("copy.svg"),
+                    Run("copy.emf"),
+                    Line,
+                    Run("copy.smi"),
+                    Run("copy.inchi"),
+                    Run("copy.inchikey"),
+                    Run("copy.mol"),
+                    Run("copy.cml"),
+                ],
             ),
             Run("edit.paste"),
             Run("edit.duplicate"),

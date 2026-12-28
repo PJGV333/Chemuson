@@ -534,3 +534,71 @@ fn a_closed_shell_anion_is_not_missing_anything() {
     }
     assert!(document.graph().valence_issues().is_empty(), "el XeF2 existe");
 }
+
+#[test]
+fn a_copied_fragment_survives_being_slimmed_down() {
+    // Lo que va al portapapeles no lleva sangría ni campos vacíos. Tiene que
+    // volver exactamente igual, con todo lo que no es por omisión intacto.
+    let mut d = Document::new();
+    let a = d.add_atom(Atom::new("C", 0.0, 0.0));
+    let b = d.add_atom(Atom::new("N", 34.6, 20.0));
+    let c = d.add_atom(Atom::new("O", 69.2, 0.0));
+    d.edit_atom(b, |atom| {
+        atom.charge = 1;
+        atom.isotope = Some(15);
+        atom.radical_electrons = 1;
+        atom.explicit_h = Some(2);
+        atom.stereo_cip = Some("R".into());
+        atom.is_explicit = true;
+        atom.no_implicit = true;
+        atom.sphere_filled = false;
+        atom.opacity = Some(0.5);
+        atom.r_group_substituents = vec!["Me".into()];
+    });
+    d.add_bond(Bond::new(a, b));
+    let mut double = Bond::new(b, c);
+    double.order = 2;
+    double.stereo_ez = Some("Z".into());
+    double.style = BondStyle::Hashed;
+    d.add_bond(double);
+    let all = Selection {
+        atoms: d.graph().atoms().map(|atom| atom.id).collect(),
+        bonds: d.graph().bonds().map(|bond| bond.id).collect(),
+        ..Default::default()
+    };
+    let fragment = Fragment::capture(&d, &all).expect("se pudo copiar");
+    let json = fragment.to_json();
+    assert!(!json.contains("null"), "el JSON del portapapeles lleva nulos");
+    assert!(!json.contains("\\n  "), "el JSON del portapapeles va sangrado");
+    let back = Fragment::from_json(json.as_bytes()).expect("se pudo leer");
+    let (one, two) = (fragment.document().graph(), back.document().graph());
+    assert_eq!(one.atoms().collect::<Vec<_>>(), two.atoms().collect::<Vec<_>>());
+    assert_eq!(one.bonds().collect::<Vec<_>>(), two.bonds().collect::<Vec<_>>());
+}
+
+#[test]
+fn every_historic_document_survives_the_clipboard() {
+    // Los documentos de verdad, copiados enteros y leídos de vuelta desde lo
+    // que se le ofrece a otro programa.
+    for file in fixtures() {
+        let document = load_file(&file).expect("se pudo abrir");
+        let all = Selection::all(&document);
+        let Some(fragment) = Fragment::capture(&document, &all) else { continue };
+        let json = fragment.to_json();
+        let back = Fragment::from_json(json.as_bytes())
+            .unwrap_or_else(|error| panic!("{}: {error:?}", file.display()));
+        let (one, two) = (fragment.document(), back.document());
+        let name = file.file_name().unwrap_or_default().to_string_lossy();
+        assert_eq!(
+            one.graph().atoms().collect::<Vec<_>>(),
+            two.graph().atoms().collect::<Vec<_>>(),
+            "{name}: cambiaron los átomos"
+        );
+        assert_eq!(
+            one.graph().bonds().collect::<Vec<_>>(),
+            two.graph().bonds().collect::<Vec<_>>(),
+            "{name}: cambiaron los enlaces"
+        );
+        assert_eq!(one.annotations().count(), two.annotations().count(), "{name}: cambiaron las anotaciones");
+    }
+}

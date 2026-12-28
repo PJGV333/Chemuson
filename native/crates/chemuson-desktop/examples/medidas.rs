@@ -868,6 +868,30 @@ fn clipboard() -> Value {
         one.insert("átomos".into(), json!(atoms));
         one.insert("enlaces".into(), json!(bonds));
         one.insert("formatos ofrecidos, en orden".into(), json!(mimes));
+        // Publicar la oferta: lo que tarda en quedar disponible para el
+        // resto del escritorio. Todavía no se ha generado ningún byte; eso
+        // ocurre cuando otro programa pide un formato, y se mide aparte.
+        let mut times = Vec::new();
+        let begin = Instant::now();
+        while times.len() < 5 || (begin.elapsed() < Duration::from_secs(2) && times.len() < 30) {
+            let start = Instant::now();
+            let offer = make();
+            times.push(start.elapsed().as_secs_f64() * 1000.0);
+            assert!(!offer.formats.is_empty());
+        }
+        one.insert("publicar la oferta".into(), stat(times));
+        // Copia interna: capturar el fragmento del documento, que es lo
+        // único que ocurre al pulsar Ctrl+C.
+        let mut times = Vec::new();
+        let begin = Instant::now();
+        while times.len() < 5 || (begin.elapsed() < Duration::from_secs(2) && times.len() < 30) {
+            let tab = b.h.app.tab().expect("hay documento");
+            let start = Instant::now();
+            let taken = chemuson_document::Fragment::capture(&tab.editor.document, &tab.editor.selection);
+            times.push(start.elapsed().as_secs_f64() * 1000.0);
+            assert!(taken.is_some());
+        }
+        one.insert("copia interna".into(), stat(times));
         for mime in &mimes {
             let (mut times, mut size) = (Vec::new(), 0);
             let begin = Instant::now();
@@ -916,6 +940,22 @@ fn clipboard() -> Value {
                 },
             ),
         );
+        // Y el primer fotograma en el que ya se puede seguir trabajando:
+        // pegar, y pintar hasta que el documento esté quieto.
+        let mut times = Vec::new();
+        for _ in 0..5 {
+            let before = b.atoms();
+            let start = Instant::now();
+            b.run("edit.paste");
+            while b.atoms() <= before {
+                b.h.frame();
+            }
+            b.h.frame();
+            times.push(start.elapsed().as_secs_f64() * 1000.0);
+            b.finish("edit.undo");
+            b.settle();
+        }
+        one.insert("primer fotograma editable".into(), stat(times));
         b.h.app.tab_mut().expect("hay documento").editor.document.mark_saved();
         b.finish("tab.close");
         out.insert(name, Value::Object(one));

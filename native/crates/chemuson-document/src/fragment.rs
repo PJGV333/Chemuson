@@ -62,8 +62,16 @@ impl Fragment {
         &self.document
     }
 
+    /// Para el portapapeles: el mismo contenido que un `.cmsn`, pero sin
+    /// sangrar y sin los campos vacíos. Nadie lee esto a mano, todos los
+    /// campos que se quitan tienen valor por omisión al volver a leerlo, y
+    /// entre la sangría y los nulos se iban cuatro de cada cinco bytes de lo
+    /// que se le entrega a otro programa. El formato `.cmsn` de los archivos
+    /// no cambia.
     pub fn to_json(&self) -> String {
-        persistence::to_string(&self.document)
+        let mut value = persistence::to_value(&self.document);
+        prune(&mut value);
+        value.to_string()
     }
 
     pub fn from_json(bytes: &[u8]) -> Result<Fragment, persistence::LoadError> {
@@ -216,4 +224,19 @@ fn copy_into(source: &Document, selection: &Selection, target: &mut Document, dx
         });
     }
     inserted
+}
+
+/// Quita del JSON lo que no dice nada: nulos y listas vacías.
+fn prune(value: &mut serde_json::Value) {
+    match value {
+        serde_json::Value::Object(map) => {
+            map.retain(|_, item| {
+                prune(item);
+                !matches!(item, serde_json::Value::Null)
+                    && !matches!(item, serde_json::Value::Array(list) if list.is_empty())
+            });
+        }
+        serde_json::Value::Array(list) => list.iter_mut().for_each(prune),
+        _ => {}
+    }
 }

@@ -84,6 +84,13 @@ pub fn offer(fragment: Arc<Fragment>, service: Option<Service>) -> Offer {
     Offer { formats }
 }
 
+/// Un solo formato de imagen, el que se pida.
+pub fn image_offer(fragment: &Arc<Fragment>, mime: &'static str, format: &'static str) -> Offer {
+    let scene = Arc::new(chemuson_render::build(fragment.document()));
+    let draw = move || crate::app::render_bytes(&scene, format, DPI, false, "ChemUSON").ok();
+    Offer { formats: vec![Format::new(mime, draw)] }
+}
+
 /// Los textos del fragmento si no contiene nada más.
 fn texts_of(fragment: &Fragment) -> Vec<RichText> {
     let document = fragment.document();
@@ -166,6 +173,30 @@ impl App {
             }
         }
         self.say(if cut { "Cortado" } else { "Copiado" });
+    }
+
+    /// Copia como una sola imagen. Sirve para los programas que eligen mal
+    /// entre los formatos que se les ofrecen: aquí sólo hay uno, así que no
+    /// tienen nada que elegir. La copia normal sigue ofreciéndolos todos.
+    pub fn copy_image(&mut self, mime: &'static str, format: &'static str, name: &'static str) {
+        let mut taken = None;
+        self.editor(|e| {
+            let whole = e.selection.is_empty();
+            if whole {
+                e.select_all();
+            }
+            taken = e.capture().map(Arc::new);
+            if whole {
+                e.select(Selection::default());
+            }
+        });
+        let Some(fragment) = taken else { return };
+        let offer = image_offer(&fragment, mime, format);
+        if offer.formats[0].data().is_none_or(<[u8]>::is_empty) {
+            return self.fail(format!("No se pudo copiar como {name}"));
+        }
+        self.publish(Clip::Fragment { fragment, copies: 1 }, offer);
+        self.say(format!("Copiado como {name}"));
     }
 
     pub fn copy_text(&mut self, text: String) {
