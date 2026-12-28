@@ -123,3 +123,22 @@ Y las pruebas del motor, que son las que fijan el comportamiento:
 cargo test -p chemuson-cpe      # 71 pruebas
 cargo test -p chemuson-cli      # 8, una de ellas de «perceive»
 ```
+
+## Prueba diferencial contra RDKit: R/S y Z/E
+
+`crates/chemuson-desktop/tests/cip.rs`. Las mismas estructuras, dibujadas
+una vez, y dos implementaciones independientes asignando descriptores: la
+del CPE, que no pregunta a nadie, y la de RDKit.
+
+| Tanda | Qué | Comparados | De acuerdo | Sin decidir |
+| --- | --- | ---: | ---: | ---: |
+| Centros sencillos | alaninas, 2-butanoles, gliceraldehído, CHFClBr, láctico, serina, treonina, isoleucina | 12 | **12** | 0 |
+| Dobles enlaces | 2-butenos, fumárico, maleico, 3-hexeno, crotonaldehído | 6 | **6** | 0 |
+| Difíciles | α y β-D-glucopiranosa, mentol, alcanfor, tartárico, quínico, efedrina, colesterol | 29 | **29** | 2 |
+
+**Acuerdo total en los 47 descriptores que el CPE decide.** Los dos que no
+decide son los dos centros del ácido quínico, y el motivo es el que está
+escrito en `ALGORITHMS.md`: ahí las dos ramas del anillo son idénticas en
+constitución y sólo se separan por la configuración de los carbonos de en
+medio, que es justo lo que piden las reglas 3 a 5 de CIP, no implementadas.
+El motor dice que no puede decidirlo; no se inventa una letra.

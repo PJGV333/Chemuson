@@ -76,3 +76,48 @@ topología.
   conectividad** habla: los enlaces de coordinación y las interacciones no
   covalentes entran o no según el filtro `is_structural()`, que es una
   decisión gráfica, no química.
+
+## Prioridades de Cahn, Ingold y Prelog (CPE-10)
+
+`chemuson-cpe/src/cip.rs`. Ordena los sustituyentes de un átomo con el
+árbol jerárquico de CIP:
+
+- Un enlace múltiple duplica el átomo del otro extremo, y el duplicado no
+  tiene nada colgando.
+- Un anillo se corta al volver a un átomo ya visitado: queda un duplicado
+  sin hijos, y por eso el árbol de una molécula cíclica es finito.
+- Los hidrógenos cuentan, explícitos o implícitos.
+
+La comparación va **por esferas**: en cada una, los números atómicos en el
+orden que marcan los padres, y los hijos de cada nodo ordenados entre sí
+por esta misma comparación. Donde a un árbol le falta nodo cuenta un
+fantasma de número atómico cero. A igualdad, decide el isótopo declarado
+—regla 2— y después el átomo de verdad por delante del duplicado.
+
+Topes: veinte mil nodos por rama y veinte esferas. Pasados, se contesta que
+no se pudo en vez de quedarse pensando.
+
+**Reglas 3, 4 y 5 no están.** Hacen falta cuando dos ramas son idénticas en
+constitución y se diferencian sólo por su estereoquímica. Cuando eso pasa,
+la respuesta es que no se puede decidir, con su motivo.
+
+## Descriptores con el dibujo delante (CPE-9)
+
+`chemuson-cpe/src/stereo.rs`, segunda mitad. El orden de CIP no basta: hace
+falta saber hacia dónde sale cada sustituyente.
+
+- **R o S**: se toman las cuatro direcciones en un sistema de mano derecha
+  —`x` a la derecha, `y` hacia arriba, `z` hacia quien mira—, se ordenan por
+  prioridad y se calcula el volumen con signo `(v₁ − v₄)·[(v₂ − v₄) × (v₃ −
+  v₄)]`. Negativo es R. El hidrógeno implícito se coloca donde no sale nadie
+  más. Sin cuña, el volumen sale cero y la respuesta es que el dibujo no lo
+  dice.
+- **Z o E**: se compara, en cada extremo, cuál de los dos sustituyentes gana
+  por CIP, y se mira de qué lado de la recta del doble enlace cae cada
+  ganador.
+
+Quien tiene la geometría es el documento:
+`chemuson-document/src/perception.rs` traduce coordenadas y cuñas a esas
+direcciones. La cuña declara la configuración **del átomo del que sale**,
+el del extremo estrecho; vista desde el otro extremo no dice nada, y no se
+le hace decir.

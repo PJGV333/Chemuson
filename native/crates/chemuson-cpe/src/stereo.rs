@@ -267,3 +267,299 @@ mod tests {
         assert!(sites.iter().all(|site| site.kind == Kind::Tetrahedral));
     }
 }
+
+// ───────────────────────────────────────────────────────────────────────
+// Descriptores: qué forma es la dibujada
+// ───────────────────────────────────────────────────────────────────────
+
+/// Los dos sentidos de un centro tetraédrico.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Hand {
+    R,
+    S,
+}
+
+impl Hand {
+    pub fn letter(self) -> &'static str {
+        match self {
+            Hand::R => "R",
+            Hand::S => "S",
+        }
+    }
+}
+
+/// Los dos sentidos de un doble enlace.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Side {
+    Z,
+    E,
+}
+
+impl Side {
+    pub fn letter(self) -> &'static str {
+        match self {
+            Side::Z => "Z",
+            Side::E => "E",
+        }
+    }
+}
+
+/// Lo que sale de mirar un sitio con el dibujo delante.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Decision<T> {
+    /// El dibujo lo dice, y es esto.
+    Is(T),
+    /// No se puede decir, y por qué. No es lo mismo que no haberlo mirado.
+    No(&'static str),
+}
+
+/// Hacia dónde sale cada sustituyente de un centro, en un sistema de mano
+/// derecha: `x` a la derecha, `y` hacia arriba y `z` hacia quien mira.
+///
+/// Un dibujo plano da `z = 0`; una cuña llena, `z > 0`; una de trazos,
+/// `z < 0`. El hidrógeno implícito se da como `None` en `atom`: su
+/// dirección se deduce de las demás.
+#[derive(Clone, Copy, Debug)]
+pub struct Place {
+    pub atom: Option<usize>,
+    pub at: [f64; 3],
+}
+
+/// R o S en un centro, con el dibujo delante.
+///
+/// Junta dos cosas que por separado no bastan: el orden de prioridad de los
+/// sustituyentes —[`crate::cip`]— y hacia dónde sale cada uno. Si el
+/// orden tiene un empate, o si el dibujo no dice de qué lado está nadie, la
+/// respuesta es que no se puede decir.
+pub fn hand(m: &Molecule, center: usize, places: &[Place]) -> Decision<Hand> {
+    let order = crate::cip::rank(m, center);
+    let crate::cip::Order::Ranked(ranked) = &order else {
+        return Decision::No("no se pudieron ordenar los sustituyentes");
+    };
+    if crate::cip::tie(&order) {
+        return Decision::No("dos sustituyentes no se separan: no hay centro que asignar");
+    }
+    if ranked.len() != 4 {
+        return Decision::No("un centro tetraédrico tiene cuatro sustituyentes");
+    }
+    // Las cuatro direcciones, en el orden de prioridad.
+    let mut arrows: Vec<[f64; 3]> = Vec::new();
+    for branch in ranked {
+        let found = places.iter().find(|place| place.atom == branch.atom);
+        match found {
+            Some(place) => arrows.push(unit(place.at)),
+            // El sustituyente sin dirección —el hidrógeno implícito— sale
+            // por donde no sale ningún otro.
+            None => arrows.push([f64::NAN; 3]),
+        }
+    }
+    let missing = arrows.iter().filter(|arrow| arrow[0].is_nan()).count();
+    if missing > 1 {
+        return Decision::No("el dibujo no dice hacia dónde salen dos de los sustituyentes");
+    }
+    if missing == 1 {
+        let mut sum = [0.0; 3];
+        for arrow in arrows.iter().filter(|arrow| !arrow[0].is_nan()) {
+            for axis in 0..3 {
+                sum[axis] += arrow[axis];
+            }
+        }
+        let opposite = unit([-sum[0], -sum[1], -sum[2]]);
+        if opposite[0].is_nan() {
+            return Decision::No("los otros tres sustituyentes no dejan sitio al cuarto");
+        }
+        if let Some(hole) = arrows.iter_mut().find(|arrow| arrow[0].is_nan()) {
+            *hole = opposite;
+        }
+    }
+    // El volumen con signo de los cuatro. Negativo es R: comprobado con un
+    // centro de configuración conocida, en la prueba de aquí abajo.
+    let volume = signed_volume(arrows[0], arrows[1], arrows[2], arrows[3]);
+    if volume.abs() < 1e-6 {
+        return Decision::No("el dibujo no dice de qué lado está ninguno: falta una cuña");
+    }
+    Decision::Is(if volume < 0.0 { Hand::R } else { Hand::S })
+}
+
+/// Z o E en un doble enlace, con el dibujo delante.
+///
+/// Aquí `places` lleva **posiciones** en la hoja —los dos extremos del
+/// enlace y lo que cuelga de ellos—, no direcciones: de qué lado cae un
+/// sustituyente sólo se sabe respecto de la recta que une los extremos.
+pub fn side(m: &Molecule, bond: usize, places: &[Place]) -> Decision<Side> {
+    let (a, b) = m.ends(bond);
+    if m.bond(bond).order != 2 {
+        return Decision::No("no es un doble enlace");
+    }
+    let mut winners = Vec::new();
+    for (end, other) in [(a, b), (b, a)] {
+        let order = crate::cip::rank(m, end);
+        let crate::cip::Order::Ranked(ranked) = &order else {
+            return Decision::No("no se pudieron ordenar los sustituyentes");
+        };
+        // El del otro extremo no cuenta: lo que se compara son los dos que
+        // cuelgan de este lado.
+        let mut side: Vec<_> = ranked.iter().filter(|branch| branch.atom != Some(other)).collect();
+        if side.len() != 2 {
+            return Decision::No("un extremo no tiene dos sustituyentes");
+        }
+        if crate::cip::compare_branches(side[0], side[1]) == std::cmp::Ordering::Equal {
+            return Decision::No("un extremo lleva dos sustituyentes iguales: no hay Z ni E");
+        }
+        let winner = side.remove(0);
+        let Some(place) = places.iter().find(|place| place.atom == winner.atom) else {
+            return Decision::No("el dibujo no dice hacia dónde sale un sustituyente");
+        };
+        winners.push((end, place.at));
+    }
+    // De qué lado de la recta que une los dos extremos cae cada ganador.
+    let Some((origin, axis)) = ends_axis(places, a, b) else {
+        return Decision::No("el dibujo no coloca los dos extremos del enlace");
+    };
+    let sides: Vec<f64> = winners
+        .iter()
+        .map(|(_, at)| {
+            let to = [at[0] - origin[0], at[1] - origin[1]];
+            axis[0] * to[1] - axis[1] * to[0]
+        })
+        .collect();
+    if sides.iter().any(|value| value.abs() < 1e-6) {
+        return Decision::No("un sustituyente cae sobre el eje del enlace: el dibujo no decide");
+    }
+    Decision::Is(if sides[0] * sides[1] > 0.0 { Side::Z } else { Side::E })
+}
+
+/// Dónde empieza el doble enlace y hacia dónde va, de las posiciones
+/// dadas. En este caso `Place::at` son posiciones en la hoja, no
+/// direcciones: para decir de qué lado cae alguien hace falta la recta.
+fn ends_axis(places: &[Place], a: usize, b: usize) -> Option<([f64; 2], [f64; 2])> {
+    let one = places.iter().find(|place| place.atom == Some(a))?.at;
+    let two = places.iter().find(|place| place.atom == Some(b))?.at;
+    let axis = [two[0] - one[0], two[1] - one[1]];
+    (axis[0].hypot(axis[1]) > 1e-9).then_some(([one[0], one[1]], axis))
+}
+
+fn unit(v: [f64; 3]) -> [f64; 3] {
+    let length = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
+    if length < 1e-9 {
+        return [f64::NAN; 3];
+    }
+    [v[0] / length, v[1] / length, v[2] / length]
+}
+
+/// `(a − d) · [(b − d) × (c − d)]`.
+fn signed_volume(a: [f64; 3], b: [f64; 3], c: [f64; 3], d: [f64; 3]) -> f64 {
+    let sub = |p: [f64; 3], q: [f64; 3]| [p[0] - q[0], p[1] - q[1], p[2] - q[2]];
+    let (u, v, w) = (sub(a, d), sub(b, d), sub(c, d));
+    let cross = [v[1] * w[2] - v[2] * w[1], v[2] * w[0] - v[0] * w[2], v[0] * w[1] - v[1] * w[0]];
+    u[0] * cross[0] + u[1] * cross[1] + u[2] * cross[2]
+}
+
+#[cfg(test)]
+mod descriptors {
+    use super::*;
+    use crate::examples::drawn;
+
+    fn place(atom: Option<usize>, x: f64, y: f64, z: f64) -> Place {
+        Place { atom, at: [x, y, z] }
+    }
+
+    /// El (R)-bromoclorofluorometano del libro: con el hidrógeno hacia
+    /// atrás, Br → Cl → F va en el sentido de las agujas del reloj.
+    #[test]
+    fn a_known_centre_comes_out_as_the_book_says() {
+        let m = drawn(
+            &[("C", 1, 0), ("Br", 0, 0), ("Cl", 0, 0), ("F", 0, 0)],
+            &[(1, 2, 1), (1, 3, 1), (1, 4, 1)],
+        );
+        let root3 = 3.0_f64.sqrt() / 2.0;
+        // Br arriba, Cl abajo a la derecha, F abajo a la izquierda: en el
+        // sentido de las agujas. El hidrógeno, hacia dentro del papel.
+        let clockwise = [
+            place(Some(1), 0.0, 1.0, 0.0),
+            place(Some(2), root3, -0.5, 0.0),
+            place(Some(3), -root3, -0.5, 0.0),
+            place(None, 0.0, 0.0, -1.0),
+        ];
+        assert_eq!(hand(&m, 0, &clockwise), Decision::Is(Hand::R));
+
+        // El mismo dibujo con el hidrógeno hacia fuera: lo que se ve es el
+        // enantiómero.
+        let mut toward = clockwise;
+        toward[3] = place(None, 0.0, 0.0, 1.0);
+        assert_eq!(hand(&m, 0, &toward), Decision::Is(Hand::S));
+
+        // Y cambiando dos sustituyentes de sitio, también.
+        let swapped = [
+            place(Some(1), root3, -0.5, 0.0),
+            place(Some(2), 0.0, 1.0, 0.0),
+            place(Some(3), -root3, -0.5, 0.0),
+            place(None, 0.0, 0.0, -1.0),
+        ];
+        assert_eq!(hand(&m, 0, &swapped), Decision::Is(Hand::S));
+    }
+
+    /// Sin cuña no hay configuración, y eso se dice en vez de inventarla.
+    #[test]
+    fn a_flat_drawing_declares_nothing() {
+        let m = drawn(
+            &[("C", 1, 0), ("Br", 0, 0), ("Cl", 0, 0), ("F", 0, 0)],
+            &[(1, 2, 1), (1, 3, 1), (1, 4, 1)],
+        );
+        let root3 = 3.0_f64.sqrt() / 2.0;
+        let flat = [
+            place(Some(1), 0.0, 1.0, 0.0),
+            place(Some(2), root3, -0.5, 0.0),
+            place(Some(3), -root3, -0.5, 0.0),
+            place(None, 0.0, -1.0, 0.0),
+        ];
+        assert!(matches!(hand(&m, 0, &flat), Decision::No(_)), "un dibujo plano no declara nada");
+    }
+
+    /// Dos sustituyentes iguales: no hay centro, y la respuesta lo dice.
+    #[test]
+    fn two_equal_substituents_are_not_a_centre() {
+        let m =
+            drawn(&[("C", 1, 0), ("O", 1, 0), ("C", 3, 0), ("C", 3, 0)], &[(1, 2, 1), (1, 3, 1), (1, 4, 1)]);
+        let places = [
+            place(Some(1), 0.0, 1.0, 0.0),
+            place(Some(2), 0.87, -0.5, 0.0),
+            place(Some(3), -0.87, -0.5, 0.0),
+            place(None, 0.0, 0.0, -1.0),
+        ];
+        assert!(matches!(hand(&m, 0, &places), Decision::No(_)));
+    }
+
+    /// El cis-2-buteno es Z y el trans es E, y lo decide dónde están
+    /// dibujados los metilos.
+    #[test]
+    fn the_two_butenes_come_out_as_they_are_drawn() {
+        // C1=C2 con un metilo en cada extremo.
+        let m =
+            drawn(&[("C", 1, 0), ("C", 1, 0), ("C", 3, 0), ("C", 3, 0)], &[(1, 2, 2), (1, 3, 1), (2, 4, 1)]);
+        let cis = [
+            place(Some(0), 0.0, 0.0, 0.0),
+            place(Some(1), 1.0, 0.0, 0.0),
+            place(Some(2), -0.5, 0.87, 0.0),
+            place(Some(3), 1.5, 0.87, 0.0),
+        ];
+        assert_eq!(side(&m, 0, &cis), Decision::Is(Side::Z), "los dos metilos del mismo lado");
+        let mut trans = cis;
+        trans[3] = place(Some(3), 1.5, -0.87, 0.0);
+        assert_eq!(side(&m, 0, &trans), Decision::Is(Side::E));
+    }
+
+    /// Un extremo con dos sustituyentes iguales no tiene Z ni E.
+    #[test]
+    fn isobutylene_has_no_side() {
+        let m =
+            drawn(&[("C", 0, 0), ("C", 2, 0), ("C", 3, 0), ("C", 3, 0)], &[(1, 2, 2), (1, 3, 1), (1, 4, 1)]);
+        let places = [
+            place(Some(0), 0.0, 0.0, 0.0),
+            place(Some(1), 1.0, 0.0, 0.0),
+            place(Some(2), -0.5, 0.87, 0.0),
+            place(Some(3), -0.5, -0.87, 0.0),
+        ];
+        assert!(matches!(side(&m, 0, &places), Decision::No(_)));
+    }
+}

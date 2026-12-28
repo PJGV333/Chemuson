@@ -18,6 +18,7 @@
 //! depende de un modelo químico. El motor no rellena lo que no sabe.
 
 pub mod chemistry;
+pub mod cip;
 pub mod cycles;
 pub mod descriptors;
 pub mod examples;

@@ -28,20 +28,22 @@ para seguir sin repetir trabajo.
 | CPE-7 | Simetría y equivalencia | **Hecha**. `symmetry.rs`: refinamiento de colores, clases y órbitas. |
 | CPE-8 | Grupos funcionales | **Hecha**. `groups.rs`: catálogo de treinta y siete. |
 | CPE-9 | Estereoquímica | **Parcial**: `stereo.rs` dice dónde puede haberla; no asigna R/S ni Z/E. |
-| CPE-10 a CPE-13 | Prioridades, nomenclatura, propiedades, cachés | Pendientes. |
+| CPE-9 | Estereoquímica y CIP | **Hecha**: sitios, prioridades CIP y descriptores R/S y Z/E con el dibujo delante; validada contra RDKit. |
+| CPE-10 | Motor de prioridades | **Hecho**: `cip.rs`, reglas 1a, 1b y 2. Las 3 a 5 no, y se dice. |
+| CPE-11 a CPE-13 | Nomenclatura, propiedades, cachés | Pendientes. |
 | CPE-14 | Integración productiva | **Empezada**: `MolGraph::ring_bonds`, `naming::View::rings` y la orden `perceive` de la CLI. Falta `render/molecule.rs` y `chemistry/prepare.rs`. |
-| CPE-15 | Validación independiente | **Parcial**: veintisiete moléculas en `VALIDATION.md`, sin comparación con otro programa. |
+| CPE-15 | Validación independiente | **Parcial**: veintisiete moléculas en `VALIDATION.md`, y 47 descriptores estereoquímicos comparados con RDKit, uno a uno. |
 
 ## Observaciones del propietario
 
 | | Qué | Estado |
 | --- | --- | --- |
-| E01 | Orbitales híbridos mal legibles | Pendiente. |
+| E01 | Orbitales híbridos mal legibles | **Corregido**; falta que el propietario lo mire. |
 | E02 | No se podía pegar texto | **Corregido**, `d500e882`. |
 | E03 | Calixareno de nombre complejo | Pendiente, caso de referencia. |
 | E04 | Dobles enlaces en heterociclos | **Corregido**, `0c52bab4`. |
 | E05 | El resto «parece funcionar» | No es aprobación; no se declara nada por él. |
-| 17.A–E | Pendientes de D1–D13 | Pendientes. |
+| 17.A–E | Pendientes de D1–D13 | **Los cinco hechos.** |
 
 ## Decisiones científicas tomadas
 

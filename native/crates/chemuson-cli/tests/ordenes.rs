@@ -146,6 +146,27 @@ fn a_fractional_solvate_has_no_monoisotopic_mass() {
     assert!(value["result"]["weight"].as_f64().expect("la masa molar") > 189.0);
 }
 
+/// Y dice qué configuración declara el dibujo en cada sitio, o por qué no
+/// la declara. La L-alanina es S; dibujada sin cuña, no es nada.
+#[test]
+fn perceive_tells_the_configuration_the_drawing_declares() {
+    let (value, _, code) = run(&["perceive", "--smiles", "C[C@H](N)C(=O)O"]);
+    assert_eq!(code, 0);
+    let sites = value["result"]["possible_stereo"].as_array().expect("los sitios");
+    assert_eq!(sites.len(), 1, "la alanina tiene un centro");
+    assert_eq!(sites[0]["configuration"], "S", "la L-alanina es S");
+    assert!(sites[0]["undecided_because"].is_null());
+
+    // El mismo esqueleto sin declarar nada: el sitio sigue estando, la
+    // configuración no, y se dice por qué.
+    let (value, _, code) = run(&["perceive", "--smiles", "CC(N)C(=O)O"]);
+    assert_eq!(code, 0);
+    let sites = value["result"]["possible_stereo"].as_array().expect("los sitios");
+    assert_eq!(sites.len(), 1, "el centro está ahí aunque no se declare");
+    assert!(sites[0]["configuration"].is_null(), "sin cuña no hay R ni S");
+    assert!(sites[0]["undecided_because"].is_string(), "y se dice por qué");
+}
+
 /// El catálogo es la puerta de entrada de un programa que no sabe nada de
 /// ChemUSON: tiene que decir qué órdenes hay y qué promete el programa.
 #[test]

@@ -153,7 +153,7 @@ fn capabilities(args: &Args) -> Answer {
                          arg("--policy", "covalent, coordination o everything", false)]),
                   json!(["atoms", "bonds", "rings", "ring_systems", "ring_set_is_ambiguous",
                          "symmetry_classes", "atom_details", "functional_groups", "unsaturation",
-                         "possible_stereo", "descriptors"])),
+                         "possible_stereo", "configuration", "descriptors"])),
             order("elemental", "Análisis elemental de una fórmula.",
                   json!([arg("--formula", "por ejemplo C6H6", true),
                          arg("--found", "lo medido, «C:92.3,H:7.7»", false)]),
@@ -260,9 +260,31 @@ fn perceive(args: &Args) -> Answer {
             })
         })
         .collect();
+    // Lo que el dibujo declara en cada sitio: R o S, Z o E, o por qué no se
+    // puede decir. Es el motor propio quien lo decide, sin preguntar fuera.
+    use chemuson_document::perception::Decision;
+    let hands: std::collections::BTreeMap<_, _> =
+        chemuson_document::perception::hands(graph, &m).into_iter().collect();
+    let sides: std::collections::BTreeMap<_, _> =
+        chemuson_document::perception::sides(graph, &m).into_iter().collect();
     let stereo: Vec<Value> = chemuson_cpe::stereo::sites(&m)
         .iter()
         .map(|site| {
+            let told = match site.kind {
+                chemuson_cpe::stereo::Kind::Tetrahedral => match hands.get(&m.atom_id(site.atom)) {
+                    Some(Decision::Is(hand)) => Ok(hand.letter()),
+                    Some(Decision::No(why)) => Err(*why),
+                    None => Err("no se miró"),
+                },
+                chemuson_cpe::stereo::Kind::DoubleBond => {
+                    let bond = site.bond.map(|bond| m.bond_id(bond));
+                    match bond.and_then(|bond| sides.get(&bond)) {
+                        Some(Decision::Is(side)) => Ok(side.letter()),
+                        Some(Decision::No(why)) => Err(*why),
+                        None => Err("no se miró"),
+                    }
+                }
+            };
             json!({
                 "kind": match site.kind {
                     chemuson_cpe::stereo::Kind::Tetrahedral => "tetrahedral",
@@ -271,6 +293,8 @@ fn perceive(args: &Args) -> Answer {
                 "atom": m.atom_id(site.atom),
                 "bond": site.bond.map(|bond| m.bond_id(bond)),
                 "why": site.why,
+                "configuration": told.ok(),
+                "undecided_because": told.err(),
             })
         })
         .collect();

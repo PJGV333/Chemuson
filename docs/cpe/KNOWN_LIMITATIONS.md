@@ -68,3 +68,16 @@ Motor general de prioridades (CPE-10),
 nomenclatura y numeración IUPAC desde el motor (CPE-11), propiedades
 fisicoquímicas (CPE-12) y percepción incremental (CPE-13). El motor de
 nombres actual sigue siendo el de `chemuson-chemistry`, que no ha cambiado.
+
+## Prioridades CIP
+
+Están las reglas 1a, 1b y 2: número atómico, duplicados y cierres de
+anillo, e isótopo declarado. **No están las reglas 3, 4 y 5**, las que
+comparan estereoquímica ya asignada. Donde hacen falta —el ácido quínico es
+el caso de la batería de pruebas—, el motor contesta que no puede decidir,
+con su motivo, en vez de dar una letra al azar.
+
+Tampoco están: los centros de quiralidad que no son tetraédricos —atropo-
+isomería, alenos, helicenos, centros de coordinación—, y la lectura de
+proyecciones de Haworth o de Fischer, que sigue haciendo
+`chemuson-chemistry::projection` sobre RDKit.

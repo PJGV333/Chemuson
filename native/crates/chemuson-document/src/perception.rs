@@ -7,7 +7,11 @@
 use chemuson_cpe::graph::{Atom as Seen, Bond as Link, Molecule};
 pub use chemuson_cpe::graph::{Link as Connection, Policy};
 
-use crate::graph::{BondStyle, MolGraph};
+use chemuson_cpe::stereo;
+pub use chemuson_cpe::stereo::{Decision, Hand, Place, Side};
+use chemuson_cpe::AtomId;
+
+use crate::graph::{Bond, BondStereo, BondStyle, MolGraph};
 
 /// Qué clase de unión es cada estilo de enlace. El estilo es una decisión
 /// gráfica; esto es lo que significa químicamente.
@@ -83,10 +87,99 @@ pub fn topology(graph: &MolGraph) -> Molecule {
     Molecule::new(atoms, bonds, Policy::WithCoordination)
 }
 
+/// Hacia dónde sale, visto desde `from`, el enlace que lleva a `to`.
+///
+/// El sistema es el de mano derecha que espera el motor: la `x` a la
+/// derecha, la `y` hacia **arriba** —al revés que la de la hoja, que crece
+/// hacia abajo— y la `z` hacia quien mira.
+///
+/// La cuña sólo declara la configuración del átomo del que sale, el del
+/// extremo estrecho. Vista desde el otro extremo no dice nada, y aquí no se
+/// le hace decir: `z` vale cero.
+fn arrow(graph: &MolGraph, from: AtomId, to: AtomId, bond: &Bond) -> Option<[f64; 3]> {
+    let (here, there) = (graph.atom(from)?, graph.atom(to)?);
+    let z = if bond.a1_id != from {
+        0.0
+    } else {
+        match (bond.style, bond.stereo) {
+            (BondStyle::Wedge, BondStereo::Up) => 1.0,
+            (BondStyle::Hashed, BondStereo::Down) => -1.0,
+            // Una cuña con el sentido contrario al de su estilo es lo que
+            // el documento diga: manda el sentido.
+            (_, BondStereo::Up) => 1.0,
+            (_, BondStereo::Down) => -1.0,
+            _ => 0.0,
+        }
+    };
+    let (dx, dy) = (there.x - here.x, -(there.y - here.y));
+    let length = dx.hypot(dy).max(1e-9);
+    // La cuña levanta el sustituyente fuera del plano; cuánto es cosa del
+    // dibujo, no de la química: basta con que sea del orden del enlace.
+    Some([dx / length, dy / length, z])
+}
+
+/// Los sustituyentes de un átomo con su dirección, como los quiere el
+/// motor. El hidrógeno implícito entra sin dirección: el motor lo coloca
+/// donde no hay nadie.
+pub fn places(graph: &MolGraph, m: &Molecule, center: usize) -> Vec<Place> {
+    let center_id = m.atom_id(center);
+    let mut out = Vec::new();
+    for neighbor in m.neighbors(center) {
+        let to = m.atom_id(neighbor.atom);
+        let Some(bond) = graph.bond(m.bond_id(neighbor.bond)) else { continue };
+        if let Some(at) = arrow(graph, center_id, to, bond) {
+            out.push(Place { atom: Some(neighbor.atom), at });
+        }
+    }
+    for _ in 0..m.atom(center).hydrogens.max(0) {
+        out.push(Place { atom: None, at: [f64::NAN; 3] });
+    }
+    out
+}
+
+/// R o S en cada centro tetraédrico que la constitución permite, **según el
+/// dibujo**. Donde el dibujo no lo dice, se dice que no lo dice.
+pub fn hands(graph: &MolGraph, m: &Molecule) -> Vec<(AtomId, Decision<Hand>)> {
+    stereo::sites(m)
+        .into_iter()
+        .filter(|site| site.kind == stereo::Kind::Tetrahedral)
+        .map(|site| {
+            let places = places(graph, m, site.atom);
+            (m.atom_id(site.atom), stereo::hand(m, site.atom, &places))
+        })
+        .collect()
+}
+
+/// Z o E en cada doble enlace que la constitución permite.
+pub fn sides(graph: &MolGraph, m: &Molecule) -> Vec<(chemuson_cpe::BondId, Decision<Side>)> {
+    stereo::sites(m)
+        .into_iter()
+        .filter(|site| site.kind == stereo::Kind::DoubleBond)
+        .filter_map(|site| {
+            let bond = site.bond?;
+            let (a, b) = m.ends(bond);
+            // Los dos extremos y lo que cuelga de ellos, todos con su sitio
+            // en la hoja. Aquí la `z` no pinta nada: Z y E se ven en el
+            // plano.
+            let mut places = Vec::new();
+            for end in [a, b] {
+                let id = m.atom_id(end);
+                let Some(atom) = graph.atom(id) else { continue };
+                places.push(Place { atom: Some(end), at: [atom.x, -atom.y, 0.0] });
+                for neighbor in m.neighbors(end) {
+                    let Some(other) = graph.atom(m.atom_id(neighbor.atom)) else { continue };
+                    places.push(Place { atom: Some(neighbor.atom), at: [other.x, -other.y, 0.0] });
+                }
+            }
+            Some((m.bond_id(bond), stereo::side(m, bond, &places)))
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::graph::{Atom, Bond};
+    use crate::graph::Atom;
 
     fn benzene() -> MolGraph {
         let mut graph = MolGraph::new();

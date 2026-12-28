@@ -223,17 +223,32 @@ sulfanílico (amina aromática, ácido sulfónico), 18-corona-6 (seis éteres).
 
 ## 15. Estereoquímica
 
-**Parcial: implementada, compilada, probada e integrada en la CLI la
-detección de sitios; no implementada la asignación.**
+**Implementada, compilada, probada, integrada en la CLI y validada contra
+RDKit.** Lo que no está, está dicho.
 
-El motor dice en qué átomos y en qué enlaces la constitución permite dos
-formas. **No** asigna R/S ni Z/E, **no** ordena por CIP y **no** distingue
-un meso de un par de enantiómeros. La configuración sigue viniendo del
-motor químico anterior.
+Tres piezas:
 
-Validado: alanina 1 y glicina 0, 2-butanol 1 y 2-propanol 0,
-glucopiranosa 5, morfina 5, colesterol 8, ácido tartárico 2, cis-2-buteno un
-doble enlace, isobutileno y ciclohexeno ninguno.
+1. **Dónde puede haber**: los sitios que la constitución permite, átomos
+   tetraédricos y dobles enlaces. Validado: alanina 1 y glicina 0,
+   2-butanol 1 y 2-propanol 0, glucopiranosa 5, morfina 5, colesterol 8,
+   ácido tartárico 2, cis-2-buteno un doble enlace, isobutileno y
+   ciclohexeno ninguno.
+2. **Prioridades CIP** (`cip.rs`): árbol jerárquico con duplicados de
+   enlace múltiple y cierre de anillo, comparación por esferas, reglas 1a,
+   1b y 2. Las reglas 3 a 5 no están, y donde hacen falta el motor dice que
+   no puede decidir.
+3. **Qué forma está dibujada**: R o S por el volumen con signo de las cuatro
+   direcciones, Z o E por el lado de la recta del doble enlace. La geometría
+   la pone el documento; la decisión, el motor.
+
+Prueba diferencial contra RDKit, en `crates/chemuson-desktop/tests/cip.rs`:
+**47 descriptores comparados, 47 de acuerdo**, en veinticuatro estructuras
+que incluyen los dos glucopiranósidos, el mentol, el alcanfor, la efedrina y
+el colesterol. Dos centros del ácido quínico el motor no los decide, y el
+motivo es exactamente la ausencia de las reglas 3 a 5.
+
+La CLI lo enseña: cada sitio de `perceive` lleva su `configuration` o, si no
+la hay, el `undecided_because`.
 
 ## 16. Nomenclatura
 
@@ -384,7 +399,7 @@ asignación de configuración; no hay cachés.
 | --- | --- |
 | `cargo build --workspace` | 0 |
 | `cargo build --release -p chemuson-desktop -p chemuson-cli` | 0 |
-| `cargo test --workspace` | 0 — **421 pruebas, 0 fallos** |
+| `cargo test --workspace` | 0 — **436 pruebas, 0 fallos** |
 | `cargo fmt --all --check` | 0 |
 | `cargo clippy --workspace --all-targets` | 0, con los **5 avisos históricos** de `naming/` y ninguno nuevo |
 | `sin-python.sh` ventana | 19 de 19 |
