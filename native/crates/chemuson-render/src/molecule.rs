@@ -21,6 +21,8 @@ pub struct Layout<'a> {
     centers: HashMap<BondId, Point>,
     circles: Vec<Vec<AtomId>>,
     circled: HashSet<BondId>,
+    /// La caja de tinta de cada rótulo, ya colocada y calculada una sola vez.
+    label_boxes: Vec<(AtomId, kurbo::Rect)>,
 }
 
 impl<'a> Layout<'a> {
@@ -40,9 +42,13 @@ impl<'a> Layout<'a> {
             circles: Vec::new(),
             circled: HashSet::new(),
             ring_bonds,
+            label_boxes: Vec::new(),
         };
         for atom in graph.atoms() {
             if let Some(label) = label::build(document, atom, style) {
+                if let Some(box_of) = label.box_at(Point::new(atom.x, atom.y)) {
+                    layout.label_boxes.push((atom.id, box_of));
+                }
                 layout.labels.insert(atom.id, label);
             }
         }
@@ -476,23 +482,23 @@ impl<'a> Layout<'a> {
     /// las dos se lee; es lo que hace cualquier editor químico, y no cambia
     /// la química: sólo deja de pintar lo que tapaba una letra.
     fn cut_at_labels(&self, bond: &Bond, prims: Vec<Prim>) -> Vec<Prim> {
-        let blockers: Vec<(Point, &Label)> = self
-            .labels
-            .iter()
-            .filter(|(id, _)| **id != bond.a1_id && **id != bond.a2_id)
-            .filter_map(|(id, label)| {
-                let atom = self.graph.atom(*id)?;
-                Some((Point::new(atom.x, atom.y), label))
-            })
-            .collect();
-        if blockers.is_empty() {
+        if self.label_boxes.is_empty() {
             return prims;
         }
         let gap = self.style.label_gap * 0.8;
         let pieces = |from: Point, to: Point| -> Vec<(Point, Point)> {
-            let mut cuts: Vec<(f64, f64)> = blockers
+            // La caja del segmento, para descartar de un vistazo los rótulos
+            // que no andan cerca: en un dibujo grande son casi todos.
+            let (x0, x1) = (from.x.min(to.x) - gap, from.x.max(to.x) + gap);
+            let (y0, y1) = (from.y.min(to.y) - gap, from.y.max(to.y) + gap);
+            let mut cuts: Vec<(f64, f64)> = self
+                .label_boxes
                 .iter()
-                .filter_map(|(at, label)| label.blocks(*at, from, to, gap))
+                .filter(|(id, _)| *id != bond.a1_id && *id != bond.a2_id)
+                .filter(|(_, box_of)| {
+                    box_of.x1 >= x0 && box_of.x0 <= x1 && box_of.y1 >= y0 && box_of.y0 <= y1
+                })
+                .filter_map(|(_, box_of)| crate::label::blocks_box(*box_of, from, to, gap))
                 .map(|(a, b)| (a.max(0.0), b.min(1.0)))
                 .filter(|(a, b)| b > a)
                 .collect();

@@ -685,7 +685,19 @@ impl Label {
     /// que hace un buen editor químico, y recortar contra la silueta exacta
     /// dejaría dientes en el trazo.
     pub fn blocks(&self, origin: Point, from: Point, to: Point, gap: f64) -> Option<(f64, f64)> {
-        let box_of = self.box_at(origin)?.inflate(gap, gap);
+        blocks_box(self.box_at(origin)?, from, to, gap)
+    }
+}
+
+/// Lo mismo, con la caja del rótulo ya calculada.
+///
+/// Calcular la caja recorre el contorno de las letras, así que al cortar los
+/// enlaces de un dibujo grande contra todos los rótulos se repetía ese
+/// recorrido cientos de miles de veces. La caja se calcula una vez por
+/// rótulo y aquí sólo se cruza con el segmento.
+pub fn blocks_box(box_of: kurbo::Rect, from: Point, to: Point, gap: f64) -> Option<(f64, f64)> {
+    {
+        let box_of = box_of.inflate(gap, gap);
         let (dx, dy) = (to.x - from.x, to.y - from.y);
         let mut near: f64 = 0.0;
         let mut far: f64 = 1.0;
@@ -704,7 +716,9 @@ impl Label {
         }
         (near < far).then_some((near, far))
     }
+}
 
+impl Label {
     /// Alcance de la tinta en la dirección `u` dentro de la banda lateral
     /// `[low, high]` que ocupará un enlace; `None` si no la toca.
     pub fn reach(&self, origin: Point, u: Point, low: f64, high: f64) -> Option<f64> {

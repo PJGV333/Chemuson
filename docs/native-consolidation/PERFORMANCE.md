@@ -270,3 +270,47 @@ Esto es una transferencia real entre procesos, no una comprobación interna.
 Lo que sigue sin poderse comprobar aquí es **Microsoft Office**, que no
 existe en esta máquina: de eso no se afirma nada.
 
+## C13 — una regresión encontrada al comparar, y arreglada
+
+Al preparar la tabla comparativa del informe final se midió otra vez el
+documento de 914 átomos y salieron números peores que los del principio de
+la campaña. Lo que pasaba, y lo que se hizo:
+
+**Qué pasaba.** Cada vez que el documento cambia hay que volver a armar la
+escena, porque de ella sale lo que hay bajo el puntero. Armar la escena de
+914 átomos costaba **22,4 ms**, y de eso **20,8 ms** eran los enlaces: cada
+uno preguntaba a cada rótulo si lo tapaba, y esa pregunta recorría el
+contorno de las letras para calcular su caja. Con 996 enlaces y 167 rótulos
+son 166 000 recorridos del contorno en cada cambio del dibujo.
+
+**Qué se hizo.** La caja de tinta de cada rótulo se calcula **una vez**, al
+preparar el dibujo, y al cortar un enlace se descartan de un vistazo —con
+una comparación de cajas— los rótulos que no andan cerca. La figura que sale
+es exactamente la misma: el corte se seguía haciendo contra la caja, y la
+caja no ha cambiado.
+
+**Qué se ganó**, con 914 átomos:
+
+| | Al empezar (`f89611ee`) | Antes del arreglo | Después |
+| --- | ---: | ---: | ---: |
+| Armar la escena | — | 22,40 ms | 2,55 ms |
+| Abrir | 7,35 ms | 28,56 ms | 8,46 ms |
+| Pegar | 5,16 ms | 91,51 ms | 7,55 ms |
+| Rehacer | 3,96 ms | 89,26 ms | 6,27 ms |
+| Deshacer | 2,11 ms | 23,05 ms | 3,06 ms |
+| Girar 90° | 2,64 ms | 23,89 ms | 3,76 ms |
+| Mover la selección | 306,01 ms | 651,46 ms | 327,53 ms |
+| Fotograma más lento | 19,86 ms | 46,54 ms | 21,52 ms |
+| Clean 2D (terminar) | 3493,95 ms | 3353,24 ms | 3339,15 ms |
+| Memoria tras cerrar | 120,33 MiB | 138,10 MiB | 127,01 MiB |
+
+Lo que queda por encima del principio —entre medio milisegundo y un
+milisegundo y pico en cada operación— es la figura de las uniones, que antes
+no se dibujaba: 0,64 ms de los 2,55 que cuesta armar la escena. Es el precio
+de los vértices cerrados, y está medido.
+
+Para que no vuelva a pasar hay dos pruebas (`escena_grande.rs`): una mide
+**cómo crece** el coste —cuatro veces los átomos no pueden costar más de
+ocho veces, y un bucle cuadrático costaría dieciséis— y otra pone un techo
+absoluto. La primera no depende de lo rápida que sea la máquina.
+
