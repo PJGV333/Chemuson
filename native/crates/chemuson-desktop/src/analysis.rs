@@ -21,6 +21,11 @@ pub struct Analysis {
     key: Option<Key>,
     job: Option<Cancel>,
     result: Option<Result<Value, String>>,
+    /// El nombre se busca aparte: tarda más que todo lo demás junto y no
+    /// debe retrasar la fórmula ni las masas.
+    name_key: Option<Key>,
+    name_job: Option<Cancel>,
+    name: Option<Result<Option<chemuson_chemistry::naming::Name>, String>>,
     molecules: usize,
     found: BTreeMap<String, String>,
     solvents: Vec<usize>,
@@ -69,6 +74,42 @@ impl App {
             },
         );
         self.analysis.job = Some(job);
+    }
+
+    /// Busca el nombre sistemático de lo que haya dibujado o seleccionado.
+    fn update_name(&mut self) {
+        let Some(tab) = self.tab() else { return };
+        if tab.editor.is_busy() {
+            return;
+        }
+        let r = tab.editor.document.revisions();
+        let atoms = tab.editor.selection.covered_atoms(tab.editor.document.graph()).into_iter().collect();
+        let key = (tab.id, r.topology, r.stereo, atoms);
+        if self.analysis.name_key.as_ref() == Some(&key) {
+            return;
+        }
+        let graph = crate::chemistry::chosen(&tab.editor.document, &tab.editor.selection);
+        self.analysis.name_key = Some(key.clone());
+        self.analysis.name = None;
+        if let Some(job) = self.analysis.name_job.take() {
+            job.cancel();
+        }
+        if graph.is_empty() {
+            return;
+        }
+        let job = self.work(
+            "Buscando el nombre",
+            move |service, cancel| {
+                chemuson_chemistry::naming::name(service, &graph, cancel).map_err(|e| e.to_string())
+            },
+            move |app, result| {
+                if app.analysis.name_key.as_ref() == Some(&key) {
+                    app.analysis.name_job = None;
+                    app.analysis.name = Some(result);
+                }
+            },
+        );
+        self.analysis.name_job = Some(job);
     }
 
     /// Escribe los resultados debajo de la estructura.
@@ -160,6 +201,40 @@ fn formula_job(formula: &str, color: egui::Color32, size: f32) -> egui::text::La
     job
 }
 
+/// El nombre sistemático, con lo que ese nombre no llegue a decir.
+///
+/// El motor da nombres de moléculas sencillas, hasta 120 átomos pesados y de
+/// una sola pieza. Cuando no sabe, lo dice; no se inventa un nombre ni se
+/// calla la parte que falta.
+fn name_row(app: &mut App, ui: &mut Ui) {
+    let p = app.palette;
+    match app.analysis.name.clone() {
+        None => {
+            ui.label(egui::RichText::new("Buscándolo…").size(12.0).color(p.soft));
+        }
+        Some(Err(error)) => {
+            ui.label(egui::RichText::new(format!("No se pudo buscar: {error}")).size(12.0).color(p.soft));
+        }
+        Some(Ok(None)) => {
+            ui.label(
+                egui::RichText::new("Esta estructura no tiene un nombre que este motor sepa dar.")
+                    .size(12.0)
+                    .color(p.soft),
+            );
+        }
+        Some(Ok(Some(name))) => {
+            value_row(app, ui, "Nombre", &name.text);
+            if !name.omits.is_empty() {
+                ui.label(
+                    egui::RichText::new(format!("El nombre no dice {}.", name.omits.join(", ")))
+                        .size(11.5)
+                        .color(p.faint),
+                );
+            }
+        }
+    }
+}
+
 fn value_row(app: &mut App, ui: &mut Ui, name: &str, shown: &str) {
     value_row_as(app, ui, name, shown, false)
 }
@@ -196,6 +271,7 @@ fn value_row_as(app: &mut App, ui: &mut Ui, name: &str, shown: &str, formula: bo
 
 pub fn show(app: &mut App, ui: &mut Ui) {
     app.update_analysis();
+    app.update_name();
     let p = app.palette;
     let selected = app
         .tab()
@@ -235,6 +311,8 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         return;
     }
     let formula = value["formula"].as_str().unwrap_or_default().to_owned();
+    section(ui, &p, "NOMBRE");
+    name_row(app, ui);
     section(ui, &p, "FÓRMULA Y MASA");
     value_row_as(app, ui, "Fórmula", &formula, true);
     // La masa molar lleva unidad y la monoisotópica es otra cosa: la del

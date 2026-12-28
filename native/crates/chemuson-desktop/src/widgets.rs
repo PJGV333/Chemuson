@@ -127,10 +127,13 @@ pub fn section(ui: &mut Ui, p: &Palette, title: &str) {
 pub fn row<R>(ui: &mut Ui, p: &Palette, label: &str, add: impl FnOnce(&mut Ui) -> R) -> R {
     ui.horizontal(|ui| {
         let width = (ui.available_width() * 0.42).clamp(84.0, 128.0);
-        let (rect, response) = ui.allocate_exact_size(Vec2::new(width, 28.0), Sense::hover());
         let font = egui::FontId::proportional(12.5);
         let text = egui::text::LayoutJob::simple(label.to_owned(), font, p.soft, width);
         let galley = ui.painter().layout_job(text);
+        // Una etiqueta larga ocupa varias líneas —«Masa monoisotópica (Da)»—
+        // y con la altura fija se montaba encima de la fila siguiente.
+        let tall = galley.size().y.max(28.0);
+        let (rect, response) = ui.allocate_exact_size(Vec2::new(width, tall), Sense::hover());
         response.widget_info(|| WidgetInfo::labeled(Role::Label, true, label));
         let at = Align2::LEFT_CENTER.align_size_within_rect(galley.size(), rect).min;
         ui.painter().galley(at, galley, p.soft);
