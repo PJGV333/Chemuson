@@ -19,6 +19,7 @@ path = "src/lib.rs"
 chemuson-assistant = { path = "../chemuson-assistant" }
 chemuson-chemistry = { path = "../chemuson-chemistry", default-features = false }
 chemuson-clipboard = { path = "../chemuson-clipboard" }
+chemuson-core = { path = "../chemuson-core" }
 chemuson-document = { path = "../chemuson-document" }
 chemuson-editor = { path = "../chemuson-editor" }
 chemuson-render = { path = "../chemuson-render" }

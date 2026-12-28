@@ -54,6 +54,35 @@ pub fn structural(graph: &MolGraph) -> Molecule {
     photo(graph, Policy::WithCoordination)
 }
 
+/// La foto de topología: la misma conectividad, **sin** hidrógenos
+/// implícitos ni marcas de aromaticidad.
+///
+/// Contar los hidrógenos de un átomo obliga a mirar su valencia y sus
+/// enlaces, y saber si es aromático obliga a recorrerlos otra vez. Quien
+/// pregunta por anillos, componentes o caminos no necesita ni una cosa ni
+/// la otra, y en una molécula de novecientos átomos ese trabajo de más se
+/// nota en cada fotograma.
+pub fn topology(graph: &MolGraph) -> Molecule {
+    let atoms: Vec<Seen> = graph
+        .atoms()
+        .map(|atom| Seen {
+            isotope: atom.isotope,
+            charge: atom.charge,
+            radical: atom.radical_electrons > 0,
+            ..Seen::new(atom.id, atom.element.clone())
+        })
+        .collect();
+    let bonds: Vec<Link> = graph
+        .bonds()
+        .map(|bond| Link {
+            aromatic: bond.is_aromatic,
+            kind: connection(bond.style),
+            ..Link::new(bond.id, bond.a1_id, bond.a2_id, bond.order)
+        })
+        .collect();
+    Molecule::new(atoms, bonds, Policy::WithCoordination)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

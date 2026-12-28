@@ -313,6 +313,24 @@ impl Molecule {
 /// Número atómico de un símbolo. Cero si no es un elemento: los grupos R,
 /// los comodines y las abreviaturas no lo son, y conviene que se note.
 pub fn atomic_number(symbol: &str) -> u8 {
+    // Los de siempre, primero: en una molécula orgánica el 99 % de los
+    // átomos son uno de éstos, y recorrer la tabla entera para cada uno se
+    // nota al tomar la foto de una molécula grande.
+    match symbol {
+        "C" => return 6,
+        "H" => return 1,
+        "O" => return 8,
+        "N" => return 7,
+        "S" => return 16,
+        "P" => return 15,
+        "F" => return 9,
+        "Cl" => return 17,
+        "Br" => return 35,
+        "I" => return 53,
+        "Si" => return 14,
+        "B" => return 5,
+        _ => {}
+    }
     const TABLE: [&str; 118] = [
         "H", "He", "Li", "Be", "B", "C", "N", "O", "F", "Ne", "Na", "Mg", "Al", "Si", "P", "S", "Cl", "Ar",
         "K", "Ca", "Sc", "Ti", "V", "Cr", "Mn", "Fe", "Co", "Ni", "Cu", "Zn", "Ga", "Ge", "As", "Se", "Br",

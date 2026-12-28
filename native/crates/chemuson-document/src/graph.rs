@@ -627,7 +627,7 @@ impl MolGraph {
     /// Lo contesta el motor de percepción, que lo resuelve de una pasada:
     /// un enlace está en un ciclo si y sólo si no es un puente.
     pub fn ring_bonds(&self) -> HashSet<BondId> {
-        let photo = crate::perception::structural(self);
+        let photo = crate::perception::topology(self);
         chemuson_cpe::topology::ring_bonds(&photo)
             .iter()
             .enumerate()

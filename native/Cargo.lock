@@ -650,6 +650,7 @@ dependencies = [
  "chemuson-assistant",
  "chemuson-chemistry",
  "chemuson-clipboard",
+ "chemuson-core",
  "chemuson-document",
  "chemuson-editor",
  "chemuson-geometry",
