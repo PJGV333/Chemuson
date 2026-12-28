@@ -16,7 +16,7 @@ dice que está sólo diseñado.
 
 ## 2. Commits realizados
 
-Trece, todos locales:
+Veinte, todos locales:
 
 | Commit | Qué |
 | --- | --- |
@@ -33,6 +33,14 @@ Trece, todos locales:
 | `254f1faf` | Modelo químico, reglas, límites y validación |
 | `d4a908ee` | Los círculos aromáticos sin tope de tamaño |
 | `c1633c68` | CPE-9 parcial: dónde puede haber estereoquímica |
+| `4c801b55` | **17.C**: el reflejo tiene que dar el enantiómero |
+| `c00936d9` | **17.D y 17.E**: `clean2d` dice qué no pudo; `export --strict` |
+| `a59e3fe7` | Este informe |
+| `d3d54b20` | **17.A y 17.B**: la base sin solvatar y la masa monoisotópica |
+| `922a3d58` | **E01**: los híbridos de un átomo se pueden contar |
+| `ae126004` | CPE-10 y el resto de CPE-9: prioridades CIP y descriptores |
+| `2f623507` | El anillo quinoide de una antraquinona no es aromático |
+| `(este)` | El motor y RDKit cuentan los mismos anillos |
 
 ## 3. Arquitectura del CPE
 
@@ -322,7 +330,9 @@ Los catorce documentos del propietario se abren, validan y se perciben
 
 ## 21. Pruebas diferenciales
 
-**Hechas dentro del taller, no contra otro programa.**
+**Dentro del taller y contra RDKit.**
+
+Dentro del taller:
 
 - El ejemplo `percepcion` ejecuta el camino viejo y el nuevo sobre la misma
   molécula y **comprueba que contestan lo mismo** antes de dar el tiempo.
@@ -332,8 +342,21 @@ Los catorce documentos del propietario se abren, validan y se perciben
 - Las identidades matriciales (B·Bᵀ = L, suma de grados, filas del
   laplaciano) son comprobaciones cruzadas de las matrices contra sí mismas.
 
-**Pendiente**: comparar con RDKit, OpenBabel o ChemDraw. No se ha hecho, y
-no se presenta como hecho.
+Contra RDKit, sobre las mismas estructuras dibujadas:
+
+| Qué | Casos | De acuerdo | Sin decidir |
+| --- | ---: | ---: | ---: |
+| R/S en centros tetraédricos | 41 | **41** | 2 |
+| Z/E en dobles enlaces | 6 | **6** | 0 |
+| Átomos aromáticos | 38 moléculas | **38** | 0 |
+| Número de anillos | 38 moléculas | **38** | 0 |
+
+Los dos sin decidir son los dos centros del ácido quínico, donde hacen
+falta las reglas 3 a 5 de CIP, que no están. Está dicho en
+`KNOWN_LIMITATIONS.md` y el motor lo dice por su cuenta en la respuesta.
+
+**Pendiente**: comparar con un tercero —OpenBabel, ChemDraw— y comparar
+nomenclatura, que es lo que ninguna de estas pruebas toca.
 
 ## 22. Rendimiento y memoria
 
@@ -428,14 +451,20 @@ Por orden de provecho:
    contador de ediciones en `MolGraph` y hay que ponerlo en **todas** las
    rutas de edición: una invalidación que falte significa dibujar anillos
    que ya no están.
-2. **Terminar CPE-14**: `chemistry/prepare.rs`.
-3. **CPE-10 y la asignación CIP.** Es la pieza grande que falta y la que
-   abre CPE-11. Hacerla a medias sería peor que no hacerla.
-4. **E01, los orbitales**, que es lo que el propietario ve peor hoy.
+2. **Terminar CPE-14**: `chemistry/prepare.rs`, y decidir si la
+   estereoquímica de producción pasa a resolverse con el motor propio
+   —ahora que coincide con RDKit en 47 descriptores— dejando a RDKit como
+   comprobación independiente. Eso quitaría una ida y vuelta al servicio en
+   cada edición, que es de lo que depende la ligereza en un equipo modesto.
+3. **CPE-11, nomenclatura**, que es la pieza grande que queda. El motor ya
+   da anillos, sistemas, grupos, simetría y prioridades CIP; lo que falta
+   es que la nomenclatura se apoye en ellos sin alterar sus reglas.
+4. **E03, el calixareno**, que sigue siendo el caso de referencia abierto.
 
 ## 29. Punto exacto para continuar
 
-Rama `migration/rust-core`, HEAD `c1633c68`, taller limpio. `PROGRESS.md`
+Rama `migration/rust-core`, taller limpio, con los cinco pendientes de la
+sección 17 y la observación E01 ya hechos. `PROGRESS.md`
 tiene el estado completo por fases, las decisiones científicas tomadas y la
 próxima acción concreta.
 
