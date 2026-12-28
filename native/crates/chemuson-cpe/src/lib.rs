@@ -17,11 +17,13 @@
 //! estaba declarado, lo que se deduce de la conectividad sin más, y lo que
 //! depende de un modelo químico. El motor no rellena lo que no sabe.
 
+pub mod chemistry;
 pub mod cycles;
 pub mod descriptors;
 pub mod examples;
 pub mod graph;
 pub mod matrices;
+pub mod symmetry;
 pub mod topology;
 
 pub use graph::{Atom, Bond, Link, Molecule, Policy};
