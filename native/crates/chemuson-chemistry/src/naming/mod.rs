@@ -12,6 +12,7 @@ mod pyrene;
 mod render;
 mod special;
 mod substituents;
+mod urea;
 mod view;
 
 use std::cell::RefCell;
@@ -54,6 +55,14 @@ impl Engine<'_> {
             return Ok(name);
         }
         let rings = Rings::new(view);
+        // Las ureas y las tioureas tienen nombre propio con sus
+        // sustituyentes en los nitrógenos. En modo antiguo no: ese modo
+        // reproduce lo que daba la versión en Python, aciertos y errores.
+        if !view.legacy {
+            if let Some(name) = urea::name(view, &rings) {
+                return Ok(name);
+            }
+        }
         if rings.all.is_empty() {
             return self.linear(None, None);
         }
