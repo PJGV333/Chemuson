@@ -654,7 +654,11 @@ mod tests {
             "formula": "C24H12", "exact_mass": 300.0939, "charge": 0,
             "descriptors": {"molecular_weight": 300.355}, "peaks": [],
         });
-        let name = chemuson_chemistry::naming::Name { text: "coronene".to_owned(), omits: vec!["la carga"] };
+        let name = chemuson_chemistry::naming::Name {
+            text: "coronene".to_owned(),
+            omits: vec!["la carga"],
+            locants: Default::default(),
+        };
         let text = super::summary_text(&value, &super::Composition::default(), Some(&name));
         let lines: Vec<&str> = text.lines().collect();
         assert_eq!(lines[0], "Fórmula: C24H12");

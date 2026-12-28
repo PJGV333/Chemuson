@@ -16,6 +16,7 @@ mod urea;
 mod view;
 
 use std::cell::RefCell;
+use std::collections::BTreeMap;
 use std::time::Duration;
 
 use chemuson_document::{AtomId, MolGraph};
@@ -35,6 +36,10 @@ pub struct Name {
     pub text: String,
     /// Lo que el nombre no cuenta de la molécula.
     pub omits: Vec<&'static str>,
+    /// Qué número tiene cada átomo *en el nombre*: los localizadores del
+    /// progenitor. Vacío cuando el nombre no viene de numerar nada, como los
+    /// retenidos o los azúcares reconocidos por plantilla.
+    pub locants: BTreeMap<AtomId, usize>,
 }
 
 pub(crate) struct Engine<'a> {
@@ -44,14 +49,27 @@ pub(crate) struct Engine<'a> {
 }
 
 impl Engine<'_> {
+    /// Un intento de nombre. Olvida antes la numeración apuntada, para que
+    /// la que quede sea la del camino que ha dado el nombre.
+    fn try_name<T>(&self, attempt: impl FnOnce() -> Named<T>) -> Named<T> {
+        self.view.forget_numbering();
+        let result = attempt();
+        if result.is_err() {
+            self.view.forget_numbering();
+        }
+        result
+    }
+
     fn name(&self) -> Named<String> {
         let view = self.view;
         if view.legacy {
             if let Some((base, mapping)) = special::detect(view) {
+                view.forget_numbering();
                 return special::name(view, base, &mapping);
             }
         }
         if let Some(name) = coordination::name(view) {
+            view.forget_numbering();
             return Ok(name);
         }
         let rings = Rings::new(view);
@@ -60,23 +78,24 @@ impl Engine<'_> {
         // reproduce lo que daba la versión en Python, aciertos y errores.
         if !view.legacy {
             if let Some(name) = urea::name(view, &rings) {
+                view.forget_numbering();
                 return Ok(name);
             }
         }
         if rings.all.is_empty() {
-            return self.linear(None, None);
+            return self.try_name(|| self.linear(None, None));
         }
         let in_ring: Set = rings.all.iter().flatten().copied().collect();
         let chain = linear::longest_chain(view, |atom| !in_ring.contains(&atom));
         if let ([ring], false) = (rings.all.as_slice(), view.legacy) {
             if chain.len() <= 1 || linear::functional_group(view, &chain).is_none() {
-                if let Ok(Some(name)) = self.ring_with_suffix(ring, &rings) {
+                if let Ok(Some(name)) = self.try_name(|| self.ring_with_suffix(ring, &rings)) {
                     return Ok(name);
                 }
                 view.vague.set(false);
             }
         }
-        let by_chain = || self.linear(Some(&chain), Some(&rings));
+        let by_chain = || self.try_name(|| self.linear(Some(&chain), Some(&rings)));
         if !chain.is_empty() && linear::functional_group(view, &chain).is_some() {
             return by_chain();
         }
@@ -85,7 +104,7 @@ impl Engine<'_> {
                 return by_chain();
             }
         }
-        if let Ok(name) = self.cyclic(&rings.all, &rings) {
+        if let Ok(name) = self.try_name(|| self.cyclic(&rings.all, &rings)) {
             return Ok(name);
         }
         view.vague.set(false);
@@ -94,13 +113,17 @@ impl Engine<'_> {
         };
         let (benzenes, cyclohexanes) = (of_kind("benzene"), of_kind("cyclohexane"));
         if !benzenes.is_empty() && chain.len() <= 6 {
-            return self.cyclic(&benzenes, &rings);
+            return self.try_name(|| self.cyclic(&benzenes, &rings));
         }
         if !cyclohexanes.is_empty() {
-            return if chain.len() > 6 { by_chain() } else { self.cyclic(&cyclohexanes, &rings) };
+            return if chain.len() > 6 {
+                by_chain()
+            } else {
+                self.try_name(|| self.cyclic(&cyclohexanes, &rings))
+            };
         }
         if chain.is_empty() {
-            self.cyclic(&rings.all, &rings)
+            self.try_name(|| self.cyclic(&rings.all, &rings))
         } else {
             by_chain()
         }
@@ -117,7 +140,7 @@ pub fn name(service: &Service, graph: &MolGraph, cancel: &Cancel) -> Result<Opti
     if (10..=12).contains(&heavy) && graph.atoms().filter(|atom| atom.element == "O").count() >= 5 {
         let answer = service.request_with(&payload(&graph, "graph_to_inchi"), LIMIT_TIME, cancel, |_| {})?;
         if let Some(name) = answer["inchikey"].as_str().and_then(special::sugar) {
-            return Ok(Some(Name { text: name.into(), omits: Vec::new() }));
+            return Ok(Some(Name { text: name.into(), omits: Vec::new(), locants: BTreeMap::new() }));
         }
     }
     let view = View::new(&graph, false);
@@ -131,14 +154,15 @@ pub fn name(service: &Service, graph: &MolGraph, cancel: &Cancel) -> Result<Opti
     let Ok(text) = (Engine { view: &view, ask: &ask }).name() else {
         // El motor no ha sabido: puede ser uno de los nombres que la IUPAC
         // conserva y que no se deducen de ninguna regla.
-        return Ok(retained_name(service, &graph, cancel)?.map(|text| Name { text, omits: Vec::new() }));
+        let retained = retained_name(service, &graph, cancel)?;
+        return Ok(retained.map(|text| Name { text, omits: Vec::new(), locants: BTreeMap::new() }));
     };
     if let Some(error) = fault.take() {
         return Err(error);
     }
     let drawn = stereo::derive(service, &graph, cancel)?;
     let omits = omitted(&view, &text, &drawn);
-    Ok(Some(Name { text, omits }))
+    Ok(Some(Name { text, omits, locants: view.numbering() }))
 }
 
 /// Un nombre retenido, buscado por la identidad de la molécula.

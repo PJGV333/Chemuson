@@ -1,6 +1,6 @@
 //! Lo que el motor de nombres pregunta sobre una molécula.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 
 use chemuson_document::{AtomId, MolGraph};
@@ -20,6 +20,11 @@ pub struct View<'a> {
     pub vague: Cell<bool>,
     /// Reproduce la versión en Python, también en lo que nombraba mal.
     pub legacy: bool,
+    /// Localizadores del progenitor del nombre: el número que cada átomo
+    /// tiene *en el nombre*, no en el dibujo. Lo escribe el camino que
+    /// acaba dando el nombre, y se vacía antes de cada intento para que no
+    /// quede el de uno que falló.
+    locants: RefCell<BTreeMap<AtomId, usize>>,
 }
 
 pub fn pair(a: AtomId, b: AtomId) -> (AtomId, AtomId) {
@@ -40,7 +45,21 @@ impl<'a> View<'a> {
             bonds.insert(pair(bond.a1_id, bond.a2_id), (bond.order, bond.is_aromatic));
         }
         neighbors.values_mut().for_each(|list| list.sort_unstable());
-        Self { graph, neighbors, bonds, vague: Cell::new(false), legacy }
+        Self { graph, neighbors, bonds, vague: Cell::new(false), legacy, locants: RefCell::default() }
+    }
+
+    /// Apunta la numeración del progenitor.
+    pub fn number(&self, atoms: impl IntoIterator<Item = (AtomId, usize)>) {
+        *self.locants.borrow_mut() = atoms.into_iter().collect();
+    }
+
+    /// Olvida la numeración apuntada: se llama antes de cada intento.
+    pub fn forget_numbering(&self) {
+        self.locants.borrow_mut().clear();
+    }
+
+    pub fn numbering(&self) -> BTreeMap<AtomId, usize> {
+        self.locants.borrow().clone()
     }
 
     /// Anota que `name` es genérico y lo devuelve.

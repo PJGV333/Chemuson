@@ -132,7 +132,11 @@ impl<'a> On<'a> {
                 best = Some((key, numbering, found));
             }
         }
-        best.map(|(_, order, found)| (order, found)).ok_or(Unsupported)
+        let (order, found) = best.map(|(_, order, found)| (order, found)).ok_or(Unsupported)?;
+        // La numeración que gana es la del nombre: se apunta para quien
+        // quiera enseñarla, que es la numeración química de D4.
+        view.number(order.iter().enumerate().map(|(index, atom)| (*atom, index + 1)));
+        Ok((order, found))
     }
 }
 
@@ -728,7 +732,7 @@ impl Engine<'_> {
     fn heteroaromatic(&self, info: &Aromatic, rings: &Rings) -> Named<String> {
         let view = self.view;
         let on = On::new(Accept::Hetero, Some(rings));
-        let mut best: Option<(Vec<(usize, usize)>, Key, Vec<Sub>)> = None;
+        let mut best: Option<(Vec<(usize, usize)>, Key, Vec<Sub>, Vec<AtomId>)> = None;
         let starts = if view.legacy { &info.preferred } else { &info.hetero };
         for numbering in numberings(&info.order).filter(|order| starts.contains(&order[0])) {
             let found = on.substituents(view, &numbering)?;
@@ -740,11 +744,14 @@ impl Engine<'_> {
                 hetero_places(view, hetero.iter().map(|i| (numbering[*i], i + 1)).collect())
             };
             let key = Key::new(view, hetero.iter().map(|i| i + 1).collect(), Vec::new(), &found);
-            if best.as_ref().is_none_or(|(a, b, _)| (&places, &key) < (a, b)) {
-                best = Some((places, key, found));
+            if best.as_ref().is_none_or(|(a, b, ..)| (&places, &key) < (a, b)) {
+                best = Some((places, key, found, numbering));
             }
         }
-        let (_, _, found) = best.ok_or(Unsupported)?;
+        let (_, _, found, order) = best.ok_or(Unsupported)?;
+        // El heteroátomo manda en la numeración del heterociclo: en la
+        // piridina el nitrógeno es el uno.
+        view.number(order.iter().enumerate().map(|(index, atom)| (*atom, index + 1)));
         let several = info.hetero.len() > 1 && !self.view.legacy;
         render(view, &found, (info.kind, info.order.len()), several, &[])
     }

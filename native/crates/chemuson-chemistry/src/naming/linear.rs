@@ -527,6 +527,9 @@ impl Engine<'_> {
         for (index, &atom) in chain.iter().enumerate() {
             found.extend(subs::isotope(view, atom).map(|name| Sub::new(name, index + 1)));
         }
+        // La cadena ya está en el sentido que gana: ese es el número que cada
+        // átomo tiene en el nombre.
+        view.number(chain.iter().enumerate().map(|(index, atom)| (*atom, index + 1)));
         if prefixes.iter().any(|(name, _)| matches!(*name, "alkoxycarbonyl" | "acylamido")) {
             view.vaguely(());
         }
