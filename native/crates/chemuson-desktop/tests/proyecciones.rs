@@ -174,6 +174,12 @@ const TEMPLATES: [(&str, &str); 9] = [
     ("caballete del butano", "IJDNQMDRQITEOD-UHFFFAOYSA-N"),
 ];
 
+/// Las cuatro plantillas que declaran configuración: las tres de Haworth y
+/// la de Fischer. Las demás son conformaciones.
+fn projections() -> impl Iterator<Item = (&'static str, &'static str)> {
+    TEMPLATES.iter().take(4).map(|(name, key)| (*name, *key))
+}
+
 fn template(index: usize) -> Document {
     let mut d = Document::new();
     match index {
@@ -336,4 +342,160 @@ fn an_ordinary_drawing_is_not_touched_by_the_projection_reading() {
     }
     let smiles = formats::to_smiles(&service, &graph_of(&document)).expect("el SMILES");
     assert!(!smiles.contains('@'), "un dibujo plano no declara configuración: {smiles}");
+}
+
+/// Mueve, gira o escala un documento entero. Es lo que hace el editor
+/// cuando se arrastra una selección o se gira lo elegido.
+fn moved(document: &Document, degrees: f64, scale: f64, dx: f64, dy: f64, mirror: bool) -> Document {
+    let mut out = document.clone();
+    let graph = document.graph().clone();
+    let (sin, cos) = degrees.to_radians().sin_cos();
+    let center = {
+        let n = graph.atoms().len() as f64;
+        (graph.atoms().map(|a| a.x).sum::<f64>() / n, graph.atoms().map(|a| a.y).sum::<f64>() / n)
+    };
+    out.amend(|out| {
+        for atom in graph.atoms() {
+            let (mut px, py) = (atom.x - center.0, atom.y - center.1);
+            if mirror {
+                px = -px;
+            }
+            let (rx, ry) = (px * cos - py * sin, px * sin + py * cos);
+            out.move_atom(atom.id, center.0 + rx * scale + dx, center.1 + ry * scale + dy);
+        }
+    });
+    out
+}
+
+fn key_of(service: &Service, document: &Document) -> String {
+    formats::to_inchi(service, &graph_of(document)).expect("el InChI").1
+}
+
+/// Girar la hoja no cambia la molécula. Antes sí la cambiaba: la lectura de
+/// una proyección se hacía contra la vertical de la pantalla, así que una
+/// Haworth girada cuarenta y cinco grados dejaba de reconocerse y perdía su
+/// estereoquímica sin decir nada.
+#[test]
+fn turning_the_paper_does_not_turn_the_molecule() {
+    let service = service();
+    for (index, (name, key)) in projections().enumerate() {
+        let document = template(index);
+        assert_eq!(key_of(&service, &document), key, "{name}: de partida");
+        for degrees in [15.0, 30.0, 45.0, 60.0, 90.0, 120.0, 180.0, -37.5] {
+            let turned = moved(&document, degrees, 1.0, 0.0, 0.0, false);
+            assert_eq!(key_of(&service, &turned), key, "{name}: girada {degrees}°");
+        }
+        // Mover y escalar tampoco dicen nada de la configuración.
+        let elsewhere = moved(&document, 0.0, 1.0, 500.0, -320.0, false);
+        assert_eq!(key_of(&service, &elsewhere), key, "{name}: movida");
+        for scale in [0.5, 1.75, 3.0] {
+            let bigger = moved(&document, 0.0, scale, 0.0, 0.0, false);
+            assert_eq!(key_of(&service, &bigger), key, "{name}: a escala {scale}");
+        }
+        // Y las dos cosas juntas, que es lo que pasa de verdad.
+        let both = moved(&document, 63.0, 1.4, -210.0, 88.0, false);
+        assert_eq!(key_of(&service, &both), key, "{name}: girada, movida y escalada");
+    }
+}
+
+/// Reflejar no es girar: un dibujo reflejado es el enantiómero, y eso tiene
+/// que notarse.
+#[test]
+fn a_mirror_is_not_a_turn() {
+    let service = service();
+    for (index, (name, key)) in projections().enumerate() {
+        let document = template(index);
+        let mirrored = moved(&document, 0.0, 1.0, 0.0, 0.0, true);
+        let other = key_of(&service, &mirrored);
+        assert_ne!(other, key, "{name}: reflejada tendría que ser el enantiómero");
+        // El esqueleto es el mismo —primer bloque de la clave— y lo que
+        // cambia es la estereoquímica.
+        assert_eq!(
+            other.split('-').next(),
+            key.split('-').next(),
+            "{name}: reflejar cambió la constitución, no sólo la configuración"
+        );
+        // Y reflejar dos veces devuelve la molécula de partida.
+        let back = moved(&mirrored, 0.0, 1.0, 0.0, 0.0, true);
+        assert_eq!(key_of(&service, &back), key, "{name}: dos reflejos no son la de partida");
+        // Reflejar y girar sigue siendo el enantiómero, no otra cosa.
+        let turned = moved(&mirrored, 70.0, 1.0, 0.0, 0.0, false);
+        assert_eq!(key_of(&service, &turned), other, "{name}: el enantiómero girado cambió");
+    }
+}
+
+/// Lo que se lee de una proyección sobrevive al camino de siempre: copiar,
+/// pegar, guardar, reabrir y deshacer.
+#[test]
+fn the_configuration_survives_the_usual_handling() {
+    let service = service();
+    let folder = std::env::temp_dir().join(format!("chemuson-proyeccion-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).expect("carpeta");
+    for (index, (name, key)) in projections().enumerate() {
+        // Girada, para que todo el camino se haga con un dibujo que antes
+        // no se habría reconocido.
+        let document = moved(&template(index), 41.0, 1.0, 120.0, 60.0, false);
+        assert_eq!(key_of(&service, &document), key, "{name}: girada");
+
+        // Copiar y pegar, por el JSON del portapapeles.
+        let copied = chemuson_document::fragment::Fragment::from_document(document.clone());
+        let pasted = chemuson_document::fragment::Fragment::from_json(copied.to_json().as_bytes())
+            .expect("lo copiado se lee");
+        let mut target = Document::new();
+        pasted.insert_into(&mut target, 17.0, -23.0);
+        assert_eq!(key_of(&service, &target), key, "{name}: pegada");
+
+        // Guardar y reabrir.
+        let file = folder.join(format!("{index}.cmsn"));
+        chemuson_document::persistence::save_file(&file, &document).expect("guardar");
+        let reopened = chemuson_document::persistence::load_file(&file).expect("reabrir");
+        assert_eq!(key_of(&service, &reopened), key, "{name}: reabierta");
+
+        // Y deshacer un giro devuelve lo que había.
+        let mut editable = template(index);
+        let before = key_of(&service, &editable);
+        let graph = editable.graph().clone();
+        editable.begin("Girar");
+        for atom in graph.atoms() {
+            editable.move_atom(atom.id, atom.y, -atom.x);
+        }
+        editable.commit();
+        assert_eq!(key_of(&service, &editable), before, "{name}: el giro cambió la molécula");
+        editable.undo();
+        assert_eq!(key_of(&service, &editable), before, "{name}: deshacer el giro la cambió");
+    }
+    _ = std::fs::remove_dir_all(&folder);
+}
+
+/// Un anillo corriente no declara estereoquímica por llevar un enlace grueso
+/// y unos sustituyentes verticales. Un cambio sólo estético no puede decir
+/// algo que quien dibuja no dijo.
+#[test]
+fn an_ordinary_ring_with_a_thick_bond_declares_nothing() {
+    let service = service();
+    // Hexágono regular, en sus dos orientaciones de siempre, con un enlace
+    // grueso y dos sustituyentes verticales.
+    for (name, turn) in [("de punta", 0.0_f64), ("de lado", 30.0)] {
+        let mut document = Document::new();
+        let ring: Vec<i64> = (0..6)
+            .map(|i| {
+                let angle = (turn + 60.0 * f64::from(i)).to_radians();
+                document.add_atom(Atom::new("C", 40.0 * angle.cos(), 40.0 * angle.sin()))
+            })
+            .collect();
+        for i in 0..6 {
+            let mut bond = Bond::new(ring[i], ring[(i + 1) % 6]);
+            if i == 0 {
+                bond.style = BondStyle::Bold;
+            }
+            document.add_bond(bond).expect("el enlace");
+        }
+        for index in [2_usize, 4] {
+            let anchor = document.graph().atom(ring[index]).expect("el carbono").clone();
+            let branch = document.add_atom(Atom::new("O", anchor.x, anchor.y + 40.0));
+            document.add_bond(Bond::new(ring[index], branch)).expect("el sustituyente");
+        }
+        let smiles = formats::to_smiles(&service, &graph_of(&document)).expect("el SMILES");
+        assert!(!smiles.contains('@'), "el hexágono {name} se inventó una configuración: {smiles}");
+    }
 }

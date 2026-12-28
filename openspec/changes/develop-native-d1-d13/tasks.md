@@ -147,7 +147,7 @@ Estado: `[x]` hecho y comprobado, `[~]` empezado, `[ ]` pendiente.
 Llegaron con la campaña en D11. Se resuelven **antes de la validación
 final**, sin reiniciar fases ni deshacer lo hecho.
 
-- [ ] **R1 (D1)** Secuencias de borrado desde aromáticos fusionados —coroneno
+- [x] **R1 (D1)** Secuencias de borrado desde aromáticos fusionados —coroneno
       incluido— hasta grafos acíclicos, comprobando el análisis después de
       cada edición, deshacer, rehacer, guardar, reabrir, copiar y pegar.
 - [ ] **R2 (D2)** No dar por cerrados los 16 casos de OPSIN sin recuperarlos
@@ -174,7 +174,7 @@ final**, sin reiniciar fases ni deshacer lo hecho.
 - [ ] **R7 (D8)** Comparación visual completa de la iconografía anterior y
       actual, herramientas químicas incluidas. **La aprobación estética es
       del propietario**, no se da por hecha.
-- [ ] **R8 (D10)** Proyecciones: comprobar rotaciones (15, 30, 45, 60, 90,
+- [x] **R8 (D10)** Proyecciones: comprobar rotaciones (15, 30, 45, 60, 90,
       120 y 180°), traslación, escalado, copiar y pegar, guardar y reabrir,
       exportación química y deshacer/rehacer; distinguir giro de reflexión;
       no depender de la orientación absoluta en pantalla; falsos positivos en

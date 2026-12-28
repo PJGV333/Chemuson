@@ -620,3 +620,63 @@ la orden. Un llavero del sistema queda pendiente de autorización.
 
 **Siguiente paso.** Las nueve observaciones de la revisión independiente
 (R1–R9) y la validación final.
+
+## R1–R9 — las observaciones de la revisión independiente
+
+Llegaron el 28 de diciembre de 2026, con la campaña en D11, sobre los
+veinticuatro commits publicados hasta `843f528f`. Están enumeradas en
+`openspec/changes/develop-native-d1-d13/tasks.md`, apartado R.
+
+### R1 — la secuencia entera desde un aromático fusionado
+
+`tests/aromaticidad.rs`: desde el coroneno, el pireno y el antraceno, se
+borran enlaces de anillo uno a uno comprobando el análisis **en cada paso**,
+se deshace hasta el principio y se rehace hasta el final comprobando también
+cada vuelta, y después se guarda, se reabre, se copia y se pega por el JSON
+del portapapeles. En ningún punto queda una marca aromática fuera de un
+anillo ni una molécula sin análisis.
+
+### R6 — remates y uniones
+
+Contado arriba, en D7.
+
+### R3, R4 y R5 — el análisis elemental
+
+Contados arriba, en D6.
+
+### R8 — las proyecciones no dependen ya de la hoja
+
+**El problema.** La lectura de una Haworth o una Fischer se hacía contra la
+vertical de la pantalla. Girar el dibujo cuarenta y cinco grados —algo
+puramente estético— hacía que dejara de reconocerse y que la molécula
+perdiera su estereoquímica sin decir nada.
+
+**Lo que se ha hecho.** La lectura usa ahora los ejes **del propio dibujo**:
+en una Haworth, el eje largo del anillo sale de su forma y el borde grueso
+dice hacia dónde está la cara de delante; en una Fischer, el eje lo da la
+cadena de cruces. Las coordenadas que se le mandan al motor se escriben en
+esos ejes, de modo que girar, mover o escalar el dibujo no cambia ni un
+descriptor, mientras que reflejarlo sí: sale el enantiómero, que es lo que
+tiene que salir. Hay prueba de las dos cosas, con giros de 15, 30, 45, 60,
+90, 120, 180 y −37,5 grados, traslaciones, tres escalas, copiar y pegar,
+guardar y reabrir, y deshacer.
+
+**Falsos positivos.** Un anillo corriente ya no puede declarar configuración
+por llevar un enlace grueso y unos sustituyentes verticales: además de esas
+dos condiciones, el anillo tiene que estar **aplastado** —su anchura, al
+menos 1,3 veces su altura—. Un hexágono regular da 0,87 de punta y 1,15 de
+lado, así que no cuela; las plantillas dan 2,0 la piranosa y 1,85 la
+furanosa. Hay prueba con el hexágono en sus dos orientaciones.
+
+**El defecto gráfico del OH de C3.** En las glucosas de Haworth, el OH que
+sube desde un carbono de delante tiene justo encima el del fondo: se le daba
+la altura del anillo entero y acababa cruzando el borde del fondo. Ahora se
+mide desde su propio carbono, llega hasta poco antes del borde dejando aire,
+y se aparta un poco hacia afuera si hace falta; además, un final no puede
+caer sobre un lado del anillo ni el enlace cruzarlo, lo que antes no se
+comprobaba. El anillo de piranosa se ha dibujado algo menos aplastado —2,0
+en vez de 3,3— para que quepa. Las cuatro claves químicas no han cambiado.
+
+### R2, R7 y R9
+
+R9, al día en este documento. R2 y R7, en lo que sigue.

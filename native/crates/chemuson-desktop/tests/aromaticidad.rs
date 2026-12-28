@@ -475,3 +475,94 @@ fn a_healthy_aromatic_says_nothing() {
         assert!(noisy.is_empty(), "{name}: un aromático sano no debería avisar de nada: {noisy:?}");
     }
 }
+
+/// La secuencia entera que hizo el propietario, hasta el final: borrar
+/// enlaces de un aromático fusionado —el coroneno entre ellos— hasta dejar
+/// un grafo sin ciclos, y comprobar el análisis **después de cada paso** y
+/// después de deshacer, rehacer, guardar, reabrir, copiar y pegar.
+#[test]
+fn the_whole_sequence_from_a_fused_aromatic_down_to_a_chain_keeps_the_analysis() {
+    let service = service();
+    for (name, smiles) in [
+        ("coroneno", "c1cc2ccc3ccc4ccc5ccc6ccc1c1c2c3c4c5c61"),
+        ("pireno", "c1cc2ccc3cccc4ccc(c1)c2c34"),
+        ("antraceno", "c1ccc2cc3ccccc3cc2c1"),
+    ] {
+        let mut document = drawn(&service, smiles);
+        let start = formula_of(&service, &document).unwrap_or_else(|e| panic!("{name}: {e}"));
+        let mut steps = 0;
+        // Uno a uno, los enlaces de anillo. Tras cada borrado, el análisis.
+        loop {
+            let rings = document.graph().ring_bonds();
+            let Some(victim) = document.graph().bonds().find(|b| rings.contains(&b.id)).map(|b| b.id) else {
+                break;
+            };
+            document.begin("Borrar enlace");
+            document.remove_bond(victim);
+            document.commit();
+            steps += 1;
+            let got = smiles_of(&service, &document);
+            assert!(got.is_ok(), "{name}: en el paso {steps}, {}", got.unwrap_err());
+            // Y ninguna marca aromática sobrevive fuera de un anillo.
+            let rings = document.graph().ring_bonds();
+            assert!(
+                !document.graph().bonds().any(|b| b.is_aromatic && !rings.contains(&b.id)),
+                "{name}: paso {steps}, marca aromática fuera de anillo"
+            );
+        }
+        assert!(steps >= 3, "{name}: sólo {steps} pasos");
+
+        // Deshacer hasta el principio, comprobando cada vuelta atrás.
+        for back in 0..steps {
+            document.undo();
+            let got = smiles_of(&service, &document);
+            assert!(got.is_ok(), "{name}: deshaciendo {back}, {}", got.unwrap_err());
+        }
+        let again = formula_of(&service, &document);
+        assert_eq!(again.ok().as_deref(), Some(&*start), "{name}: deshacer no devolvió la molécula");
+        assert_eq!(
+            document.graph().bonds().filter(|b| b.is_aromatic).count(),
+            document.graph().ring_bonds().len(),
+            "{name}: deshacer no devolvió las marcas"
+        );
+
+        // Y rehacer hasta el final, comprobando cada paso adelante.
+        for forward in 0..steps {
+            document.redo();
+            let got = smiles_of(&service, &document);
+            assert!(got.is_ok(), "{name}: rehaciendo {forward}, {}", got.unwrap_err());
+        }
+        let ruined = smiles_of(&service, &document).expect("lo deshecho y rehecho se analiza");
+
+        // Guardar y reabrir: lo que se guarda es lo que se lee.
+        let folder = std::env::temp_dir().join(format!("chemuson-aromatico-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).expect("carpeta");
+        let file = folder.join(format!("{name}.cmsn"));
+        chemuson_document::persistence::save_file(&file, &document).expect("guardar");
+        let reopened = chemuson_document::persistence::load_file(&file).expect("reabrir");
+        assert_eq!(
+            smiles_of(&service, &reopened).ok().as_deref(),
+            Some(&*ruined),
+            "{name}: reabierto no dice lo mismo"
+        );
+
+        // Copiar y pegar, por donde va de verdad lo copiado: el JSON del
+        // portapapeles.
+        let copied = chemuson_document::fragment::Fragment::from_document(reopened);
+        let text = copied.to_json();
+        let pasted = chemuson_document::fragment::Fragment::from_json(text.as_bytes()).expect("pegar");
+        let mut target = Document::new();
+        pasted.insert_into(&mut target, 30.0, 30.0);
+        assert_eq!(
+            smiles_of(&service, &target).ok().as_deref(),
+            Some(&*ruined),
+            "{name}: lo pegado no dice lo mismo"
+        );
+        let rings = target.graph().ring_bonds();
+        assert!(
+            !target.graph().bonds().any(|b| b.is_aromatic && !rings.contains(&b.id)),
+            "{name}: lo pegado trae marcas aromáticas fuera de anillo"
+        );
+        _ = std::fs::remove_dir_all(&folder);
+    }
+}

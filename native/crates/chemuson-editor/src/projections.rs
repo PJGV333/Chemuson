@@ -33,7 +33,7 @@ fn ring(d: &mut Document, sites: &[Site], oxygen: bool, bold: &[usize]) -> Vec<A
 /// oxígeno al fondo a la derecha y el borde de delante abajo. El orden es el
 /// de la numeración: O, C1, C2, C3, C4, C5.
 const PYRANOSE: [Site; 6] =
-    [(0.50, -0.38), (1.00, 0.00), (0.50, 0.22), (-0.50, 0.22), (-1.00, 0.00), (-0.50, -0.38)];
+    [(0.50, -0.60), (1.00, 0.00), (0.50, 0.40), (-0.50, 0.40), (-1.00, 0.00), (-0.50, -0.60)];
 /// La furanosa, con el oxígeno al fondo y los cuatro carbonos por delante.
 const FURANOSE: [Site; 5] = [(0.00, -0.50), (0.85, -0.10), (0.52, 0.42), (-0.52, 0.42), (-0.85, -0.10)];
 
@@ -68,6 +68,19 @@ pub fn haworth(d: &mut Document, size: usize, groups: &[(usize, &str, bool)], le
     // atravesaría el vértice del otro. Cuando pasa, el sustituyente se
     // inclina hacia afuera: sigue leyéndose arriba o abajo, que es lo que
     // tiene que decir, y deja de pisar nada.
+    // Dos segmentos que se cortan por dentro. Un sustituyente que cruza un
+    // lado del anillo se lee fatal: parece que sale del otro lado.
+    let crosses = |from: Site, to: Site, a: Site, b: Site| {
+        let d1 = (to.0 - from.0, to.1 - from.1);
+        let d2 = (b.0 - a.0, b.1 - a.1);
+        let den = d1.0 * d2.1 - d1.1 * d2.0;
+        if den.abs() < 1e-9 {
+            return false;
+        }
+        let t = ((a.0 - from.0) * d2.1 - (a.1 - from.1) * d2.0) / den;
+        let u = ((a.0 - from.0) * d1.1 - (a.1 - from.1) * d1.0) / den;
+        (0.02..0.98).contains(&t) && (0.02..0.98).contains(&u)
+    };
     let clear = |ends: &[Site], from: Site, to: Site| {
         let (vx, vy) = (to.0 - from.0, to.1 - from.1);
         let span = vx.hypot(vy);
@@ -79,18 +92,59 @@ pub fn haworth(d: &mut Document, size: usize, groups: &[(usize, &str, bool)], le
             (from.0 + vx * t - site.0).hypot(from.1 + vy * t - site.1) > length * 0.35
         });
         let far_from_others = ends.iter().all(|other| (other.0 - to.0).hypot(other.1 - to.1) > length * 0.55);
-        far_from_ring && far_from_others
+        // El final tampoco puede caer encima de un lado del anillo: mirar
+        // sólo los vértices dejaba que un grupo acabara sobre el borde del
+        // fondo, que es lo que le pasaba al OH de C3 en las glucosas.
+        let off_the_edges = (0..sites.len()).all(|i| {
+            let (a, b) = (sites[i], sites[(i + 1) % sites.len()]);
+            if (a.0 - from.0).abs() < 0.01 && (a.1 - from.1).abs() < 0.01 {
+                return true;
+            }
+            if (b.0 - from.0).abs() < 0.01 && (b.1 - from.1).abs() < 0.01 {
+                return true;
+            }
+            let (ex, ey) = (b.0 - a.0, b.1 - a.1);
+            let t = (((to.0 - a.0) * ex + (to.1 - a.1) * ey) / (ex * ex + ey * ey)).clamp(0.0, 1.0);
+            (a.0 + ex * t - to.0).hypot(a.1 + ey * t - to.1) > length * 0.28
+        });
+        // Y no cruza ningún lado del anillo, que era el defecto del OH de C3
+        // en las glucosas: se iba de lado y atravesaba el borde del fondo.
+        let over_the_ring = (0..sites.len()).any(|i| {
+            let (a, b) = (sites[i], sites[(i + 1) % sites.len()]);
+            let touches = |p: Site| (p.0 - from.0).abs() < 0.01 && (p.1 - from.1).abs() < 0.01;
+            !touches(a) && !touches(b) && crosses(from, to, a, b)
+        });
+        far_from_ring && far_from_others && off_the_edges && !over_the_ring
     };
     let mut ends: Vec<Site> = Vec::new();
     for (carbon, _, up) in groups {
         let site = sites[*carbon];
         let behind = site.1 < middle;
-        let reach = length * if behind == *up { 1.0 } else { 0.45 };
-        let y = if *up { highest - reach } else { lowest + reach };
+        // Lo que cabe: hasta el borde de enfrente del anillo, dejando aire.
+        // Un grupo que sale por el lado de fuera tiene todo el sitio del
+        // mundo; el que sale hacia dentro llega hasta poco antes del borde
+        // del fondo, para no echársele encima.
+        let room = if *up { site.1 - highest } else { lowest - site.1 };
+        let reach = if behind == *up { length } else { (room - length * 0.45).clamp(length * 0.65, length) };
+        // Medido desde **su** carbono, no desde el extremo del anillo. Un
+        // grupo que sube desde un carbono de delante tiene justo encima el
+        // del fondo: si se le da la altura del anillo entero, o lo atraviesa
+        // o hay que torcerlo hasta que cruza un lado. Corto y recto se lee
+        // de un vistazo y no pisa nada; es como lo dibujan los libros.
+        let y = if *up { site.1 - reach } else { site.1 + reach };
         let away = if site.0 < axis { -1.0 } else { 1.0 };
-        let lean = length * 0.7;
-        let chosen = [0.0, away * lean, -away * lean]
-            .into_iter()
+        // Primero recto, que es como se lee mejor; si no cabe, inclinado
+        // hacia afuera, y como último recurso hacia dentro. Las
+        // inclinaciones van de menos a más para no torcerlo más de lo justo.
+        // Un grupo largo sale recto, que es como mejor se lee. Uno corto
+        // —el que sube desde un carbono de delante o baja desde uno del
+        // fondo— se aparta un poco hacia afuera: recto se le echaría encima
+        // al lado del anillo que tiene justo detrás.
+        let short = behind != *up;
+        let leans: &[f64] = if short { &[0.25, 0.0, 0.45, 0.6] } else { &[0.0, 0.45, 0.7, 0.95] };
+        let chosen = leans
+            .iter()
+            .flat_map(|lean| [away * lean * length, -away * lean * length])
             .map(|dx| (site.0 + dx, y))
             .find(|end| clear(&ends, site, *end))
             .unwrap_or((site.0, y));
