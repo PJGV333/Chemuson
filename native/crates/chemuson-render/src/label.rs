@@ -338,7 +338,7 @@ enum Side {
 }
 
 /// Lado del hidrógeno de un NH: el que menos enlaces toca y más abierto queda.
-fn hydrogen_side(graph: &MolGraph, atom: &Atom, boxes: &[(Side, kurbo::Rect)]) -> Side {
+fn hydrogen_side(graph: &MolGraph, atom: &Atom, boxes: &[(Side, kurbo::Rect)], upright: f64) -> Side {
     let open = open_direction(graph, atom.id);
     let mut best = (f64::INFINITY, Side::Right);
     for (index, (side, rect)) in boxes.iter().enumerate() {
@@ -353,8 +353,10 @@ fn hydrogen_side(graph: &MolGraph, atom: &Atom, boxes: &[(Side, kurbo::Rect)]) -
             Side::Above => Point::new(0.0, -1.0),
             Side::Below => Point::new(0.0, 1.0),
         };
+        let sideways = matches!(side, Side::Above | Side::Below);
         let cost = blocked.count() as f64 * 1000.0
             + (1.0 - (u.x * open.x + u.y * open.y)) * 90.0
+            + if sideways { upright } else { 0.0 }
             + index as f64 * 0.01;
         if cost < best.0 {
             best = (cost, *side);
@@ -549,7 +551,12 @@ fn place_hydrogens(graph: &MolGraph, builder: &mut Builder<'_>, text: &str, base
         boxes.push((Side::Above, row(centered, above)));
         boxes.push((Side::Below, row(centered, below)));
     }
-    let (x, y) = match hydrogen_side(graph, builder.atom, &boxes) {
+    // Un NH2 se escribe en una línea, no apilado: «NH2» se lee como una
+    // palabra y apilarlo sólo se justifica cuando los dos lados están
+    // ocupados, como en el N-H de un anillo. El recargo deja ganar a la
+    // vertical sólo si enfrente hay un enlace, que cuesta mucho más.
+    let upright = if text.len() > 1 { 400.0 } else { 0.0 };
+    let (x, y) = match hydrogen_side(graph, builder.atom, &boxes, upright) {
         Side::Right => (right, baseline),
         Side::Left => (left, baseline),
         Side::Above => (centered, above),
