@@ -115,11 +115,20 @@ hecho pruebas manuales profundas. **No es una aprobación.**
 | --- | --- | --- |
 | A | Análisis elemental: la composición base sin solvatar debe estar siempre a la vista, aunque no entre en los mejores candidatos. | abierta |
 | B | Masa monoisotópica: distinguir una especie molecular discreta de una composición con ocupación fraccionaria de disolvente; no presentar la masa de un hemihidrato como si fuera una señal de espectrometría. | abierta |
-| C | Estereoquímica: tras reflejar una proyección, comprobar que el producto es **el enantiómero esperado**, no sólo que la clave InChI cambia. | abierta |
+| C | Estereoquímica: tras reflejar una proyección, comprobar que el producto es **el enantiómero esperado**, no sólo que la clave InChI cambia. | **hecha** |
 | D | CLI: `clean2d` no debe callarse los fallos de generación de coordenadas de algún componente; hay que distinguir éxito, éxito parcial y fallo. | **hecha** |
 | E | CLI: evaluar un modo estricto de exportación que rechace perder información química cuando lo pida un agente. | **hecha** |
 
-## Cómo han quedado D y E
+## Cómo han quedado C, D y E
+
+**C.** La prueba del reflejo ya no se conforma con que la clave InChI
+cambie: cambiaría igual si al reflejar se perdiera una configuración o se
+invirtiera una sola. Ahora se compara **capa por capa**. En un enantiómero,
+el InChI tiene idénticas la conectividad, los hidrógenos, las
+configuraciones relativas `t` y el tipo `s`, y cambia sólo `m`, que es la
+capa que dice cuál de los dos espejos es. Comprobado en las cuatro
+proyecciones: α-D-glucosa, β-D-glucosa, β-D-ribosa y la Fischer de la
+glucosa, todas con `m1` → `m0` o al revés.
 
 **D.** `clean2d` devuelve ahora `status` con tres valores: `done` cuando
 todas las moléculas se volvieron a dibujar, `partial` cuando algunas no, y

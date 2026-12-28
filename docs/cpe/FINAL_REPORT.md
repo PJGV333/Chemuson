@@ -354,7 +354,7 @@ Cifras completas en `PERFORMANCE.md`.
 - **E05**: no es aprobación, y no se ha tratado como tal.
 - **17.A** composición base sin solvatar siempre visible: pendiente.
 - **17.B** masa monoisotópica y ocupación fraccionaria: pendiente.
-- **17.C** identidad del enantiómero tras reflejar: pendiente.
+- **17.C** identidad del enantiómero tras reflejar: **hecha**.
 - **17.D** la CLI `clean2d` y sus tres estados: **hecha**.
 - **17.E** modo estricto de exportación: **hecha**.
 

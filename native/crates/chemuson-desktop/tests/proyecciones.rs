@@ -398,8 +398,26 @@ fn turning_the_paper_does_not_turn_the_molecule() {
     }
 }
 
-/// Reflejar no es girar: un dibujo reflejado es el enantiómero, y eso tiene
-/// que notarse.
+/// Las capas de un InChI, por su letra: `c` la conectividad, `h` los
+/// hidrógenos, `t` las configuraciones relativas, `m` cuál de los dos
+/// espejos y `s` el tipo de estereoquímica.
+fn layers(inchi: &str) -> std::collections::BTreeMap<char, String> {
+    inchi
+        .split('/')
+        .skip(2) // «InChI=1S» y la fórmula
+        .filter_map(|layer| Some((layer.chars().next()?, layer[1..].to_owned())))
+        .collect()
+}
+
+/// Reflejar no es girar: un dibujo reflejado es **el enantiómero**, y hay
+/// que comprobar que es ése y no otra cosa.
+///
+/// Que la clave InChI cambie no basta: cambiaría igual si al reflejar se
+/// perdiera una configuración, o si se invirtiera una sola. Lo que
+/// distingue a un enantiómero en el InChI es que **todas** las capas sean
+/// iguales —la conectividad, los hidrógenos, las configuraciones relativas
+/// `t` y el tipo `s`— y que cambie sólo `m`, que es la que dice cuál de los
+/// dos espejos es. Eso es lo que se comprueba aquí.
 #[test]
 fn a_mirror_is_not_a_turn() {
     let service = service();
@@ -414,6 +432,24 @@ fn a_mirror_is_not_a_turn() {
             other.split('-').next(),
             key.split('-').next(),
             "{name}: reflejar cambió la constitución, no sólo la configuración"
+        );
+        // Y ahora lo que de verdad importa: capa por capa.
+        let before = layers(&formats::to_inchi(&service, &graph_of(&document)).expect("InChI").0);
+        let after = layers(&formats::to_inchi(&service, &graph_of(&mirrored)).expect("InChI").0);
+        for letter in ['c', 'h', 't', 's'] {
+            assert_eq!(
+                before.get(&letter),
+                after.get(&letter),
+                "{name}: la capa «{letter}» del InChI no debería cambiar al reflejar"
+            );
+        }
+        let (one, two) = (before.get(&'m'), after.get(&'m'));
+        assert!(one.is_some(), "{name}: la molécula de partida tiene que ser quiral");
+        assert_ne!(one, two, "{name}: la capa «m» tiene que cambiar: es la del espejo");
+        assert_eq!(
+            [one.map(String::as_str), two.map(String::as_str)].map(|m| m == Some("0") || m == Some("1")),
+            [true, true],
+            "{name}: «m» sólo puede ser 0 o 1, y van cambiadas"
         );
         // Y reflejar dos veces devuelve la molécula de partida.
         let back = moved(&mirrored, 0.0, 1.0, 0.0, 0.0, true);
