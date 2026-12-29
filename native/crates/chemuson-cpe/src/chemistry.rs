@@ -224,6 +224,14 @@ pub fn huckel_in_system(m: &Molecule, ring: &Ring, system: &[usize]) -> Huckel {
     counted(m, &ring.atoms, &inside, &around)
 }
 
+/// La cuenta de electrones π de **un sistema de anillos entero**, que es el
+/// circuito por el que da la vuelta la aromaticidad cuando la cuenta por
+/// anillo no vale. Diez en el azuleno, ocho en el pentaleno.
+pub fn huckel_of_system(m: &Molecule, system: &[usize]) -> Huckel {
+    let around: std::collections::HashSet<usize> = system.iter().copied().collect();
+    counted(m, system, &around, &around)
+}
+
 /// La cuenta de electrones π de `atoms`. `inside` es el anillo; `around`,
 /// lo que cuenta como «dentro» para un enlace múltiple compartido.
 fn counted(
@@ -294,58 +302,143 @@ pub enum Aromatic {
     Unknown,
 }
 
+/// En qué se apoya el juicio de aromaticidad de un anillo. No es lo mismo un
+/// anillo que cumple 4n+2 por su cuenta que uno que sale aromático porque el
+/// **sistema** lo es: la diferencia decide qué enlaces están dentro del
+/// circuito aromático.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Basis {
+    /// La cuenta de Hückel del anillo, aislado o dentro de su sistema.
+    Huckel,
+    /// La conjugación completa del sistema, cuando la cuenta por anillo no
+    /// vale porque un enlace compartido reparte un electrón a cada lado.
+    Conjugation,
+    /// No se pudo decidir.
+    Unknown,
+}
+
 /// Aromaticidad de cada anillo de la percepción, con su explicación.
 ///
 /// **Un anillo aislado** se decide con Hückel: 4n+2 electrones π.
 ///
-/// **Un anillo fusionado, no.** La regla de Hückel es para anillos
-/// aislados: el pireno tiene dieciséis electrones π y es aromático, y
-/// dieciséis no son 4n+2. De un anillo fusionado lo que se comprueba es que
-/// **todos sus átomos** aporten un orbital p —que el anillo esté
-/// completamente conjugado—, que es el criterio que se usa en la práctica.
-/// Así el benceno de la morfina sale aromático aunque esté pegado a tres
-/// anillos saturados, y los saturados no.
+/// **Un anillo fusionado** se cuenta con Hückel **dentro de su sistema**: el
+/// π que comparte con el anillo de al lado cuenta uno, y el que se va fuera
+/// del sistema —el carbonilo de una quinona— no cuenta. Así el benceno de la
+/// morfina sale aromático aunque esté pegado a tres anillos saturados, los
+/// saturados no, y el anillo central de una antraquinona tampoco, que es una
+/// quinona.
 ///
-/// Queda dicho para que nadie lo confunda con Hückel, y con su límite: un
-/// anillo fusionado y conjugado de 4n electrones —el pentaleno, que es
-/// antiaromático— saldría aquí como aromático. Decidirlo bien exige un
-/// cálculo que este motor no hace.
+/// Cuando esa cuenta sale **impar** es que un enlace compartido ha repartido
+/// un electrón a cada anillo y la cuenta por anillo no vale: ahí manda la
+/// conjugación completa del sistema, que es el caso del azuleno. Ese camino
+/// **no es Hückel**, y por ahí un sistema fusionado de 4n electrones saldría
+/// aromático.
 pub fn aromaticity(m: &Molecule, rings: &crate::cycles::Perception) -> Vec<(Aromatic, &'static str)> {
-    rings
-        .rings
-        .iter()
-        .enumerate()
-        .map(|(index, ring)| {
-            let system = rings.systems.iter().find(|system| system.rings.contains(&index));
-            let fused = system.is_some_and(|system| system.rings.len() > 1);
-            if !fused {
-                return match huckel(m, ring).aromatic {
-                    Some(true) => (Aromatic::Yes, "anillo aislado con 4n+2 electrones π"),
-                    Some(false) => (Aromatic::No, "anillo aislado sin 4n+2 electrones π"),
-                    None => (Aromatic::Unknown, "no se pudieron contar los electrones π"),
-                };
-            }
-            let inside: std::collections::HashSet<usize> = ring.atoms.iter().copied().collect();
-            let all_conjugated = ring.atoms.iter().all(|atom| contributes(m, *atom, &inside));
-            if !all_conjugated {
-                return (Aromatic::No, "el anillo fusionado tiene un átomo que no aporta orbital p");
-            }
-            // Cuenta de Hückel dentro del sistema: el π compartido con el
-            // anillo de al lado cuenta, y el que se va fuera del sistema
-            // —el carbonilo de una quinona— no.
-            let atoms = system.map_or_else(Vec::new, |system| system.atoms.to_vec());
-            match huckel_in_system(m, ring, &atoms).electrons {
-                // Un enlace compartido reparte un electrón a cada anillo, y
-                // con anillos impares la cuenta por anillo sale impar: ahí
-                // esta cuenta no vale, y manda la conjugación. El azuleno es
-                // el caso: cinco y siete, aromático de diez electrones.
-                Some(count) if count % 2 == 1 => (Aromatic::Yes, "anillo fusionado completamente conjugado"),
-                Some(count) if count % 4 == 2 => (Aromatic::Yes, "anillo fusionado con 4n+2 electrones π"),
-                Some(_) => (Aromatic::No, "anillo fusionado conjugado, pero sin 4n+2 electrones π"),
-                None => (Aromatic::Unknown, "no se pudieron contar los electrones π"),
-            }
+    (0..rings.rings.len())
+        .map(|index| {
+            let (answer, why, _) = judge(m, rings, index);
+            (answer, why)
         })
         .collect()
+}
+
+/// Lo mismo, y además en qué se apoya.
+fn judge(m: &Molecule, rings: &crate::cycles::Perception, index: usize) -> (Aromatic, &'static str, Basis) {
+    let ring = &rings.rings[index];
+    let system = rings.systems.iter().find(|system| system.rings.contains(&index));
+    let fused = system.is_some_and(|system| system.rings.len() > 1);
+    if !fused {
+        return match huckel(m, ring).aromatic {
+            Some(true) => (Aromatic::Yes, "anillo aislado con 4n+2 electrones π", Basis::Huckel),
+            Some(false) => (Aromatic::No, "anillo aislado sin 4n+2 electrones π", Basis::Huckel),
+            None => (Aromatic::Unknown, "no se pudieron contar los electrones π", Basis::Unknown),
+        };
+    }
+    let inside: std::collections::HashSet<usize> = ring.atoms.iter().copied().collect();
+    let all_conjugated = ring.atoms.iter().all(|atom| contributes(m, *atom, &inside));
+    if !all_conjugated {
+        return (Aromatic::No, "el anillo fusionado tiene un átomo que no aporta orbital p", Basis::Huckel);
+    }
+    let atoms = system.map_or_else(Vec::new, |system| system.atoms.to_vec());
+    match huckel_in_system(m, ring, &atoms).electrons {
+        // Un enlace compartido reparte un electrón a cada anillo, y con
+        // anillos impares la cuenta por anillo sale impar: ahí esa cuenta no
+        // vale y hay que contar **el sistema**, que es el circuito por el que
+        // da la vuelta la aromaticidad. Diez en el azuleno, que es
+        // aromático; ocho en el pentaleno, que no lo es.
+        Some(count) if count % 2 == 1 => match huckel_of_system(m, &atoms).electrons {
+            Some(whole) if whole % 4 == 2 => {
+                (Aromatic::Yes, "el sistema fusionado tiene 4n+2 electrones π", Basis::Conjugation)
+            }
+            Some(_) => (
+                Aromatic::No,
+                "el sistema fusionado está conjugado, pero no tiene 4n+2 electrones π",
+                Basis::Huckel,
+            ),
+            None => (Aromatic::Unknown, "no se pudieron contar los electrones π", Basis::Unknown),
+        },
+        Some(count) if count % 4 == 2 => {
+            (Aromatic::Yes, "anillo fusionado con 4n+2 electrones π", Basis::Huckel)
+        }
+        Some(_) => (Aromatic::No, "anillo fusionado conjugado, pero sin 4n+2 electrones π", Basis::Huckel),
+        None => (Aromatic::Unknown, "no se pudieron contar los electrones π", Basis::Unknown),
+    }
+}
+
+/// Qué queda dentro de la aromaticidad de una molécula, separando las cuatro
+/// cosas que suelen confundirse: anillos, átomos, enlaces y circuitos.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Parts {
+    /// Índices de los anillos juzgados aromáticos.
+    pub rings: Vec<usize>,
+    /// Átomos de esos anillos.
+    pub atoms: std::collections::BTreeSet<usize>,
+    /// Enlaces que están **dentro de un circuito aromático**, que no son
+    /// todos los enlaces de un anillo aromático: ver abajo.
+    pub bonds: std::collections::BTreeSet<usize>,
+}
+
+/// Átomos y enlaces aromáticos de una molécula.
+///
+/// Un átomo de un anillo aromático es aromático. Con los enlaces hay que
+/// distinguir, y es donde dos modelos se separan:
+///
+/// - Si el anillo cumple la cuenta de Hückel, **su circuito es el anillo** y
+///   todos sus enlaces están dentro, el compartido con el anillo de al lado
+///   incluido. Es el caso del naftaleno: su enlace de fusión es aromático.
+/// - Si el anillo sale aromático sólo porque **el sistema** está conjugado
+///   —la cuenta por anillo salió impar—, el circuito es el perímetro del
+///   sistema, y un enlace compartido con otro anillo **no está en él**. Es el
+///   caso del azuleno: diez electrones dando la vuelta por fuera, y el enlace
+///   de fusión, que es prácticamente sencillo, fuera del circuito.
+pub fn aromatic_parts(m: &Molecule, rings: &crate::cycles::Perception) -> Parts {
+    let mut parts = Parts::default();
+    let judged: Vec<(Aromatic, &'static str, Basis)> =
+        (0..rings.rings.len()).map(|index| judge(m, rings, index)).collect();
+    // Cuántos anillos comparten cada enlace: lo que distingue un enlace de
+    // fusión de uno del perímetro.
+    let mut shared: std::collections::HashMap<usize, usize> = std::collections::HashMap::new();
+    for ring in &rings.rings {
+        for bond in &ring.bonds {
+            *shared.entry(*bond).or_default() += 1;
+        }
+    }
+    for (index, (answer, _, basis)) in judged.iter().enumerate() {
+        if *answer != Aromatic::Yes {
+            continue;
+        }
+        let ring = &rings.rings[index];
+        parts.rings.push(index);
+        parts.atoms.extend(ring.atoms.iter().copied());
+        for bond in &ring.bonds {
+            let fusion = shared.get(bond).copied().unwrap_or(1) > 1;
+            if *basis == Basis::Conjugation && fusion {
+                continue;
+            }
+            parts.bonds.insert(*bond);
+        }
+    }
+    parts
 }
 
 /// Si un átomo aporta un orbital p al sistema π del conjunto que se le pasa.

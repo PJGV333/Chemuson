@@ -1300,6 +1300,19 @@ object graphSummary(const object &request) {
     for (const Atom *atom : clean.atoms())
       if (atom->getIsAromatic()) ++aromatic;
     result["aromatic_atoms"] = aromatic;
+    // Y cuáles son, por el identificador del documento: contar los mismos no
+    // es señalar los mismos, y comparar dos modelos de aromaticidad pide
+    // saber de qué átomo y de qué enlace habla cada uno.
+    array aromaticAtoms, aromaticBonds;
+    for (const auto &[id, index] : built.ids)
+      if (clean.getAtomWithIdx(index)->getIsAromatic()) aromaticAtoms.push_back(id);
+    for (const Bond *bond : clean.bonds()) {
+      if (!bond->getIsAromatic()) continue;
+      const std::string id = prop(bond, "_ChemusonBondId");
+      if (!id.empty()) aromaticBonds.push_back(std::stoi(id));
+    }
+    result["aromatic_atom_ids"] = aromaticAtoms;
+    result["aromatic_bond_ids"] = aromaticBonds;
     result["fraction_csp3"] = Descriptors::calcFractionCSP3(clean);
     massSpectrum(clean, result);
     return descriptorsOf(clean);

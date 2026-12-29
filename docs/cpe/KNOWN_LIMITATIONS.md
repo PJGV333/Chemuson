@@ -6,24 +6,35 @@ medias: es lo que hoy no se puede decir con este motor.
 ## Aromaticidad
 
 - **Hückel es por anillo, y un anillo fusionado se cuenta dentro de su
-  sistema.** El π que comparte con el anillo de al lado cuenta uno; el que
-  se va fuera del sistema —el carbonilo de una quinona— no cuenta. Así se
+  sistema.** El π que comparte con el anillo de al lado cuenta uno; el que se
+  va fuera del sistema —el carbonilo de una quinona— no cuenta. Así se
   distingue el benceno de una antraquinona de su anillo central, que es una
   quinona y no un aromático.
-- **Cuando la cuenta de un anillo fusionado sale impar, manda la
-  conjugación completa.** Pasa cuando un enlace compartido reparte un
-  electrón a cada anillo, que es el caso del azuleno. Ese camino **no es
-  Hückel**: es el criterio práctico de conjugación, y por ahí **un sistema
-  fusionado de 4n electrones saldría aromático**.
-- **No se distingue antiaromático de no aromático** en un anillo aislado:
-  4n electrones salen como «no aromático», con su recuento al lado para que
-  quien mire pueda decidir. El pentaleno sale así.
-- **No se mide planaridad.** Un ciclo conjugado pero retorcido —un
-  ciclofano muy tenso, un anuleno plegado— se trata como plano.
-- El modelo coincide con el de RDKit en las treinta y ocho estructuras de la
-  batería, pero **son dos convenios distintos**: coincidir en treinta y ocho
-  no es un teorema. La comparación es de **cuántos** átomos aromáticos ve
-  cada uno, no de **cuáles**.
+- **Cuando la cuenta de un anillo fusionado sale impar**, que es lo que pasa
+  cuando un enlace compartido reparte un electrón a cada anillo, se cuenta el
+  **sistema entero** y se le aplica 4n+2: diez en el azuleno, que es
+  aromático; ocho en el pentaleno, que no lo es. Antes, ahí mandaba la
+  conjugación y el pentaleno salía aromático.
+- **No se mide planaridad.** Un ciclo conjugado pero retorcido —un ciclofano
+  muy tenso, un anuleno plegado— se trata como plano.
+- **No se declara antiaromático.** El pentaleno sale como «no aromático», con
+  su recuento al lado. Decir antiaromático pide más que contar electrones.
+- **Átomos, enlaces y circuitos no son lo mismo.** Un átomo de un anillo
+  aromático es aromático. Un enlace lo es si está dentro de un circuito
+  aromático, y eso no son todos los enlaces de un anillo aromático: en el
+  azuleno, cuyos anillos salen aromáticos porque lo es el sistema, el enlace
+  de fusión queda fuera del circuito —el perímetro—, mientras que en el
+  naftaleno, cuyos anillos cumplen 4n+2 por su cuenta, el de fusión está
+  dentro. Lo decide `chemistry::aromatic_parts`.
+- La comparación con RDKit es **átomo a átomo y enlace a enlace** sobre 45
+  estructuras: 318 átomos y 342 enlaces, con **una sola diferencia
+  documentada**, la porfina. Ahí el motor da por aromáticos los cuatro
+  anillos de cinco y RDKit deja fuera los carbonos β de los dos de
+  pirrolenina. Las dos lecturas tienen razones: la clásica pone la
+  aromaticidad de la porfina en el circuito interno de 18 electrones, y el
+  motor mete esos anillos porque el sistema cumple 4n+2 y ellos están
+  conjugados dentro. **Son dos convenios**, y coincidir en 44 de 45 no es un
+  teorema.
 
 ## Anillos
 
