@@ -108,12 +108,14 @@ tocar**, porque cambiarlo es cambiar comportamiento:
 | P1, infraestructura estereoquímica | parcial: un defecto de orden corregido en el servicio |
 | P2, aromaticidad y equivalencia | **hecha**: átomos, enlaces y circuitos; órbitas por automorfismo |
 | P3, prioridades de nomenclatura | **base hecha**: antigüedad de clases y cadena principal acíclica |
-| P4 a P6, estructura principal, numeración y nombres | sin empezar |
+| P4, estructura principal | **hecha** para anillo frente a cadena y entre anillos (P-44.1, P-44.2.1) |
+| P5, numeración | **hecha** para cadena y anillo sencillo (P-14.4); falta la numeración fija de fusión |
+| P6, nombres | medido, no reescrito: batería de 70 nombres y un defecto corregido |
 | P7, incremental | sin empezar |
 | P8, validación ampliada | parcial: CIP exacto, aromaticidad átomo a átomo, progenitor por nombre |
 
-**Última validación satisfactoria**: `cargo test --workspace`, 477 pruebas, 0
-fallos, en el commit de las prioridades.
+**Última validación satisfactoria**: `cargo test --workspace`, 491 pruebas, 0
+fallos, tras la corrección del nitrilo en el motor de nombres.
 
 ### Lo que se ha decidido, con la norma delante
 
@@ -164,6 +166,9 @@ fallos, en el commit de las prioridades.
 - El pentaleno se daba por aromático. `eaa080bc`.
 - La CLI daba por buena una masa monoisotópica a la que le faltaba la
   contribución de un elemento (pendiente F).
+- El motor de nombres contaba el carbono de un nitrilo dos veces —en el
+  esqueleto y en el prefijo «ciano-»—, así que `N#CCCC(=O)O` salía como
+  «4-cyanobutanoic acid», que son cinco carbonos y la molécula tiene cuatro.
 
 ### Defectos encontrados y **no** corregidos
 
@@ -174,17 +179,22 @@ fallos, en el commit de las prioridades.
   medidos. Está todo en `AUDIT_QUEUE.md`.
 - La porfina: el motor da por aromáticos los cuatro anillos de cinco y RDKit
   deja fuera los carbonos β de los de pirrolenina. Dos convenios, documentado.
-- El carbono de un nitrilo se cuenta en la cadena principal cuando debería
-  quedar fuera, por citarse el grupo como prefijo «ciano-». Con una prueba que
-  fija el error a propósito.
+- En el motor **nuevo** de prioridades, el carbono de un nitrilo todavía se
+  cuenta en la cadena: el de producción ya está corregido, el nuevo no. Con una
+  prueba que fija el error a propósito.
+- El anhídrido acético sale nombrado como su anión, y el sulfuro de dimetilo
+  como «thiomethane». Tres familias más no se nombran: haluros de ácido,
+  cetonas aromáticas y sustituyentes compuestos sobre un anillo.
 - `updates::newer` no compara prelanzamientos (pendiente G). Las
   actualizaciones están fuera del alcance de esta campaña.
 
 ### Próximo paso concreto de esta campaña
 
-P4 y P5: la antigüedad de anillo frente a cadena y la numeración. Las dos
-piden leer P-44.1.2.2, P-44.2 y P-44.4 **palabra por palabra**; el tramo del
-Blue Book que los contiene volvió resumido de la lectura, y escribir reglas de
-numeración de un resumen es exactamente lo que esta campaña no debe hacer.
-Antes de eso, lo que no depende de esa lectura: los descriptores (CPE-12) y la
-percepción incremental (CPE-13).
+P7, la percepción incremental (CPE-13), empezando por lo que el propietario
+pone como condición: identificar **todas** las rutas públicas de mutación antes
+de añadir ninguna caché. Y después CPE-12, los descriptores.
+
+De lo de nombres queda, con su medida al lado y sin tocar: el anhídrido, el
+sulfuro de dimetilo, los haluros de ácido, las cetonas aromáticas y los
+sustituyentes compuestos sobre un anillo. La numeración fija de la nomenclatura
+de fusión (P-25) es el hueco grande que impide numerar policíclicos.

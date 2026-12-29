@@ -54,6 +54,13 @@ pub fn seniority(kind: &str) -> usize {
 /// es la que lleva el grupo característico principal, y eso no depende del
 /// dibujo.
 pub fn main_chain(view: &View, allowed: impl Fn(AtomId) -> bool + Copy) -> Vec<AtomId> {
+    pick(view, &allowed)
+}
+
+/// Lo de `main_chain`, con el filtro como objeto: así puede volver a llamarse
+/// a sí misma con un filtro más estrecho sin que el compilador tenga que
+/// fabricar una función nueva por cada cierre.
+fn pick(view: &View, allowed: &dyn Fn(AtomId) -> bool) -> Vec<AtomId> {
     let first = longest_chain(view, allowed);
     if view.legacy || first.len() < 2 {
         return first;
@@ -61,6 +68,20 @@ pub fn main_chain(view: &View, allowed: impl Fn(AtomId) -> bool + Copy) -> Vec<A
     let rank =
         |chain: &[AtomId]| functional_group(view, chain).map_or(usize::MAX, |group| seniority(group.kind));
     let best = rank(&first);
+    // Un nitrilo que no manda se cita como prefijo «ciano-», y **ese prefijo
+    // se lleva su carbono**: si además se deja en el esqueleto, el nombre
+    // cuenta un carbono de más. `N#CCCC(=O)O` tiene cuatro carbonos y salía
+    // «4-cyanobutanoic acid», que son cinco. El progenitor es propanoico.
+    if best < seniority("nitrile") && first.iter().any(|atom| nitrile_carbon(view, *atom)) {
+        let without = |atom: AtomId| allowed(atom) && !nitrile_carbon(view, atom);
+        // El filtro nuevo deja fuera **todos** los carbonos de nitrilo, así
+        // que la llamada de dentro ya no cumple la condición: no hay
+        // recursión sin fin.
+        let shorter = pick(view, &without);
+        if !shorter.is_empty() {
+            return shorter;
+        }
+    }
     if best == 0 {
         return first;
     }
@@ -72,6 +93,17 @@ pub fn main_chain(view: &View, allowed: impl Fn(AtomId) -> bool + Copy) -> Vec<A
         }
     }
     chosen.1
+}
+
+/// Si este carbono es el de un nitrilo: triple enlace a un nitrógeno que no
+/// se une a nada más.
+fn nitrile_carbon(view: &View, atom: AtomId) -> bool {
+    if !view.is(atom, "C") {
+        return false;
+    }
+    view.heavy(atom)
+        .into_iter()
+        .any(|other| view.is(other, "N") && view.order(atom, other) == 3 && view.heavy(other) == [atom])
 }
 
 /// Todas las cadenas de esa longitud, cada una en su forma canónica.

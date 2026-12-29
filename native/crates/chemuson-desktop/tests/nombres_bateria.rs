@@ -1,7 +1,7 @@
 //! Qué nombra bien el motor de nombres, qué nombra mal y qué no nombra.
 //!
 //! Antes de tocar `chemuson-chemistry/naming` hay que saber dónde está. Esta
-//! batería lo mide: sesenta y seis compuestos de las familias corrientes,
+//! batería lo mide: setenta compuestos de las familias corrientes,
 //! con el nombre que les corresponde al lado, y el veredicto de cada uno
 //! **medido**, no supuesto.
 //!
@@ -57,7 +57,7 @@ enum Verdict {
 use Verdict::{Right, Silent, Style, Wrong};
 
 /// (SMILES, el nombre que le corresponde, lo que hace el motor hoy)
-const CASES: [(&str, &str, Verdict); 66] = [
+const CASES: [(&str, &str, Verdict); 70] = [
     // Hidrocarburos y ramificaciones.
     ("CCCC", "butane", Right),
     ("CCCCCCCC", "octane", Right),
@@ -95,7 +95,12 @@ const CASES: [(&str, &str, Verdict); 66] = [
     ("OC(=O)c1ccccc1", "benzoic acid", Right),
     ("O=C(O)c1ccccc1C(=O)O", "benzene-1,2-dicarboxylic acid", Right),
     // El carbono del ciano no es de la cadena: el progenitor es propanoico.
-    ("N#CCCC(=O)O", "3-cyanopropanoic acid", Wrong("4-cyanobutanoic acid")),
+    ("N#CCCC(=O)O", "3-cyanopropanoic acid", Right),
+    // Y el nitrilo que **sí** manda conserva su carbono, que es suyo.
+    ("N#CCC#N", "propanedinitrile", Right),
+    ("N#CCCO", "3-hydroxypropanenitrile", Right),
+    ("N#CCC(=O)N", "2-cyanoethanamide", Right),
+    ("N#Cc1ccccc1", "benzonitrile", Right),
     ("CCOC(C)=O", "ethyl ethanoate", Right),
     ("CC(=O)OC", "methyl ethanoate", Right),
     ("CCOC(=O)CC", "ethyl propanoate", Right),
@@ -163,8 +168,8 @@ fn the_engine_does_exactly_what_is_written_here() {
         }
     }
     assert!(surprises.is_empty(), "el motor ya no hace lo que dice la batería:\n{}", surprises.join("\n"));
-    assert_eq!(right, 58, "nombres correctos");
-    assert_eq!(wrong.len(), 3, "nombres equivocados: {wrong:?}");
+    assert_eq!(right, 63, "nombres correctos");
+    assert_eq!(wrong.len(), 2, "nombres equivocados: {wrong:?}");
     assert_eq!(style.len(), 2, "diferencias de estilo: {style:?}");
     assert_eq!(silent.len(), 3, "sin nombre: {silent:?}");
     assert_eq!(right + wrong.len() + style.len() + silent.len(), CASES.len(), "todos los casos contados");

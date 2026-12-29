@@ -344,17 +344,20 @@ más largo, la respuesta sale de esta convención y no de la norma.
 
 **Qué hay.** `chemuson-desktop/tests/nombres_bateria.rs`: sesenta y seis
 compuestos de las familias corrientes, con el nombre que les corresponde y el
-veredicto **medido** de cada uno. Reparto exacto de hoy: **58 correctos, 3
-equivocados, 2 diferencias de estilo y 3 sin nombre**. La prueba exige ese
+veredicto **medido** de cada uno. Reparto exacto de hoy, con setenta casos: **63
+correctos, 2 equivocados, 2 diferencias de estilo y 3 sin nombre**. La prueba exige ese
 reparto, así que cualquier cambio —a mejor o a peor— la hace caer y obliga a
 venir aquí.
 
-**Clase B — los tres que nombra mal.**
+**Clase B — los que nombra mal.**
 
-1. `N#CCCC(=O)O` → «4-cyanobutanoic acid». El progenitor es **propanoico**: el
-   nitrilo se cita como prefijo «ciano-» y ese prefijo se lleva su carbono
-   fuera del esqueleto. Es el mismo defecto que el motor nuevo de prioridades
-   tiene anotado en CPE-11B, confirmado aquí en el motor de producción.
+1. **Corregido.** `N#CCCC(=O)O` daba «4-cyanobutanoic acid», que son cinco
+   carbonos, y la molécula tiene cuatro: el prefijo «ciano-» se lleva su
+   carbono, y dejarlo además en el esqueleto contaba uno de más. `main_chain`
+   deja fuera los carbonos de nitrilo cuando manda un grupo más antiguo que el
+   nitrilo. Ahora da «3-cyanopropanoic acid», y los nitrilos que sí mandan
+   conservan su carbono: propanedinitrile, 3-hydroxypropanenitrile,
+   2-cyanoethanamide y benzonitrile, los cuatro en la batería.
 2. `CC(=O)OC(C)=O` → «ethanoate». El anhídrido acético sale nombrado como si
    fuera su anión; debería ser «ethanoic anhydride». Los anhídridos están en el
    catálogo de grupos (clase 8 de P-41) pero no tienen construcción de nombre.
