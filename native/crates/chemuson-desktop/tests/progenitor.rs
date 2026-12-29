@@ -280,3 +280,101 @@ fn nitrogen_comes_before_the_heteroatom_sequence() {
         choice.steps
     );
 }
+
+/// Numera el progenitor que el motor elige, sea cadena o anillo sencillo.
+fn numbered(graph: &chemuson_document::MolGraph) -> Option<(Vec<usize>, Vec<usize>, Vec<usize>)> {
+    let m = perception::structural(graph);
+    let principal = cpe::priorities::principal_group(&m);
+    let parent = cpe::priorities::principal_structure(&m).winner?;
+    let what = cpe::numbering::What { m: &m, principal: &principal.sites, members: &principal.members };
+    let numbering = if parent.ring {
+        cpe::numbering::ring(&what, &parent.atoms)?
+    } else {
+        cpe::numbering::chain(&what, &parent.atoms)
+    };
+    // Los localizadores del grupo principal: el del átomo que lo lleva.
+    let suffix: Vec<usize> = {
+        let mut out: Vec<usize> = parent
+            .atoms
+            .iter()
+            .filter(|atom| {
+                principal.sites.contains(atom)
+                    || m.neighbors(**atom)
+                        .iter()
+                        .any(|n| principal.sites.contains(&n.atom) && !parent.atoms.contains(&n.atom))
+            })
+            .filter_map(|atom| numbering.of(*atom))
+            .collect();
+        out.sort_unstable();
+        out
+    };
+    // Los de los prefijos: átomos del progenitor con algo pesado colgando que
+    // no es el grupo principal.
+    let prefixes: Vec<usize> = {
+        let mut out: Vec<usize> = parent
+            .atoms
+            .iter()
+            .filter(|atom| {
+                m.neighbors(**atom).iter().any(|n| {
+                    !parent.atoms.contains(&n.atom)
+                        && !m.atoms()[n.atom].is_hydrogen()
+                        && !principal.members.contains(&n.atom)
+                })
+            })
+            .filter_map(|atom| numbering.of(*atom))
+            .collect();
+        out.sort_unstable();
+        out
+    };
+    Some((numbering.atoms.clone(), suffix, prefixes))
+}
+
+/// Los localizadores que el nombre IUPAC de cada compuesto dice, comparados
+/// con los que el motor reparte. El nombre es la referencia: si se llama
+/// pentan-2-ona, el carbonilo es el 2.
+#[test]
+fn the_locants_are_the_ones_the_name_says() {
+    // (nombre, SMILES, localizadores del sufijo, localizadores de los prefijos)
+    let cases: [(&str, &str, &[usize], &[usize]); 12] = [
+        ("butan-2-ol", "CCC(O)C", &[2], &[]),
+        ("pentan-2-ona", "CC(=O)CCC", &[2], &[]),
+        ("hexan-3-ona", "CCC(=O)CCC", &[3], &[]),
+        ("ácido butanoico", "CCCC(=O)O", &[1], &[]),
+        ("ácido 4-hidroxibutanoico", "OCCCC(=O)O", &[1], &[4]),
+        ("ácido pentanodioico", "OC(=O)CCCC(=O)O", &[1, 5], &[]),
+        ("pentano-2,4-diona", "CC(=O)CC(=O)C", &[2, 4], &[]),
+        ("2-metilbutano", "CCC(C)C", &[], &[2]),
+        ("3-metilpentano", "CCC(C)CC", &[], &[3]),
+        ("ciclohexanona", "O=C1CCCCC1", &[1], &[]),
+        ("4-metilciclohexan-1-ol", "OC1CCC(C)CC1", &[1], &[4]),
+        ("2-metilciclohexan-1-ol", "OC1CCCCC1C", &[1], &[2]),
+    ];
+    let mut b = bench();
+    for (name, smiles, suffix, prefixes) in cases {
+        b.draw(smiles);
+        let graph = b.h.app.tab().expect("una hoja").editor.document.graph().clone();
+        let (_, got_suffix, got_prefixes) = numbered(&graph).unwrap_or_else(|| panic!("{name}: no numeró"));
+        assert_eq!(got_suffix, suffix, "{name} ({smiles}): localizadores del sufijo");
+        assert_eq!(got_prefixes, prefixes, "{name} ({smiles}): localizadores de los prefijos");
+    }
+}
+
+/// La numeración tampoco depende del orden de los átomos.
+#[test]
+fn the_locants_do_not_depend_on_the_order_of_the_atoms() {
+    let cases = ["OCCCC(=O)O", "CC(=O)CC(=O)C", "OC1CCC(C)CC1", "CCC(C)CC"];
+    let mut b = bench();
+    for smiles in cases {
+        b.draw(smiles);
+        let graph = b.h.app.tab().expect("una hoja").editor.document.graph().clone();
+        let (_, suffix, prefixes) = numbered(&graph).unwrap_or_else(|| panic!("{smiles}: no numeró"));
+        let service = b.h.app.jobs.service.clone();
+        let written = formats::to_smiles(&service, &graph).expect("se escribe");
+        b.draw(&written);
+        let graph = b.h.app.tab().expect("una hoja").editor.document.graph().clone();
+        let (_, again_suffix, again_prefixes) =
+            numbered(&graph).unwrap_or_else(|| panic!("{written}: no numeró"));
+        assert_eq!(suffix, again_suffix, "{smiles} escrito como {written}: sufijo");
+        assert_eq!(prefixes, again_prefixes, "{smiles} escrito como {written}: prefijos");
+    }
+}

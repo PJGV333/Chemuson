@@ -306,3 +306,36 @@ espiro[4.5]decano. **Queda abierto**: la equivalencia estereoquímica
 —homotopía, enantiotopía, diastereotopía—, que pide mirar la configuración y
 no sólo la constitución; y medir el presupuesto en un calixareno de verdad,
 que es la estructura grande y muy simétrica del propietario.
+
+## CPE-11C — Numeración (abierto)
+
+**Qué hay.** `chemuson-cpe/src/numbering.rs`: numeración de una cadena y de un
+anillo sencillo por los criterios de **P-14.4**, leídos palabra por palabra en
+`https://iupac.qmul.ac.uk/BlueBook/P1.html`: (c) los sufijos, (e)(ii) los
+enlaces múltiples y luego los dobles, (f) los prefijos todos juntos, (i) los
+átomos marcados isotópicamente. Doce casos de aceptación contra los
+localizadores que dice el nombre IUPAC, en
+`chemuson-desktop/tests/progenitor.rs`, más invariancia ante reordenamiento.
+Cambiando el orden —los prefijos antes que los sufijos— la batería cae en el
+ácido 4-hidroxibutanoico: comprobado.
+
+**Clase C — lo que no está.**
+
+- **(a) la numeración fija** de un sistema policíclico. Un naftaleno tiene su
+  numeración, la de la nomenclatura de fusión (P-25), y de un sistema de más
+  de un anillo este módulo **no contesta**: `ring` devuelve `None` en cuanto
+  los átomos no forman un ciclo simple. Es el hueco más grande que queda para
+  nombrar policíclicos.
+- **(b) y (d) el hidrógeno indicado**, que pide anillos mancude.
+- **(g) el prefijo citado primero** por orden alfanumérico: necesita los
+  nombres de los sustituyentes, que son del oficio de nombrar.
+- **(h) valencias no estándar** y **(j) estereodescriptores**.
+
+**Clase A — una convención que la norma no fija.** P-14.3.5 define el conjunto
+más bajo comparando término a término y **no dice nada** de conjuntos de
+distinto tamaño; el subagente de lectura lo comprobó: sus ejemplos son todos de
+conjuntos del mismo tamaño. Aquí, cuando uno es principio del otro, se toma por
+más bajo el corto. Es convención de implementación y está dicha en el módulo.
+**Riesgo**: ninguno conocido hoy, porque cuántos hay de cada cosa lo decide
+antes la elección del progenitor; si algún día se compara un conjunto con otro
+más largo, la respuesta sale de esta convención y no de la norma.

@@ -120,6 +120,10 @@ pub struct Principal {
     pub sites: Vec<usize>,
     /// Qué grupos del catálogo son de esa clase.
     pub kinds: Vec<Kind>,
+    /// **Todos** los átomos de esos grupos, no sólo el que los define: el
+    /// oxígeno de un carbonilo es del grupo, y no es un sustituyente que haya
+    /// que citar como prefijo.
+    pub members: Vec<usize>,
 }
 
 /// Qué grupo manda en esta molécula.
@@ -134,13 +138,15 @@ pub fn principal_group(m: &Molecule) -> Principal {
         }
     }
     let Some(class) = best else {
-        return Principal { class: None, sites: Vec::new(), kinds: Vec::new() };
+        return Principal { class: None, sites: Vec::new(), kinds: Vec::new(), members: Vec::new() };
     };
     let mut sites = Vec::new();
     let mut kinds = Vec::new();
+    let mut members = Vec::new();
     for group in &found {
         if class_of(group.kind) == Some(class) {
             sites.push(group.center);
+            members.extend(group.atoms.iter().copied());
             if !kinds.contains(&group.kind) {
                 kinds.push(group.kind);
             }
@@ -148,7 +154,9 @@ pub fn principal_group(m: &Molecule) -> Principal {
     }
     sites.sort_unstable();
     sites.dedup();
-    Principal { class: Some(class), sites, kinds }
+    members.sort_unstable();
+    members.dedup();
+    Principal { class: Some(class), sites, kinds, members }
 }
 
 /// Un criterio de desempate, con su referencia normativa y si esa referencia
