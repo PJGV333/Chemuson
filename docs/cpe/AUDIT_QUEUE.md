@@ -237,3 +237,62 @@ En `PROGRESS.md`. Siguen sin tocar:
   0.4.0-beta.1 en marcha una 0.4.0-beta.2 publicada no se anunciaría.
 
 **Tarea**: F las dos.
+
+## CPE-11B — Antigüedad de clases y cadena principal (abierto)
+
+**Qué hay.** `chemuson-cpe/src/priorities.rs`: la antigüedad de clases de
+P-41 para los 37 grupos del catálogo (`class_of`), el grupo principal de una
+molécula (`principal_group`), el mecanismo de eliminación por etapas
+(`choose`, `Test`, `Step`) y la cadena principal de un esqueleto acíclico
+(`principal_chain`). 15 casos de aceptación contra el progenitor que dice el
+nombre IUPAC de cada compuesto, en `chemuson-desktop/tests/progenitor.rs`,
+más invariancia ante reordenamiento.
+
+**Clase A — referencias sin comprobar palabra por palabra.** De los cinco
+criterios de `CHAIN_ORDER`, dos se leyeron literales en P-4 (P-44.1.1, el
+número de grupos principales; y P-44.0, la longitud de la cadena) y **tres
+no**: `MostMultipleBonds`, `MostDoubleBonds` y `LowestPrincipalLocants` se
+colocaron según un resumen de P-44.4, no según su texto. `Test::verbatim()`
+lo dice de cada uno. El orden de los criterios lo es todo: uno mal colocado da
+un resultado que parece bueno. **Reproducción**: leer P-44.4 literal —la
+lectura de https://iupac.qmul.ac.uk/BlueBook/P4.html devolvió resumido el
+tramo que va de P-44.1.2 a P-44.4— y comprobar que el orden es el de
+`CHAIN_ORDER`. **Riesgo**: una cadena elegida por el criterio equivocado
+cuando dos empatan en longitud y en grupos.
+
+**Clase B — prefijos que se llevan su carbono.** El progenitor del ácido
+3-cianopropanoico es propanoico, de tres carbonos: el nitrilo se cita como
+prefijo «ciano-» y ese prefijo se lleva su carbono fuera del esqueleto. El
+motor cuenta cuatro. La prueba
+`a_cyano_carbon_is_still_counted_in_the_chain_and_it_should_not_be` **fija el
+error a propósito** para que salte cuando se arregle. Falta la regla general:
+qué prefijos de clases menos antiguas que la principal arrastran carbono
+—ciano, carboxi, alcoxicarbonil, carbamoil, formil— y cuáles no —oxo, hidroxi,
+amino—. **Riesgo**: cadenas de más en cualquier molécula con un grupo junior
+que se cite con carbono.
+
+**Clase C — lo que todavía no se contesta.** Con anillos en la molécula,
+`principal_chain` devuelve `None` en vez de contestar de más: falta la
+antigüedad de anillo frente a cadena —P-41 pone los anillos por delante,
+clase 40— y los criterios de P-44.2 entre anillos. También falta la
+nomenclatura de reemplazo: la cadena es de carbonos, y un heteroátomo no entra
+en el esqueleto del progenitor.
+
+**Clase D — el motor de nombres de hoy no usa nada de esto.**
+`chemuson-chemistry/naming` sigue eligiendo progenitor con sus heurísticas
+—longitud de cadena, `chain.len() <= 6`, listas de `benzene` y
+`cyclohexane`—, con reconocimiento por InChIKey para azúcares y nombres
+retenidos. Lo nuevo está al lado, con sus pruebas, y **no** se ha enchufado:
+cambiar el motor de nombres sin una batería de nombres completa sería
+cambiar comportamiento a ciegas. **Condición de cierre**: una batería de
+nombres contra referencia antes de tocar `naming`.
+
+## CPE-11A — Equivalencia exacta (cerrado en lo esencial)
+
+`symmetry::orbits` demuestra la equivalencia buscando el automorfismo, con
+presupuesto y diciendo cuándo no llega (`Same::Unknown`, `Orbits::undecided`).
+Comprobado en trece estructuras, incluidas cubano, adamantano, 18-corona-6 y
+espiro[4.5]decano. **Queda abierto**: la equivalencia estereoquímica
+—homotopía, enantiotopía, diastereotopía—, que pide mirar la configuración y
+no sólo la constitución; y medir el presupuesto en un calixareno de verdad,
+que es la estructura grande y muy simétrica del propietario.
