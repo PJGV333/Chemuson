@@ -68,7 +68,7 @@ fn pick(graph: &chemuson_document::MolGraph) -> Option<Picked> {
     let m = perception::structural(graph);
     let principal = cpe::priorities::principal_group(&m);
     let choice = cpe::priorities::principal_chain(&m)?;
-    let winner = choice.winner?;
+    let winner = choice.winner?.atoms;
     // Los localizadores del grupo principal, numerando desde el extremo que
     // los deje más bajos.
     let locants_from = |chain: &[usize]| -> Vec<usize> {
@@ -223,15 +223,60 @@ fn a_cyano_carbon_is_still_counted_in_the_chain_and_it_should_not_be() {
     );
 }
 
-/// Con anillos, el motor no contesta. Vale más no contestar que contestar de
-/// más: la antigüedad de un anillo frente a una cadena es otra regla.
+/// Lo que el motor elige cuando hay anillos y cadenas a la vez. El nombre del
+/// compuesto dice cuál es el progenitor: en el ácido benzoico es el anillo
+/// —P-44.1.2.2, «a ring or ring system has seniority over a chain»— y en el
+/// 2-feniletan-1-ol es la cadena, porque el hidroxilo cuelga de ella y no del
+/// anillo, y eso lo decide antes P-44.1.1.
 #[test]
-fn with_rings_the_engine_says_it_does_not_know() {
+fn between_a_ring_and_a_chain_the_name_says_which_one_wins() {
+    // (nombre, SMILES, cuántos átomos tiene el progenitor, si es anillo)
+    let cases: [(&str, &str, usize, bool); 10] = [
+        ("benceno", "c1ccccc1", 6, true),
+        ("tolueno, progenitor el anillo", "Cc1ccccc1", 6, true),
+        ("ácido benzoico, el anillo", "OC(=O)c1ccccc1", 6, true),
+        ("ácido ciclohexanocarboxílico, el anillo", "OC(=O)C1CCCCC1", 6, true),
+        // Aquí el carboxilo está a dos enlaces del anillo: no cuelga de él, y
+        // la cadena que sí lo lleva gana por P-44.1.1.
+        ("ácido 2-fenilacético, la cadena", "OC(=O)Cc1ccccc1", 2, false),
+        ("2-feniletan-1-ol, la cadena", "OCCc1ccccc1", 2, false),
+        ("1-feniletan-1-ol, la cadena", "CC(O)c1ccccc1", 2, false),
+        ("ciclohexanol, el anillo", "OC1CCCCC1", 6, true),
+        // Dos anillos sueltos y nada que los distinga salvo que uno es
+        // heterociclo: P-44.2.1(a).
+        ("piridina y benceno, el heterociclo", "c1ccccc1.c1ccncc1", 6, true),
+        // Naftaleno y benceno: más anillos, P-44.2.1(d).
+        ("naftaleno y benceno, el de dos anillos", "c1ccc2ccccc2c1.c1ccccc1", 10, true),
+    ];
     let mut b = bench();
-    for smiles in ["c1ccccc1", "C1CCCCC1C(=O)O", "c1ccccc1CCO"] {
+    for (name, smiles, atoms, is_ring) in cases {
         b.draw(smiles);
         let graph = b.h.app.tab().expect("una hoja").editor.document.graph().clone();
         let m = perception::structural(&graph);
-        assert_eq!(cpe::priorities::principal_chain(&m), None, "{smiles}");
+        let choice = cpe::priorities::principal_structure(&m);
+        let winner = choice
+            .winner
+            .unwrap_or_else(|| panic!("{name}: no eligió progenitor; empatados {:?}", choice.tied));
+        assert_eq!(winner.ring, is_ring, "{name} ({smiles}): ¿anillo?");
+        assert_eq!(winner.atoms.len(), atoms, "{name} ({smiles}): átomos del progenitor");
     }
+}
+
+/// En el heterociclo de la piridina manda el nitrógeno, y en el del furano el
+/// oxígeno: P-44.2.1(b) antes que (c). Con los dos delante, gana el que tiene
+/// nitrógeno aunque el oxígeno vaya antes en la secuencia de heteroátomos.
+#[test]
+fn nitrogen_comes_before_the_heteroatom_sequence() {
+    let mut b = bench();
+    b.draw("c1ccoc1.c1ccncc1");
+    let graph = b.h.app.tab().expect("una hoja").editor.document.graph().clone();
+    let m = perception::structural(&graph);
+    let choice = cpe::priorities::principal_structure(&m);
+    let winner = choice.winner.expect("elige");
+    assert!(winner.atoms.iter().any(|atom| m.atoms()[*atom].z == 7), "gana la piridina, la del nitrógeno");
+    assert!(
+        choice.steps.iter().any(|step| step.test == cpe::priorities::Test::HasNitrogen),
+        "y lo decidió P-44.2.1(b): {:?}",
+        choice.steps
+    );
 }

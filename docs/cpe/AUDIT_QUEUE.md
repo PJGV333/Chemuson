@@ -248,17 +248,25 @@ molécula (`principal_group`), el mecanismo de eliminación por etapas
 nombre IUPAC de cada compuesto, en `chemuson-desktop/tests/progenitor.rs`,
 más invariancia ante reordenamiento.
 
-**Clase A — referencias sin comprobar palabra por palabra.** De los cinco
-criterios de `CHAIN_ORDER`, dos se leyeron literales en P-4 (P-44.1.1, el
-número de grupos principales; y P-44.0, la longitud de la cadena) y **tres
-no**: `MostMultipleBonds`, `MostDoubleBonds` y `LowestPrincipalLocants` se
-colocaron según un resumen de P-44.4, no según su texto. `Test::verbatim()`
-lo dice de cada uno. El orden de los criterios lo es todo: uno mal colocado da
-un resultado que parece bueno. **Reproducción**: leer P-44.4 literal —la
-lectura de https://iupac.qmul.ac.uk/BlueBook/P4.html devolvió resumido el
-tramo que va de P-44.1.2 a P-44.4— y comprobar que el orden es el de
-`CHAIN_ORDER`. **Riesgo**: una cadena elegida por el criterio equivocado
-cuando dos empatan en longitud y en grupos.
+**Clase A — referencias comprobadas, salvo una.** El tramo de P-44.1.2 a
+P-44.4 de https://iupac.qmul.ac.uk/BlueBook/P4.html se leyó **palabra por
+palabra** en una segunda lectura por ventanas más estrechas, y el orden de
+`STRUCTURE_ORDER` se comprobó contra el texto: P-44.1.1 antes que todo;
+P-44.1.2.2(1) «a ring or ring system has seniority over a chain»; los
+criterios de anillos de P-44.2.1 de (a) a (g); la longitud de P-44.3(b) antes
+que los enlaces múltiples de P-44.4.1(a), éstos antes que los dobles de (b), y
+los dos antes que el localizador del sufijo de (h). Hay una prueba que fija ese
+orden.
+
+El único criterio **sin referencia leída literal** es `GroupCarbonInside`, que
+es el que hace del ácido 2-etilbutanoico lo que es y no «pentano-3-carboxílico»:
+sale de preferir el sufijo «-oico», que mete el carbono en el progenitor, a
+«-carboxílico», que lo deja fuera. La referencia apuntada es P-65.1.1.1 y no se
+ha leído. **Reproducción**: leer P-65.1.1.1 y comprobar que dice eso y que se
+aplica después de decidir entre anillo y cadena, que es donde está colocado.
+**Riesgo**: que el criterio esté en el sitio equivocado del orden; hoy da bien
+los quince casos acíclicos y los diez con anillos de
+`chemuson-desktop/tests/progenitor.rs`.
 
 **Clase B — prefijos que se llevan su carbono.** El progenitor del ácido
 3-cianopropanoico es propanoico, de tres carbonos: el nitrilo se cita como
@@ -271,12 +279,14 @@ qué prefijos de clases menos antiguas que la principal arrastran carbono
 amino—. **Riesgo**: cadenas de más en cualquier molécula con un grupo junior
 que se cite con carbono.
 
-**Clase C — lo que todavía no se contesta.** Con anillos en la molécula,
-`principal_chain` devuelve `None` en vez de contestar de más: falta la
-antigüedad de anillo frente a cadena —P-41 pone los anillos por delante,
-clase 40— y los criterios de P-44.2 entre anillos. También falta la
-nomenclatura de reemplazo: la cadena es de carbonos, y un heteroátomo no entra
-en el esqueleto del progenitor.
+**Clase C — lo que todavía no se contesta.** `principal_structure` ya elige
+entre anillos y cadenas, con los criterios de P-44.1, P-44.2.1 y P-44.4.1(a),
+(b) y (h). Faltan: los subcriterios de P-44.2.2 entre sistemas policíclicos
+del mismo tipo —espiro, fusionado, puenteado, von Baeyer, ensamblaje—, los
+criterios de P-44.4.1 que van de (c) a (g) y de (i) a (l), y la nomenclatura de
+reemplazo: la cadena es de carbonos y un heteroátomo no entra en el esqueleto
+del progenitor. Cuando los criterios que hay no deciden y los candidatos no son
+equivalentes, no se elige, y eso se nota en `Choice::winner`.
 
 **Clase D — el motor de nombres de hoy no usa nada de esto.**
 `chemuson-chemistry/naming` sigue eligiendo progenitor con sus heurísticas
