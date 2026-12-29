@@ -278,3 +278,35 @@ fn letters(b: &mut Bench, smiles: &str) -> (Vec<&'static str>, Vec<&'static str>
     sides.sort_unstable();
     (hands, sides)
 }
+
+/// Un centro cuya configuración **sólo** depende de la geometría de dos
+/// dobles enlaces: las dos ramas son el mismo but-2-enilo, una Z y otra E.
+/// Lo separa la regla 3, que el motor propio no tiene.
+///
+/// Pero el problema que esta prueba documenta no es ése: es que **el centro
+/// se pierde al dibujar la molécula**. RDKit lee la configuración del
+/// SMILES, y al poner las cuñas sobre las coordenadas que él mismo calcula
+/// no consigue un dibujo del que se recupere; ni con el método habitual ni
+/// con CoordGen. El resultado es que el documento se queda sin el centro y
+/// nadie —ni RDKit ni el motor propio— puede decir nada de él.
+///
+/// Por la línea de órdenes el mismo caso falla de otra manera, con
+/// `cannot_preserve_tetrahedral_descriptor:2:S`, porque ahí el descriptor sí
+/// llega guardado y la comprobación se hace **antes** de aplicar la
+/// configuración de los dobles enlaces, de la que depende.
+///
+/// Esto es una limitación conocida con su reproducción, no una prueba de que
+/// esté bien. Cuando se arregle, esta prueba fallará: entonces hay que venir
+/// a cambiarla, no a borrarla.
+#[test]
+fn a_centre_that_hangs_on_two_double_bonds_is_lost_when_it_is_drawn() {
+    let mut b = bench();
+    let got = compare(&mut b, r"O[C@H](C/C=C\C)C/C=C/C");
+    assert!(got.wrong.is_empty() && got.invented.is_empty(), "{got:?}");
+    assert_eq!(got.sides, 2, "los dos dobles enlaces sí se leen, y los dos coinciden");
+    assert_eq!(
+        (got.centres, got.unsure),
+        (0, 0),
+        "hoy el centro no está en el documento: ni resuelto ni sin decidir, perdido"
+    );
+}

@@ -418,20 +418,14 @@ void applyGraphStereo(Built &built, const object &request) {
     MolOps::assignChiralTypesFromBondDirs(mol, -1, true);
   } catch (const std::exception &) {
   }
+  // Esta primera pasada deja la molécula en condiciones —valencias al día—
+  // y etiqueta lo que ya se pueda etiquetar.
   assignCip(mol);
+  // Qué centros fija una cuña se mira **antes** de tocar los dobles
+  // enlaces: aplicarlos pone direcciones en los enlaces sencillos de al
+  // lado, y entonces ya no se distinguiría una cuña del dibujo de una
+  // dirección puesta aquí.
   const auto directional = directionalAtoms(mol);
-  for (const value &item : list(request, "atoms")) {
-    const object &data = item.as_object();
-    const std::string expected = upper(text(data, "stereo_cip"));
-    if (expected.empty()) continue;
-    if (expected != "R" && expected != "S") throw Failure("unsupported_tetrahedral_descriptor:" + expected);
-    const int id = integer(data, "id");
-    const unsigned index = built.byId.at(id);
-    // Lo que fija una cuña manda sobre el descriptor guardado.
-    if (directional.count(index) && mol.getAtomWithIdx(index)->hasProp("_CIPCode")) continue;
-    if (!selectSavedCip(mol, index, expected))
-      throw Failure("cannot_preserve_tetrahedral_descriptor:" + std::to_string(id) + ":" + expected);
-  }
   Labels targets;
   std::set<unsigned> drawn;
   for (const value &item : list(request, "bonds")) {
@@ -453,6 +447,24 @@ void applyGraphStereo(Built &built, const object &request) {
     }
   }
   applyDoubleBondStereo(mol, targets, drawn);
+  assignCip(mol);
+  // Y ahora los centros. La configuración de un centro puede depender de la
+  // geometría de un doble enlace de su rama —dos ramas iguales, una Z y otra
+  // E—, así que comprobar el descriptor guardado antes de haber aplicado esa
+  // geometría es comprobarlo contra una molécula que todavía no es la del
+  // documento: ninguna paridad lo reproduce y el documento se rechaza.
+  for (const value &item : list(request, "atoms")) {
+    const object &data = item.as_object();
+    const std::string expected = upper(text(data, "stereo_cip"));
+    if (expected.empty()) continue;
+    if (expected != "R" && expected != "S") throw Failure("unsupported_tetrahedral_descriptor:" + expected);
+    const int id = integer(data, "id");
+    const unsigned index = built.byId.at(id);
+    // Lo que fija una cuña manda sobre el descriptor guardado.
+    if (directional.count(index) && mol.getAtomWithIdx(index)->hasProp("_CIPCode")) continue;
+    if (!selectSavedCip(mol, index, expected))
+      throw Failure("cannot_preserve_tetrahedral_descriptor:" + std::to_string(id) + ":" + expected);
+  }
   assignCip(mol);
 }
 

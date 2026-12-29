@@ -317,3 +317,22 @@ fn cleaning_writes_somewhere_else_and_leaves_the_original_alone() {
     let (value, _, _) = run(&["analyze", "--in", &text(&into)]);
     assert_eq!(value["result"]["formula"], "C6H14O");
 }
+
+/// Una molécula cuya configuración depende de la geometría de dos dobles
+/// enlaces —las dos ramas son el mismo but-2-enilo, una Z y otra E— se
+/// analizaba con un error: el servicio comprobaba el descriptor guardado del
+/// centro **antes** de aplicar la configuración de los dobles enlaces de la
+/// que ese descriptor depende, así que ninguna paridad lo reproducía y el
+/// documento se rechazaba entero.
+#[test]
+fn a_centre_that_depends_on_double_bonds_does_not_refuse_the_whole_molecule() {
+    let (out, _, code) = run(&["analyze", "--smiles", r"O[C@H](C/C=C\C)C/C=C/C"]);
+    assert_eq!(code, 0, "{out}");
+    assert_eq!(out["result"]["formula"], "C9H16O");
+    // Y los dos dobles enlaces se siguen leyendo.
+    let (seen, _, code) = run(&["perceive", "--smiles", r"O[C@H](C/C=C\C)C/C=C/C"]);
+    assert_eq!(code, 0, "{seen}");
+    let sites = seen["result"]["possible_stereo"].as_array().expect("sitios");
+    let sides: Vec<&str> = sites.iter().filter_map(|s| s["configuration"].as_str()).collect();
+    assert_eq!(sides, ["Z", "E"], "un doble enlace Z y otro E: {seen}");
+}
