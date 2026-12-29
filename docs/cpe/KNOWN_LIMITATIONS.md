@@ -50,11 +50,27 @@ medias: es lo que hoy no se puede decir con este motor.
 
 ## Simetría
 
-- **Las clases son de refinamiento de colores, no de automorfismos.** Dos
-  átomos de la misma clase *pueden* ser equivalentes; que lo sean no está
-  demostrado. En grafos muy regulares el método junta átomos que ningún
-  automorfismo lleva el uno al otro. Para contar hidrógenos equivalentes o
-  numerar un anillo sirve; para afirmar identidad, no.
+- **Hay dos cosas, y no son la misma.** `symmetry::classes` es refinamiento de
+  colores —Morgan, 1-WL—: barato, y una cota superior fiable, porque dos
+  átomos de clases distintas no son equivalentes. `symmetry::orbits` lo
+  **demuestra** buscando el automorfismo, con vuelta atrás y presupuesto.
+- **El refinamiento junta lo que no debe**, y no hacen falta grafos raros para
+  verlo: en una hoja con un ciclopropano y un ciclohexano todos los carbonos
+  tienen grado dos, dos hidrógenos y el mismo entorno por muchas vueltas que
+  se den, así que caen en una sola clase. No son equivalentes, y sus espectros
+  no se parecen. Las órbitas lo separan.
+- **Cuando la búsqueda se queda sin presupuesto lo dice** (`Orbits::undecided`
+  y `Same::Unknown`), y entonces las órbitas son lo mejor que se sabe, no lo
+  que es. Juntar dos átomos sería afirmar lo que no se sabe y separarlos,
+  negarlo.
+- **Es simetría del grafo, no equivalencia experimental.** Dos átomos de la
+  misma órbita son equivalentes en el grafo etiquetado; lo que se vea en un
+  espectro depende además de la conformación, de la temperatura y del
+  disolvente. Para un espectro predicho esto es el punto de partida, no la
+  respuesta.
+- **No hay equivalencia estereoquímica.** Homotopía, enantiotopía y
+  diastereotopía piden mirar la configuración, y las órbitas de hoy sólo miran
+  la constitución, los isótopos y las cargas.
 
 ## Grupos funcionales
 
