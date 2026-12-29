@@ -106,13 +106,14 @@ tocar**, porque cambiarlo es cambiar comportamiento:
 | --- | --- |
 | P0, corrección del motor CIP | **hecha** en lo identificado: pendientes A, B, C y D |
 | P1, infraestructura estereoquímica | parcial: un defecto de orden corregido en el servicio |
-| P2, aromaticidad y equivalencia | sin empezar en esta campaña |
-| P3 a P6, nomenclatura | sin empezar |
+| P2, aromaticidad y equivalencia | **hecha**: átomos, enlaces y circuitos; órbitas por automorfismo |
+| P3, prioridades de nomenclatura | **base hecha**: antigüedad de clases y cadena principal acíclica |
+| P4 a P6, estructura principal, numeración y nombres | sin empezar |
 | P7, incremental | sin empezar |
-| P8, validación ampliada | parcial: la batería CIP exige ya el reparto exacto |
+| P8, validación ampliada | parcial: CIP exacto, aromaticidad átomo a átomo, progenitor por nombre |
 
-**Última validación satisfactoria**: `cargo test --workspace`, 453 pruebas, 0
-fallos, en `07bb36b2`.
+**Última validación satisfactoria**: `cargo test --workspace`, 477 pruebas, 0
+fallos, en el commit de las prioridades.
 
 ### Lo que se ha decidido, con la norma delante
 
@@ -131,6 +132,22 @@ fallos, en `07bb36b2`.
    se inventa una letra, y la abstención se cuenta aparte del error.
 6. **RDKit sigue siendo la referencia de producción** para la
    estereoquímica. El motor propio corre en paralelo y se compara.
+7. **Cuando la cuenta de electrones π de un anillo fusionado sale impar, manda
+   el sistema**: 4n+2 sobre el sistema entero, no la conjugación del anillo.
+   Diez en el azuleno, que es aromático; ocho en el pentaleno, que no lo es.
+8. **Un enlace de un anillo aromático no es siempre un enlace aromático**: lo
+   es si está en un circuito aromático. En el azuleno, el de fusión no lo
+   está; en el naftaleno, sí.
+9. **La equivalencia se demuestra, no se supone**: las clases del
+   refinamiento son una cota superior y las órbitas por automorfismo son la
+   demostración. Cuando la búsqueda no llega, se dice.
+10. **Los criterios de prioridad se aplican por etapas de eliminación, nunca
+    sumando**, y los localizadores se comparan término a término. Un empate
+    sólo se rompe entre candidatos **equivalentes**, comprobado con los
+    automorfismos; si no lo son, no se ha decidido.
+11. **Cada criterio de nomenclatura dice de qué sección sale y si se leyó
+    literal.** De los cinco de la cadena principal, dos sí (P-44.1.1, P-44.0)
+    y tres no (P-44.4).
 
 ### Defectos encontrados y corregidos
 
@@ -143,31 +160,31 @@ fallos, en `07bb36b2`.
 - El servicio comprobaba el descriptor de un centro **antes** de aplicar la
   configuración de los dobles enlaces de la que depende, y rechazaba la
   molécula entera. `07bb36b2`.
+- El enlace de fusión del azuleno se daba por aromático. `eaa080bc`.
+- El pentaleno se daba por aromático. `eaa080bc`.
+- La CLI daba por buena una masa monoisotópica a la que le faltaba la
+  contribución de un elemento (pendiente F).
 
 ### Defectos encontrados y **no** corregidos
 
 - Un centro cuya configuración depende de dos dobles enlaces **se pierde al
   dibujar la molécula**: RDKit no consigue cuñas de las que se recupere.
   Documentado con su prueba.
-- Las reglas 3, 4 y 5 siguen sin estar, con sus casos de aceptación ya
+- Las reglas CIP 3, 4 y 5 siguen sin estar, con sus casos de aceptación ya
   medidos. Está todo en `AUDIT_QUEUE.md`.
+- La porfina: el motor da por aromáticos los cuatro anillos de cinco y RDKit
+  deja fuera los carbonos β de los de pirrolenina. Dos convenios, documentado.
+- El carbono de un nitrilo se cuenta en la cadena principal cuando debería
+  quedar fuera, por citarse el grupo como prefijo «ciano-». Con una prueba que
+  fija el error a propósito.
+- `updates::newer` no compara prelanzamientos (pendiente G). Las
+  actualizaciones están fuera del alcance de esta campaña.
 
 ### Próximo paso concreto de esta campaña
 
-P2: revisar el modelo de aromaticidad por donde el propietario señala —la
-cuenta impar de un sistema fusionado— y la equivalencia exacta frente al
-refinamiento de colores. Después, P3: auditar `chemuson-chemistry/naming`
-antes de escribir una línea del motor de prioridades de nomenclatura.
-
-## Próxima acción concreta
-
-Lo que queda, por orden de provecho:
-
-1. **Los seis pendientes científicos de arriba**, A a F, empezando por C,
-   que es un error de regla y no una mejora.
-2. **CPE-13, las cachés**, que es lo que arreglaría el coste medido: hace
-   falta un contador de ediciones en `MolGraph`, y hay que ponerlo en todas
-   las rutas de edición o no ponerlo.
-3. **Terminar CPE-14**: que `chemistry/prepare.rs` pregunte al motor.
-4. **CPE-11, nomenclatura desde el motor**, que es la fase grande que queda.
-5. **E03**, el calixareno, que sigue siendo el caso de referencia abierto.
+P4 y P5: la antigüedad de anillo frente a cadena y la numeración. Las dos
+piden leer P-44.1.2.2, P-44.2 y P-44.4 **palabra por palabra**; el tramo del
+Blue Book que los contiene volvió resumido de la lectura, y escribir reglas de
+numeración de un resumen es exactamente lo que esta campaña no debe hacer.
+Antes de eso, lo que no depende de esa lectura: los descriptores (CPE-12) y la
+percepción incremental (CPE-13).

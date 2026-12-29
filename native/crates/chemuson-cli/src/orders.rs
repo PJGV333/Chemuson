@@ -131,7 +131,8 @@ fn capabilities(args: &Args) -> Answer {
                   json!([arg("--smiles", "estructura", true), arg("--out", "dónde guardar el .cmsn", false)]),
                   json!(["atoms", "bonds", "formula", "written"])),
             order("analyze", "Fórmula, masas, SMILES canónico, InChI y anillos.",
-                  source.clone(), json!(["formula", "weight", "monoisotopic", "smiles", "inchi",
+                  source.clone(), json!(["formula", "weight", "monoisotopic",
+                                         "monoisotopic_missing", "smiles", "inchi",
                                          "inchikey", "atoms", "bonds", "rings", "composition"])),
             order("validate", "Comprueba valencias y aromáticos del documento.",
                   source.clone(), json!(["valid", "issues"])),
@@ -157,7 +158,8 @@ fn capabilities(args: &Args) -> Answer {
             order("elemental", "Análisis elemental de una fórmula.",
                   json!([arg("--formula", "por ejemplo C6H6", true),
                          arg("--found", "lo medido, «C:92.3,H:7.7»", false)]),
-                  json!(["formula", "weight", "percentages", "deviations"])),
+                  json!(["formula", "weight", "monoisotopic", "monoisotopic_missing",
+                         "percentages", "deviations"])),
         ],
         "general_options": [
             arg("--force", "sustituye el destino si ya existe", false),
@@ -353,6 +355,30 @@ fn draw(args: &Args) -> Answer {
     Ok(result)
 }
 
+/// La masa monoisotópica, y los elementos por los que no se puede dar.
+///
+/// Un número al que le falta la contribución de un elemento es **peor que
+/// ningún número**: tiene la pinta de una masa, se compara con un espectro y
+/// no cuadra, y nada dice por qué. Cuando falta algo, aquí no sale masa: sale
+/// qué falta.
+///
+/// Hay dos motivos para no darla. Que la composición no sea de una especie
+/// discreta —un hemihidrato tiene masa molar, que es lo que se pesa, pero
+/// ningún espectro ve medio oxígeno— o que de algún elemento no se tenga
+/// tabulada la masa de su isótopo más abundante, que es lo que pasa con los
+/// quince superpesados.
+fn monoisotopic_of(composition: &elemental::Composition) -> (Option<f64>, Vec<String>) {
+    if !composition.is_discrete() {
+        return (None, Vec::new());
+    }
+    let (mass, missing) = composition.monoisotopic_weight();
+    if missing.is_empty() {
+        (Some(mass), Vec::new())
+    } else {
+        (None, missing)
+    }
+}
+
 fn formula_of(service: &Service, graph: &MolGraph) -> Result<String, Failure> {
     let summary = chemistry(formats::summary(service, graph, &Cancel::new()))?;
     Ok(summary["formula"].as_str().unwrap_or_default().to_owned())
@@ -369,13 +395,15 @@ fn analyze(args: &Args) -> Answer {
     let summary = chemistry(formats::summary(&service, &graph, &Cancel::new()))?;
     let formula = summary["formula"].as_str().unwrap_or_default().to_owned();
     let composition = elemental::parse(&formula).ok();
+    let (monoisotopic, missing) = composition.as_ref().map_or((None, Vec::new()), monoisotopic_of);
     Ok(json!({
         "source": from,
         "atoms": graph.atoms().len(),
         "bonds": graph.bonds().len(),
         "formula": formula,
         "weight": composition.as_ref().map(elemental::Composition::weight),
-        "monoisotopic": composition.as_ref().filter(|c| c.is_discrete()).map(|c| c.monoisotopic_weight().0),
+        "monoisotopic": monoisotopic,
+        "monoisotopic_missing": missing,
         "composition": composition.as_ref().map(|c| {
             c.percentages().into_iter().map(|(e, p)| json!({"element": e, "percent": p})).collect::<Vec<_>>()
         }),
@@ -626,13 +654,14 @@ fn elemental_analysis(args: &Args) -> Answer {
         .into_iter()
         .map(|(element, percent)| json!({"element": element, "percent": percent}))
         .collect();
+    let (monoisotopic, missing) = monoisotopic_of(&composition);
     let mut result = json!({
         "formula": composition.formula(),
         "weight": composition.weight(),
-        // Una composición con cantidades fraccionarias —un hemihidrato— no
-        // es una molécula: tiene masa molar, que es lo que se pesa, pero no
-        // masa monoisotópica, que es lo que vería un espectro.
-        "monoisotopic": composition.is_discrete().then(|| composition.monoisotopic_weight().0),
+        // Sin masa monoisotópica cuando no se puede dar entera, y diciendo
+        // por qué: ver `monoisotopic_of`.
+        "monoisotopic": monoisotopic,
+        "monoisotopic_missing": missing,
         "discrete_species": composition.is_discrete(),
         "percentages": percentages,
     });

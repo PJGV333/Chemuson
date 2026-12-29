@@ -336,3 +336,32 @@ fn a_centre_that_depends_on_double_bonds_does_not_refuse_the_whole_molecule() {
     let sides: Vec<&str> = sites.iter().filter_map(|s| s["configuration"].as_str()).collect();
     assert_eq!(sides, ["Z", "E"], "un doble enlace Z y otro E: {seen}");
 }
+
+/// De quince elementos superpesados hay masa molar tabulada pero no masa del
+/// isótopo más abundante. Antes, la orden daba la suma de lo que sí tenía:
+/// un número con pinta de masa al que le faltaba un elemento entero. Ahora no
+/// da masa y dice qué falta.
+#[test]
+fn an_incomplete_monoisotopic_mass_is_not_given_as_if_it_were_one() {
+    // El rutherfordio tiene masa molar: la fórmula es legítima.
+    let (value, _, code) = run(&["elemental", "--formula", "C6H6Rf"]);
+    assert_eq!(code, 0, "la fórmula se entiende y el análisis elemental se puede hacer");
+    assert!(value["result"]["weight"].as_f64().expect("masa molar") > 0.0);
+    assert_eq!(value["result"]["discrete_species"], true, "seis, seis y uno: es discreta");
+    assert!(
+        value["result"]["monoisotopic"].is_null(),
+        "la suma de lo que sí se tiene no es la masa monoisotópica de esto"
+    );
+    assert_eq!(
+        value["result"]["monoisotopic_missing"],
+        serde_json::json!(["Rf"]),
+        "y se dice de qué elemento falta: {:?}",
+        value["result"]
+    );
+
+    // Con todos los elementos tabulados, la masa sale y no falta nada.
+    let (value, _, code) = run(&["elemental", "--formula", "C6H6"]);
+    assert_eq!(code, 0);
+    assert!((value["result"]["monoisotopic"].as_f64().expect("masa") - 78.0470).abs() < 1e-3);
+    assert_eq!(value["result"]["monoisotopic_missing"], serde_json::json!([]));
+}
