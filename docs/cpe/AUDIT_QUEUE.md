@@ -339,3 +339,42 @@ más bajo el corto. Es convención de implementación y está dicha en el módul
 **Riesgo**: ninguno conocido hoy, porque cuántos hay de cada cosa lo decide
 antes la elección del progenitor; si algún día se compara un conjunto con otro
 más largo, la respuesta sale de esta convención y no de la norma.
+
+## CPE-11D — El motor de nombres, medido (abierto)
+
+**Qué hay.** `chemuson-desktop/tests/nombres_bateria.rs`: sesenta y seis
+compuestos de las familias corrientes, con el nombre que les corresponde y el
+veredicto **medido** de cada uno. Reparto exacto de hoy: **58 correctos, 3
+equivocados, 2 diferencias de estilo y 3 sin nombre**. La prueba exige ese
+reparto, así que cualquier cambio —a mejor o a peor— la hace caer y obliga a
+venir aquí.
+
+**Clase B — los tres que nombra mal.**
+
+1. `N#CCCC(=O)O` → «4-cyanobutanoic acid». El progenitor es **propanoico**: el
+   nitrilo se cita como prefijo «ciano-» y ese prefijo se lleva su carbono
+   fuera del esqueleto. Es el mismo defecto que el motor nuevo de prioridades
+   tiene anotado en CPE-11B, confirmado aquí en el motor de producción.
+2. `CC(=O)OC(C)=O` → «ethanoate». El anhídrido acético sale nombrado como si
+   fuera su anión; debería ser «ethanoic anhydride». Los anhídridos están en el
+   catálogo de grupos (clase 8 de P-41) pero no tienen construcción de nombre.
+3. `CSC` → «thiomethane», que no es el nombre de nada. El sulfuro de dimetilo
+   se nombra por su sustituyente: «methylsulfanylmethane». El propio motor
+   avisa de que omite «la naturaleza exacta de algún sustituyente», así que la
+   pista está dentro.
+
+**Clase C — los tres que no nombra.** `CC(=O)Cl` (haluro de ácido),
+`c1ccc(cc1)C(=O)C` (una cetona aromática) y `FC(F)(F)c1ccccc1` (un sustituyente
+compuesto sobre un anillo). Callarse no es un error —vale más que inventar—,
+pero son huecos de familias enteras.
+
+**Clase A — estilo de localizadores.** «ethan-1-ol» y «1-chloroethane» donde la
+norma los omite por innecesarios (P-16.3.3): «ethanol», «chloroethane». No
+cambia de qué molécula se habla y la batería no lo cuenta como error, pero el
+nombre preferido no lleva ese localizador. **Reproducción**: los dos casos
+marcados `Style` en la batería.
+
+**Condición de cierre de CPE-11B clase D.** Ya está la batería que faltaba para
+poder tocar `naming` sin cambiar comportamiento a ciegas: cualquier cambio en
+el motor de nombres tiene que mover el reparto de esta batería en la dirección
+que diga su commit, y sólo ahí.
