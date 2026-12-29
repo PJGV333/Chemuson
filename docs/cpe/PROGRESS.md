@@ -97,6 +97,68 @@ tocar**, porque cambiarlo es cambiar comportamiento:
 | --- | --- | --- |
 | G | `updates::newer` no compara dos prelanzamientos. Con 0.4.0-beta.1 en marcha, una 0.4.0-beta.2 publicada **no se anunciaría**: los números coinciden, los dos llevan sufijo, y la función trata dos sufijos distintos como no comparables. | Era inofensivo mientras la versión no tenía sufijo. Ahora lo tiene, y así se queda hasta que se decida —comparar `beta.N` con `beta.M` del mismo tipo es poco, pero es un cambio en lo que la ventana le dice a quien pulsa «Buscar actualizaciones»—. Está en `crates/chemuson-desktop/src/updates.rs`, con sus pruebas en `tests/actualizaciones.rs`. |
 
+## Campaña CPE-II — consolidación científica
+
+**HEAD de partida**: `69c7de04`. Rama `migration/rust-core`. Versión
+`0.4.0-beta.1`.
+
+| Fase | Estado |
+| --- | --- |
+| P0, corrección del motor CIP | **hecha** en lo identificado: pendientes A, B, C y D |
+| P1, infraestructura estereoquímica | parcial: un defecto de orden corregido en el servicio |
+| P2, aromaticidad y equivalencia | sin empezar en esta campaña |
+| P3 a P6, nomenclatura | sin empezar |
+| P7, incremental | sin empezar |
+| P8, validación ampliada | parcial: la batería CIP exige ya el reparto exacto |
+
+**Última validación satisfactoria**: `cargo test --workspace`, 453 pruebas, 0
+fallos, en `07bb36b2`.
+
+### Lo que se ha decidido, con la norma delante
+
+1. **Cada regla CIP se agota sobre el árbol entero antes de la siguiente**
+   (P-92.1.3, P-92.1.5(d), P-92.1.6). Antes se mezclaban dentro de cada
+   esfera.
+2. **El átomo de isótopo sin declarar se ordena por su peso atómico
+   estándar** (lectura de los ejemplos de P-92.3: `81Br > Br > 79Br`). Que sea
+   el peso estándar es **convención de implementación**, y queda dicho.
+3. **Dos masas que difieren en menos de 0,1 u son la misma** a efectos de la
+   regla 2, que es lo que hace de «1H (or H)» un solo rango. También
+   convención.
+4. **La regla 1b compara la distancia a la raíz** del átomo duplicado
+   (P-92.2.2), no un booleano.
+5. **Donde faltan las reglas 3 a 5, el motor se abstiene con su motivo.** No
+   se inventa una letra, y la abstención se cuenta aparte del error.
+6. **RDKit sigue siendo la referencia de producción** para la
+   estereoquímica. El motor propio corre en paralelo y se compara.
+
+### Defectos encontrados y corregidos
+
+- El orden de las reglas (pendiente A). `9aafeb6a`.
+- El isótopo declarado adelantando al elemento sin declarar (pendiente C).
+  `9aafeb6a`.
+- La regla 1b sin la distancia (pendiente D del 3.4). `9aafeb6a`.
+- La batería diferencial aceptaba «bastantes coincidencias» (pendiente D).
+  `f5c787da`.
+- El servicio comprobaba el descriptor de un centro **antes** de aplicar la
+  configuración de los dobles enlaces de la que depende, y rechazaba la
+  molécula entera. `07bb36b2`.
+
+### Defectos encontrados y **no** corregidos
+
+- Un centro cuya configuración depende de dos dobles enlaces **se pierde al
+  dibujar la molécula**: RDKit no consigue cuñas de las que se recupere.
+  Documentado con su prueba.
+- Las reglas 3, 4 y 5 siguen sin estar, con sus casos de aceptación ya
+  medidos. Está todo en `AUDIT_QUEUE.md`.
+
+### Próximo paso concreto de esta campaña
+
+P2: revisar el modelo de aromaticidad por donde el propietario señala —la
+cuenta impar de un sistema fusionado— y la equivalencia exacta frente al
+refinamiento de colores. Después, P3: auditar `chemuson-chemistry/naming`
+antes de escribir una línea del motor de prioridades de nomenclatura.
+
 ## Próxima acción concreta
 
 Lo que queda, por orden de provecho:
