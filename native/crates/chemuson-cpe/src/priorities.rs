@@ -73,14 +73,26 @@ pub fn class_of(kind: Kind) -> Option<Class> {
     Some(match kind {
         // 4, aniones; 6, cationes. Van por delante de los ácidos.
         Kind::Carboxylate => Class::new(4, 0),
+        Kind::CarbonateIon | Kind::CarbamateIon => Class::new(4, 1),
         Kind::Ammonium => Class::new(6, 0),
         // 7a, ácidos: carboxílico antes que sulfónico.
         Kind::CarboxylicAcid => Class::new(7, 0),
-        Kind::SulfonicAcid => Class::new(7, 1),
+        Kind::ThioAcid => Class::new(7, 1),
+        Kind::SulfonicAcid => Class::new(7, 2),
+        // 7b: los ácidos carbónicos van detrás de los ácidos con sufijo.
+        Kind::CarbonicAcid | Kind::CarbamicAcid => Class::new(7, 3),
         Kind::Anhydride => Class::new(8, 0),
+        // 9 a 11: ésteres, haluros y amidas, en el orden de sus ácidos.
         Kind::Ester | Kind::Lactone => Class::new(9, 0),
+        Kind::Thioester => Class::new(9, 1),
+        Kind::Carbonate | Kind::Carbamate | Kind::Haloformate => Class::new(9, 2),
+        Kind::Thiocarbonate | Kind::Thiocarbamate => Class::new(9, 3),
         Kind::AcylHalide => Class::new(10, 0),
         Kind::Amide | Kind::Lactam => Class::new(11, 0),
+        Kind::Thioamide => Class::new(11, 1),
+        Kind::Urea => Class::new(11, 2),
+        Kind::Thiourea => Class::new(11, 3),
+        Kind::Imide => Class::new(13, 0),
         Kind::Nitrile => Class::new(14, 0),
         Kind::Aldehyde => Class::new(15, 0),
         Kind::Ketone => Class::new(16, 0),
