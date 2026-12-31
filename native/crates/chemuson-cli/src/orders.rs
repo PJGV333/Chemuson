@@ -7,7 +7,7 @@ use chemuson_chemistry::client::{Cancel, Service};
 use chemuson_chemistry::elemental::Species;
 use chemuson_chemistry::formats::{self, Format};
 use chemuson_chemistry::{elemental, naming, redraw};
-use chemuson_document::{persistence, Document, MolGraph};
+use chemuson_document::{persistence, Document, MolGraph, Point, Rect, Selection};
 use serde_json::{json, Value};
 
 use crate::args::Args;
@@ -481,6 +481,17 @@ fn writes_a_document(out: &str) -> Result<(), Failure> {
     Err(failed(Code::Usage, "bad_format", say))
 }
 
+/// En medio de la hoja, que es donde lo deja la ventana. El motor dibuja alrededor del origen, y al
+/// abrir el documento tres cuartas partes quedaban fuera del papel.
+fn on_the_page(document: &mut Document) {
+    let points = document.graph().atoms().map(|atom| Point::new(atom.x, atom.y));
+    let Some(bounds) = Rect::from_points(points) else { return };
+    let (center, page) = (bounds.center(), document.settings());
+    let (dx, dy) = (page.paper_width / 2.0 - center.x, page.paper_height / 2.0 - center.y);
+    let atoms = document.graph().atoms().map(|atom| atom.id).collect();
+    document.amend(|document| document.translate(&Selection { atoms, ..Selection::default() }, dx, dy));
+}
+
 fn draw(args: &Args) -> Answer {
     only(args, &["--smiles", "--out"])?;
     let smiles = args
@@ -490,7 +501,8 @@ fn draw(args: &Args) -> Answer {
     destination.map_or(Ok(()), writes_a_document)?;
     let service = service()?;
     let graph = from_smiles(&service, smiles)?;
-    let document = document_of(&graph);
+    let mut document = document_of(&graph);
+    on_the_page(&mut document);
     let summary = chemistry(formats::summary(&service, &graph, &Cancel::new()))?;
     let species = Species::of_summary(&summary);
     let mut result = json!({

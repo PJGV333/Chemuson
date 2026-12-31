@@ -416,3 +416,15 @@ fn a_document_is_never_written_under_the_name_of_something_else() {
     assert!(!picture.exists() && !folder.at("b.mol").exists());
     assert_eq!(run(&["export", "--in", &text(&drawing), "--out", &text(&picture)]).2, 0);
 }
+
+#[test]
+fn what_is_drawn_lands_on_the_page() {
+    let folder = Folder::new("hoja");
+    let out = folder.at("a.cmsn");
+    assert_eq!(run(&["draw", "--smiles", "CCCCCCc1ccccc1", "--out", &text(&out)]).2, 0);
+    let document = chemuson_document::load_file(&out).expect("se abre");
+    let page = document.settings();
+    for atom in document.graph().atoms() {
+        assert!((0.0..page.paper_width).contains(&atom.x) && (0.0..page.paper_height).contains(&atom.y));
+    }
+}
