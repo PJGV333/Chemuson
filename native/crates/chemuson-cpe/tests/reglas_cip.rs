@@ -355,6 +355,43 @@ fn a_query_never_works_more_than_its_budget() {
     assert!(cut.iter().all(|one| one.why == Some("comparar las ramas pedía demasiado trabajo")));
 }
 
+/// La traza tiene un tope para toda la molécula, y pedirla no cambia ninguna respuesta. Un doble
+/// enlace se evalúa dos veces: contar sitios en vez de evaluaciones dejaba pasar el doble.
+#[test]
+fn what_is_told_of_a_molecule_has_a_limit() {
+    const TOLD: usize = 10_000;
+    // Dos anillos unidos por dobles enlaces: en los dos extremos de cada uno hay empate hasta mirar
+    // las Z y las E de los demás. Son todo evaluaciones dobles.
+    let belt = |n: usize| {
+        let side = |mark: &str| -> String { (0..n).map(|i| format!("C{mark}%{}CC", i + 11)).collect() };
+        let close = |text: String| format!("C%10{}%10", &text[1..]);
+        format!("{}.{}", close(side("=")), close(side("")))
+    };
+    let many = vec![belt(5); 60].join(".");
+    for (text, full) in [(format!("{many}.CC=[C@]=CC.{}", cyclitol(9)), true), (belt(6), false)] {
+        let (m, mut layout) = common::isomeric(&text);
+        for bond in (0..m.bond_count()).filter(|bond| m.order(*bond) == 2) {
+            let (a, b) = m.ends(bond);
+            let near = |end: usize, other: usize| {
+                let mut all = m.neighbors(end).iter().map(|near| near.atom).filter(|atom| *atom != other);
+                all.next().map_or(Ligand::Hydrogen, Ligand::Atom)
+            };
+            layout.bonds[bond] = Ok(Planar { ligands: [near(a, b), near(b, a)], together: a % 5 < 2 });
+        }
+        let (plain, told) = (assign(&m, &layout, 0), assign(&m, &layout, usize::MAX));
+        let count = |all: &[Assignment]| -> usize {
+            all.iter().flat_map(|one| &one.judged).map(|judged| judged.marks.len()).sum()
+        };
+        assert_eq!(count(&plain), 0);
+        let total = count(&told);
+        assert!(total <= TOLD, "{total}");
+        assert!(!full || total > TOLD / 4, "el caso ya no llena la traza: {total}");
+        for (one, other) in plain.iter().zip(&told) {
+            assert_eq!((one.letter(), one.status, one.why), (other.letter(), other.status, other.why));
+        }
+    }
+}
+
 /// Cadenas de dobles enlaces: SMILES, etiquetas y de dónde salen. Los dos primeros se deducen de
 /// la figura de P-93.4.2.2 a mano; los demás, de ellos por reflexión, por cambiar los dos
 /// ligandos de una punta o porque la norma dice que no hay dos formas.

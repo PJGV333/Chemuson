@@ -1014,6 +1014,8 @@ impl Status {
 const SILENT: &str = "nadie ha dicho cómo está dispuesto";
 /// El dibujo dice expresamente que no se sabe.
 pub const UNKNOWN: &str = "una línea ondulada dice que su configuración no se conoce";
+pub const AUTOMATIC: &str =
+    "el texto no declara su configuración y las coordenadas las ha puesto el programa";
 const NO_WEDGE: &str = "el dibujo no dice de qué lado está ninguno: falta una cuña";
 /// Los tres enlaces de un centro en «T» y la marca en medio.
 pub const NO_SENSE: &str =
@@ -1081,7 +1083,9 @@ impl Assignment {
         match (self.status, self.why) {
             (Status::Determined, _) => Verdict::Determined,
             (Status::NotStereogenic, _) => Verdict::NotStereogenic,
-            (Status::Undeclared, Some(SILENT | NO_WEDGE | NO_TWIST | UNKNOWN)) => Verdict::Undeclared,
+            (Status::Undeclared, Some(SILENT | NO_WEDGE | NO_TWIST | UNKNOWN | AUTOMATIC)) => {
+                Verdict::Undeclared
+            }
             (Status::Undeclared, _) => Verdict::PoorGeometry,
             (Status::Undetermined, Some(crate::cip::TOO_BIG | crate::cip::TOO_MUCH)) => Verdict::OutOfBudget,
             (Status::Undetermined, Some(crate::cip::NOT_DECLARED)) => Verdict::Incomplete,
@@ -1100,10 +1104,13 @@ const TOLD: usize = 10_000;
 
 /// El descriptor de cada sitio de la molécula, con todas las reglas, dada la geometría de
 /// **todas** las unidades: unas dependen de otras. `marks` es cuántos descriptores auxiliares
-/// se quieren por sitio en [`Assignment::judged`]; no cambia las respuestas.
+/// se quieren por evaluación en [`Assignment::judged`]; no cambia las respuestas.
 pub fn assign(m: &Molecule, layout: &Layout, marks: usize) -> Vec<Assignment> {
+    assign_telling(m, layout, marks, TOLD)
+}
+
+fn assign_telling(m: &Molecule, layout: &Layout, marks: usize, told: usize) -> Vec<Assignment> {
     let sites = sites(m);
-    let marks = marks.min(TOLD / sites.len().max(1));
     // Lo que hay que ordenar: un centro, o cada extremo de un doble enlace por su lado.
     let asked: Vec<(usize, Option<usize>)> = sites
         .iter()
@@ -1112,6 +1119,8 @@ pub fn assign(m: &Molecule, layout: &Layout, marks: usize) -> Vec<Assignment> {
             _ => vec![(site.atom, None)],
         })
         .collect();
+    // Un doble enlace son dos evaluaciones, y cada una cuenta las suyas.
+    let marks = marks.min(told / asked.len().max(1));
     let mut answers = judge_all(m, layout, &asked, marks).into_iter();
     let one = |site: Site| {
         let judged: Vec<_> = answers.by_ref().take(if site.is_centre() { 1 } else { 2 }).collect();
