@@ -1,9 +1,12 @@
-//! Nombres sistemáticos de moléculas sencillas (`chemname` en Python).
+//! Nombres sistemáticos.
 //!
-//! El motor es el mismo, con sus grupos y prioridades. En modo antiguo
-//! (`legacy`) da exactamente los nombres de la versión en Python; el modo normal
-//! corrige los que no correspondían a la molécula y avisa cuando un nombre es
-//! incompleto.
+//! La puerta es [`describe`]: nombra con el motor de [`systematic`], que mira la molécula entera con
+//! las prioridades del CPE, y sólo da por bueno el nombre que la cuenta átomo por átomo. [`name`] es
+//! lo mismo para quien sólo quiere el nombre, y contesta `None` si no hay uno completo.
+//!
+//! El motor antiguo (`chemname` en Python), que buscaba el grupo dentro de una cadena ya elegida,
+//! queda para dos cosas: [`legacy_name`], que reproduce lo que daba Python, y el nombre **parcial**
+//! que acompaña al diagnóstico cuando el motor de verdad no llega.
 
 mod coordination;
 mod cyclic;
@@ -12,6 +15,7 @@ mod pyrene;
 mod render;
 mod special;
 mod substituents;
+mod systematic;
 mod urea;
 mod view;
 
@@ -19,12 +23,16 @@ use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::time::Duration;
 
+use chemuson_cpe::stereo::{Assignment, Verdict};
+use chemuson_cpe::Molecule;
+use chemuson_document::perception::{layout, structural};
 use chemuson_document::{AtomId, MolGraph};
 use serde_json::json;
 
 use crate::client::{Cancel, Fault, Service};
 use crate::prepare::payload;
 use crate::{abbreviations, stereo};
+use systematic::{Gap, Site};
 use view::{Named, Rings, Set, View};
 
 /// Más allá, los nombres dejan de ser útiles y la búsqueda es cara.
@@ -34,12 +42,12 @@ const LIMIT_TIME: Duration = Duration::from_secs(8);
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Name {
     pub text: String,
-    /// Lo que el nombre no cuenta de la molécula.
+    /// Lo que el nombre no cuenta de la molécula. Un nombre completo no se deja nada.
     pub omits: Vec<&'static str>,
     /// Qué número tiene cada átomo *en el nombre*: los localizadores del
     /// progenitor. Vacío cuando el nombre no viene de numerar nada, como los
     /// retenidos o los azúcares reconocidos por plantilla.
-    pub locants: BTreeMap<AtomId, usize>,
+    pub locants: BTreeMap<AtomId, String>,
 }
 
 pub(crate) struct Engine<'a> {
@@ -130,46 +138,346 @@ impl Engine<'_> {
     }
 }
 
-/// Nombre de una molécula, o `None` si el motor no sabe darle uno.
+/// Qué se pudo hacer con una estructura.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Status {
+    /// El nombre dice toda la molécula: cada átomo, enlace, carga, isótopo y configuración.
+    Complete,
+    /// Hay un nombre, pero se deja algo. Sólo vale como diagnóstico.
+    Partial,
+    /// El motor no sabe nombrar algo de lo que hay.
+    Unsupported,
+    /// El dibujo no dice una sola cosa, o dos motores leen cosas distintas en él.
+    Ambiguous,
+    /// Se acabó el trabajo permitido. Es un límite del programa, no de la molécula.
+    ResourceLimit,
+    /// El nombre construido cuenta otra molécula: es un error del motor, y no se enseña ni a medias.
+    Failed,
+}
+
+impl Status {
+    /// Cómo se escribe fuera, en la línea de órdenes.
+    pub fn name(self) -> &'static str {
+        match self {
+            Status::Complete => "complete",
+            Status::Partial => "partial",
+            Status::Unsupported => "unsupported",
+            Status::Ambiguous => "ambiguous",
+            Status::ResourceLimit => "resource-limit",
+            Status::Failed => "failed",
+        }
+    }
+}
+
+/// Lo que se dice cuando no hay nombre completo.
+pub const NO_NAME: &str = "No se pudo generar un nombre sistemático completo para esta estructura";
+
+/// Un trozo del nombre, con la numeración propia de ese trozo y lo que lleva dentro. Es la numeración
+/// jerárquica: la del progenitor es la de la raíz, y cada sustituyente trae la suya.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Part {
+    pub text: String,
+    /// El localizador que ocupa en el trozo que lo lleva.
+    pub at: String,
+    pub atoms: Vec<(AtomId, String)>,
+    pub parts: Vec<Part>,
+}
+
+/// Cuánto de la molécula cuenta el nombre.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Coverage {
+    pub atoms: usize,
+    pub covered_atoms: usize,
+    pub bonds: usize,
+    pub covered_bonds: usize,
+    /// Los átomos en los que el nombre y la molécula no dicen lo mismo.
+    pub wrong: Vec<AtomId>,
+}
+
+/// Todo lo que el motor sabe del nombre de una estructura.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Report {
+    pub status: Status,
+    /// Sólo si [`Status::Complete`]: lo que se puede copiar, escribir y numerar.
+    pub name: Option<Name>,
+    /// Un nombre que **no** describe la molécula entera, con lo que se deja. Es para diagnóstico.
+    pub partial: Option<Name>,
+    /// Por qué no hay nombre completo.
+    pub why: Option<String>,
+    /// Si es correcto y aun así la norma prefiere otro.
+    pub alternative: bool,
+    pub coverage: Option<Coverage>,
+    /// Los átomos del grupo característico principal.
+    pub principal: Vec<AtomId>,
+    /// Cómo se compone.
+    pub parts: Option<Part>,
+}
+
+impl Report {
+    fn without(status: Status, why: impl Into<String>) -> Report {
+        Report {
+            status,
+            name: None,
+            partial: None,
+            why: Some(why.into()),
+            alternative: false,
+            coverage: None,
+            principal: Vec::new(),
+            parts: None,
+        }
+    }
+
+    /// Un nombre reconocido por la identidad de la molécula, que ya la dice entera.
+    fn retained(text: &str) -> Report {
+        let name = Name { text: text.into(), omits: Vec::new(), locants: BTreeMap::new() };
+        Report {
+            status: Status::Complete,
+            name: Some(name),
+            why: None,
+            ..Report::without(Status::Complete, "")
+        }
+    }
+}
+
+/// El nombre de una molécula si la dice **entera**, o `None`. Quien quiera saber por qué no lo hay,
+/// que pregunte a [`describe`].
 pub fn name(service: &Service, graph: &MolGraph, cancel: &Cancel) -> Result<Option<Name>, Fault> {
+    describe(service, graph, cancel).map(|report| report.name)
+}
+
+/// Nombra una molécula y dice hasta dónde se llegó.
+pub fn describe(service: &Service, graph: &MolGraph, cancel: &Cancel) -> Result<Report, Fault> {
+    if cancel.is_cancelled() {
+        return Err(Fault::Cancelled);
+    }
     let graph = abbreviations::expand(graph);
     let heavy = graph.atoms().filter(|atom| atom.element != "H").count();
-    if heavy == 0 || heavy > LIMIT || graph.components().len() != 1 {
-        return Ok(None);
+    if heavy == 0 {
+        return Ok(Report::without(Status::Unsupported, "no hay ningún átomo que dé nombre"));
+    }
+    if heavy > LIMIT {
+        let why = format!("tiene {heavy} átomos y el motor llega a {LIMIT}");
+        return Ok(Report::without(Status::ResourceLimit, why));
+    }
+    if graph.components().len() != 1 {
+        return Ok(Report::without(Status::Unsupported, "son varias moléculas, y se nombra una"));
     }
     if (10..=12).contains(&heavy) && graph.atoms().filter(|atom| atom.element == "O").count() >= 5 {
-        let answer = service.request_with(&payload(&graph, "graph_to_inchi"), LIMIT_TIME, cancel, |_| {})?;
-        if let Some(name) = answer["inchikey"].as_str().and_then(special::sugar) {
-            return Ok(Some(Name { text: name.into(), omits: Vec::new(), locants: BTreeMap::new() }));
+        if let Some(name) = special::sugar(&inchikey(service, &graph, cancel)?) {
+            return Ok(Report::retained(name));
         }
     }
     let view = View::new(&graph, false);
+    if let Some(name) = coordination::name(&view) {
+        let omits = omitted(&view, &name, &stereo::derive(service, &graph, cancel)?);
+        if omits.is_empty() {
+            return Ok(Report::retained(&name));
+        }
+    }
+    let m = structural(&graph);
+    let letters = match configurations(service, &graph, &m, cancel)? {
+        Ok(letters) => letters,
+        Err(why) => {
+            let partial = partial_name(service, &graph, cancel)?;
+            return Ok(Report { partial, ..Report::without(Status::Ambiguous, why) });
+        }
+    };
+    let built = systematic::build(&m, letters);
+    // Los que la IUPAC conserva y ninguna regla deduce, cuando la regla no llega o da un rodeo.
+    if !matches!(&built, Ok(built) if !built.alternative) {
+        if let Some(name) = special::retained(&inchikey(service, &graph, cancel)?) {
+            return Ok(Report::retained(name));
+        }
+    }
+    let built = match built {
+        Ok(built) => built,
+        Err(systematic::Refusal::Limit) => {
+            return Ok(Report::without(Status::ResourceLimit, "se acabó el trabajo permitido"));
+        }
+        Err(systematic::Refusal::Unsupported(what)) => {
+            let partial = partial_name(service, &graph, cancel)?;
+            let why = format!("contiene {what}");
+            return Ok(Report { partial, ..Report::without(Status::Unsupported, why) });
+        }
+    };
+    Ok(reported(&m, built))
+}
+
+/// Un carbeno, un «Si» suelto o un boro con dos enlaces: ningún nombre de los que se escriben aquí
+/// cuenta que falta algo.
+fn unfilled(m: &Molecule, atom: usize) -> bool {
+    let expected = match m.atom(atom).z {
+        5 | 7 | 15 => 3,
+        6 | 14 => 4,
+        8 | 16 => 2,
+        _ => return false,
+    };
+    m.atom(atom).charge == 0 && m.order_sum(atom) + m.implicit_hydrogens(atom) < expected
+}
+
+fn reported(m: &Molecule, built: systematic::Built) -> Report {
+    let complete = built.cover.complete();
+    let locants: BTreeMap<AtomId, String> =
+        built.root.atoms.iter().map(|(atom, at)| (m.atom_id(*atom), at.clone())).collect();
+    let mut wrong: Vec<AtomId> = built.cover.gaps.iter().flat_map(|gap| gap_atoms(m, gap)).collect();
+    wrong.sort_unstable();
+    wrong.dedup();
+    let omits = if complete { Vec::new() } else { gaps_told(&built.cover.gaps) };
+    let name = Name { text: built.text, omits, locants };
+    // Dejarse una carga o un isótopo es quedarse corto; contar otros átomos es equivocarse.
+    let short =
+        |gap: &Gap| matches!(gap, Gap::Charge(_) | Gap::Isotope(_) | Gap::Radical(_) | Gap::Configuration(_));
+    let (status, why, name, partial) = if complete {
+        (Status::Complete, None, Some(name), None)
+    } else if (0..m.atom_count()).any(|atom| unfilled(m, atom)) {
+        let why = "contiene un átomo con menos enlaces de los que pide su valencia";
+        (Status::Unsupported, Some(why.into()), None, None)
+    } else if built.cover.gaps.iter().all(short) {
+        let why = format!("el nombre no cuenta {}", name.omits.join(", "));
+        (Status::Partial, Some(why), None, Some(name))
+    } else {
+        (Status::Failed, Some("el nombre construido no es el de esta molécula".into()), None, None)
+    };
+    Report {
+        status,
+        name,
+        partial,
+        why,
+        alternative: built.alternative,
+        coverage: Some(Coverage {
+            atoms: built.cover.atoms,
+            covered_atoms: built.cover.covered_atoms,
+            bonds: built.cover.bonds,
+            covered_bonds: built.cover.covered_bonds,
+            wrong,
+        }),
+        principal: built.decision.centers.iter().map(|atom| m.atom_id(*atom)).collect(),
+        parts: Some(identified(m, &built.root)),
+    }
+}
+
+fn identified(m: &Molecule, part: &systematic::Part) -> Part {
+    Part {
+        text: part.text.clone(),
+        at: part.at.clone(),
+        atoms: part.atoms.iter().map(|(atom, at)| (m.atom_id(*atom), at.clone())).collect(),
+        parts: part.parts.iter().map(|one| identified(m, one)).collect(),
+    }
+}
+
+fn gap_atoms(m: &Molecule, gap: &Gap) -> Vec<AtomId> {
+    let atoms = match *gap {
+        Gap::MissingAtom(a)
+        | Gap::RepeatedAtom(a)
+        | Gap::Element(a)
+        | Gap::Charge(a)
+        | Gap::Isotope(a)
+        | Gap::Hydrogens(a)
+        | Gap::Radical(a) => vec![a],
+        Gap::MissingBond(b) | Gap::BondOrder(b) => vec![m.ends(b).0, m.ends(b).1],
+        Gap::InventedBond(a, b) => vec![a, b],
+        Gap::Configuration(site) | Gap::InventedConfiguration(site) => match site {
+            Site::Atom(a) => vec![a],
+            Site::Bond(b) => vec![m.ends(b).0, m.ends(b).1],
+            Site::Axis(_) => Vec::new(),
+        },
+    };
+    atoms.into_iter().map(|atom| m.atom_id(atom)).collect()
+}
+
+fn gaps_told(gaps: &[Gap]) -> Vec<&'static str> {
+    let mut out: Vec<&'static str> = Vec::new();
+    for gap in gaps {
+        let told = match gap {
+            Gap::Charge(_) => "la carga",
+            Gap::Isotope(_) => "los isótopos",
+            Gap::Radical(_) => "los electrones desapareados",
+            Gap::Configuration(_) | Gap::InventedConfiguration(_) => "toda la configuración R/S o E/Z",
+            _ => "todos los átomos y enlaces",
+        };
+        if !out.contains(&told) {
+            out.push(told);
+        }
+    }
+    out
+}
+
+/// Los descriptores que el documento declara, o por qué no se pueden decir.
+///
+/// Los asigna el CPE y los contrasta RDKit, que es la referencia de producción. Si no coinciden, el
+/// nombre no elige: dice que la estructura es ambigua para él.
+fn configurations(
+    service: &Service,
+    graph: &MolGraph,
+    m: &Molecule,
+    cancel: &Cancel,
+) -> Result<Result<BTreeMap<Site, String>, String>, Fault> {
+    let layout = layout(graph, m);
+    let assigned = chemuson_cpe::stereo::assign(m, &layout, 0);
+    // Donde el dibujo no declara nada no hay nada que decir, aunque no se sepa si podría haberlo.
+    let silent = |one: &Assignment| match one.verdict() {
+        Verdict::Undeclared | Verdict::NotStereogenic | Verdict::Incomplete => true,
+        Verdict::Unsupported | Verdict::OutOfBudget => match (one.site.bond, one.site.chain) {
+            (Some(bond), _) => layout.bonds[bond].is_err(),
+            (None, Some(chain)) => layout.chains[chain].seen.is_err(),
+            (None, None) => layout.centres[one.site.atom].is_err(),
+        },
+        _ => false,
+    };
+    if assigned.iter().all(&silent) {
+        return Ok(Ok(BTreeMap::new()));
+    }
+    let drawn = stereo::derive(service, graph, cancel)?;
+    let mut letters = BTreeMap::new();
+    for one in assigned.iter().filter(|one| !silent(one)) {
+        let (site, reference) = match (one.site.bond, one.site.chain) {
+            (Some(bond), _) => (Site::Bond(bond), drawn.ez.get(&m.bond_id(bond))),
+            (None, Some(chain)) => (Site::Axis(chain), None),
+            (None, None) => (Site::Atom(one.site.atom), drawn.cip.get(&m.atom_id(one.site.atom))),
+        };
+        let element = &m.atom(one.site.atom).element;
+        match (one.letter(), reference) {
+            (Some(letter), Some(other)) if !letter.eq_ignore_ascii_case(other) => {
+                return Ok(Err(format!(
+                    "los dos motores no leen la misma configuración en un {element}: {letter} y {other}"
+                )));
+            }
+            (Some(letter), _) => _ = letters.insert(site, letter.to_owned()),
+            (None, Some(other)) => _ = letters.insert(site, other.clone()),
+            (None, None) => {
+                let why = one.why.unwrap_or("no se pudo decidir");
+                return Ok(Err(format!("no se pudo leer una configuración dibujada: {why}")));
+            }
+        }
+    }
+    Ok(Ok(letters))
+}
+
+/// Lo que daba el motor de cadena y anillo sueltos: ya no nombra nada, sólo orienta.
+fn partial_name(service: &Service, graph: &MolGraph, cancel: &Cancel) -> Result<Option<Name>, Fault> {
+    let view = View::new(graph, false);
     let fault = RefCell::new(None);
     let ask = |chain: &[AtomId]| {
-        descriptors(service, &graph, chain, cancel).unwrap_or_else(|error| {
+        descriptors(service, graph, chain, cancel).unwrap_or_else(|error| {
             fault.replace(Some(error));
             Vec::new()
         })
     };
-    let Ok(text) = (Engine { view: &view, ask: &ask }).name() else {
-        // El motor no ha sabido: puede ser uno de los nombres que la IUPAC
-        // conserva y que no se deducen de ninguna regla.
-        let retained = retained_name(service, &graph, cancel)?;
-        return Ok(retained.map(|text| Name { text, omits: Vec::new(), locants: BTreeMap::new() }));
-    };
+    let Ok(text) = (Engine { view: &view, ask: &ask }).name() else { return Ok(None) };
     if let Some(error) = fault.take() {
         return Err(error);
     }
-    let drawn = stereo::derive(service, &graph, cancel)?;
-    let omits = omitted(&view, &text, &drawn);
-    Ok(Some(Name { text, omits, locants: view.numbering() }))
+    let mut omits = omitted(&view, &text, &stereo::derive(service, graph, cancel)?);
+    if omits.is_empty() {
+        omits.push("algo que el motor no ha podido comprobar");
+    }
+    let locants = view.numbering().into_iter().map(|(id, at)| (id, at.to_string())).collect();
+    Ok(Some(Name { text, omits, locants }))
 }
 
-/// Un nombre retenido, buscado por la identidad de la molécula.
-fn retained_name(service: &Service, graph: &MolGraph, cancel: &Cancel) -> Result<Option<String>, Fault> {
+fn inchikey(service: &Service, graph: &MolGraph, cancel: &Cancel) -> Result<String, Fault> {
     let answer = service.request_with(&payload(graph, "graph_to_inchi"), LIMIT_TIME, cancel, |_| {})?;
-    let key = answer["inchikey"].as_str().unwrap_or_default();
-    Ok(special::retained(key).map(str::to_owned))
+    Ok(answer["inchikey"].as_str().unwrap_or_default().to_owned())
 }
 
 /// Lo que hay en la molécula y el nombre no dice.
@@ -192,14 +500,9 @@ fn omitted(view: &View, text: &str, drawn: &stereo::Drawn) -> Vec<&'static str> 
     if charged.count() > usize::from(text.ends_with("ate")) && !text.ends_with(')') {
         omits.push("la carga");
     }
-    if view.atoms().filter(|atom| view.isotope(*atom).is_some()).count()
-        > text.matches(['(', 'd', 't']).count()
-    {
-        omits.push("los isótopos");
-    } else if view
-        .atoms()
-        .any(|a| view.isotope(a).is_some_and(|mass| !text.contains(&mass.to_string()) && mass > 3))
-    {
+    let isotopes = || view.atoms().filter_map(|atom| view.isotope(atom));
+    let unwritten = |mass: i32| mass > 3 && !text.contains(&mass.to_string());
+    if isotopes().count() > text.matches(['(', 'd', 't']).count() || isotopes().any(unwritten) {
         omits.push("los isótopos");
     }
     if view.atoms().any(|atom| view.has_radical(atom)) && !text.ends_with("yl") && !text.contains("oxyl") {

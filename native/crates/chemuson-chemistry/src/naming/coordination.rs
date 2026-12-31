@@ -43,7 +43,11 @@ pub fn name(view: &View) -> Option<String> {
         used.extend(&atoms);
         ligands.push(classify(view, metal, next, atoms)?);
     }
-    if ligands.is_empty() {
+    // Un ciclopentadienilo con algo puesto no es un ciclopentadienilo.
+    let counted: usize = ligands.iter().map(|ligand| ligand.atoms.len()).sum();
+    if ligands.is_empty()
+        || (!view.legacy && counted + 1 != view.atoms().filter(|atom| !view.is(*atom, "H")).count())
+    {
         return None;
     }
     let mut groups: BTreeMap<&str, Vec<AtomId>> = BTreeMap::new();
