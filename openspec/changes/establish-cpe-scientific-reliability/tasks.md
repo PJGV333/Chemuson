@@ -1,0 +1,14 @@
+# Tareas
+- [ ] V0 Línea base y protección
+- [ ] V1 Validación externa que falla de verdad, con controles negativos
+- [ ] V2 Hidrógenos, fósforo y valencia
+- [ ] V3 Coherencia de propiedades
+- [ ] V4 Estereoquímica no cubierta
+- [ ] V5 Alenos y cumulenos
+- [ ] V6 Presupuestos CIP
+- [ ] V7 Simetría en grafos grandes
+- [ ] V8 Validación independiente
+- [ ] V9 a V11 Laboratorio, esquema y corpus piloto
+- [ ] V12 Laboratorio geométrico de Clean 2D
+- [ ] V13 a V16 Inventario y diseños (P7, Clean 2D en vivo, teclado)
+- [ ] V17 Validación final
