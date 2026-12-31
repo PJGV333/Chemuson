@@ -245,75 +245,91 @@ fn minimal_basis(m: &Molecule, block: &[usize]) -> (Vec<Ring>, bool) {
     atoms.dedup();
     let need = block.len() + 1 - atoms.len(); // μ del bloque: E − V + 1
 
-    // Un candidato: el conjunto de enlaces, en forma de mapa de bits sobre
-    // las posiciones del bloque.
+    // Un ciclo, para sumarlo: un mapa de bits sobre las posiciones del bloque.
     let position: std::collections::HashMap<usize, usize> =
         block.iter().enumerate().map(|(index, bond)| (*bond, index)).collect();
     let words = block.len().div_ceil(64);
-    let mut candidates: Vec<(usize, Vec<u64>, Vec<usize>)> = Vec::new();
-    let mut seen: std::collections::HashSet<Vec<u64>> = std::collections::HashSet::new();
 
+    // De cada candidato basta con saber de dónde sale y cuánto mide: `(tamaño, raíz, enlace)`.
+    // En un sistema grande hay cientos de miles, casi todos largos, y a la base sólo entran
+    // los cortos: se construyen por tamaños, de menor a mayor, y se para al completarla.
+    let mut origins: Vec<(u32, usize, usize)> = Vec::new();
     for root in &atoms {
-        let (dist, prev) = tree(m, *root, &inside);
+        let (dist, _, branch) = tree(m, *root, &inside);
         for bond in block {
             let (x, y) = m.ends(*bond);
             let (Some(dx), Some(dy)) = (dist[x], dist[y]) else { continue };
-            let left = climb(&prev, x);
-            let right = climb(&prev, y);
-            // Los dos caminos sólo pueden tocarse en la raíz.
-            let shared = left.iter().filter(|atom| right.contains(atom)).count();
-            if shared != 1 {
+            // Los dos caminos sólo pueden tocarse en la raíz. Son caminos de un mismo árbol:
+            // comparten algo más si y sólo si salen de la raíz por el mismo hijo.
+            if x != *root && y != *root && branch[x] == branch[y] {
                 continue;
             }
-            let mut edges: Vec<usize> = vec![*bond];
-            edges.extend(path_bonds(m, &left));
-            edges.extend(path_bonds(m, &right));
-            edges.sort_unstable();
-            edges.dedup();
-            if edges.len() != (dx + dy + 1) as usize {
-                continue;
-            }
-            let mut bits = vec![0u64; words];
-            for edge in &edges {
-                let Some(at) = position.get(edge) else { continue };
-                bits[at / 64] |= 1 << (at % 64);
-            }
-            if seen.insert(bits.clone()) {
-                candidates.push((edges.len(), bits, edges));
-            }
+            origins.push((dx + dy + 1, *root, *bond));
         }
     }
-    candidates.sort_by_key(|(size, _, edges)| (*size, edges.clone()));
+    origins.sort_unstable();
 
     // Independencia sobre GF(2) por eliminación: cada ciclo tomado deja su
     // pivote, y un candidato que se anula ya estaba generado.
     let mut pivots: Vec<(usize, Vec<u64>)> = Vec::new();
     let mut basis: Vec<Ring> = Vec::new();
-    let mut largest = 0;
-    for (size, bits, edges) in &candidates {
+    // Cuántos candidatos hay de los tamaños elegidos.
+    let mut small = 0;
+    let mut taken = 0;
+    for same in origins.chunk_by(|one, two| one.0 == two.0) {
         if basis.len() == need {
             break;
         }
-        let reduced = reduce(bits, &pivots);
-        let Some(pivot) = first_bit(&reduced) else { continue };
-        pivots.push((pivot, reduced));
-        largest = *size;
-        if let Some(ring) = walk_ring(m, edges) {
-            basis.push(ring);
+        let mut cycles: Vec<Vec<usize>> = Vec::new();
+        for from in same.chunk_by(|one, two| one.1 == two.1) {
+            let (_, prev, _) = tree(m, from[0].1, &inside);
+            for (size, _, bond) in from {
+                let (x, y) = m.ends(*bond);
+                let mut edges: Vec<usize> = vec![*bond];
+                edges.extend(path_bonds(m, &climb(&prev, x)));
+                edges.extend(path_bonds(m, &climb(&prev, y)));
+                edges.sort_unstable();
+                edges.dedup();
+                // Un enlace del propio árbol no cierra nada.
+                if edges.len() == *size as usize {
+                    cycles.push(edges);
+                }
+            }
+        }
+        cycles.sort_unstable();
+        cycles.dedup();
+        small += cycles.len();
+        for edges in &cycles {
+            if basis.len() == need {
+                break;
+            }
+            let mut bits = vec![0u64; words];
+            for edge in edges {
+                let Some(at) = position.get(edge) else { continue };
+                bits[at / 64] |= 1 << (at % 64);
+            }
+            let reduced = reduce(&bits, &pivots);
+            let Some(pivot) = first_bit(&reduced) else { continue };
+            pivots.push((pivot, reduced));
+            taken = small;
+            if let Some(ring) = walk_ring(m, edges) {
+                basis.push(ring);
+            }
         }
     }
     // Si hay más ciclos candidatos del tamaño de los elegidos que sitios en
     // la base, **la base no es única**: en el cubano hay seis caras de
     // cuatro y sólo caben cinco. Decirlo es parte de la respuesta.
-    let small = candidates.iter().filter(|(size, _, _)| *size <= largest).count();
-    let tied = small > need;
-    (basis, tied)
+    (basis, taken > need)
 }
 
-/// Árbol de caminos más cortos dentro del bloque.
-fn tree(m: &Molecule, root: usize, inside: &[bool]) -> (Vec<Option<u32>>, Vec<Option<usize>>) {
+/// Árbol de caminos más cortos dentro del bloque: a qué distancia está cada átomo, desde cuál
+/// se llega y por qué hijo de la raíz.
+#[allow(clippy::type_complexity)]
+fn tree(m: &Molecule, root: usize, inside: &[bool]) -> (Vec<Option<u32>>, Vec<Option<usize>>, Vec<usize>) {
     let mut dist: Vec<Option<u32>> = vec![None; m.atom_count()];
     let mut prev: Vec<Option<usize>> = vec![None; m.atom_count()];
+    let mut branch: Vec<usize> = (0..m.atom_count()).collect();
     let mut queue = VecDeque::from([root]);
     dist[root] = Some(0);
     while let Some(atom) = queue.pop_front() {
@@ -324,10 +340,13 @@ fn tree(m: &Molecule, root: usize, inside: &[bool]) -> (Vec<Option<u32>>, Vec<Op
             }
             dist[next.atom] = Some(step + 1);
             prev[next.atom] = Some(atom);
+            if atom != root {
+                branch[next.atom] = branch[atom];
+            }
             queue.push_back(next.atom);
         }
     }
-    (dist, prev)
+    (dist, prev, branch)
 }
 
 /// Del átomo a la raíz, siguiendo el árbol.
@@ -429,6 +448,48 @@ mod tests {
 
     fn sizes(p: &Perception) -> Vec<usize> {
         p.rings.iter().map(Ring::size).collect()
+    }
+
+    /// El atajo de [`minimal_basis`] contra la cuenta que sustituye: dos caminos de un árbol
+    /// sólo comparten la raíz si y sólo si salen de ella por hijos distintos.
+    #[test]
+    fn leaving_by_different_children_is_sharing_only_the_root() {
+        let mut seed = 5_u64;
+        let mut dice = |n: usize| {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as usize % n
+        };
+        let mut compared = 0;
+        for _ in 0..60 {
+            let n = 4 + dice(12);
+            let mut pairs: Vec<(usize, usize)> = (1..n).map(|atom| (dice(atom), atom)).collect();
+            for _ in 0..dice(8) {
+                let (a, b) = (dice(n), dice(n));
+                if a != b && !pairs.contains(&(a.min(b), a.max(b))) {
+                    pairs.push((a.min(b), a.max(b)));
+                }
+            }
+            let atoms = (0..n).map(|id| crate::Atom::new(id as i64 + 1, "C")).collect();
+            let bonds = pairs
+                .iter()
+                .enumerate()
+                .map(|(id, (a, b))| crate::Bond::new(id as i64 + 1, *a as i64 + 1, *b as i64 + 1, 1))
+                .collect();
+            let m = Molecule::new(atoms, bonds, crate::Policy::Covalent);
+            let inside = vec![true; m.bond_count()];
+            for root in 0..n {
+                let (_, prev, branch) = tree(&m, root, &inside);
+                for bond in 0..m.bond_count() {
+                    let (x, y) = m.ends(bond);
+                    let (left, right) = (climb(&prev, x), climb(&prev, y));
+                    let shared = left.iter().filter(|atom| right.contains(atom)).count();
+                    let apart = x == root || y == root || branch[x] != branch[y];
+                    assert_eq!(apart, shared == 1);
+                    compared += 1;
+                }
+            }
+        }
+        assert!(compared > 5000);
     }
 
     #[test]
