@@ -1,0 +1,16 @@
+# Tareas
+- [x] V.1-A Protección de archivos
+- [x] V.1-B Comparador de identidad
+- [x] V.1-C Correspondencia estereoquímica
+- [x] V.1-D Reanudación
+- [x] V.1-E Propiedades, m/z y nomenclatura
+- [ ] V.1-F Alenos y cumulenos
+- [ ] V.1-G Macrociclos conjugados
+- [ ] V.1-H Fischer
+- [ ] V.1-I Editor
+- [ ] V.1-I.1 Panel de análisis y visor 3D
+- [ ] V.1-L.1 Presupuestos CIP
+- [ ] V.1-J Repetir el piloto, y escalabilidad
+- [ ] V.1-K Evidencia visual (el visto bueno estético es del propietario)
+- [ ] V.1-L Preparación para un agente local
+- [ ] Validación final

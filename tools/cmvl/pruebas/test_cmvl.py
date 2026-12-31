@@ -6,77 +6,26 @@ fallo sin tocar ChemUSON. Con CMVL_CLI apuntando a la de verdad, corre también 
 import copy
 import json
 import os
-import stat
-import sys
 import tempfile
 import unittest
 from pathlib import Path
 
-RAIZ = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(RAIZ))
-import catalogo  # noqa: E402
-import cmvl  # noqa: E402
-import corrida  # noqa: E402
-import geometria  # noqa: E402
+from comun import RAIZ, ConCLI, caso, documento
 
-FALSA = """#!{python} -I
-import json, os, sys, time
-args = sys.argv[1:]; orden = args[0]; modo = open({modo!r}).read()
-def valor(nombre): return args[args.index(nombre) + 1]
-def fin(result=None, error=None, code=0):
-    print(json.dumps({{"ok": error is None, "result": result, "error": error}})); sys.exit(code)
-open({cuenta!r}, "a").write(orden + "\\n")
-doc = {doc!r}
-if orden == "capabilities": fin({{"version": "falsa"}})
-if orden == "draw":
-    if modo == "cuelga": time.sleep(60)
-    if modo == "muere": os.abort()
-    if modo == "invalida": fin(error={{"code": "x", "message": "no se entiende"}}, code=3)
-    open(valor("--out"), "w").write(doc); fin({{}})
-if orden == "analyze":
-    fin({{"formula": "CO2" if modo == "miente" else "C2H6O", "charge": 0, "weight": 46.068, "monoisotopic": 46.041865,
-         "ion": None, "components": [1], "coherence": {{"agree": modo != "incoherente"}},
-         "summary": {{"inchi": "I", "inchikey": "K", "descriptors": {{"heavy_atoms": 3}}}}}})
-if orden == "perceive":
-    limpio = "limpio" in valor("--in")
-    letra = "S" if modo == "invierte" and limpio else "R"
-    fin({{"possible_stereo": [{{"atom": 1, "bond": None, "configuration": letra, "verdict": "determined"}}],
-         "rings": [], "stereo_not_covered": []}})
-if orden == "validate": fin({{"valid": True, "issues": []}})
-if orden == "name": fin({{"name": None if modo == "sin nombre" else "etanol"}})
-if orden == "clean2d":
-    d = json.loads(open(valor("--in")).read())
-    if modo == "cambia": d["model"]["atoms"][0]["charge"] = 1
-    open(valor("--out"), "w").write(json.dumps(d)); fin({{"projections_left_alone": 0}})
-if orden == "export":
-    f = valor("--out"); open(f, "wb").write(b"<svg>" if f.endswith("svg") else b"\\x89PNG" if f.endswith("png") else b"x")
-    fin({{"losses": None}})
-"""
-
-
-def documento(sitios=((0, 0), (40, 0), (60, 34)), enlaces=((1, 2), (2, 3)), elementos="CCO"):
-    return {"canvas": {"settings": {"bond_length": 40.0}, "annotations": {}, "label_anchors": {}},
-            "model": {"_next_atom_id": 99, "_next_bond_id": 99,
-                      "atoms": [{"id": i + 1, "element": e, "x": float(x), "y": float(y), "charge": 0}
-                                for i, (e, (x, y)) in enumerate(zip(elementos, sitios))],
-                      "bonds": [{"id": 50 + i, "a1_id": a, "a2_id": b, "order": 1, "style": "plain"}
-                                for i, (a, b) in enumerate(enlaces)]}}
-
-
-def caso(**cambios):
-    def dato(valor):
-        return {"valor": valor, "origen": "pubchem", "cid": 702}
-    return {"esquema": 1, "id": "X-1", "familia": "alcoholes", "subfamilia": "primario", "nombre_comun": "etanol",
-            "entrada": {"tipo": "smiles", "valor": "CCO"}, "estado": "sin validar", "tolerancias": {"masa_molar": 0.02},
-            "transformaciones": ["estirar"],
-            "referencias": {"formula": dato("C2H6O"), "masa_molar": dato(46.07), "inchi": dato("I"),
-                            "smiles_isomerico": dato("CCO"), "nombre_sistematico": dato("etanol")}, **cambios}
+import carpeta
+import catalogo
+import cmvl
+import corrida
+import geometria
+import masas
+import nomenclatura
+import propiedades
 
 
 class Esquema(unittest.TestCase):
     def test_un_caso_bueno_pasa_y_cada_defecto_se_dice(self):
         self.assertEqual(catalogo.errores(caso()), [])
-        for cambio, dice in (({"esquema": 2}, "esquema"), ({"id": ""}, "id"), ({"raro": 1}, "desconocido"),
+        for cambio, dice in (({"esquema": 9}, "esquema"), ({"id": ""}, "id"), ({"raro": 1}, "desconocido"),
                              ({"entrada": {"tipo": "foto", "valor": "x"}}, "entrada"), ({"estado": "bien"}, "estado"),
                              ({"referencias": {"formula": "C2H6O"}}, "origen"),
                              ({"referencias": {"formula": {"valor": "C", "origen": "pubchem"}}}, "CID"),
@@ -93,7 +42,7 @@ class Esquema(unittest.TestCase):
 
     def test_los_estereoisomeros_no_son_duplicados(self):
         def con(inchi, smiles):
-            return caso(id=inchi + smiles, referencias={
+            return caso(id=inchi + "-" + smiles, referencias={
                 "inchi": {"valor": inchi, "origen": "dado"}, "smiles_isomerico": {"valor": smiles, "origen": "dado"}})
         self.assertEqual(catalogo.duplicados([con("a", "x"), con("a", "y"), con("b", "x")]), [])
         self.assertEqual(len(catalogo.duplicados([con("a", "x"), {**con("a", "x"), "id": "otro"}])), 1)
@@ -138,24 +87,7 @@ class Geometria(unittest.TestCase):
         self.assertAlmostEqual(geometria.longitud(hoja), geometria.longitud(doc))
 
 
-class Clases(unittest.TestCase):
-    def setUp(self):
-        self.carpeta = tempfile.TemporaryDirectory()
-        self.addCleanup(self.carpeta.cleanup)
-        aqui = Path(self.carpeta.name)
-        self.modo, self.cuenta, self.cli = aqui / "modo", aqui / "cuenta", aqui / "cli"
-        self.cli.write_text(FALSA.format(python=sys.executable, modo=str(self.modo), cuenta=str(self.cuenta),
-                                         doc=json.dumps(documento())))
-        self.cli.chmod(self.cli.stat().st_mode | stat.S_IXUSR)
-        self.modo.write_text("")
-        self.salida = aqui / "salida"
-
-    def correr(self, modo="", uno=None, plazo=20.0):
-        self.modo.write_text(modo)
-        prueba = corrida.Corrida(self.cli, self.salida, plazo=plazo, reintentos=1)
-        prueba.referencia.version = None  # las respuestas falsas no se comparan con RDKit
-        return prueba.correr([uno or caso()])
-
+class Clases(ConCLI):
     def test_cada_fallo_cae_en_su_clase(self):
         for modo, clase, donde in (("", "correcto", None), ("miente", "incorrecto", "formula"),
                                    ("incoherente", "incorrecto", "coherencia"),
@@ -167,44 +99,218 @@ class Clases(unittest.TestCase):
             if donde:
                 self.assertIn((donde, clase), [(c["propiedad"], c["clase"]) for c in resultado["comprobaciones"]])
 
-    def test_clean2d_que_cambia_la_quimica_es_incorrecto(self):
-        for modo, campo in (("cambia", "grafo_intacto"), ("invierte", "configuracion_intacta")):
-            [resultado], _ = self.correr(modo, caso(id="X-" + modo))
+    def test_se_dice_en_que_etapa_cambia_la_molecula(self):
+        for modo, mala in (("cambia", "primera limpieza"), ("cambia la segunda", "segunda limpieza"),
+                           ("invierte", "primera limpieza"), ("invierte la segunda", "segunda limpieza")):
+            [resultado], _ = self.correr(modo, caso(id="X-" + modo.replace(" ", "")))
             self.assertEqual(resultado["clase"], "incorrecto")
-            self.assertTrue(all(not fila[campo] for fila in resultado["geometria"]), modo)
+            for fila in resultado["geometria"]:
+                self.assertEqual(next(e["etapa"] for e in fila["etapas"] if e["clase"] != "correcto"), mala, modo)
+                self.assertFalse(fila["idempotente_quimica"])
+        [resultado], _ = self.correr("reabre mal", caso(id="X-reabre"))
+        self.assertEqual([(e["etapa"], e["clase"]) for e in resultado["etapas"]][0], ("guardar y reabrir", "incorrecto"))
 
     def test_lo_que_se_cuelga_se_mata_y_se_reintenta_lo_dicho(self):
         [resultado], _ = self.correr("cuelga", plazo=0.6)
         self.assertEqual(resultado["clase"], "timeout")
-        self.assertEqual(self.cuenta.read_text().split().count("draw"), 2)
+        self.assertEqual(self.ordenes().count("draw"), 2)
 
     def test_una_referencia_que_falta_no_es_un_acierto(self):
-        [resultado], _ = self.correr(uno=caso(referencias={}))
+        [resultado], _ = self.correr("", caso(referencias={}))
         clases = {c["propiedad"]: c["clase"] for c in resultado["comprobaciones"]}
-        self.assertEqual(clases["formula"], "referencia ausente")
-
-    def test_se_reanuda_sin_repetir_y_un_cambio_obliga_a_repetir(self):
-        casos = [caso(), caso(id="X-2")]
-        prueba = corrida.Corrida(self.cli, self.salida)
-        prueba.referencia.version = None
-        self.assertEqual(prueba.correr(casos)[1], 2)
-        diario = self.salida / "resultados.jsonl"
-        diario.write_text(diario.read_text()[:-40])  # cortada a media línea
-        resultados, corridos = prueba.correr(casos)
-        self.assertEqual((corridos, [uno["id"] for uno in resultados]), (1, ["X-1", "X-2"]))
-        self.assertEqual(prueba.correr(casos)[1], 0)
-        self.assertEqual(prueba.correr([caso(tolerancias={"masa_molar": 0.5}), casos[1]])[1], 1)
+        self.assertEqual({clases[p] for p in propiedades.TABLA}, {"referencia ausente"})
 
     def test_la_orden_dice_con_su_codigo_como_fue(self):
-        archivo = Path(self.carpeta.name) / "c.jsonl"
+        archivo = self.aqui / "c.jsonl"
         archivo.write_text(json.dumps(caso(), ensure_ascii=False) + "\n")
         orden = ["correr", str(archivo), "--cli", str(self.cli), "--salida", str(self.salida), "--sin-laminas"]
         for modo, codigo in (("miente", 1), ("incoherente", 1)):
             self.modo.write_text(modo)
             self.assertEqual(cmvl.main([*orden, "--semilla", str(len(modo))]), codigo)
+        self.assertEqual(cmvl.main(["informe", str(self.salida)]), 1)
         self.assertEqual(cmvl.main([*orden, "--id", "no-esta"]), 2)
+        self.assertEqual(cmvl.main([*orden[:3], "/no/existe", *orden[4:]]), 2)
         archivo.write_text("{}\n")
         self.assertEqual(cmvl.main(orden), 2)
+
+
+class Reanudar(ConCLI):
+    def setUp(self):
+        super().setUp()
+        self.casos = [caso(id=f"X-{n}", familia="pares" if n % 2 else "nones") for n in range(6)]
+
+    def diario(self):
+        return self.salida / "resultados.jsonl"
+
+    def test_un_subconjunto_no_borra_lo_demas_y_lo_hecho_no_se_repite(self):
+        self.assertEqual(self.correr("", *self.casos)[1], 6)
+        for trozo in (self.casos[:1], self.casos[3:5], [c for c in self.casos if c["familia"] == "pares"],
+                      self.casos[::-1], self.casos):
+            self.assertEqual(self.correr("", *trozo)[1], 0)
+        self.assertEqual([uno["id"] for uno in self.correr("", *self.casos)[0]], [c["id"] for c in self.casos])
+        self.assertEqual(self.correr("", *self.casos, caso(id="X-9"))[1], 1)  # ampliar sólo corre lo nuevo
+        self.assertEqual(len(self.correr("", *self.casos[:5])[0]), 5)         # quitar no estropea nada
+        self.assertEqual(self.correr("", *self.casos)[1], 0)
+
+    def test_lo_que_cambia_el_juicio_obliga_a_repetir_y_lo_demas_no(self):
+        dado = {"valor": "C2H6O", "origen": "dado"}
+        self.correr("", caso())
+        for cambio, corre in (({"nombre_comun": "alcohol etílico"}, 0), ({"familia": "otra"}, 0), ({"notas": "x"}, 0),
+                              ({"estado": "validado"}, 0), ({"tolerancias": {"masa_molar": 0.5}}, 1),
+                              ({"referencias": {"formula": dado}}, 1),
+                              ({"referencias": {"formula": {**dado, "origen": "modelo"}}}, 1),
+                              ({"transformaciones": ["compactar"]}, 1),
+                              ({"entrada": {"tipo": "smiles", "valor": "OCC"}}, 1)):
+            antes, _ = self.correr("", caso())
+            [resultado], corridos = self.correr("", caso(**cambio))
+            self.assertEqual(corridos, corre, cambio)
+            if cambio.get("familia"):
+                self.assertEqual(resultado["familia"], "otra")  # y el informe usa lo nuevo
+        self.correr("", caso())
+        for como in ({"semilla": 2}, {"geometrica": False}, {"plazo": 7.0}, {"reintentos": 0}, {"laminas": 0}):
+            self.assertEqual(self.correr("", caso(), **como)[1], 1, como)
+            self.assertEqual(self.correr("", caso())[1], 1)
+        for cita, corre in (("una", 1), ("otra", 0)):  # la cita no cambia el valor ni el origen
+            self.assertEqual(self.correr("", caso(referencias={"formula": {**dado, "cita": cita}}))[1], corre)
+        self.correr("", caso())
+        self.cli.write_text(self.cli.read_text() + "# otro binario\n")
+        self.assertEqual(self.correr("", caso())[1], 1)
+
+    def test_cambia_el_contenido_del_cmsn_y_se_nota(self):
+        uno = caso(entrada={"tipo": "cmsn", "valor": "m.cmsn"})
+        (self.aqui / "m.cmsn").write_text(json.dumps(documento()))
+        self.assertEqual((self.correr("", uno)[1], self.correr("", uno)[1]), (1, 0))
+        (self.aqui / "m.cmsn").write_text(json.dumps(documento(elementos="CCN")))
+        self.assertEqual(self.correr("", uno)[1], 1)
+
+    def test_un_diario_danado_solo_pierde_lo_danado(self):
+        self.correr("", *self.casos)
+        entero = self.diario().read_bytes()
+        lineas = entero.splitlines(keepends=True)
+        en_medio = b"".join([*lineas[:2], lineas[2].replace(b"correcto", b"incorrec", 1), *lineas[3:]])
+        for nombre, malo, repite in (("cortado", entero[:-40], 1), ("sin salto final", entero[:-1], 1),
+                                     ("cambiado a mano", en_medio, 1), ("basura", b"\x00\xff{\n" + entero, 0),
+                                     ("vacío", b"", 6)):
+            self.diario().write_bytes(malo)
+            resultados, corridos = self.correr("", *self.casos)
+            self.assertEqual((corridos, len(resultados)), (repite, 6), nombre)
+            self.assertEqual(self.correr("", *self.casos)[1], 0, nombre)
+
+    def test_si_falta_o_cambia_un_archivo_se_repite_el_caso(self):
+        self.correr("", *self.casos)
+        [uno, otro, *_] = sorted((self.salida / "documentos").iterdir())
+        uno.unlink()
+        otro.write_text("{}")
+        self.assertEqual(self.correr("", *self.casos)[1], 2)
+
+    def test_un_fallo_del_equipo_no_se_reutiliza_y_uno_quimico_si(self):
+        self.correr("muere", caso())
+        self.assertEqual(self.correr("", caso())[0][0]["clase"], "correcto")
+        self.correr("miente", caso(id="X-2"))
+        self.assertEqual(self.correr("", caso(id="X-2"))[1], 0)
+
+    def test_compactar_deja_lo_mismo_en_menos_sitio(self):
+        for semilla in (1, 2, 3):
+            self.correr("", *self.casos, semilla=semilla)
+        antes = self.correr("", *self.casos, semilla=3)[0]
+        self.assertEqual(carpeta.Diario(self.diario()).compactar(), 12)
+        self.assertEqual(self.correr("", *self.casos, semilla=3), (antes, 0))
+
+    def test_el_informe_no_cuenta_lo_caducado(self):
+        archivo = self.aqui / "c.jsonl"
+        casos = [caso(id=f"X-{n}", entrada={"tipo": "smiles", "valor": "C" * n}, referencias={}) for n in range(1, 5)]
+        archivo.write_text("".join(json.dumps(c) + "\n" for c in casos))
+        orden = ["correr", str(archivo), "--cli", str(self.cli), "--salida", str(self.salida)]
+
+        def resumen():
+            return json.loads((self.salida / "resumen.json").read_text())
+        cmvl.main(orden)
+        self.assertEqual((resumen()["casos"], resumen()["sin_resultado_vigente"]), (4, 0))
+        cmvl.main([*orden, "--solo", "1"])
+        self.assertEqual(resumen()["casos"], 4)
+        cmvl.main([*orden, "--solo", "1", "--semilla", "2"])
+        self.assertEqual((resumen()["casos"], resumen()["sin_resultado_vigente"]), (1, 3))
+
+
+class Propiedades(unittest.TestCase):
+    def ver(self, nombre, esperado, visto, **mas):
+        uno = caso(referencias={nombre: {"valor": esperado, "origen": "dado"},
+                                **{k: {"valor": v, "origen": "dado"} for k, v in mas.items()}})
+        return next(c for c in corrida.comparar(uno, {nombre: visto}, None, mas.get("masa_monoisotopica"))
+                    if c["propiedad"] == nombre)["clase"]
+
+    def test_todo_lo_que_admite_el_esquema_tiene_su_fila(self):
+        self.assertEqual(set(propiedades.TABLA), set(catalogo.DATOS))
+        filas = propiedades.matriz()
+        self.assertEqual([f["propiedad"] for f in filas], list(propiedades.TABLA))
+        for fila in filas:
+            self.assertTrue(fila["se_compara"] or fila["observacion"], fila)
+
+    def test_cada_dato_se_compara_de_verdad(self):
+        for nombre, bueno, malo in (
+                ("formula", "H10CuO9S", "H10CuO8S"), ("carga", 1, -1), ("atomos_pesados", 3, 4), ("atomos_totales", 9, 8),
+                ("enlaces", 2, 3), ("componentes", 1, 2), ("inchi", "a", "b"), ("inchikey", "a", "b"),
+                ("masa_molar", 46.07, 46.2), ("masa_monoisotopica", 46.0419, 46.05),
+                ("analisis_elemental", {"C": 52.14, "H": 47.86}, {"C": 52.0, "H": 48.0}),
+                ("distribucion_isotopica", [[46.04, 100.0], [47.045, 2.2]], [[46.04, 100.0], [47.045, 5.0]]),
+                ("centros_definidos", 2, 1), ("dobles_definidos", 1, 0)):
+            self.assertEqual((self.ver(nombre, bueno, bueno), self.ver(nombre, bueno, malo)), ("correcto", "incorrecto"), nombre)
+        # Otro catálogo de grupos u otra cuenta de sitios: lo mira una persona, pero no se calla.
+        for nombre, bueno, malo in (("grupos_funcionales", ["a", "b"], ["a"]), ("sistemas_de_anillos", [2], [1, 1]),
+                                    ("centros_sin_definir", 0, 1)):
+            self.assertEqual((self.ver(nombre, bueno, bueno), self.ver(nombre, bueno, malo)), ("correcto", propiedades.REVISAR))
+        self.assertEqual(self.ver("formula", "CuSO4.5H2O", "H10CuO9S"), "referencia no fiable")
+        self.assertEqual(self.ver("formula", "C7H7+", "C7H5+"), "incorrecto")  # la carga no se lleva una cifra
+        self.assertEqual((propiedades.elementos("O4S-2"), propiedades.elementos("O4S 2-")), ({"O": 4, "S": 1},) * 2)
+        self.assertEqual(self.ver("formula", "O9SCuH10", "H10CuO9S"), "correcto")
+        self.assertEqual(self.ver("carga", 0, None), "indeterminado")
+
+    def test_un_monton_de_letras_es_solo_una_comprobacion_parcial(self):
+        self.assertEqual(self.ver("configuraciones", ["R", "S"], ["S", "R"]), "coincidencia parcial")
+        self.assertEqual(self.ver("configuraciones", ["R", "S"], ["R", "R"]), "incorrecto")
+
+    def test_mz_solo_se_juzga_sabiendo_de_que_especie_es(self):
+        self.assertEqual(self.ver("mz", 100.0, 200.0), "referencia no fiable")
+        self.assertEqual(self.ver("mz", 100.0, 200.0, especie_ionica="dibujada"), "incorrecto")
+        self.assertEqual(self.ver("mz", 100.0, None, especie_ionica="dibujada"), "incorrecto")
+        self.assertEqual(self.ver("mz", 100.0, 100.0004, especie_ionica="dibujada"), "correcto")
+        cafeina = 194.080376
+        self.assertEqual(self.ver("mz", 195.0877, None, especie_ionica="[M+H]+", masa_monoisotopica=cafeina), "capacidad no implementada")
+        # La referencia también se revisa: sumar un átomo de H en vez de un protón se nota.
+        self.assertEqual(self.ver("mz", 195.0977, None, especie_ionica="[M+H]+", masa_monoisotopica=cafeina), "referencia no fiable")
+        self.assertEqual(self.ver("mz", 195.0877, None, especie_ionica="[M+H]-", masa_monoisotopica=cafeina), "referencia no fiable")
+        self.assertTrue(catalogo.errores(caso(esquema=2, referencias={"mz": {"valor": 1.0, "origen": "dado"}})))
+
+    def test_masas_de_los_aductos(self):
+        glucosa = 180.063388  # C6H12O6; los m/z son los tabulados corrientes, con la masa del electrón
+        for especie, mz in (("[M+H]+", 181.0707), ("[M-H]-", 179.0561), ("[M+Na]+", 203.0526), ("[M+K]+", 219.0265),
+                            ("[M+NH4]+", 198.0972), ("[M+Cl]-", 215.0328), ("[M+HCOO]-", 225.0616), ("[M+2H]2+", 91.0390),
+                            ("[M-2H]2-", 89.0244), ("[M]+•", 180.0628), ("[M]-•", 180.0639)):
+            self.assertAlmostEqual(masas.mz(glucosa, especie), mz, 4, especie)
+        for mala in ("[M+H]", "[M+H]2+", "[M+2H]+", "[M-H]+", "[M]+", "[M+Xx]+", "[2M+H]+", "M+H", "[M+H]+•"):
+            self.assertIsNone(masas.mz(glucosa, mala), mala)
+
+
+class Nombres(unittest.TestCase):
+    def test_un_texto_distinto_no_es_un_error(self):
+        referencia = nomenclatura.Referencia()
+
+        def ver(nuestro, suyo, entrada="C[C@H](O)CC", leidos=None, elementos=("C", "H", "O"), componentes=1):
+            return nomenclatura.categoria(nuestro, suyo, elementos, componentes, entrada, leidos, referencia)[0]
+        self.assertEqual(ver("a", "a"), "coincidente")
+        self.assertEqual(ver("a", "b"), "no evaluado")
+        self.assertEqual(ver(None, "b"), "ausente")
+        self.assertEqual(ver(None, "b", elementos=("C", "Fe")), "familia fuera de cobertura")
+        self.assertEqual(ver(None, "b", componentes=2), "familia fuera de cobertura")
+        if not referencia.version:
+            self.skipTest("lo demás necesita RDKit")
+        self.assertEqual(ver("a", "b", leidos={}), "ambiguo")
+        self.assertEqual(ver("a", None, leidos={}), "referencia insuficiente")
+        for smiles, categoria in (("CC[C@@H](C)O", "estructuralmente incorrecto"), ("CC[C@H](C)O", "variante potencialmente válida"),
+                                  ("CCC(C)O", "nombre incompleto"), ("CCCCO", "estructuralmente incorrecto")):
+            self.assertEqual(ver("a", "b", leidos={"a": smiles}), categoria, smiles)
+        avisado = nomenclatura.categoria("a", "b", ("C",), 1, "CCO", {"a": "CC"}, referencia, ["algún sustituyente"])
+        self.assertEqual(avisado[0], "nombre incompleto")
 
 
 @unittest.skipUnless(os.environ.get("CMVL_CLI"), "sin CMVL_CLI no se prueba con la CLI de verdad")
@@ -213,10 +319,29 @@ class DeVerdad(unittest.TestCase):
         casos, _ = catalogo.leer(RAIZ / "catalogo" / "piloto.jsonl")
         alanina = [uno for uno in casos if uno["nombre_comun"] == "L-alanine"]
         with tempfile.TemporaryDirectory() as carpeta:
-            [resultado], _ = corrida.Corrida(os.environ["CMVL_CLI"], carpeta).correr(alanina)
+            with corrida.Corrida(os.environ["CMVL_CLI"], carpeta) as prueba:
+                prueba.correr(alanina)
+                [resultado] = prueba.resultados(alanina)
             self.assertEqual(len(list((Path(carpeta) / "laminas").iterdir())), 2)
         malos = [c for c in resultado["comprobaciones"] if c["clase"] in cmvl.GRAVES]
-        self.assertEqual((malos, {fila["clase"] for fila in resultado["geometria"]}), ([], {"correcto"}))
+        self.assertEqual((malos, {fila["clase"] for fila in (*resultado["geometria"], *resultado["etapas"])}),
+                         ([], {"correcto"}))
+
+    def test_cada_trampa_salta_donde_tiene_que_saltar(self):
+        casos, problemas = catalogo.leer(RAIZ / "catalogo" / "trampas.jsonl")
+        self.assertEqual((problemas, len(casos)), ([], 4))
+        with tempfile.TemporaryDirectory() as carpeta, corrida.Corrida(
+                os.environ["CMVL_CLI"], carpeta, geometrica=False) as prueba:
+            if not prueba.referencia.version:
+                self.skipTest("dos de las trampas necesitan RDKit")
+            prueba.correr(casos)
+            malas = {uno["id"]: [(c["propiedad"], c["clase"]) for c in uno["comprobaciones"]
+                                 if c["clase"] in ("incorrecto", propiedades.REVISAR)]
+                     for uno in prueba.resultados(casos)}
+        for ident, propiedad, clase in (("TRAMPA-1", "smiles_isomerico", "incorrecto"), ("TRAMPA-2", "mz", "incorrecto"),
+                                        ("TRAMPA-3", "formula", propiedades.REVISAR),
+                                        ("TRAMPA-4", "smiles_isomerico", "incorrecto")):
+            self.assertIn((propiedad, clase), malas[ident])
 
 
 if __name__ == "__main__":

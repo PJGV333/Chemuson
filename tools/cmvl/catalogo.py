@@ -1,9 +1,15 @@
-"""El esquema de una molécula de referencia, versión 1, y su comprobación. Sólo biblioteca estándar."""
+"""El esquema de una molécula de referencia, versión 2, y su comprobación. Sólo biblioteca estándar.
+
+La 2 añade tres datos, exige ids que valgan como nombre en cualquier sistema y que un m/z diga de qué
+especie es. Los catálogos de la 1 se siguen leyendo."""
 import hashlib
 import json
 from pathlib import Path
 
-VERSION = 1
+import carpeta
+
+VERSION = 2
+LEE = (1, 2)
 
 # De dónde puede venir un dato, de más a menos valor como prueba. Una propuesta de un modelo
 # generativo se puede guardar, pero **nunca** sirve de resultado esperado.
@@ -25,7 +31,7 @@ DATOS = {
     "especie_ionica": str, "mz": float, "analisis_elemental": dict, "atomos_pesados": int,
     "enlaces": int, "componentes": int, "centros_definidos": int, "centros_sin_definir": int,
     "dobles_definidos": int, "configuraciones": list, "grupos_funcionales": list,
-    "sistemas_de_anillos": list,
+    "sistemas_de_anillos": list, "formula_empirica": str, "atomos_totales": int, "distribucion_isotopica": list,
 }
 CAMPOS = {"esquema", "id", "familia", "subfamilia", "nombre_comun", "entrada", "referencias", "tolerancias",
           "transformaciones", "candidatos_en_pubchem", "estado", "notas"}
@@ -37,17 +43,25 @@ def errores(caso):
     malo = []
     if not isinstance(caso, dict):
         return ["no es un objeto"]
-    if caso.get("esquema") != VERSION:
-        malo.append(f"esquema {caso.get('esquema')!r}: este laboratorio lee el {VERSION}")
+    if caso.get("esquema") not in LEE:
+        malo.append(f"esquema {caso.get('esquema')!r}: este laboratorio lee {LEE}")
     for campo in ("id", "familia", "subfamilia", "nombre_comun"):
         if not isinstance(caso.get(campo), str) or not caso[campo].strip():
             malo.append(f"falta «{campo}»")
+    if isinstance(caso.get("id"), str) and caso["id"].strip() and not carpeta.id_valido(caso["id"]):
+        malo.append(f"id {caso['id']!r}: sólo letras sin acento, cifras, «-» y «_», hasta 64, y sin nombres reservados")
     malo += [f"campo desconocido «{campo}»" for campo in caso if campo not in CAMPOS]
     entrada = caso.get("entrada")
     if not isinstance(entrada, dict) or entrada.get("tipo") not in TIPOS or not entrada.get("valor"):
         malo.append("«entrada» lleva un tipo (smiles o cmsn) y un valor")
+    elif not isinstance(entrada["valor"], str) or any(ord(c) < 32 for c in entrada["valor"]):
+        malo.append("el valor de «entrada» es un texto de una línea")
     if caso.get("estado") not in ESTADOS:
         malo.append(f"estado {caso.get('estado')!r}")
+    if not isinstance(caso.get("referencias") or {}, dict) or not isinstance(caso.get("tolerancias") or {}, dict):
+        return [*malo, "«referencias» y «tolerancias» son objetos"]
+    if caso.get("esquema") == 2 and "mz" in (caso.get("referencias") or {}) and "especie_ionica" not in caso["referencias"]:
+        malo.append("«mz» sin «especie_ionica»: no dice de qué especie es")
     for nombre, dato in (caso.get("referencias") or {}).items():
         if nombre not in DATOS:
             malo.append(f"referencia desconocida «{nombre}»")
@@ -71,7 +85,7 @@ def errores(caso):
 def leer(ruta):
     """Los casos válidos y los problemas del archivo: `(casos, problemas)`."""
     casos, problemas, ids = [], [], {}
-    for numero, linea in enumerate(Path(ruta).read_text(encoding="utf-8").splitlines(), 1):
+    for numero, linea in enumerate(Path(ruta).read_text(encoding="utf-8").split("\n"), 1):
         if not linea.strip():
             continue
         try:
@@ -81,12 +95,14 @@ def leer(ruta):
             continue
         malo = errores(caso)
         nombre = caso.get("id") if isinstance(caso, dict) else None
-        if nombre in ids:
-            malo.append(f"id repetido, ya estaba en la línea {ids[nombre]}")
+        # Sin distinguir mayúsculas: en Windows y en macOS serían el mismo archivo.
+        clave = nombre.lower() if isinstance(nombre, str) else None
+        if clave in ids:
+            malo.append(f"id repetido, ya estaba en la línea {ids[clave]}")
         if malo:
             problemas.append((numero, nombre, malo))
         else:
-            ids[nombre] = numero
+            ids[clave] = numero
             casos.append(caso)
     return casos, problemas
 

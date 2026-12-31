@@ -9,7 +9,10 @@ import threading
 import time
 from pathlib import Path
 
+import identidad
+
 MEMORIA = 4 << 30
+ARCHIVO = 256 << 20  # lo más que puede escribir una orden
 
 
 class Fallo(Exception):
@@ -20,18 +23,43 @@ class Fallo(Exception):
         self.clase, self.detalle, self.codigo = clase, detalle, codigo
 
 
+class Cancelado(BaseException):
+    """La corrida se está cerrando: lo que quedaba a medias no es un resultado."""
+
+
+def _limites(plazo):
+    # El de procesador es por si el laboratorio muere sin poder matar al hijo.
+    resource.setrlimit(resource.RLIMIT_CPU, (int(4 * plazo) + 10,) * 2)
+    resource.setrlimit(resource.RLIMIT_AS, (MEMORIA,) * 2)
+    resource.setrlimit(resource.RLIMIT_FSIZE, (ARCHIVO,) * 2)
+
+
 class ChemUSON:
     def __init__(self, ruta, plazo=20.0, reintentos=1):
         self.ruta, self.plazo, self.reintentos = str(Path(ruta).resolve()), plazo, reintentos
-        self.medidas = []
+        self._vivos, self._cerrojo, self._cerrado = set(), threading.Lock(), False
+
+    def cerrar(self):
+        """Mata lo que siga corriendo. Los hijos van en su propia sesión: un Ctrl-C no les llega."""
+        with self._cerrojo:
+            self._cerrado = True
+            for pid in self._vivos:
+                try:
+                    os.killpg(pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
 
     def crudo(self, *args):
         """Una ejecución: código, JSON, milisegundos y kB de pico. Mata al grupo si se pasa."""
         with tempfile.TemporaryFile() as salida, tempfile.TemporaryFile() as error:
             inicio = time.monotonic()
-            hijo = subprocess.Popen(
-                [self.ruta, *map(str, args), "--quiet"], stdin=subprocess.DEVNULL, stdout=salida, stderr=error,
-                start_new_session=True, preexec_fn=lambda: resource.setrlimit(resource.RLIMIT_AS, (MEMORIA,) * 2))
+            with self._cerrojo:  # para que cerrar no se cruce con una orden que está naciendo
+                if self._cerrado:
+                    raise Cancelado
+                hijo = subprocess.Popen(
+                    [self.ruta, *map(str, args), "--quiet"], stdin=subprocess.DEVNULL, stdout=salida, stderr=error,
+                    start_new_session=True, preexec_fn=lambda: _limites(self.plazo))
+                self._vivos.add(hijo.pid)
             pasado = threading.Event()
 
             def matar():
@@ -42,8 +70,14 @@ class ChemUSON:
                     pass
             reloj = threading.Timer(self.plazo, matar)
             reloj.start()
-            _, estado, uso = os.wait4(hijo.pid, 0)
+            os.waitid(os.P_PID, hijo.pid, os.WEXITED | os.WNOWAIT)  # acabó, pero su número sigue siendo suyo
             reloj.cancel()
+            reloj.join()
+            with self._cerrojo:
+                self._vivos.discard(hijo.pid)
+            _, estado, uso = os.wait4(hijo.pid, 0)
+            if self._cerrado:
+                raise Cancelado
             hijo.returncode = os.waitstatus_to_exitcode(estado)
             ms = (time.monotonic() - inicio) * 1000
             salida.seek(0)
@@ -54,7 +88,6 @@ class ChemUSON:
             datos = json.loads(texto)
         except ValueError:
             raise Fallo("error de ejecución", f"{args[0]}: código {hijo.returncode} y sin JSON", hijo.returncode)
-        self.medidas.append((args[0], ms, uso.ru_maxrss))
         return hijo.returncode, datos, ms, uso.ru_maxrss
 
     def orden(self, *args):
@@ -90,10 +123,16 @@ class Referencia:
         self.Chem, self.D, self.R, self.C = Chem, Descriptors, rdMolDescriptors, rdCIPLabeler
 
     def mirar(self, smiles):
-        if not self.version:
-            return None
-        mol = self.Chem.MolFromSmiles(smiles)
+        mol = self.leer(smiles)
         return self.datos(mol) if mol else None
+
+    def leer(self, smiles):
+        return self.Chem.MolFromSmiles(smiles) if self.version else None
+
+    def grafo(self, mol):
+        """La molécula con sus letras, como la entiende `identidad`. `completa` es falso si no las pudo dar."""
+        completa = self._letras(mol) is not None
+        return identidad.de_rdkit(mol, self.Chem), completa
 
     def del_mol(self, bloque):
         if not self.version:
@@ -101,14 +140,16 @@ class Referencia:
         mol = self.Chem.MolFromMolBlock(bloque)
         return self.datos(mol) if mol else None
 
-    def datos(self, mol):
-        letras = None
+    def _letras(self, mol):
         try:
             self.C.AssignCIPLabels(mol, maxRecursiveIterations=1_250_000)
-            letras = sorted(cosa.GetProp("_CIPCode") for cosas in (mol.GetAtoms(), mol.GetBonds())
-                            for cosa in cosas if cosa.HasProp("_CIPCode"))
         except Exception:  # noqa: BLE001 — RDKit lanza tipos propios al agotar su límite
-            pass
+            return None
+        return sorted(cosa.GetProp("_CIPCode") for cosas in (mol.GetAtoms(), mol.GetBonds())
+                      for cosa in cosas if cosa.HasProp("_CIPCode"))
+
+    def datos(self, mol):
+        letras = self._letras(mol)
         inchi = self.Chem.MolToInchi(mol)
         return {"smiles_isomerico": self.Chem.MolToSmiles(mol), "formula": self.R.CalcMolFormula(mol),
                 "carga": self.Chem.GetFormalCharge(mol), "masa_molar": self.D.MolWt(mol),

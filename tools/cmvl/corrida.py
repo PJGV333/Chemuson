@@ -2,155 +2,258 @@
 import json
 import math
 import shutil
-import threading
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from pathlib import Path
 
+import carpeta
 import catalogo
 import geometria
-from programa import ChemUSON, Fallo, Referencia
+import identidad
+import propiedades
+from programa import ARCHIVO, MEMORIA, ChemUSON, Fallo, Referencia
+from propiedades import CLASES, GRAVEDAD, REVISAR  # noqa: F401 — las usa cmvl.py
 
-CLASES = ("correcto", "incorrecto", "capacidad no implementada", "indeterminado", "referencia ausente",
-          "entrada no válida", "error de ejecución", "timeout", "discrepancia pendiente de revisión humana")
-# De peor a mejor, para resumir un caso en una palabra.
-GRAVEDAD = ("error de ejecución", "timeout", "incorrecto", "entrada no válida",
-            "discrepancia pendiente de revisión humana", "capacidad no implementada", "indeterminado",
-            "correcto", "referencia ausente")
-EXACTOS = ("formula", "carga", "atomos_pesados", "componentes", "inchi", "inchikey")
-CERCANOS = ("masa_molar", "masa_monoisotopica")
 ABSOLUTOS = {"longitudes_rms": 0.02, "angulos_rms": 3.0, "anillos_rms": 0.02, "fusionados_peor": 0.03}
+MODULOS = ("carpeta", "catalogo", "corrida", "geometria", "identidad", "masas", "programa", "propiedades")  # nomenclatura no juzga casos
+# Lo que cambia cómo se archiva un caso, pero no lo que se mide ni con qué se juzga.
+ADMINISTRATIVOS = ("familia", "subfamilia", "nombre_comun", "notas", "estado", "candidatos_en_pubchem")
+# Callarse por una de estas razones es decirlo; callarse por cualquier otra es haber perdido el dato.
+JUSTIFICADOS = {"insufficient-geometry": "indeterminado", "incomplete": "indeterminado", "unsupported": "indeterminado",
+                "budget-exhausted": "presupuesto agotado"}
 
 
-def formula(texto):
-    """La fórmula sin la carga ni los isótopos escritos aparte, para comparar entre programas."""
-    return (texto or "").split("+")[0].split("-")[0].strip()
-
-
-def comparar(caso, visto, rdkit):
-    """Una comprobación por propiedad: `(propiedad, clase, visto, esperado, origen)`."""
-    out = []
-    for nombre in (*EXACTOS, *CERCANOS, "configuraciones", "centros_definidos", "nombre_sistematico"):
-        dato, valor = catalogo.esperado(caso, nombre), visto.get(nombre)
-        if nombre == "nombre_sistematico":
-            # Dos nombres distintos pueden ser los dos buenos: nunca es un error por sí solo.
-            clase = ("capacidad no implementada" if valor is None else "referencia ausente" if not dato
-                     else "correcto" if valor == dato["valor"] else "discrepancia pendiente de revisión humana")
-        elif not dato:
-            clase = "referencia ausente"
-        elif valor is None:
-            clase = "indeterminado"
-        elif nombre in CERCANOS:
-            margen = max(caso["tolerancias"].get(nombre, 0),
-                         caso["tolerancias"].get(nombre + "_relativa", 0) * abs(dato["valor"]))
-            clase = "correcto" if math.isclose(valor, dato["valor"], abs_tol=margen) else "incorrecto"
-        elif nombre == "formula":
-            clase = "correcto" if formula(valor) == formula(dato["valor"]) else "incorrecto"
-        else:
-            clase = "correcto" if valor == dato["valor"] else "incorrecto"
-        if clase == "incorrecto" and rdkit and rdkit.get(nombre) is not None:
-            # Si RDKit tampoco coincide con la referencia, puede ser ella: lo mira una persona.
-            igual = (formula(rdkit[nombre]) == formula(valor) if nombre == "formula" else
-                     math.isclose(rdkit[nombre], valor, abs_tol=0.02) if nombre in CERCANOS else
-                     rdkit[nombre] == valor)
-            if igual:
-                clase = "discrepancia pendiente de revisión humana"
-        out.append({"propiedad": nombre, "clase": clase, "visto": valor,
-                    "esperado": dato and dato["valor"], "origen": dato and dato["origen"]})
-    return out
-
-
-def letras(percibido):
-    return {(tuple(sitio.get("chain") or ()) or (sitio["atom"], sitio.get("bond"))): sitio["configuration"]
-            for sitio in percibido["possible_stereo"] if sitio["configuration"]}
+def sitios(percibido):
+    """`{sitio: letra}`, con el sitio dicho por sus átomos."""
+    return {(tuple(s.get("chain") or ()) or (s["atom"], s.get("bond"))): s["configuration"]
+            for s in percibido["possible_stereo"] if s["configuration"]}
 
 
 def anillos(percibido):
     return [anillo["atoms"] for anillo in percibido["rings"]]
 
 
-def grafo(doc):
-    """Lo que un dibujo no puede cambiar: elementos, cargas, isótopos, hidrógenos y enlaces."""
-    modelo = doc["model"]
-    return (sorted((a["id"], a["element"], a.get("charge"), a.get("formal_charge"), a.get("isotope"),
-                    a.get("explicit_h"), a.get("radical")) for a in modelo["atoms"]),
-            sorted((*sorted((b["a1_id"], b["a2_id"])), b["order"], b.get("donor_atom_id")) for b in modelo["bonds"]))
+def grafo_de(doc, percibido=None):
+    return identidad.de_documento(doc, percibido and identidad.situar_enlaces(percibido, doc))
 
 
-def carbonos_iguales(uno, otro):
-    """Como `grafo`, sin contar los hidrógenos que Clean 2D dibuje o quite para sostener una cuña."""
-    def pesados(doc):
-        atomos, enlaces = grafo(doc)
-        quita = {a[0] for a in atomos if a[1] == "H"}
-        return [a[:5] for a in atomos if a[0] not in quita], [e for e in enlaces if not quita & {e[0], e[1]}]
-    return pesados(uno) == pesados(otro)
+def juicio(salida):
+    """La clase que corresponde a una comparación entre dos momentos del mismo documento."""
+    veredicto = salida["veredicto"]
+    if veredicto in identidad.IGUALES:
+        return "correcto"
+    return "incorrecto" if veredicto in (identidad.DISTINTA, identidad.ESTEREO) else "indeterminado"
+
+
+def comparar(caso, visto, rdkit, neutra=None):
+    """Una comprobación por propiedad del esquema, se pueda juzgar o no. Lo que no se compara, se dice."""
+    out = []
+    for nombre, (como, *_, observacion) in propiedades.TABLA.items():
+        if como in ("constitucion", "estereo"):
+            continue  # las pone `contra_la_referencia`, que necesita los dos grafos
+        dato, valor, nota = catalogo.esperado(caso, nombre), visto.get(nombre), ""
+        esperado = dato and dato["valor"]
+        if como == "nombre":
+            clase = ("capacidad no implementada" if valor is None else "referencia ausente" if not dato
+                     else "correcto" if valor == esperado else REVISAR)
+        elif not dato:
+            propuesto = (caso.get("referencias") or {}).get(nombre)
+            clase, nota = "referencia ausente", f"hay uno, de origen «{propuesto['origen']}»: no sirve para juzgar" if propuesto else ""
+        elif como == "condicion":
+            clase, nota = "no evaluado", observacion
+        elif como == "ausente":
+            clase, nota = "capacidad no implementada", observacion
+        elif como == "mz":
+            clase, nota = propiedades.juzgar_mz(caso, esperado, valor, neutra)
+        elif valor is None:
+            clase = "indeterminado"
+        else:
+            bien = propiedades.igual(nombre, valor, esperado, caso)
+            clase = ("referencia no fiable" if bien is None else "incorrecto" if not bien
+                     else "coincidencia parcial" if como == "letras" else "correcto")
+            if como == "letras":
+                nota = "sólo se compara qué letras hay, no dónde están"
+            if clase == "incorrecto" and como in ("conjunto", "revisable"):
+                clase = REVISAR
+        if clase == "incorrecto" and rdkit and rdkit.get(nombre) is not None and como != "mz":
+            # Si RDKit tampoco coincide con la referencia, puede ser ella: lo mira una persona.
+            if propiedades.igual(nombre, rdkit[nombre], valor, {**caso, "tolerancias": {}}):
+                clase, nota = REVISAR, "RDKit dice lo mismo que ChemUSON"
+        out.append({"propiedad": nombre, "clase": clase, "visto": valor, "esperado": esperado,
+                    "origen": dato and dato["origen"], **({"nota": nota} if nota else {})})
+    return out
+
+
+def contra_la_referencia(caso, doc, percibido, referencia):
+    """La estructura de la referencia contra la del documento, átomo a átomo y sitio a sitio, sin fiarse de
+    ninguna numeración. La configuración es la que escribió la referencia; las letras se las pone RDKit."""
+    def fila(nombre, clase, visto=None, nota=""):
+        dato = catalogo.esperado(caso, nombre)
+        return {"propiedad": nombre, "clase": clase, "visto": visto, "esperado": dato and dato["valor"],
+                "origen": dato and dato["origen"], **({"nota": nota} if nota else {})}
+
+    out = []
+    for nombre in ("smiles", "smiles_isomerico"):
+        dato = catalogo.esperado(caso, nombre)
+        if not dato:
+            out.append(fila(nombre, "referencia ausente"))
+            continue
+        if not referencia.version:
+            out.append(fila(nombre, "no evaluado", nota="hace falta RDKit para leer la referencia"))
+            continue
+        mol = referencia.leer(dato["valor"])
+        if mol is None:
+            out.append(fila(nombre, "referencia no fiable", nota="RDKit no lee este SMILES"))
+            continue
+        suyo, completa = referencia.grafo(mol)
+        nuestro = identidad.para_referencia(grafo_de(doc, percibido))
+        constitucion = ""
+        if nombre == "smiles":
+            suyo.letras, nuestro.letras = {}, {}
+            if not any(datos[2] for datos in suyo.atomos.values()) and any(datos[2] for datos in nuestro.atomos.values()):
+                # Un SMILES de conectividad no dice isótopos. Que falten no los niega; los juzga el isomérico.
+                nuestro = identidad.sin_isotopos(nuestro)
+                constitucion = "sólo la constitución: la referencia no dice isótopos"
+        ejes = {d for d in nuestro.letras if d[0] == "eje"}
+        for donde in ejes:  # RDKit no pone letra a los ejes: ni acierto ni fallo
+            del nuestro.letras[donde]
+        salida = identidad.comparar(suyo, nuestro)
+        clase, nota = juicio(salida), salida["detalle"] or constitucion
+        if nombre == "smiles_isomerico":
+            clase, nota = _estereo(salida, clase, nota, percibido, suyo, nuestro, completa, ejes)
+        out.append(fila(nombre, clase, {"veredicto": salida["veredicto"], "nivel": salida["nivel"],
+                                        "estereo": salida["estereo"]}, nota))
+    return out
+
+
+def _estereo(salida, clase, nota, percibido, suyo, nuestro, completa, ejes):
+    if not completa:
+        return "indeterminado", "RDKit agotó su límite al poner las letras de la referencia"
+    if salida["veredicto"] == identidad.ESTEREO:
+        cambios = salida["estereo"]
+        nota = f"{nota}: {len(cambios['perdidas'])} perdidas, {len(cambios['añadidas'])} añadidas, " \
+               f"{len(cambios['modificadas'])} modificadas"
+        if cambios["perdidas"] and not cambios["añadidas"] and not cambios["modificadas"]:
+            # Callar diciendo por qué no es lo mismo que haberla perdido.
+            callados = {s["verdict"] for s in percibido["possible_stereo"]
+                        if not s["configuration"] and s["verdict"] != "not-stereogenic"}
+            if callados and callados <= set(JUSTIFICADOS):
+                peor = "presupuesto agotado" if "budget-exhausted" in callados else "indeterminado"
+                return peor, f"{nota}; ChemUSON dice por qué calla: {', '.join(sorted(callados))}"
+        return clase, nota
+    if clase == "correcto" and ejes:
+        return "coincidencia parcial", "hay ejes con letra, y RDKit no los etiqueta"
+    return clase, nota
 
 
 class Corrida:
-    def __init__(self, cli, carpeta, semilla=1, geometrica=True, plazo=20.0, reintentos=1, laminas=1):
-        self.cli, self.carpeta = ChemUSON(cli, plazo, reintentos), Path(carpeta)
-        self.semilla, self.geometrica, self.laminas = semilla, geometrica, laminas
-        self.referencia, self.cerrojo = Referencia(), threading.Lock()
-        for sub in ("documentos", "laminas", "tmp"):
-            (self.carpeta / sub).mkdir(parents=True, exist_ok=True)
+    """Se usa con `with`: mientras está abierta, la carpeta es suya."""
+
+    def __init__(self, cli, salida, semilla=1, geometrica=True, plazo=20.0, reintentos=1, laminas=1, base="."):
+        self.cli, self.sitio, self.base = ChemUSON(cli, plazo, reintentos), carpeta.Carpeta(salida), Path(base)
+        self.semilla, self.geometrica, self.laminas = semilla, bool(geometrica), int(laminas)
+        self.referencia = Referencia()
         self.capacidades = self.cli.orden("capabilities")
-        self.programa = catalogo.huella(Path(cli).read_bytes())
+        self.programa = carpeta.huella_archivo(self.cli.ruta)[:16]
         self.codigo = catalogo.huella(b"".join(
-            Path(__file__).with_name(f"{uno}.py").read_bytes()
-            for uno in ("corrida", "geometria", "programa", "catalogo")))
+            Path(__file__).with_name(f"{uno}.py").read_bytes() for uno in MODULOS))
+        self.condiciones = {
+            "programa": self.programa, "laboratorio": self.codigo, "rdkit": self.referencia.version,
+            "semilla": semilla, "geometrica": self.geometrica, "laminas": self.laminas, "plazo": plazo,
+            "reintentos": reintentos, "memoria": MEMORIA, "archivo": ARCHIVO, "limpieza": "clean",
+            "politica": "covalente"}
+
+    def __enter__(self):
+        self.sitio.__enter__()
+        try:
+            self.diario = carpeta.Diario(self.sitio.raiz / "resultados.jsonl")
+        except BaseException:
+            self.sitio.__exit__()
+            raise
+        return self
+
+    def __exit__(self, *fallo):
+        self.cli.cerrar()
+        self.sitio.__exit__(*fallo)
+
+    def huellas(self, caso):
+        """Lo que hace que un resultado siga valiendo, por partes, para poder decir qué cambió."""
+        entrada = caso["entrada"]
+        contenido = entrada["valor"]
+        if entrada["tipo"] == "cmsn":
+            try:
+                contenido = carpeta.huella_archivo(carpeta.entrada_segura(entrada["valor"], self.base))
+            except (carpeta.Insegura, OSError) as error:
+                contenido = f"no se puede leer: {error}"
+        juzga = {nombre: [dato["valor"], dato["origen"]] for nombre, dato in (caso.get("referencias") or {}).items()}
+        resto = {k: v for k, v in caso.items() if k not in (*ADMINISTRATIVOS, "entrada", "referencias")}
+        return {"entrada": catalogo.huella([entrada["tipo"], contenido]), "referencias": catalogo.huella(juzga),
+                "caso": catalogo.huella(resto), "condiciones": catalogo.huella(self.condiciones)}
 
     def clave(self, caso):
-        """Lo que hace que un resultado siga valiendo: si cambia algo de esto, se repite."""
-        return catalogo.huella([caso, self.programa, self.codigo, self.semilla, self.geometrica,
-                                self.laminas, self.referencia.version])
+        return catalogo.huella(self.huellas(caso))
 
-    def correr(self, casos, hilos=2, avisar=lambda caso: None):
-        """Corre lo que falte. Cada caso acabado se apunta en el acto: si se corta, se reanuda."""
-        diario = self.carpeta / "resultados.jsonl"
-        hechos = {}
-        if diario.exists():
-            for linea in diario.read_text(encoding="utf-8").splitlines():
-                try:
-                    uno = json.loads(linea)
-                    hechos[uno["id"]] = uno
-                except (ValueError, KeyError):
-                    continue  # la última línea de una corrida cortada
-        claves = {caso["id"]: self.clave(caso) for caso in casos}
-        faltan = [caso for caso in casos if hechos.get(caso["id"], {}).get("clave") != claves[caso["id"]]]
-        # Se reescribe lo que vale: sin líneas a medias y sin versiones viejas del mismo caso.
-        quedan = [hechos[caso["id"]] for caso in casos if caso not in faltan]
-        nuevo = diario.with_suffix(".nuevo")
-        nuevo.write_text("".join(json.dumps(uno, ensure_ascii=False) + "\n" for uno in quedan), encoding="utf-8")
-        nuevo.replace(diario)
-        with diario.open("a", encoding="utf-8") as salida, ThreadPoolExecutor(hilos) as grupo:
-            for resultado in grupo.map(self.uno, faltan):
-                resultado["clave"] = claves[resultado["id"]]
-                with self.cerrojo:
-                    salida.write(json.dumps(resultado, ensure_ascii=False) + "\n")
-                    salida.flush()
-                quedan.append(resultado)
-                avisar(resultado)
-        orden = {caso["id"]: lugar for lugar, caso in enumerate(casos)}
-        return sorted(quedan, key=lambda uno: orden[uno["id"]]), len(faltan)
+    def vigente(self, caso, clave=None):
+        """El resultado que se puede reutilizar, o `None`. Han de seguir en su sitio también sus archivos."""
+        if self.diario.clave(caso["id"]) != (clave or self.clave(caso)):
+            return None
+        uno = self.diario.leer(caso["id"])
+        # Un fallo del equipo no es un resultado: se vuelve a intentar.
+        if uno is None or uno["clase"] in ("timeout", "error de ejecución"):
+            return None
+        return uno if all(self.sitio.sigue_igual(datos) for datos in uno["archivos"]) else None
+
+    def correr(self, casos, hilos=2, avisar=lambda uno: None):
+        """Corre lo que falte y devuelve `(corridos, reanudados)`. Cada caso acabado se apunta en el acto.
+        No toca los resultados de los casos que no se le den."""
+        faltan = [caso for caso in casos if self.vigente(caso) is None]
+        cola, grupo, vivos = iter(faltan), ThreadPoolExecutor(hilos), {}
+        try:
+            while True:
+                while len(vivos) < 2 * hilos and (caso := next(cola, None)) is not None:
+                    vivos[grupo.submit(self.uno, caso)] = caso
+                if not vivos:
+                    break
+                hechos, _ = wait(vivos, return_when=FIRST_COMPLETED)
+                for hecho in hechos:
+                    del vivos[hecho]
+                    resultado = hecho.result()
+                    self.diario.anadir(resultado)
+                    avisar(resultado)
+        except (KeyboardInterrupt, Exception):
+            self.cli.cerrar()
+            grupo.shutdown(wait=True, cancel_futures=True)
+            raise
+        grupo.shutdown()
+        return len(faltan), len(casos) - len(faltan)
+
+    def resultados(self, casos):
+        """Los vigentes de estos casos, de uno en uno y en el orden del catálogo."""
+        for caso in casos:
+            if caso["id"] in self.diario and self.diario.clave(caso["id"]) == self.clave(caso):
+                uno = self.diario.leer(caso["id"])
+                if uno is not None:
+                    yield {**uno, "familia": caso["familia"], "nombre": caso["nombre_comun"]}
 
     def uno(self, caso):
         resultado = {"id": caso["id"], "familia": caso["familia"], "nombre": caso["nombre_comun"],
-                     "comprobaciones": [], "geometria": [], "tiempos_ms": {}, "memoria_kb": 0}
-        trabajo = self.carpeta / "tmp" / caso["id"]
-        trabajo.mkdir(parents=True, exist_ok=True)
+                     "entrada": caso["entrada"]["valor"], "huellas": self.huellas(caso), "clave": self.clave(caso), "comprobaciones": [], "etapas": [],
+                     "geometria": [], "archivos": [], "tiempos_ms": {}, "memoria_kb": 0}
         apunta = resultado["comprobaciones"].append
+        trabajo = self.sitio.nueva_temporal()
         try:
             self._mirar(caso, trabajo, resultado, apunta)
         except Fallo as fallo:
             apunta({"propiedad": "ejecución", "clase": fallo.clase, "visto": fallo.detalle, "esperado": None,
                     "origen": None})
+        except carpeta.Insegura as error:
+            apunta({"propiedad": "entrada", "clase": "entrada no válida", "visto": str(error), "esperado": None,
+                    "origen": None})
         except Exception as error:  # noqa: BLE001 — un caso roto no para la corrida, y se cuenta
             apunta({"propiedad": "laboratorio", "clase": "error de ejecución",
                     "visto": f"{type(error).__name__}: {error}", "esperado": None, "origen": None})
         finally:
-            shutil.rmtree(trabajo, ignore_errors=True)
-        clases = [c["clase"] for c in resultado["comprobaciones"]] + [
-            g["clase"] for g in resultado["geometria"]]
-        resultado["clase"] = min(clases, key=GRAVEDAD.index) if clases else "indeterminado"
+            self.sitio.borrar(trabajo)
+        resultado["clase"] = clase_del_caso(resultado)
         return resultado
 
     def _orden(self, resultado, *args):
@@ -160,28 +263,31 @@ class Corrida:
         resultado["memoria_kb"] = max(resultado["memoria_kb"], salida.pop("_kb"))
         return salida
 
+    def _percibir(self, resultado, ruta):
+        """Un documento leído por el laboratorio, lo que ChemUSON percibe en él y su grafo con letras."""
+        doc = json.loads(Path(ruta).read_text(encoding="utf-8"))
+        percibido = self._orden(resultado, "perceive", "--in", ruta)
+        return doc, percibido, grafo_de(doc, percibido)
+
+    def _guardar(self, resultado, hecho, sub, nombre):
+        resultado["archivos"].append(self.sitio.guardar(hecho, sub, nombre))
+
     def _mirar(self, caso, trabajo, resultado, apunta):
         tipo, valor = caso["entrada"]["tipo"], caso["entrada"]["valor"]
-        documento = self.carpeta / "documentos" / f"{caso['id']}.cmsn"
+        nombre = carpeta.nombre_interno(caso["id"])
+        documento = trabajo / "original.cmsn"
         if tipo == "smiles":
             self._orden(resultado, "draw", "--smiles", valor, "--out", documento, "--force")
         else:
-            shutil.copyfile(valor, documento)
+            # Se trabaja siempre con una copia: el original sólo se lee.
+            shutil.copyfile(carpeta.entrada_segura(valor, self.base), documento)
         analisis = self._orden(resultado, "analyze", "--in", documento)
-        percibido = self._orden(resultado, "perceive", "--in", documento)
+        doc, percibido, original = self._percibir(resultado, documento)
         validez = self._orden(resultado, "validate", "--in", documento)
-        resumen = analisis["summary"]
-        visto = {"formula": analisis["formula"], "carga": analisis["charge"], "masa_molar": analisis["weight"],
-                 "masa_monoisotopica": analisis["monoisotopic"], "componentes": len(analisis["components"]),
-                 "atomos_pesados": resumen["descriptors"]["heavy_atoms"], "inchi": resumen["inchi"],
-                 "inchikey": resumen["inchikey"], "mz": (analisis["ion"] or {}).get("mz")}
-        propias = letras(percibido)
-        visto["configuraciones"] = sorted(propias.values())
-        visto["centros_definidos"] = sum(
-            1 for sitio in percibido["possible_stereo"] if sitio["configuration"] and not sitio.get("chain")
-            and sitio.get("bond") is None)
+        visto = extraer(doc, analisis, percibido)
         try:
-            visto["nombre_sistematico"] = self._orden(resultado, "name", "--in", documento)["name"]
+            dicho = self._orden(resultado, "name", "--in", documento)
+            visto["nombre_sistematico"], visto["nombre_omite"] = dicho["name"], dicho.get("omits")
         except Fallo as fallo:
             apunta({"propiedad": "nombre", "clase": fallo.clase, "visto": fallo.detalle, "esperado": None,
                     "origen": None})
@@ -189,87 +295,186 @@ class Corrida:
         resultado["chemuson"], resultado["rdkit"] = visto, rdkit
         resultado["veredictos"] = sorted({s["verdict"] for s in percibido["possible_stereo"]})
         resultado["estereo_sin_cobertura"] = sorted({z["family"] for z in percibido["stereo_not_covered"]})
-        for comprobacion in comparar(caso, visto, rdkit):
+        neutra = catalogo.esperado(caso, "masa_monoisotopica")
+        carga = catalogo.esperado(caso, "carga")
+        for comprobacion in comparar(caso, visto, rdkit, neutra["valor"] if neutra and carga and not carga["valor"] else None):
             apunta(comprobacion)
-        apunta({"propiedad": "valencia", "clase": "correcto" if validez["valid"] else
-                "discrepancia pendiente de revisión humana", "visto": validez["issues"], "esperado": [],
-                "origen": None})
-        apunta({"propiedad": "coherencia", "clase": "correcto" if analisis["coherence"]["agree"] else "incorrecto",
-                "visto": analisis["coherence"], "esperado": None, "origen": None})
-        self._exportar(caso, documento, trabajo, resultado, apunta, visto)
-        doc = json.loads(documento.read_text(encoding="utf-8"))
-        # La lámina la decide el sitio en el catálogo, para que una corrida reanudada dé las mismas.
+        for comprobacion in contra_la_referencia(caso, doc, percibido, self.referencia):
+            apunta(comprobacion)
+        for comprobacion in propias(visto, validez, analisis, caso, self.referencia):
+            apunta(comprobacion)
+        self._ida_y_vuelta(documento, original, trabajo, resultado, apunta, visto)
+        # La lámina la decide el nombre del caso, para que una corrida reanudada dé las mismas.
         if self.geometrica and len(doc["model"]["atoms"]) > 2:
-            self._geometria(caso, doc, percibido, trabajo, resultado)
+            self._geometria(caso, doc, percibido, original, trabajo, resultado, nombre)
+        self._guardar(resultado, documento, "documentos", f"{nombre}.cmsn")
 
-    def _exportar(self, caso, documento, trabajo, resultado, apunta, visto):
-        """Sacar a MOL y volver a leer con RDKit tiene que dar la misma especie; las imágenes, salir."""
+    def _etapa(self, resultado, nombre, original, ruta, esperadas=None):
+        """Lo que queda de la molécula en un momento del camino, contra la de partida."""
+        doc, percibido, grafo = self._percibir(resultado, ruta)
+        salida = identidad.comparar(original, grafo)
+        fila = {"etapa": nombre, "clase": juicio(salida), **salida}
+        if esperadas is not None and fila["clase"] == "correcto" and sitios(percibido) != esperadas:
+            # La molécula es la misma, pero cada átomo es quien era: su letra no puede irse a otro.
+            fila.update(clase="incorrecto", detalle="las letras han cambiado de átomo")
+        return doc, percibido, fila
+
+    def _ida_y_vuelta(self, documento, original, trabajo, resultado, apunta, visto):
+        """Guardar y reabrir, pasar por SMILES, y sacar a MOL y leerlo con RDKit."""
+        otra = trabajo / "guardado.cmsn"
+        self._orden(resultado, "export", "--in", documento, "--out", otra, "--force")
+        resultado["etapas"].append(self._etapa(resultado, "guardar y reabrir", original, otra)[2])
+        texto, vuelta = trabajo / "ida.smi", trabajo / "vuelta.cmsn"
+        perdidas = self._orden(resultado, "export", "--in", documento, "--out", texto, "--force")["losses"]
+        escrito = texto.read_text(encoding="utf-8").split()
+        if escrito:
+            fila = {"etapa": "exportar a SMILES y reimportar"}
+            try:
+                self._orden(resultado, "draw", "--smiles", escrito[0], "--out", vuelta, "--force")
+                fila = self._etapa(resultado, fila["etapa"], original, vuelta)[2]
+                if fila["clase"] == "incorrecto" and perdidas and perdidas["warning"]:
+                    fila.update(clase=REVISAR, detalle=f"{fila['detalle']}; se avisó: {perdidas['warning']}")
+            except Fallo as fallo:
+                fila.update(clase=fallo.clase, detalle=fallo.detalle)
+            resultado["etapas"].append(fila)
         mol = trabajo / "ida.mol"
         perdidas = self._orden(resultado, "export", "--in", documento, "--out", mol, "--force")["losses"]
-        vuelta = self.referencia.del_mol(mol.read_text(encoding="utf-8"))
-        if vuelta and visto["inchikey"]:
-            clase = "correcto" if vuelta["inchikey"] == visto["inchikey"] else (
-                "discrepancia pendiente de revisión humana" if perdidas and perdidas["warning"] else "incorrecto")
-            apunta({"propiedad": "ida y vuelta por MOL", "clase": clase, "visto": vuelta["inchikey"],
+        leido = self.referencia.del_mol(mol.read_text(encoding="utf-8"))
+        if leido and visto["inchikey"]:
+            clase = "correcto" if leido["inchikey"] == visto["inchikey"] else (
+                REVISAR if perdidas and perdidas["warning"] else "incorrecto")
+            apunta({"propiedad": "ida y vuelta por MOL", "clase": clase, "visto": leido["inchikey"],
                     "esperado": visto["inchikey"], "origen": "rdkit"})
+        else:
+            apunta({"propiedad": "ida y vuelta por MOL", "clase": "no evaluado", "visto": None, "esperado": None,
+                    "origen": None, "nota": "sin RDKit o sin InChIKey"})
         for tipo in ("svg", "png"):
             dibujo = trabajo / f"dibujo.{tipo}"
             self._orden(resultado, "export", "--in", documento, "--out", dibujo, "--force")
-            inicio = dibujo.read_bytes()[:200]
+            with dibujo.open("rb") as archivo:
+                inicio = archivo.read(200)
             bien = b"<svg" in inicio if tipo == "svg" else inicio.startswith(b"\x89PNG")
             apunta({"propiedad": f"imagen {tipo}", "clase": "correcto" if bien else "incorrecto",
                     "visto": bien, "esperado": True, "origen": None})
 
-    def _geometria(self, caso, doc, percibido, trabajo, resultado):
+    def _geometria(self, caso, doc, percibido, original, trabajo, resultado, nombre):
         largo = doc["canvas"]["settings"].get("bond_length") or geometria.longitud(doc)
-        ciclos, propias = anillos(percibido), letras(percibido)
+        ciclos, propias_ = anillos(percibido), sitios(percibido)
         maneras = [m for m in caso.get("transformaciones", geometria.MANERAS) if m in geometria.MANERAS]
         # Cuál se dibuja sale del nombre del caso, no de cuántos se hayan corrido antes.
         dibujada = maneras[int(catalogo.huella(caso["id"]), 16) % len(maneras)] if maneras else None
         for manera in ("original", *maneras):
-            fila = {"manera": manera}
+            fila = {"manera": manera, "etapas": []}
             resultado["geometria"].append(fila)
             entrada = trabajo / f"{manera}.cmsn"
             try:
                 fuerza, movido = 1.0, doc
-                while manera != "original":
-                    movido = geometria.deformar(doc, manera, f"{self.semilla}/{caso['id']}", fuerza)
+                while True:
+                    if manera != "original":
+                        movido = geometria.deformar(doc, manera, f"{self.semilla}/{caso['id']}", fuerza)
                     entrada.write_text(json.dumps(movido), encoding="utf-8")
-                    if letras(self._orden(resultado, "perceive", "--in", entrada)) == propias:
+                    etapa = self._etapa(resultado, "deformada", original, entrada, propias_)[2]
+                    if manera == "original" or etapa["clase"] == "correcto":
                         break
                     # Mover los átomos ha hecho que el dibujo diga otra configuración: eso no es
                     # una deformación, es otra molécula. Se prueba más suave, y si no, se dice.
                     fuerza /= 2
                     if fuerza < 0.1:
                         raise Fallo("indeterminado", "ninguna deformación de esta clase conserva lo que dice el dibujo")
-                if manera == "original":
-                    entrada.write_text(json.dumps(doc), encoding="utf-8")
-                salida, otra = trabajo / f"{manera}-limpio.cmsn", trabajo / f"{manera}-otra.cmsn"
-                hecho = self._orden(resultado, "clean2d", "--in", entrada, "--out", salida, "--force")
-                limpio = json.loads(salida.read_text(encoding="utf-8"))
-                self._orden(resultado, "clean2d", "--in", salida, "--out", otra, "--force")
-                despues = self._orden(resultado, "perceive", "--in", salida)
-                antes, medidas = (geometria.medir(uno, ciclos, largo) for uno in (movido, limpio))
+                fila["etapas"].append(etapa)
+                primera, segunda = trabajo / f"{manera}-limpio.cmsn", trabajo / f"{manera}-limpio-otra.cmsn"
+                hecho = self._orden(resultado, "clean2d", "--in", entrada, "--out", primera, "--force")
+                limpio, _, una = self._etapa(resultado, "primera limpieza", original, primera, propias_)
+                self._orden(resultado, "clean2d", "--in", primera, "--out", segunda, "--force")
+                otra, _, dos = self._etapa(resultado, "segunda limpieza", original, segunda, propias_)
+                fila["etapas"] += [una, dos]
+                antes, medidas, finales = (geometria.medir(uno, ciclos, largo) for uno in (movido, limpio, otra))
                 fila.update(
-                    fuerza=fuerza if manera != "original" else None, antes=antes, despues=medidas,
-                    grafo_intacto=grafo(doc) == grafo(limpio) or carbonos_iguales(doc, limpio),
-                    configuracion_intacta=letras(despues) == propias,
+                    fuerza=fuerza if manera != "original" else None, antes=antes, despues=medidas, segunda=finales,
                     proyecciones=hecho["projections_left_alone"],
-                    segunda_pasada=geometria.movimiento(
-                        limpio, json.loads(otra.read_text(encoding="utf-8")), largo))
+                    idempotente_quimica=una["clase"] == dos["clase"] == "correcto",
+                    segunda_pasada=geometria.movimiento(limpio, otra, largo))
                 fila["empeora"] = [] if fila["proyecciones"] else [
-                    nombre for nombre, valor in medidas.items()
-                    if valor is not None and antes[nombre] is not None and (
-                        valor < antes[nombre] - 0.05 and valor < 0.5 if nombre == "separacion_minima"
-                        else valor > antes[nombre] + ABSOLUTOS.get(nombre, 0))]
+                    cual for cual, valor in medidas.items()
+                    if valor is not None and antes[cual] is not None and (
+                        valor < antes[cual] - 0.05 and valor < 0.5 if cual == "separacion_minima"
+                        else valor > antes[cual] + ABSOLUTOS.get(cual, 0))]
                 # Sólo la integridad química es un fallo. Las medidas se informan y no se juzgan.
-                fila["clase"] = "correcto" if fila["grafo_intacto"] and fila["configuracion_intacta"] else "incorrecto"
-                if self.laminas and manera == dibujada:
-                    hoja = geometria.lamina([doc, movido, limpio], ["Original", f"Deformada ({manera})", "Clean 2D"])
+                fila["clase"] = min((e["clase"] for e in fila["etapas"]), key=GRAVEDAD.index)
+                fila["detalle"] = "; ".join(f"{e['etapa']}: {e['detalle']}" for e in fila["etapas"] if e["clase"] != "correcto")
+                if self.laminas and (manera == dibujada or fila["clase"] != "correcto"):
+                    hoja = geometria.lamina([doc, movido, limpio, otra], [
+                        "Original", f"Deformada ({manera})", "Primera limpieza", "Segunda limpieza"])
                     fuente = trabajo / "lamina.cmsn"
                     fuente.write_text(json.dumps(hoja), encoding="utf-8")
                     for tipo in ("svg", "png"):
-                        self._orden(resultado, "export", "--in", fuente, "--out",
-                                    self.carpeta / "laminas" / f"{caso['id']}-{manera}.{tipo}", "--force")
+                        dibujo = trabajo / f"lamina.{tipo}"
+                        self._orden(resultado, "export", "--in", fuente, "--out", dibujo, "--force")
+                        self._guardar(resultado, dibujo, "laminas", f"{nombre}-{manera}.{tipo}")
             except Fallo as fallo:
                 fila.update(clase=fallo.clase, detalle=fallo.detalle)
+
+
+def extraer(doc, analisis, percibido):
+    """Todo lo que ChemUSON dice de la molécula y el esquema admite."""
+    resumen, atomos = analisis["summary"], {a["id"]: a for a in doc["model"]["atoms"]}
+    lugares = percibido["possible_stereo"]
+    cuenta = resumen.get("composition")
+    de_atomo = [s for s in lugares if s.get("bond") is None and not s.get("chain")]
+    return {
+        "formula": analisis["formula"], "carga": analisis["charge"], "masa_molar": analisis["weight"],
+        "masa_monoisotopica": analisis["monoisotopic"], "componentes": len(analisis["components"] or []) or None,
+        "atomos_pesados": resumen["descriptors"]["heavy_atoms"], "inchi": resumen["inchi"],
+        "inchikey": resumen["inchikey"], "mz": (analisis["ion"] or {}).get("mz"),
+        "atomos_totales": sum(cuenta.values()) if cuenta else None,
+        "enlaces": sum(1 for b in doc["model"]["bonds"] if b.get("style") != "interaction"
+                       and "H" not in (atomos[b["a1_id"]]["element"], atomos[b["a2_id"]]["element"])),
+        "analisis_elemental": {c["element"]: c["percent"] for c in analisis.get("composition") or []} or None,
+        "distribucion_isotopica": [[p["mz"], p["percent"]] for p in resumen.get("peaks") or []] or None,
+        "grupos_funcionales": sorted(g["kind"] for g in percibido.get("functional_groups", [])),
+        "sistemas_de_anillos": sorted(s["rings"] for s in percibido.get("ring_systems", [])),
+        "configuraciones": sorted(s["configuration"] for s in lugares if s["configuration"]),
+        "centros_definidos": sum(bool(s["configuration"]) for s in de_atomo),
+        "centros_sin_definir": sum(not s["configuration"] and s["verdict"] != "not-stereogenic" for s in de_atomo),
+        "dobles_definidos": sum(bool(s["configuration"]) for s in lugares if s.get("bond") is not None),
+        "elementos": sorted(cuenta or {}), "ion": analisis["ion"], "nombre_sistematico": None}
+
+
+def propias(visto, validez, analisis, caso, referencia):
+    """Lo que tiene que cuadrar consigo mismo, haya referencia o no."""
+    def fila(nombre, clase, ve, espera=None, nota=""):
+        return {"propiedad": nombre, "clase": clase, "visto": ve, "esperado": espera, "origen": None,
+                **({"nota": nota} if nota else {})}
+
+    yield fila("valencia", "correcto" if validez["valid"] else REVISAR, validez["issues"], [])
+    cuadra = analisis["coherence"]["agree"]
+    yield fila("coherencia", {True: "correcto", False: "incorrecto"}.get(cuadra, "indeterminado"), analisis["coherence"])
+    partes = visto["analisis_elemental"]
+    suma = math.fsum(partes.values()) if partes else None
+    yield fila("suma de porcentajes", "no evaluado" if suma is None else
+               "correcto" if abs(suma - 100) < 1e-6 else "incorrecto", suma, 100.0)
+    # m/z si y sólo si hay carga.
+    con_carga = bool(visto["carga"])
+    yield fila("m/z sólo con carga", "indeterminado" if visto["carga"] is None else
+               "correcto" if con_carga == (visto["mz"] is not None) or visto["masa_monoisotopica"] is None
+               else "incorrecto", visto["mz"], None)
+    # Las referencias, entre ellas.
+    smiles, inchi = catalogo.esperado(caso, "smiles_isomerico"), catalogo.esperado(caso, "inchi")
+    suya = referencia.mirar(smiles["valor"]) if smiles and inchi else None
+    if suya and suya["inchi"]:
+        yield fila("referencias coherentes", "correcto" if suya["inchi"] == inchi["valor"] else
+                   "discrepancia entre referencias", suya["inchi"], inchi["valor"],
+                   "el SMILES isomérico y el InChI de la referencia, entre sí")
+    else:
+        yield fila("referencias coherentes", "no evaluado", None)
+
+
+def clase_del_caso(resultado, nombres=True):
+    """La peor de las suyas; con `nombres=False`, sin contar la nomenclatura, que tiene su propia cola. Que las letras sólo se comparen en montón no rebaja un caso cuya
+    configuración se demostró sitio a sitio."""
+    filas = resultado["comprobaciones"]
+    sitio_a_sitio = any(c["propiedad"] == "smiles_isomerico" and c["clase"] == "correcto" for c in filas)
+    clases = [c["clase"] for c in filas if (nombres or c["propiedad"] != "nombre_sistematico") and not (
+        sitio_a_sitio and c["propiedad"] == "configuraciones" and c["clase"] == "coincidencia parcial")]
+    clases += [c["clase"] for c in (*resultado["etapas"], *resultado["geometria"])]
+    return min(clases, key=GRAVEDAD.index) if clases else "indeterminado"
