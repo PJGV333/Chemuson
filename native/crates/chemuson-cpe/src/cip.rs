@@ -197,6 +197,8 @@ pub struct Reason {
     /// Si se llegó a algo sin prioridad definida: un resto, o una marca aromática
     /// sin interpretar.
     pub unknown: bool,
+    /// Verdadero si falta la configuración de otra unidad, o la norma admite dos lecturas.
+    pub pending: bool,
 }
 
 impl Reason {
@@ -209,6 +211,7 @@ impl Reason {
             copies: (false, false),
             limit: false,
             unknown: false,
+            pending: false,
         }
     }
 
@@ -285,6 +288,10 @@ impl Reason {
                     "iguales por las cinco reglas; más cerca del ligando elegido, en la esfera {}",
                     self.sphere
                 )
+            }
+            None if self.pending => {
+                "no se decidió: falta saber la configuración de otra unidad, o hay dos lecturas de la norma"
+                    .to_owned()
             }
             None if self.unknown => "no se decidió: hay un sustituyente sin prioridad definida".to_owned(),
             None if self.limit => {

@@ -752,7 +752,7 @@ impl<'a> Ranker<'a> {
     fn reason(&mut self, a: u32, b: u32, chosen: Option<u32>) -> Reason {
         match self.compare(a, b, Hand::R) {
             Said::Decided(_, reason) => reason,
-            Said::Open(_) | Said::Split => Reason { unknown: true, ..Reason::tied() },
+            Said::Open(_) | Said::Split => Reason { pending: true, ..Reason::tied() },
             Said::Out => Reason { limit: true, ..Reason::tied() },
             Said::Equal => match chosen {
                 Some(atom) => match self.walk(a, b, Look::Is(atom), NEAR, NEAR) {

@@ -234,6 +234,8 @@ fn an_undeclared_branch_is_not_a_plain_one() {
     let found = assign(&m, &layout, 0);
     let middle = found.iter().find(|one| one.site.atom == 3).expect("el centro de en medio");
     assert_eq!((middle.status, middle.depends_on), (Status::Undetermined, Some(1)));
+    let told: Vec<String> = middle.judged[0].reasons.iter().map(|reason| reason.told()).collect();
+    assert!(told[1].contains("configuración de otra unidad"), "{told:?}");
     let (m, layout) = common::isomeric(r"O[C@H](CC=CC)C/C=C/C");
     let found = assign(&m, &layout, 0);
     let middle = found.iter().find(|one| one.site.atom == 1).expect("el alcohol");
