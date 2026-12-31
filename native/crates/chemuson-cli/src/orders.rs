@@ -469,11 +469,25 @@ fn perceive(args: &Args) -> Answer {
     }))
 }
 
+/// Las órdenes que guardan un documento no lo guardan con la extensión de otra cosa: un `.png` que
+/// por dentro es un `.cmsn` no lo abre nadie, y la respuesta decía que había ido bien.
+fn writes_a_document(out: &str) -> Result<(), Failure> {
+    let extension = Path::new(out).extension().and_then(|e| e.to_str()).unwrap_or_default().to_lowercase();
+    let others = ["svg", "png", "pdf", "emf", "mol", "sdf", "smi", "smiles", "inchi", "inchikey", "cml"];
+    if !others.contains(&&*extension) {
+        return Ok(());
+    }
+    let say = format!("Esta orden guarda un «.cmsn», no un «.{extension}». Para eso está «export».");
+    Err(failed(Code::Usage, "bad_format", say))
+}
+
 fn draw(args: &Args) -> Answer {
     only(args, &["--smiles", "--out"])?;
     let smiles = args
         .text("--smiles")
         .ok_or_else(|| failed(Code::Usage, "no_source", "Dime qué dibujar con «--smiles»."))?;
+    let destination = args.text("--out");
+    destination.map_or(Ok(()), writes_a_document)?;
     let service = service()?;
     let graph = from_smiles(&service, smiles)?;
     let document = document_of(&graph);
@@ -484,7 +498,7 @@ fn draw(args: &Args) -> Answer {
         "bonds": graph.bonds().len(),
         "formula": species.as_ref().map(Species::formula),
     });
-    if let Some(out) = args.text("--out") {
+    if let Some(out) = destination {
         result["written"] = put(args, Path::new(out), persistence::to_string(&document).as_bytes())?;
     }
     Ok(result)
@@ -610,6 +624,7 @@ fn clean2d(args: &Args) -> Answer {
     let into = args
         .text("--out")
         .ok_or_else(|| failed(Code::Usage, "no_destination", "Dime dónde guardar con «--out»."))?;
+    writes_a_document(into)?;
     let aim = match args.text("--aim").unwrap_or("clean") {
         "tidy" => redraw::Aim::Tidy,
         "clean" => redraw::Aim::Clean,

@@ -402,3 +402,17 @@ fn an_incomplete_monoisotopic_mass_is_not_given_as_if_it_were_one() {
     assert!((value["result"]["monoisotopic"].as_f64().expect("masa") - 78.0470).abs() < 1e-3);
     assert_eq!(value["result"]["monoisotopic_missing"], serde_json::json!([]));
 }
+
+/// Un documento no se guarda con nombre de imagen: se dice qué orden hace eso.
+#[test]
+fn a_document_is_never_written_under_the_name_of_something_else() {
+    let folder = Folder::new("extension");
+    let (drawing, picture) = (folder.at("a.cmsn"), folder.at("a.PNG"));
+    let (value, _, code) = run(&["draw", "--smiles", "CCO", "--out", &text(&picture)]);
+    assert_eq!((code, value["error"]["code"].as_str()), (1, Some("bad_format")), "{value}");
+    assert_eq!(run(&["draw", "--smiles", "CCO", "--out", &text(&drawing)]).2, 0);
+    let (_, _, code) = run(&["clean2d", "--in", &text(&drawing), "--out", &text(&folder.at("b.mol"))]);
+    assert_eq!(code, 1);
+    assert!(!picture.exists() && !folder.at("b.mol").exists());
+    assert_eq!(run(&["export", "--in", &text(&drawing), "--out", &text(&picture)]).2, 0);
+}
