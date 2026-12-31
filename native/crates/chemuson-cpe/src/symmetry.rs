@@ -12,10 +12,14 @@
 //! uno al otro. Para contar hidrógenos equivalentes en un espectro o para
 //! numerar un anillo es lo que se usa; para afirmar que dos átomos son
 //! idénticos hace falta un automorfismo, y eso es otra cosa.
+//!
+//! Un hidrógeno dibujado se trata como el implícito que es: dibujar uno de los
+//! tres de un metilo no lo distingue del otro metilo.
 
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 
-use crate::graph::Molecule;
+use crate::graph::{Link, Molecule};
 
 /// El reparto de los átomos en clases.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -49,68 +53,132 @@ impl Classes {
     }
 }
 
-/// Lo que distingue a un átomo antes de mirar a sus vecinos.
-fn first_colour(m: &Molecule, atom: usize) -> (u8, i32, i32, i32, usize, bool) {
-    let seen = &m.atoms()[atom];
-    (seen.z, seen.isotope.unwrap_or(0), seen.charge, seen.hydrogens, m.degree(atom), seen.radical)
+/// Lo que distingue a un átomo antes de mirar a sus vecinos: elemento o etiqueta,
+/// isótopo, carga, hidrógenos, grado y radical.
+///
+/// La etiqueta cuenta porque un `R1` y un `R2` no son lo mismo aunque ninguno
+/// sea un elemento. Dos restos con **la misma** etiqueta sí se tienen por iguales.
+type Look = (u8, String, i32, i32, i32, usize, bool);
+
+fn first_colour(m: &Molecule, atom: usize) -> Look {
+    let seen = m.atom(atom);
+    let label = if seen.is_pseudo() { seen.element.clone() } else { String::new() };
+    (seen.z, label, seen.isotope.unwrap_or(0), seen.charge, seen.hydrogens, m.degree(atom), seen.radical)
 }
 
-/// Enlaces que hay que tratar como aromáticos: los marcados en el
-/// documento y los de un anillo que cumple Hückel.
+/// Lo que distingue a un enlace: qué clase de unión es y su orden efectivo.
 ///
-/// Importa para la equivalencia: en un benceno escrito en forma de Kekulé
-/// los órdenes alternan, y si se miran como están, los seis carbonos salen
-/// en seis clases distintas. No lo son: las dos formas de Kekulé describen
-/// la misma molécula.
-fn aromatic_bonds(m: &Molecule) -> Vec<bool> {
-    let mut aromatic: Vec<bool> = m.bonds().iter().map(|bond| bond.aromatic).collect();
-    let rings = crate::cycles::perceive(m);
-    for (index, answer) in crate::chemistry::aromaticity(m, &rings).into_iter().enumerate() {
+/// Un enlace de un anillo aromático no es ni sencillo ni doble y lleva orden
+/// cero: las formas de Kekulé describen la misma molécula. Lo mismo vale para un
+/// reparto que se ha deducido de unas marcas, porque cuál salió es arbitrario.
+/// La marca del documento **no** distingue por sí sola: un benceno marcado y uno
+/// en Kekulé son el mismo benceno.
+fn bond_looks(m: &Molecule) -> Vec<(Link, i32)> {
+    let rings = m.rings();
+    let mut soft: Vec<bool> = (0..m.bond_count())
+        .map(|bond| m.bond(bond).aromatic && (m.kekule().derived[bond] || m.kekule().unresolved[bond]))
+        .collect();
+    for (ring, answer) in rings.rings.iter().zip(crate::chemistry::aromaticity(m, rings)) {
         if answer.0 == crate::chemistry::Aromatic::Yes {
-            for bond in &rings.rings[index].bonds {
-                aromatic[*bond] = true;
+            for bond in &ring.bonds {
+                soft[*bond] = true;
             }
         }
     }
-    aromatic
+    (0..m.bond_count()).map(|bond| (m.bond(bond).kind, if soft[bond] { 0 } else { m.order(bond) })).collect()
+}
+
+/// La molécula sin los hidrógenos dibujados, que se cuentan en su átomo, y a
+/// dónde ha ido cada átomo.
+struct Folded<'a> {
+    m: Cow<'a, Molecule>,
+    /// Índice en `m`; el de su átomo si es un hidrógeno dibujado.
+    to: Vec<usize>,
+    drawn: Vec<bool>,
+}
+
+impl<'a> Folded<'a> {
+    fn new(m: &'a Molecule) -> Folded<'a> {
+        let n = m.atom_count();
+        let drawn: Vec<bool> = (0..n).map(|atom| m.is_drawn_hydrogen(atom)).collect();
+        if !drawn.contains(&true) {
+            return Folded { m: Cow::Borrowed(m), to: (0..n).collect(), drawn };
+        }
+        let mut to = vec![0; n];
+        let mut atoms = Vec::new();
+        for atom in (0..n).filter(|atom| !drawn[*atom]) {
+            to[atom] = atoms.len();
+            let extra = m.neighbors(atom).iter().filter(|other| drawn[other.atom]).count();
+            let mut seen = m.atom(atom).clone();
+            seen.hydrogens += extra as i32;
+            atoms.push(seen);
+        }
+        for atom in (0..n).filter(|atom| drawn[*atom]) {
+            to[atom] = to[m.neighbors(atom)[0].atom];
+        }
+        let bonds = (0..m.bond_count())
+            .filter(|bond| {
+                let (a, b) = m.ends(*bond);
+                !drawn[a] && !drawn[b]
+            })
+            .map(|bond| m.bond(bond).clone())
+            .collect();
+        Folded { m: Cow::Owned(Molecule::new(atoms, bonds, m.policy())), to, drawn }
+    }
+
+    /// Un reparto de la molécula plegada, dicho para la original: los hidrógenos
+    /// dibujados van juntos si lo van sus átomos.
+    fn unfold(&self, of_atom: &[usize], count: usize) -> (Vec<usize>, usize) {
+        let mut extra: BTreeMap<usize, usize> = BTreeMap::new();
+        let out = (0..self.to.len())
+            .map(|atom| {
+                let class = of_atom[self.to[atom]];
+                if !self.drawn[atom] {
+                    return class;
+                }
+                let next = count + extra.len();
+                *extra.entry(class).or_insert(next)
+            })
+            .collect();
+        (out, count + extra.len())
+    }
 }
 
 /// Clases de equivalencia de los átomos de la foto.
 pub fn classes(m: &Molecule) -> Classes {
+    let folded = Folded::new(m);
+    let found = refine(&folded.m, &bond_looks(&folded.m));
+    let (of_atom, count) = folded.unfold(&found.of_atom, found.count);
+    Classes { of_atom, rounds: found.rounds, count }
+}
+
+fn refine(m: &Molecule, looks: &[(Link, i32)]) -> Classes {
     let n = m.atom_count();
     if n == 0 {
         return Classes { of_atom: Vec::new(), rounds: 0, count: 0 };
     }
     // Primer reparto: lo que se ve del átomo mismo.
-    let mut keys: BTreeMap<(u8, i32, i32, i32, usize, bool), usize> = BTreeMap::new();
-    for atom in 0..n {
-        let next = keys.len();
-        keys.entry(first_colour(m, atom)).or_insert(next);
-    }
-    let mut colour: Vec<usize> = (0..n).map(|atom| keys[&first_colour(m, atom)]).collect();
-    let aromatic = aromatic_bonds(m);
+    let mut keys: BTreeMap<Look, usize> = BTreeMap::new();
+    let mut colour: Vec<usize> = (0..n)
+        .map(|atom| {
+            let next = keys.len();
+            *keys.entry(first_colour(m, atom)).or_insert(next)
+        })
+        .collect();
     let mut count = keys.len();
     let mut rounds = 0;
     // Y a partir de ahí, lo que se ve de los vecinos, hasta que deje de
     // partir clases. Cada vuelta mira un enlace más lejos.
     loop {
-        let mut table: BTreeMap<(usize, Vec<(i32, usize)>), usize> = BTreeMap::new();
+        type Seen = (usize, Vec<((Link, i32), usize)>);
+        let mut table: BTreeMap<Seen, usize> = BTreeMap::new();
         let mut next_colour = vec![0; n];
         for atom in 0..n {
-            let mut around: Vec<(i32, usize)> = m
-                .neighbors(atom)
-                .iter()
-                .map(|neighbor| {
-                    // Un enlace aromático no es ni sencillo ni doble: la
-                    // forma de Kekulé no puede partir clases.
-                    let order = if aromatic[neighbor.bond] { 0 } else { m.bonds()[neighbor.bond].order };
-                    (order, colour[neighbor.atom])
-                })
-                .collect();
+            let mut around: Vec<((Link, i32), usize)> =
+                m.neighbors(atom).iter().map(|other| (looks[other.bond], colour[other.atom])).collect();
             around.sort_unstable();
             let size = table.len();
-            let key = (colour[atom], around);
-            next_colour[atom] = *table.entry(key).or_insert(size);
+            next_colour[atom] = *table.entry((colour[atom], around)).or_insert(size);
         }
         rounds += 1;
         if table.len() == count {
@@ -122,25 +190,41 @@ pub fn classes(m: &Molecule) -> Classes {
     }
 }
 
-/// Dos enlaces son equivalentes si lo son sus extremos, en algún orden.
+/// Clases de enlaces por **equivalencia química**: mismos extremos, misma clase de
+/// unión y mismo orden, con los aromáticos sin distinguir sencillo de doble. Los seis
+/// del benceno son uno.
+///
+/// Es una cota superior, como [`classes`]: enlaces de clases distintas no son
+/// equivalentes, y los de la misma pueden serlo. Quien quiera el orden dibujado, que
+/// use [`drawn_bond_classes`].
 pub fn equivalent_bonds(m: &Molecule, classes: &Classes) -> Vec<usize> {
-    let mut table: BTreeMap<(usize, usize, i32, bool), usize> = BTreeMap::new();
+    let looks = bond_looks(m);
+    group_bonds(m, classes, |bond| looks[bond])
+}
+
+/// Clases de enlaces por **cómo están guardados**: como [`equivalent_bonds`], pero con el
+/// orden escrito. El benceno en Kekulé tiene dos: los sencillos y los dobles.
+pub fn drawn_bond_classes(m: &Molecule, classes: &Classes) -> Vec<usize> {
+    group_bonds(m, classes, |bond| (m.bond(bond).kind, m.bond(bond).order, m.bond(bond).aromatic))
+}
+
+fn group_bonds<K: Ord>(m: &Molecule, classes: &Classes, look: impl Fn(usize) -> K) -> Vec<usize> {
+    let mut table: BTreeMap<(usize, usize, K), usize> = BTreeMap::new();
     (0..m.bond_count())
         .map(|bond| {
             let (a, b) = m.ends(bond);
-            let (low, high) =
-                (classes.of_atom[a].min(classes.of_atom[b]), classes.of_atom[a].max(classes.of_atom[b]));
-            let seen = &m.bonds()[bond];
+            let (a, b) = (classes.of_atom[a], classes.of_atom[b]);
             let size = table.len();
-            *table.entry((low, high, seen.order, seen.aromatic)).or_insert(size)
+            *table.entry((a.min(b), a.max(b), look(bond))).or_insert(size)
         })
         .collect()
 }
 
-/// Cuántos pasos de búsqueda se gastan como mucho en demostrar o descartar
-/// un automorfismo. Una estructura muy simétrica —un calixareno, un éter
-/// corona, un macrociclo repetitivo— puede pedir mucho, y es preferible
-/// decir «no lo sé» a quedarse pensando.
+/// Cuántos pasos de búsqueda se gastan como mucho en **toda una consulta**, sean
+/// dos átomos o las órbitas de la molécula entera. Es una sola cuenta a propósito:
+/// una por pareja multiplicaría el peor caso por el número de parejas, y una
+/// molécula simétrica grande dejaría parado un equipo modesto. Quedarse corto no
+/// inventa nada: lo que no se decidió sale como [`Same::Unknown`] y queda anotado.
 const SEARCH: usize = 200_000;
 
 /// Lo que se puede decir de dos átomos cuando se les exige ser el mismo.
@@ -152,6 +236,9 @@ pub enum Same {
     No,
     /// No se pudo decidir con el presupuesto de búsqueda.
     Unknown,
+    /// La pregunta no tiene sentido: un índice que no es de esta foto, o dos
+    /// secuencias que no pueden corresponderse.
+    Invalid,
 }
 
 /// Órbitas de verdad: dos átomos están en la misma órbita si **hay un
@@ -165,6 +252,10 @@ pub enum Same {
 /// mismo entorno por muchas vueltas que se den, así que el refinamiento los
 /// mete en una sola clase. No son equivalentes, y sus espectros no se
 /// parecen.
+///
+/// **Ojo con las parejas.** Que cada átomo de un camino comparta órbita con el que
+/// le toca en otro **no** hace equivalentes a los dos caminos: cada pareja puede
+/// necesitar un automorfismo distinto. Para eso está [`Symmetry::paths`].
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Orbits {
     /// Órbita de cada átomo, por índice de la foto.
@@ -196,178 +287,274 @@ impl Orbits {
     }
 }
 
-/// Si hay un automorfismo que lleve `a` a `b`.
-///
-/// Primero el refinamiento, que es barato y descarta la mayoría: átomos de
-/// clases distintas no son equivalentes. Lo que el refinamiento junta se
-/// comprueba buscando la biyección, con vuelta atrás y con presupuesto.
+/// Si hay un automorfismo que lleve `a` a `b`. Un índice que no es de la foto da
+/// [`Same::Invalid`].
 pub fn maps_onto(m: &Molecule, a: usize, b: usize) -> Same {
-    let colour = classes(m);
-    let aromatic = aromatic_bonds(m);
-    let mut spent = 0;
-    search(m, &colour, &aromatic, a, b, &mut spent)
-}
-
-fn search(m: &Molecule, colour: &Classes, aromatic: &[bool], a: usize, b: usize, spent: &mut usize) -> Same {
-    if a == b {
-        return Same::Proven;
+    if a >= m.atom_count() || b >= m.atom_count() {
+        return Same::Invalid;
     }
-    if colour.of_atom[a] != colour.of_atom[b] {
-        return Same::No;
-    }
-    let n = m.atom_count();
-    // El orden de asignación: desde `a` hacia fuera, y lo que quede detrás.
-    // Empezar por el entorno del átomo que se quiere demostrar es lo que hace
-    // que la vuelta atrás se corte pronto.
-    let mut order = Vec::with_capacity(n);
-    let mut queued = vec![false; n];
-    order.push(a);
-    queued[a] = true;
-    let mut head = 0;
-    while head < order.len() {
-        let atom = order[head];
-        head += 1;
-        for neighbor in m.neighbors(atom) {
-            if !queued[neighbor.atom] {
-                queued[neighbor.atom] = true;
-                order.push(neighbor.atom);
-            }
-        }
-        if head == order.len() {
-            // Otro componente: se sigue por el primero que quede.
-            if let Some(next) = (0..n).find(|atom| !queued[*atom]) {
-                queued[next] = true;
-                order.push(next);
-            }
-        }
-    }
-    let mut mapping = vec![usize::MAX; n];
-    let mut taken = vec![false; n];
-    mapping[a] = b;
-    taken[b] = true;
-    match assign(m, colour, aromatic, &order, 1, &mut mapping, &mut taken, spent) {
-        Some(true) => Same::Proven,
-        Some(false) => Same::No,
-        None => Same::Unknown,
-    }
-}
-
-/// Asigna el átomo `order[step]`. `Some(true)` si se completó una biyección,
-/// `Some(false)` si no hay ninguna, `None` si se acabó el presupuesto.
-#[allow(clippy::too_many_arguments)]
-fn assign(
-    m: &Molecule,
-    colour: &Classes,
-    aromatic: &[bool],
-    order: &[usize],
-    step: usize,
-    mapping: &mut Vec<usize>,
-    taken: &mut Vec<bool>,
-    spent: &mut usize,
-) -> Option<bool> {
-    if step == order.len() {
-        return Some(true);
-    }
-    let atom = order[step];
-    let mut exhausted = true;
-    for candidate in 0..m.atom_count() {
-        if taken[candidate] || colour.of_atom[candidate] != colour.of_atom[atom] {
-            continue;
-        }
-        *spent += 1;
-        if *spent > SEARCH {
-            return None;
-        }
-        if !consistent(m, aromatic, mapping, atom, candidate) {
-            continue;
-        }
-        mapping[atom] = candidate;
-        taken[candidate] = true;
-        match assign(m, colour, aromatic, order, step + 1, mapping, taken, spent) {
-            Some(true) => return Some(true),
-            None => exhausted = false,
-            Some(false) => {}
-        }
-        mapping[atom] = usize::MAX;
-        taken[candidate] = false;
-    }
-    if exhausted {
-        Some(false)
-    } else {
-        None
-    }
-}
-
-/// Si poner `candidate` donde va `atom` respeta todo lo ya asignado: mismos
-/// enlaces con los mismos vecinos, con el mismo orden, y ninguno de más.
-fn consistent(m: &Molecule, aromatic: &[bool], mapping: &[usize], atom: usize, candidate: usize) -> bool {
-    if m.degree(atom) != m.degree(candidate) {
-        return false;
-    }
-    let link = |from: usize, to: usize| -> Option<i32> {
-        m.neighbors(from).iter().find(|n| n.atom == to).map(|n| {
-            // Un enlace aromático no es ni sencillo ni doble: la forma de
-            // Kekulé no puede romper una simetría que la molécula tiene.
-            if aromatic[n.bond] {
-                0
-            } else {
-                m.bonds()[n.bond].order
-            }
-        })
-    };
-    for (other, image) in mapping.iter().enumerate() {
-        if *image == usize::MAX {
-            continue;
-        }
-        if link(atom, other) != link(candidate, *image) {
-            return false;
-        }
-    }
-    true
+    Symmetry::new(m).atoms(a, b)
 }
 
 /// Las órbitas de todos los átomos.
 pub fn orbits(m: &Molecule) -> Orbits {
-    let colour = classes(m);
-    let aromatic = aromatic_bonds(m);
-    let n = m.atom_count();
-    let mut of_atom = vec![usize::MAX; n];
-    let mut undecided = Vec::new();
-    let mut spent = 0;
-    let mut count = 0;
-    // Representantes por órbita, para no comparar todos contra todos: basta
-    // comparar cada átomo con el primero de cada órbita de su misma clase.
-    let mut leaders: Vec<usize> = Vec::new();
-    for atom in 0..n {
-        let mut found = None;
-        for leader in &leaders {
-            if colour.of_atom[*leader] != colour.of_atom[atom] {
-                continue;
-            }
-            match search(m, &colour, &aromatic, *leader, atom, &mut spent) {
-                Same::Proven => {
-                    found = Some(of_atom[*leader]);
-                    break;
+    Symmetry::new(m).orbits()
+}
+
+/// Lo que hace falta para preguntar varias veces por la simetría de una molécula,
+/// calculado una vez y con **un** presupuesto para todas las preguntas.
+pub struct Symmetry<'a> {
+    folded: Folded<'a>,
+    looks: Vec<(Link, i32)>,
+    colour: Classes,
+    left: usize,
+}
+
+impl<'a> Symmetry<'a> {
+    pub fn new(m: &'a Molecule) -> Symmetry<'a> {
+        Symmetry::with_budget(m, SEARCH)
+    }
+
+    pub fn with_budget(m: &'a Molecule, steps: usize) -> Symmetry<'a> {
+        let folded = Folded::new(m);
+        let looks = bond_looks(&folded.m);
+        let colour = refine(&folded.m, &looks);
+        Symmetry { folded, looks, colour, left: steps }
+    }
+
+    /// Si un automorfismo lleva `a` a `b`.
+    pub fn atoms(&mut self, a: usize, b: usize) -> Same {
+        self.pairs(&[(a, b)])
+    }
+
+    /// Si **un mismo** automorfismo lleva cada átomo de `from` al que ocupa su
+    /// posición en `to`. Con `either_way` vale también recorrido al revés, que es
+    /// lo que corresponde a una cadena.
+    pub fn paths(&mut self, from: &[usize], to: &[usize], either_way: bool) -> Same {
+        if from.len() != to.len() {
+            return Same::Invalid;
+        }
+        let forward: Vec<(usize, usize)> = from.iter().copied().zip(to.iter().copied()).collect();
+        let first = self.pairs(&forward);
+        if !either_way || matches!(first, Same::Proven | Same::Invalid) {
+            return first;
+        }
+        let backward: Vec<(usize, usize)> = from.iter().copied().zip(to.iter().rev().copied()).collect();
+        match (first, self.pairs(&backward)) {
+            (_, Same::Proven) => Same::Proven,
+            (Same::Unknown, _) | (_, Same::Unknown) => Same::Unknown,
+            _ => Same::No,
+        }
+    }
+
+    /// Si un automorfismo lleva el conjunto `from` entero sobre el conjunto `to`.
+    pub fn sets(&mut self, from: &[usize], to: &[usize]) -> Same {
+        let n = self.folded.m.atom_count();
+        let mut marks = [vec![false; n], vec![false; n]];
+        for (atoms, mark) in [from, to].into_iter().zip(&mut marks) {
+            for atom in atoms {
+                match self.folded.to.get(*atom) {
+                    Some(at) if !self.folded.drawn[*atom] => mark[*at] = true,
+                    _ => return Same::Invalid,
                 }
-                Same::No => {}
-                Same::Unknown => {
+            }
+        }
+        let size = |mark: &[bool]| mark.iter().filter(|yes| **yes).count();
+        if size(&marks[0]) != size(&marks[1]) {
+            return Same::Invalid;
+        }
+        self.search(&[], Some(&marks))
+    }
+
+    fn pairs(&mut self, pairs: &[(usize, usize)]) -> Same {
+        let n = self.folded.to.len();
+        let mut fixed = Vec::with_capacity(pairs.len());
+        for (a, b) in pairs {
+            if *a >= n || *b >= n {
+                return Same::Invalid;
+            }
+            if self.folded.drawn[*a] != self.folded.drawn[*b] {
+                return Same::No;
+            }
+            // Los hidrógenos dibujados de un átomo se intercambian entre sí, así
+            // que uno solo va con otro si van sus átomos. Con varios a la vez
+            // habría que mirar que no se repitan, y nadie lo pregunta.
+            if self.folded.drawn[*a] && pairs.len() > 1 {
+                return Same::Invalid;
+            }
+            fixed.push((self.folded.to[*a], self.folded.to[*b]));
+        }
+        self.search(&fixed, None)
+    }
+
+    pub fn orbits(&mut self) -> Orbits {
+        let n = self.folded.m.atom_count();
+        let mut of_atom = vec![usize::MAX; n];
+        let mut undecided = Vec::new();
+        let mut count = 0;
+        // Representantes por órbita, para no comparar todos contra todos: basta
+        // comparar cada átomo con el primero de cada órbita de su misma clase.
+        let mut leaders: Vec<Vec<usize>> = vec![Vec::new(); self.colour.count];
+        for atom in 0..n {
+            let class = self.colour.of_atom[atom];
+            let mut found = None;
+            for index in 0..leaders[class].len() {
+                let leader = leaders[class][index];
+                match self.search(&[(leader, atom)], None) {
+                    Same::Proven => {
+                        found = Some(of_atom[leader]);
+                        break;
+                    }
+                    Same::No | Same::Invalid => {}
                     // No se pudo demostrar ni descartar: se deja en su propia
                     // órbita y se dice. Juntarlos sería afirmar lo que no se
                     // sabe; separarlos, negarlo: lo único honesto es anotarlo.
-                    undecided.push((*leader, atom));
+                    Same::Unknown => undecided.push((leader, atom)),
                 }
             }
-        }
-        match found {
-            Some(orbit) => of_atom[atom] = orbit,
-            None => {
-                of_atom[atom] = count;
-                leaders.push(atom);
+            of_atom[atom] = found.unwrap_or_else(|| {
+                leaders[class].push(atom);
                 count += 1;
+                count - 1
+            });
+        }
+        // Los índices de `undecided` son de la plegada: se dicen en los del que pregunta.
+        let mut original = vec![0; n];
+        for (atom, at) in self.folded.to.iter().enumerate() {
+            if !self.folded.drawn[atom] {
+                original[*at] = atom;
             }
         }
+        let undecided = undecided.into_iter().map(|(a, b)| (original[a], original[b])).collect();
+        let (of_atom, count) = self.folded.unfold(&of_atom, count);
+        Orbits { of_atom, count, undecided }
     }
-    Orbits { of_atom, count, undecided }
+
+    /// Busca un automorfismo que respete las parejas fijas y, si las hay, las marcas:
+    /// un átomo marcado a la izquierda va a uno marcado a la derecha.
+    ///
+    /// Vuelta atrás con pila propia: la profundidad es el número de átomos.
+    fn search(&mut self, fixed: &[(usize, usize)], marks: Option<&[Vec<bool>; 2]>) -> Same {
+        let m: &Molecule = &self.folded.m;
+        let n = m.atom_count();
+        let allowed = |a: usize, b: usize| {
+            self.colour.of_atom[a] == self.colour.of_atom[b]
+                && marks.is_none_or(|[left, right]| left[a] == right[b])
+        };
+        let mut mapping = vec![usize::MAX; n];
+        let mut taken = vec![false; n];
+        for (a, b) in fixed {
+            if mapping[*a] == *b {
+                continue;
+            }
+            if mapping[*a] != usize::MAX || taken[*b] || !allowed(*a, *b) {
+                return Same::No;
+            }
+            if !self.fits(m, &mapping, &taken, *a, *b) {
+                return Same::No;
+            }
+            mapping[*a] = *b;
+            taken[*b] = true;
+        }
+        if mapping.iter().enumerate().all(|(a, b)| *b == usize::MAX || a == *b) && marks.is_none() {
+            return Same::Proven; // La identidad ya vale.
+        }
+        // El orden de asignación: desde lo fijo hacia fuera, y lo que quede detrás.
+        // Cada átomo recuerda por quién se llegó a él, porque su imagen tiene
+        // que ser vecina de la de ése: eso deja muy pocos candidatos.
+        let mut order: Vec<(usize, Option<usize>)> = Vec::with_capacity(n);
+        let mut queued: Vec<bool> = mapping.iter().map(|image| *image != usize::MAX).collect();
+        let mut front: Vec<usize> = (0..n).filter(|atom| queued[*atom]).collect();
+        if let Some([left, _]) = marks {
+            // Los marcados son pocos: empezar por uno de ellos poda antes.
+            if let Some(first) = (0..n).find(|atom| left[*atom]) {
+                queued[first] = true;
+                order.push((first, None));
+                front.push(first);
+            }
+        }
+        let (mut head, mut rest) = (0, 0);
+        loop {
+            while head < front.len() {
+                let atom = front[head];
+                head += 1;
+                for other in m.neighbors(atom) {
+                    if !queued[other.atom] {
+                        queued[other.atom] = true;
+                        order.push((other.atom, Some(atom)));
+                        front.push(other.atom);
+                    }
+                }
+            }
+            // Otro componente: se sigue por el primero que quede.
+            while rest < n && queued[rest] {
+                rest += 1;
+            }
+            if rest == n {
+                break;
+            }
+            queued[rest] = true;
+            order.push((rest, None));
+            front.push(rest);
+        }
+        let mut cursor = vec![0usize; order.len() + 1];
+        let mut step = 0;
+        while step < order.len() {
+            let (atom, through) = order[step];
+            if mapping[atom] != usize::MAX {
+                // Se ha vuelto aquí: se suelta lo que había.
+                taken[mapping[atom]] = false;
+                mapping[atom] = usize::MAX;
+            }
+            let around = through.map(|from| m.neighbors(mapping[from]));
+            let options = around.map_or(n, <[_]>::len);
+            let mut placed = false;
+            while cursor[step] < options {
+                let candidate = around.map_or(cursor[step], |list| list[cursor[step]].atom);
+                cursor[step] += 1;
+                if taken[candidate] || !allowed(atom, candidate) {
+                    continue;
+                }
+                if self.left == 0 {
+                    return Same::Unknown;
+                }
+                self.left -= 1;
+                if self.fits(m, &mapping, &taken, atom, candidate) {
+                    mapping[atom] = candidate;
+                    taken[candidate] = true;
+                    placed = true;
+                    break;
+                }
+            }
+            if placed {
+                step += 1;
+                cursor[step] = 0;
+            } else if step == 0 {
+                return Same::No;
+            } else {
+                step -= 1;
+            }
+        }
+        Same::Proven
+    }
+
+    /// Si poner `candidate` donde va `atom` respeta todo lo ya asignado: mismos
+    /// enlaces con los mismos vecinos, de la misma clase, y ninguno de más.
+    fn fits(&self, m: &Molecule, mapping: &[usize], taken: &[bool], atom: usize, candidate: usize) -> bool {
+        let mut links = 0;
+        for other in m.neighbors(atom) {
+            let image = mapping[other.atom];
+            if image == usize::MAX {
+                continue;
+            }
+            links += 1;
+            match m.bond_between(candidate, image) {
+                Some(bond) if self.looks[bond] == self.looks[other.bond] => {}
+                _ => return false,
+            }
+        }
+        m.neighbors(candidate).iter().filter(|other| taken[other.atom]).count() == links
+    }
 }
 
 #[cfg(test)]
@@ -756,5 +943,182 @@ mod exact {
         // pareja β; en el de seis, la pareja α, la pareja β y el γ, que está
         // solo. Seis clases.
         assert_eq!(proven.count, 6, "{:?}", proven.groups());
+    }
+
+    /// SY-01, el caso `mask=207`: dos triángulos con un vértice común. Los cuatro
+    /// átomos de fuera comparten órbita, y aun así ir de un triángulo al otro no
+    /// es lo mismo que recorrer un lado del mismo.
+    #[test]
+    fn sharing_orbits_position_by_position_is_not_being_the_same_path() {
+        let m = drawn(
+            &[("C", 0, 0), ("C", 2, 0), ("C", 2, 0), ("C", 2, 0), ("C", 2, 0)],
+            &[(1, 2, 1), (1, 3, 1), (1, 4, 1), (1, 5, 1), (2, 5, 1), (3, 4, 1)],
+        );
+        let found = orbits(&m);
+        assert!([(1, 1), (0, 0), (2, 4)].iter().all(|(a, b)| found.same(*a, *b)));
+        let mut symmetry = Symmetry::new(&m);
+        assert_eq!(symmetry.paths(&[1, 0, 2], &[1, 0, 4], true), Same::No);
+        assert_eq!(symmetry.paths(&[1, 0, 2], &[4, 0, 3], true), Same::Proven, "éste sí");
+        assert_eq!(symmetry.paths(&[1, 0, 2], &[2, 0, 1], false), Same::Proven);
+        assert_eq!(symmetry.sets(&[1, 4], &[2, 3]), Same::Proven, "un lado por el otro");
+        assert_eq!(symmetry.sets(&[1, 4], &[1, 2]), Same::No);
+        assert_eq!(symmetry.paths(&[1, 0], &[1], true), Same::Invalid);
+        let mut short = Symmetry::with_budget(&m, 1);
+        assert_eq!(short.paths(&[1, 0, 2], &[4, 0, 3], false), Same::Unknown, "sin presupuesto no se afirma");
+    }
+
+    /// Contra todas las permutaciones, en grafos al azar de hasta seis átomos: ni un
+    /// automorfismo de menos ni uno de más. Y en los que son árboles, las órbitas
+    /// posición a posición sí bastan, que es por lo que SY-01 no llegaba a las cadenas.
+    #[test]
+    fn paths_agree_with_every_permutation() {
+        fn permutations(n: usize) -> Vec<Vec<usize>> {
+            if n == 0 {
+                return vec![vec![]];
+            }
+            let mut out = Vec::new();
+            for small in permutations(n - 1) {
+                for at in 0..n {
+                    let mut one = small.clone();
+                    one.insert(at, n - 1);
+                    out.push(one);
+                }
+            }
+            out
+        }
+        let all: Vec<Vec<Vec<usize>>> = (0..=6).map(permutations).collect();
+        let mut dice = crate::testing::Dice::new(11);
+        let (mut proven, mut refused, mut trees) = (0, 0, 0);
+        for _ in 0..250 {
+            let n = 4 + dice.below(3);
+            let mut edges = Vec::new();
+            for a in 1..=n {
+                for b in a + 1..=n {
+                    if dice.below(100) < 45 {
+                        edges.push((a as i64, b as i64));
+                    }
+                }
+            }
+            let m = examples::skeleton(n, &edges);
+            let real: Vec<&Vec<usize>> = all[n]
+                .iter()
+                .filter(|p| {
+                    (0..n).all(|a| {
+                        (0..n).all(|b| m.bond_between(a, b).is_some() == m.bond_between(p[a], p[b]).is_some())
+                    })
+                })
+                .collect();
+            let acyclic = crate::cycles::cyclomatic(&m) == 0;
+            let found = orbits(&m);
+            let mut symmetry = Symmetry::with_budget(&m, usize::MAX);
+            for _ in 0..40 {
+                let mut path = vec![dice.below(n)];
+                let mut goal = vec![dice.below(n)];
+                for list in [&mut path, &mut goal] {
+                    for _ in 0..2 {
+                        let near = m.neighbors(*list.last().expect("hay uno"));
+                        let next: Vec<usize> =
+                            near.iter().map(|o| o.atom).filter(|o| !list.contains(o)).collect();
+                        if !next.is_empty() {
+                            list.push(next[dice.below(next.len())]);
+                        }
+                    }
+                }
+                if path.len() != goal.len() {
+                    continue;
+                }
+                let truth = real.iter().any(|p| path.iter().zip(&goal).all(|(a, b)| p[*a] == *b));
+                let said = symmetry.paths(&path, &goal, false);
+                assert_eq!(said == Same::Proven, truth, "{edges:?} {path:?} {goal:?}");
+                if acyclic {
+                    trees += 1;
+                    assert_eq!(truth, path.iter().zip(&goal).all(|(a, b)| found.same(*a, *b)));
+                }
+                if truth {
+                    proven += 1
+                } else {
+                    refused += 1
+                }
+            }
+        }
+        assert!(proven > 100 && refused > 100 && trees > 20, "{proven} {refused} {trees}");
+    }
+
+    /// SY-02: qué distingue y qué no.
+    #[test]
+    fn labels_and_kinds_of_bond_tell_atoms_apart_and_a_mark_does_not() {
+        let pair = |a: &str, b: &str| drawn(&[(a, 0, 0), ("C", 2, 0), (b, 0, 0)], &[(1, 2, 1), (2, 3, 1)]);
+        assert_eq!(maps_onto(&pair("R1", "R2"), 0, 2), Same::No);
+        assert_eq!(maps_onto(&pair("R", "*"), 0, 2), Same::No);
+        assert_eq!(maps_onto(&pair("R1", "R1"), 0, 2), Same::Proven, "la misma etiqueta es el mismo resto");
+        use crate::graph::{Atom, Bond, Policy};
+        let metal = |policy| {
+            let atoms = vec![Atom::new(1, "N"), Atom::new(2, "Fe"), Atom::new(3, "N")];
+            let bonds =
+                vec![Bond::new(1, 1, 2, 1), Bond { kind: Link::Coordination, ..Bond::new(2, 2, 3, 1) }];
+            Molecule::new(atoms, bonds, policy)
+        };
+        assert_eq!(maps_onto(&metal(Policy::WithCoordination), 0, 2), Same::No);
+        assert_eq!(maps_onto(&metal(Policy::Everything), 0, 2), Same::No);
+        // SY-03: químicamente uno, dibujados dos.
+        let kekule =
+            drawn(&[("C", 1, 0); 6], &[(1, 2, 2), (2, 3, 1), (3, 4, 2), (4, 5, 1), (5, 6, 2), (6, 1, 1)]);
+        let marked = crate::testing::marked(&kekule);
+        for m in [&kekule, &marked] {
+            assert_eq!(orbits(m).count, 1);
+            assert_eq!(equivalent_bonds(m, &classes(m)), [0; 6]);
+        }
+        assert_eq!(drawn_bond_classes(&kekule, &classes(&kekule)), [0, 1, 0, 1, 0, 1]);
+    }
+
+    /// Dibujar un hidrógeno no rompe la simetría, y un deuterio sí.
+    #[test]
+    fn a_drawn_hydrogen_does_not_break_the_symmetry() {
+        let m = drawn(&[("C", 2, 0), ("C", 3, 0), ("H", 0, 0)], &[(1, 2, 1), (1, 3, 1)]);
+        assert_eq!(maps_onto(&m, 0, 1), Same::Proven, "etano con un H dibujado");
+        assert_eq!((classes(&m).count, orbits(&m).count), (2, 2), "un carbono y un hidrógeno");
+        let mut atoms = m.atoms().to_vec();
+        atoms[2].isotope = Some(2);
+        let m = Molecule::new(atoms, m.bonds().to_vec(), m.policy());
+        assert_eq!(maps_onto(&m, 0, 1), Same::No);
+    }
+
+    /// SY-04: con el presupuesto agotado hay pares sin decidir, y nunca uno afirmado
+    /// en falso, se numere como se numere.
+    #[test]
+    fn a_short_budget_leaves_things_undecided_and_never_wrong() {
+        let m = examples::cubane();
+        let mut dice = crate::testing::Dice::new(3);
+        for steps in [0, 5, 20, 60, 200, 2_000] {
+            for _ in 0..20 {
+                let other = crate::testing::shuffled(&m, &mut dice).m;
+                let found = Symmetry::with_budget(&other, steps).orbits();
+                assert!(found.count == 1 || !found.complete(), "{steps}: {found:?}");
+                assert!(steps < 2_000 || found.complete());
+            }
+        }
+    }
+
+    /// SY-05: un índice que no es de la foto no es equivalente a nada, ni rompe nada.
+    #[test]
+    fn an_index_from_nowhere_is_said_to_be_invalid() {
+        let m = examples::ring(6);
+        for (a, b) in [(6, 6), (0, 6), (6, 0), (usize::MAX, 0)] {
+            assert_eq!(maps_onto(&m, a, b), Same::Invalid);
+        }
+        assert_eq!(maps_onto(&Molecule::empty(), 0, 0), Same::Invalid);
+        assert_eq!(Symmetry::new(&m).sets(&[0], &[9]), Same::Invalid);
+    }
+
+    /// La búsqueda no depende de la pila: una cadena de veinte mil átomos.
+    #[test]
+    fn a_very_long_chain_is_mapped_without_recursion() {
+        let m = examples::chain(&vec!["C"; 20_000]);
+        let looks = bond_looks(&m);
+        // Un color por distancia al extremo, para no pagar el refinamiento aquí.
+        let of_atom = (0..20_000usize).map(|i| i.min(19_999 - i)).collect();
+        let colour = Classes { of_atom, rounds: 0, count: 10_000 };
+        let mut symmetry = Symmetry { folded: Folded::new(&m), looks, colour, left: SEARCH };
+        assert_eq!(symmetry.atoms(0, 19_999), Same::Proven);
     }
 }
