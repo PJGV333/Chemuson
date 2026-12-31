@@ -37,7 +37,7 @@ pub fn payload(graph: &MolGraph, mode: &str) -> Value {
                 // lleva un hidrógeno, y uno de piridina ni lo uno ni lo otro.
                 // Sin ese dato no puede kekulizar el anillo y se queda sin
                 // molécula. El documento sí lo sabe, así que se lo decimos.
-                "hydrogens": ambiguous_hydrogens(graph, atom),
+                "hydrogens": declared_hydrogens(graph, atom).or_else(|| ambiguous_hydrogens(graph, atom)),
             })
         })
         .collect();
@@ -62,6 +62,16 @@ pub fn payload(graph: &MolGraph, mode: &str) -> Value {
         })
         .collect();
     json!({"mode": mode, "chain": [], "atoms": atoms, "bonds": bonds})
+}
+
+/// Los hidrógenos que alguien ha fijado —el archivo de entrada, o la ficha del átomo—, o nada
+/// si los deduce cada cual. Hay que decírselos a RDKit: sus reglas de valencia le pondrían dos
+/// a un `[Cl+]` y ninguno a un `C[PH2]=O`.
+///
+/// Las etiquetas de grupo (`OH`, `NH2`) no cuentan: dicen cuántos caben como mucho.
+pub(crate) fn declared_hydrogens(graph: &MolGraph, atom: &Atom) -> Option<i32> {
+    let stated = atom.group_h_cap.is_none() && (atom.explicit_h.is_some() || atom.no_implicit);
+    stated.then(|| graph.total_hydrogens(atom.id))
 }
 
 /// Hidrógenos de un heteroátomo aromático, o nada si no hace falta decirlo.

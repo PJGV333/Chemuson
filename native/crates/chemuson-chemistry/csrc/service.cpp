@@ -481,6 +481,24 @@ void applyGraphStereo(Built &built, const object &request) {
   assignCip(mol);
 }
 
+/// Un átomo con los hidrógenos fijados al que le faltan enlaces: RDKit lo cuenta como radical,
+/// que es como lo lee de un SMILES. Sin decírselo escribiría `Cl`, que es otra molécula, por
+/// `[Cl]`. Los aromáticos no: su valencia no se sabe hasta kekulizar.
+void stateRadicals(RWMol &mol, const std::vector<unsigned> &declared) {
+  if (declared.empty()) return;
+  RWMol copy(mol);
+  try {
+    copy.updatePropertyCache(false);
+    MolOps::assignRadicals(copy);
+  } catch (const std::exception &) {
+    return;
+  }
+  for (const unsigned index : declared) {
+    Atom *atom = mol.getAtomWithIdx(index);
+    if (!atom->getIsAromatic()) atom->setNumRadicalElectrons(copy.getAtomWithIdx(index)->getNumRadicalElectrons());
+  }
+}
+
 Built build(const object &request) {
   Built built;
   const value *rawAtoms = get(request, "atoms"), *rawBonds = get(request, "bonds");
@@ -492,6 +510,7 @@ Built build(const object &request) {
   RWMol &mol = *built.mol;
   const array &atoms = list(request, "atoms"), &bonds = list(request, "bonds");
   bool placed = false;
+  std::vector<unsigned> declared;
   for (const value &item : atoms) {
     const object &data = item.as_object();
     const std::string element = get(data, "element") ? text(data, "element") : "C";
@@ -508,8 +527,10 @@ Built build(const object &request) {
       atom->setNumExplicitHs(integer(data, "hydrogens"));
       atom->setNoImplicit(true);
     }
+    const bool open = atom->getNoImplicit() && atom->getNumRadicalElectrons() == 0;
     const int id = integer(data, "id");
     const unsigned index = mol.addAtom(atom.release(), false, true);
+    if (open) declared.push_back(index);
     built.byId[id] = index;
     built.ids.emplace_back(id, index);
     placed |= data.contains("x") || data.contains("y");
@@ -573,6 +594,7 @@ Built build(const object &request) {
     mol.addConformer(conformer.release(), true);
     built.spatial = spatial;
   }
+  stateRadicals(mol, declared);
   try {
     applyGraphStereo(built, request);
   } catch (const std::exception &e) {
@@ -856,8 +878,18 @@ object toMolblock(const object &request) {
       if (mol->getNumConformers() == 0) depictWithWedges(*mol);
       markUndefinedDoubleBonds(*mol);
     }
+    const object metadata = visualMetadata(*mol);
+    // V2000 no tiene enlaces dativos, y con uno RDKit pasa a V3000. Van como sencillos y se
+    // dice aparte cuáles son y quién dona.
+    array dative;
+    for (Bond *bond : mol->bonds()) {
+      if (bond->getBondType() != Bond::DATIVE) continue;
+      const Atom *donor = bond->getBeginAtom(), *metal = bond->getEndAtom();
+      dative.push_back(array{donor->getIdx(), metal->getIdx(), donor->getTotalNumHs(), metal->getTotalNumHs()});
+      bond->setBondType(Bond::SINGLE);
+    }
     const std::string block = MolToMolBlock(*mol);
-    return {{"ok", true}, {"molblock", block}, {"metadata", visualMetadata(*mol)}};
+    return {{"ok", true}, {"molblock", block}, {"metadata", metadata}, {"dative", dative}};
   } catch (const std::exception &e) {
     return failure("molblock_failed", e.what());
   }

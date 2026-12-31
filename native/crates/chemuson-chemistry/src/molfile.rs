@@ -128,6 +128,7 @@ pub fn read(text: &str) -> Result<MolGraph, String> {
         return Err(INVALID.into());
     }
     let mut atoms = Vec::with_capacity(atom_count);
+    let mut valences = Vec::with_capacity(atom_count);
     for line in &lines[start + 1..first_bond] {
         let (x, y, symbol) = atom_line(line).ok_or(INVALID)?;
         let mut atom = Atom::new(symbol, x, flipped(y));
@@ -142,6 +143,7 @@ pub fn read(text: &str) -> Result<MolGraph, String> {
         if valence == Some(0) {
             atom.no_implicit = true;
         }
+        valences.push(valence.filter(|_| hydrogens.is_none()));
         atoms.push(atom);
     }
     // Un enlace por pareja: gana el más informativo.
@@ -199,7 +201,52 @@ pub fn read(text: &str) -> Result<MolGraph, String> {
     for (_, bond) in unique.into_values() {
         graph.put_bond(bond);
     }
+    for (index, valence) in valences.into_iter().enumerate() {
+        if let Some(valence) = valence.filter(|valence| *valence > 0) {
+            keep_valence(&mut graph, index as i64 + 1, valence);
+        }
+    }
     Ok(graph)
+}
+
+/// La valencia que el bloque declara de un átomo: los enlaces y, lo que falte, hidrógenos.
+///
+/// Se guardan sólo si el documento no iba a deducir los mismos. Un `C[PH2]=O` llega con
+/// valencia cinco en el fósforo; sin mirarla, el `P=O` parece un fósforo de tres enlaces ya
+/// completo y los dos hidrógenos desaparecen.
+fn keep_valence(graph: &mut MolGraph, id: i64, valence: i32) {
+    let Some(atom) = graph.atom(id).cloned() else { return };
+    // Medio enlace no dice cuántos hidrógenos caben: ahí decide el documento.
+    if is_pseudoatom(&atom.element) || graph.bonds_of(id).any(|bond| bond.is_aromatic) {
+        return;
+    }
+    keep_hydrogens(graph, id, valence - graph.bond_order_sum(id) as i32);
+}
+
+/// Deja un átomo con esos hidrógenos, sin escribir nada si el documento ya deduce los mismos.
+pub(crate) fn keep_hydrogens(graph: &mut MolGraph, id: i64, hydrogens: i32) {
+    let Some(atom) = graph.atom(id).cloned() else { return };
+    if hydrogens < 0 || hydrogens == graph.total_hydrogens(id) {
+        return;
+    }
+    graph.put_atom(Atom { explicit_h: Some(hydrogens), ..atom.clone() });
+    // Si aun así el documento añadiría alguno, es que la entrada dice que no.
+    if graph.total_hydrogens(id) != hydrogens {
+        graph.put_atom(Atom { explicit_h: Some(hydrogens), no_implicit: true, ..atom });
+    }
+}
+
+/// La valencia que hay que declarar de un átomo para que otro lector le ponga los mismos
+/// hidrógenos: el campo `vvv`. Cero si no hace falta decir nada.
+fn stated_valence(graph: &MolGraph, atom: &Atom) -> i32 {
+    let aromatic = graph.bonds_of(atom.id).any(|bond| bond.is_aromatic);
+    if aromatic || crate::prepare::declared_hydrogens(graph, atom).is_none() {
+        return 0;
+    }
+    match graph.bond_order_sum(atom.id) as i32 + graph.total_hydrogens(atom.id) {
+        0 => 15,
+        valence => valence,
+    }
 }
 
 /// Escribe un bloque V2000. No puede expresar R/S ni E/Z guardados.
@@ -220,11 +267,12 @@ pub fn write(graph: &MolGraph) -> String {
         }
         let _ = writeln!(
             text,
-            "{:>10.4}{:>10.4}{:>10.4} {:<3} 0  0  0  0  0  0  0  0  0  0  0  0",
+            "{:>10.4}{:>10.4}{:>10.4} {:<3} 0  0  0  0  0{:>3}  0  0  0  0  0  0",
             atom.x,
             flipped(atom.y),
             0.0,
-            if alias { "*" } else { symbol }
+            if alias { "*" } else { symbol },
+            if alias { 0 } else { stated_valence(graph, atom) }
         );
     }
     for bond in bonds {

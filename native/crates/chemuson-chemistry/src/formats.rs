@@ -5,7 +5,7 @@
 use std::time::Duration;
 
 use chemuson_document::stereo::is_directional;
-use chemuson_document::{Atom, Bond, MolGraph};
+use chemuson_document::{Atom, Bond, BondStyle, MolGraph};
 use serde_json::{json, Value};
 
 use crate::client::{Cancel, Service};
@@ -179,7 +179,25 @@ fn depict(service: &Service, text: &str, format: &str) -> Result<MolGraph> {
     let answer = ask(service, &json!({"mode": "to_molblock", "value": text.trim(), "format": format}))?;
     let mut graph = molfile::read(&text_of(&answer, "molblock")?)?;
     apply_metadata(&mut graph, &answer["metadata"]);
+    apply_dative(&mut graph, &answer["dative"]);
     Ok(scale_to(&graph, BOND_LENGTH))
+}
+
+/// Los enlaces que el bloque trae como sencillos y son de coordinación: donante, metal y los
+/// hidrógenos de cada uno, que el bloque no puede decir bien porque contó ese enlace.
+fn apply_dative(graph: &mut MolGraph, dative: &Value) {
+    let ids: Vec<i64> = graph.atoms().map(|atom| atom.id).collect();
+    for pair in dative.as_array().into_iter().flatten() {
+        let end = |at: usize| pair[at].as_u64().and_then(|index| ids.get(index as usize)).copied();
+        let (Some(donor), Some(metal)) = (end(0), end(1)) else { continue };
+        let Some(bond) = graph.bond_between(donor, metal).cloned() else { continue };
+        graph.put_bond(Bond { style: BondStyle::Coordination, donor_atom_id: Some(donor), ..bond });
+        for (id, count) in [(donor, &pair[2]), (metal, &pair[3])] {
+            if let Some(count) = count.as_i64() {
+                molfile::keep_hydrogens(graph, id, count as i32);
+            }
+        }
+    }
 }
 
 pub fn from_mol(service: &Service, text: &str) -> Result<MolGraph> {
@@ -198,6 +216,7 @@ fn unscaled_from_mol(service: &Service, text: &str) -> Result<MolGraph> {
                 ask(service, &request).map_err(|reason| if error == "V3000" { reason } else { error })?;
             let mut graph = molfile::read(&text_of(&answer, "molblock")?)?;
             apply_metadata(&mut graph, &answer["metadata"]);
+            apply_dative(&mut graph, &answer["dative"]);
             return Ok(graph);
         }
     };
