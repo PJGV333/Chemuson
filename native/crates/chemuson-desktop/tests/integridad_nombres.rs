@@ -1,0 +1,240 @@
+//! El nombre cuenta la molécula entera, por todas las rutas que lo enseñan (campaña N.1).
+//!
+//! MAN-01 es lo que dibujó el propietario: H₂N–(CH₂)₃–C₆H₄–CH(CH₃)–NH–CH₂OH, *para*. Salía
+//! «3-phenylpropan-1-amine», que es otra molécula.
+#![cfg(feature = "rdkit")]
+
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicU32, Ordering};
+
+use chemuson_chemistry::client::Cancel;
+use chemuson_chemistry::{formats, naming, worker, Service};
+use chemuson_desktop::app::App;
+use chemuson_desktop::files::Folders;
+use chemuson_desktop::harness::Harness;
+use chemuson_document::MolGraph;
+
+const MAN_01: &str = "NCCCc1ccc(C(C)NCO)cc1";
+const NAME: &str = "({1-[4-(3-aminopropyl)phenyl]ethyl}amino)methanol";
+
+fn service() -> Service {
+    Service::new(env!("CARGO_BIN_EXE_chemuson-desktop").into(), vec![worker::ARGUMENT.to_owned()])
+}
+
+fn read(service: &Service, smiles: &str) -> MolGraph {
+    formats::from_smiles(service, smiles).expect("se pudo leer el SMILES")
+}
+
+fn named(service: &Service, graph: &MolGraph) -> Option<String> {
+    naming::name(service, graph, &Cancel::default()).expect("el motor contestó").map(|name| name.text)
+}
+
+struct Bench {
+    h: Harness,
+    folder: PathBuf,
+}
+
+impl Drop for Bench {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.folder);
+    }
+}
+
+fn bench() -> Bench {
+    static NEXT: AtomicU32 = AtomicU32::new(0);
+    let id = NEXT.fetch_add(1, Ordering::Relaxed);
+    let folder = std::env::temp_dir().join(format!("chemuson-integridad-{}-{id}", std::process::id()));
+    std::fs::create_dir_all(&folder).expect("carpeta");
+    let mut app = App::new(Folders { config: folder.join("config"), state: folder.join("estado") });
+    app.jobs.service = service();
+    Bench { h: Harness::new(app, 1366.0, 768.0, 1.0), folder }
+}
+
+impl Bench {
+    fn settle(&mut self) {
+        for _ in 0..12 {
+            self.h.frame();
+            self.h.app.wait_for_jobs();
+        }
+        self.h.settle();
+    }
+
+    fn draw(&mut self, smiles: &str) {
+        self.h.app.insert_structure(smiles.as_bytes().to_vec(), |_, error| panic!("{error}"));
+        self.settle();
+    }
+
+    fn run(&mut self, id: &str) {
+        self.h.app.run(chemuson_desktop::commands::find(id));
+        self.settle();
+    }
+
+    /// Los números escritos: `(elemento, número)`.
+    fn written(&mut self) -> Vec<(String, String)> {
+        let document = &self.h.app.tab().expect("hay documento").editor.document;
+        let element = |id| document.graph().atom(id).map(|a| a.element.clone()).unwrap_or_default();
+        document.atom_numbers().iter().map(|(id, number)| (element(*id), number.clone())).collect()
+    }
+}
+
+#[test]
+fn the_engine_names_the_whole_of_man_01_however_it_was_written() {
+    let service = service();
+    for smiles in [MAN_01, "CC(NCO)c1ccc(CCCN)cc1", "OCNC(C)C1=CC=C(CCCN)C=C1", "C1=C(C=CC(=C1)CCCN)C(NCO)C"]
+    {
+        assert_eq!(named(&service, &read(&service, smiles)).as_deref(), Some(NAME), "{smiles}");
+    }
+}
+
+#[test]
+fn man_01_keeps_its_name_through_a_saved_document() {
+    let mut b = bench();
+    b.draw(MAN_01);
+    let path = b.folder.join("man-01.cmsn");
+    b.h.app.tab_mut().expect("hay documento").path = Some(path.clone());
+    b.h.key("Ctrl+S");
+    b.settle();
+    let document = chemuson_document::load_file(&path).expect("se vuelve a abrir");
+    assert_eq!(named(&service(), document.graph()).as_deref(), Some(NAME));
+}
+
+#[test]
+fn the_panel_shows_the_whole_name_of_man_01() {
+    let mut b = bench();
+    b.draw(MAN_01);
+    b.run("panel.analysis");
+    let shown = b.h.labels().join("\n");
+    assert!(shown.contains(&format!("Copiar Nombre: {NAME}")), "{shown}");
+    assert!(!shown.contains("Diagnóstico"), "{shown}");
+}
+
+/// El progenitor de MAN-01 es el metanol: una posición, y no los tres carbonos del aminopropilo.
+#[test]
+fn man_01_is_numbered_by_its_own_parent() {
+    let mut b = bench();
+    b.draw(MAN_01);
+    b.run("number.chemical");
+    assert_eq!(b.written(), [("C".to_owned(), "1".to_owned())]);
+}
+
+/// La numeración que el nombre da a cada trozo: la del anillo y la de cada cadena son suyas, y no la
+/// del progenitor.
+#[test]
+fn each_substituent_of_man_01_brings_its_own_numbering() {
+    let service = service();
+    let report = naming::describe(&service, &read(&service, MAN_01), &Cancel::default()).expect("contestó");
+    let root = report.parts.expect("se compone de trozos");
+    assert_eq!((root.text.as_str(), root.atoms.len()), (NAME, 1));
+    let amino = &root.parts[0];
+    let ethyl = &amino.parts[0];
+    assert_eq!(ethyl.atoms.iter().map(|(_, at)| at.as_str()).collect::<Vec<_>>(), ["1", "2"]);
+    let phenyl = &ethyl.parts[0];
+    assert_eq!((phenyl.at.as_str(), phenyl.atoms.len()), ("1", 6));
+    let propyl = &phenyl.parts[0];
+    assert_eq!((propyl.text.as_str(), propyl.at.as_str()), ("3-aminopropyl", "4"));
+    // El grupo principal es el alcohol, y no la amina que había en la cadena más larga.
+    let graph = read(&service, MAN_01);
+    assert_eq!(
+        report.principal.iter().map(|id| &*graph.atom(*id).unwrap().element).collect::<Vec<_>>(),
+        ["O"]
+    );
+}
+
+/// Sin un nombre entero no se enseña ninguno como si lo fuera, y lo demás del análisis sigue ahí.
+#[test]
+fn an_unfinished_name_stays_in_the_diagnosis() {
+    let mut b = bench();
+    b.draw("C[15NH2]");
+    b.run("panel.analysis");
+    let shown = b.h.labels().join("\n");
+    assert!(shown.contains("Diagnóstico"), "{shown}");
+    assert!(!shown.contains("Copiar Nombre"), "no hay nombre que copiar: {shown}");
+    for kept in ["Copiar Fórmula: CH5N", "Copiar SMILES: C[15NH2]", "Copiar InChI: "] {
+        assert!(shown.contains(kept), "falta «{kept}»: {shown}");
+    }
+    assert!(b.h.press_button("Escribir en la hoja"));
+    b.settle();
+    let mut text = String::new();
+    b.h.app.editor(|editor| {
+        for item in editor.document.annotations() {
+            if let chemuson_document::AnnotationKind::Text(written) = &item.kind {
+                text.push_str(&written.content.text());
+            }
+        }
+    });
+    assert!(text.contains(naming::NO_NAME) && !text.contains("methanamine"), "{text}");
+}
+
+/// Al volver a numerar una molécula que ya no tiene nombre, los números de antes no se quedan.
+#[test]
+fn old_locants_do_not_outlive_the_name_they_came_from() {
+    let mut b = bench();
+    b.draw(MAN_01);
+    b.run("number.chemical");
+    assert_eq!(b.written().len(), 1);
+    // El mismo dibujo con una carga que el motor no sabe decir.
+    let tab = b.h.app.tab().expect("hay documento");
+    let nitrogen = tab.editor.document.graph().atoms().find(|atom| atom.element == "N").map(|atom| atom.id);
+    let id = nitrogen.expect("tiene un nitrógeno");
+    b.h.app.editor(|editor| editor.edit(|document, _| document.edit_atom(id, |atom| atom.charge = -1)));
+    b.settle();
+    b.run("number.chemical");
+    assert_eq!(b.written(), []);
+    // Y deshacer los devuelve.
+    b.run("edit.undo");
+    assert_eq!(b.written().len(), 1);
+}
+
+/// Un trabajo que llega tarde no numera lo que ya es otra molécula.
+#[test]
+fn numbers_that_arrive_late_are_not_written_on_another_drawing() {
+    let mut b = bench();
+    b.draw("CCCO");
+    // Se pide y, antes de que conteste, se sigue dibujando.
+    b.h.app.run(chemuson_desktop::commands::find("number.chemical"));
+    let tab = b.h.app.tab().expect("hay documento");
+    let first = tab.editor.document.graph().atoms().next().map(|atom| atom.id).expect("hay átomos");
+    b.h.app.editor(|editor| {
+        editor.edit(|document, _| document.remove_atom(first));
+    });
+    b.settle();
+    assert_eq!(b.written(), []);
+}
+
+/// Una cadena de éteres o de amidas es un sustituyente dentro de otro, y así decenas de veces: ni se
+/// agota la pila ni se dispara el trabajo.
+#[test]
+fn deep_nesting_ends_and_says_everything() {
+    let service = service();
+    for smiles in [format!("CC{}", "OCC".repeat(39)), format!("N{}CC(=O)O", "CC(=O)N".repeat(28))] {
+        let graph = read(&service, &smiles);
+        let report = naming::describe(&service, &graph, &Cancel::default()).expect("contestó");
+        assert_eq!(report.status, naming::Status::Complete, "{:?}", report.why);
+    }
+}
+
+/// Lo que se sale de lo que el motor abarca se dice; no se devuelve un trozo.
+#[test]
+fn what_is_out_of_reach_is_not_named_by_halves() {
+    let service = service();
+    // Más átomos de los que se intentan nombrar, dos moléculas, y un fullereno sin esqueleto conocido.
+    let long = format!("C{}O", "C".repeat(150));
+    for (smiles, status) in
+        [(long.as_str(), naming::Status::ResourceLimit), ("CCO.CCO", naming::Status::Unsupported)]
+    {
+        let graph = read(&service, smiles);
+        let report = naming::describe(&service, &graph, &Cancel::default()).expect("contestó");
+        assert_eq!((report.status, report.name), (status, None), "{smiles}");
+        assert!(report.why.is_some(), "{smiles}: sin motivo");
+    }
+}
+
+#[test]
+fn a_cancelled_job_gives_no_name() {
+    let service = service();
+    let graph = read(&service, MAN_01);
+    let cancel = Cancel::default();
+    cancel.cancel();
+    let answer = naming::describe(&service, &graph, &cancel);
+    assert!(matches!(answer, Err(chemuson_chemistry::client::Fault::Cancelled)), "{answer:?}");
+}

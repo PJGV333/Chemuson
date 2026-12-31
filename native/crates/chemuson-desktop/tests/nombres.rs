@@ -86,14 +86,12 @@ fn the_engine_says_when_it_cannot_name_or_cannot_say_it_all() {
     // Dos moléculas sueltas tampoco tienen un nombre conjunto.
     assert!(named("CCO.CCO").is_none());
 
-    // Y el ion sin contraión avisa de que el nombre no lleva la carga.
+    // El ion lleva la carga en el nombre. Antes salía «ethan-1-amine» con un aviso al lado.
     let charged = named("CC[NH3+]").expect("tiene nombre");
-    assert!(
-        charged.omits.contains(&"la carga"),
-        "{} no avisó de la carga: {:?}",
-        charged.text,
-        charged.omits
-    );
+    assert_eq!((charged.text.as_str(), charged.omits.len()), ("ethan-1-aminium", 0));
+
+    // Y donde no se sabe decir, no hay nombre.
+    assert!(named("CC[NH-]").is_none());
 }
 
 /// D3: el panel nombra lo que el propietario dibuja, y lo que escribe en la
