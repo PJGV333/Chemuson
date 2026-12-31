@@ -23,6 +23,11 @@ pub struct Analysis {
     key: Option<Key>,
     job: Option<Cancel>,
     result: Option<Result<Value, String>>,
+    /// De qué es `result`. Mientras se calcula el nuevo sigue a la vista el anterior, para que el
+    /// panel no parpadee, pero dicho y sin dejar copiarlo.
+    shown: Option<Key>,
+    /// Si algo de lo dibujado parece una proyección de Fischer y no se está leyendo como tal.
+    unread_projection: bool,
     /// El nombre se busca aparte: tarda más que todo lo demás junto y no
     /// debe retrasar la fórmula ni las masas.
     name_key: Option<Key>,
@@ -38,9 +43,45 @@ impl Analysis {
     }
 }
 
+/// Qué es lo que enseña un panel respecto de lo que hay dibujado ahora.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Freshness {
+    /// Nada que enseñar: no hay dibujo, o aún no hay resultado.
+    Empty,
+    /// El resultado, o el error, es de lo que hay dibujado.
+    Current,
+    /// Es del dibujo anterior y se está calculando el nuevo.
+    Previous,
+}
+
 impl App {
-    fn update_analysis(&mut self) {
-        let Some(tab) = self.tab() else { return };
+    /// De cuándo es lo que enseña el panel de análisis.
+    pub fn analysis_freshness(&self) -> Freshness {
+        let (Some(tab), Some(shown), Some(_)) = (self.tab(), &self.analysis.shown, &self.analysis.result)
+        else {
+            return Freshness::Empty;
+        };
+        let now = (tab.id, tab.editor.document.revisions().drawing());
+        if (shown.0, shown.1) == now && self.analysis.key.as_ref() == Some(shown) {
+            Freshness::Current
+        } else {
+            Freshness::Previous
+        }
+    }
+
+    /// El análisis de lo que hay dibujado ahora, si ya está.
+    pub(crate) fn current_analysis(&self) -> Option<&Value> {
+        let fresh = self.analysis_freshness() == Freshness::Current;
+        self.analysis.result.as_ref().filter(|_| fresh)?.as_ref().ok()
+    }
+}
+
+impl App {
+    pub(crate) fn update_analysis(&mut self) {
+        let Some(tab) = self.tab() else {
+            self.analysis.result = None;
+            return;
+        };
         let (document, selection) = (&tab.editor.document, &tab.editor.selection);
         if tab.editor.is_busy() {
             return;
@@ -52,6 +93,12 @@ impl App {
             return;
         }
         let graph = crate::chemistry::chosen(document, selection);
+        let projection = !chemuson_document::fischer::unread(&graph, None).is_empty();
+        // Lo de otro documento no se queda ni un momento.
+        if self.analysis.shown.as_ref().is_some_and(|shown| shown.0 != key.0) {
+            self.analysis.result = None;
+        }
+        self.analysis.unread_projection = projection;
         self.analysis.molecules = stereo::molecules_of(&graph, graph.atoms().map(|a| a.id)).len();
         self.analysis.key = Some(key.clone());
         if let Some(job) = self.analysis.job.take() {
@@ -68,6 +115,7 @@ impl App {
                 if app.analysis.key.as_ref() == Some(&key) {
                     app.analysis.job = None;
                     app.analysis.result = Some(result);
+                    app.analysis.shown = Some(key);
                 }
             },
         );
@@ -281,8 +329,12 @@ fn value_row_as(app: &mut App, ui: &mut Ui, name: &str, shown: &str, formula: bo
             .align_size_within_rect(galley.size(), rect.shrink2(Vec2::new(4.0, 0.0)));
         ui.painter().galley(at.min, galley, p.text);
         if tip(response, &p, "Pulsa para copiar", shown, "").clicked() {
-            app.copy_text(shown.to_owned());
-            app.say(format!("{name}: copiado"));
+            if app.analysis_freshness() == Freshness::Current {
+                app.copy_text(shown.to_owned());
+                app.say(format!("{name}: copiado"));
+            } else {
+                app.say("Ese valor es del dibujo anterior. Espera al nuevo.");
+            }
         }
     });
 }
@@ -316,6 +368,10 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         }
         Some(Ok(value)) => value,
     };
+    let current = app.analysis_freshness() == Freshness::Current;
+    // El renglón está siempre: que aparezca el aviso no mueve lo de debajo.
+    let note = if current { "" } else { "Del dibujo anterior: recalculando…" };
+    ui.label(egui::RichText::new(note).size(11.5).color(p.accent));
     let composition: Composition = value["composition"]
         .as_object()
         .into_iter()
@@ -356,6 +412,9 @@ pub fn show(app: &mut App, ui: &mut Ui) {
     let text = summary_text(&value, &composition, named.as_ref());
     ui.add_space(6.0);
     ui.horizontal(|ui| {
+        if !current {
+            ui.disable();
+        }
         if ui.button("Copiar todo").clicked() {
             app.copy_text(text.clone());
             app.say("Análisis copiado");
@@ -373,6 +432,19 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         match value[key].as_str().filter(|text| !text.is_empty()) {
             Some(text) => value_row(app, ui, name, text),
             None => row(ui, &p, name, |ui| _ = ui.label("No disponible")),
+        }
+    }
+    if app.analysis.unread_projection && current {
+        ui.add_space(4.0);
+        ui.label(
+            egui::RichText::new(
+                "Parece una proyección de Fischer. Tal como está no declara la configuración de esos centros.",
+            )
+            .size(12.0)
+            .color(p.soft),
+        );
+        if ui.button("Leer como Fischer").clicked() {
+            app.run(crate::commands::find("structure.fischer"));
         }
     }
     section(ui, &p, "PROPIEDADES CALCULADAS");

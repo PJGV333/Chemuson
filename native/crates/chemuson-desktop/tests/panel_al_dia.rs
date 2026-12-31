@@ -7,6 +7,7 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use chemuson_chemistry::{formats, worker, Cancel, Service};
+use chemuson_desktop::analysis::Freshness;
 use chemuson_desktop::app::App;
 use chemuson_desktop::files::Folders;
 use chemuson_desktop::harness::Harness;
@@ -88,6 +89,120 @@ impl Bench {
         assert_eq!(fresh, first, "deshacer devuelve la configuración");
         assert_eq!(undone, fresh, "tras deshacer, el panel enseña el dibujo anterior");
     }
+}
+
+/// El mismo servicio, pero cada vez que arranca tarda. Cancelar lo mata, así que también tarda el
+/// cálculo siguiente: los resultados llegan tarde y se cruzan con lo que se dibuja mientras.
+#[cfg(unix)]
+fn slow(b: &mut Bench) {
+    use std::os::unix::fs::PermissionsExt;
+    let script = b.folder.join("lento.sh");
+    let text = format!("#!/bin/sh\nsleep 0.25\nexec '{}' \"$@\"\n", env!("CARGO_BIN_EXE_chemuson-desktop"));
+    std::fs::write(&script, text).unwrap();
+    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+    b.h.app.jobs.service = Service::new(script, vec![worker::ARGUMENT.to_owned()]);
+}
+
+fn butene(z: bool) -> Document {
+    use BondStyle::Plain;
+    let last = if z { 240.0 } else { 200.0 };
+    draw(
+        &[("C", 200.0, 240.0), ("C", 235.0, 220.0), ("C", 270.0, 220.0), ("C", 305.0, last)],
+        &[(0, 1, 1, Plain), (1, 2, 2, Plain), (2, 3, 1, Plain)],
+    )
+}
+
+#[cfg(unix)]
+#[test]
+fn a_result_that_is_late_is_never_taken_for_the_new_one() {
+    let mut b = bench(butene(false));
+    let (first, _) = b.smiles();
+    assert_eq!(b.h.app.analysis_freshness(), Freshness::Current);
+    slow(&mut b);
+    // Se dibuja, se deshace y se vuelve a dibujar sin esperar a nadie.
+    let at = b.h.at(305.0, 200.0);
+    for turn in 0..3 {
+        b.h.click(at);
+        b.h.key("Delete");
+        b.h.frame();
+        assert_eq!(b.h.app.analysis_freshness(), Freshness::Previous, "vuelta {turn}");
+        assert!(b.h.app.analysis.result().is_some(), "el anterior sigue a la vista: no parpadea");
+        b.h.key("Ctrl+Z");
+        b.h.key("Escape");
+        std::thread::sleep(std::time::Duration::from_millis(60));
+        b.h.frame();
+        // Lo que se enseñe como vigente ha de serlo.
+        if b.h.app.analysis_freshness() == Freshness::Current {
+            let shown = b.h.app.analysis.result().unwrap().as_ref().unwrap()["smiles"].clone();
+            assert_eq!(shown, first.as_str());
+        }
+    }
+    let (last, fresh) = b.smiles();
+    assert_eq!((b.h.app.analysis_freshness(), &last), (Freshness::Current, &fresh));
+    assert_eq!(last, first);
+}
+
+#[cfg(unix)]
+#[test]
+fn another_document_never_shows_the_results_of_the_first() {
+    let mut b = bench(butene(false));
+    b.wait();
+    b.show("panel.model");
+    assert!(b.h.app.model_is_current());
+    slow(&mut b);
+    let acid = draw(&[("C", 200.0, 200.0), ("O", 240.0, 200.0)], &[(0, 1, 1, BondStyle::Plain)]);
+    b.h.app.add_tab(acid, None, "Otra".into());
+    b.h.frame();
+    assert!(b.h.app.viewer.model.is_none() && !b.h.app.model_is_current());
+    b.h.app.run(chemuson_desktop::commands::find("panel.analysis"));
+    b.h.frame();
+    assert_eq!(b.h.app.analysis_freshness(), Freshness::Empty);
+    // Se cierra con el cálculo a medias: lo que llegue después no es de nadie.
+    b.h.app.close_tab(1);
+    b.wait();
+    let (shown, fresh) = b.smiles();
+    assert_eq!(shown, fresh);
+}
+
+/// Detener el cálculo no convierte el modelo anterior en el de ahora, y lo anterior no se exporta.
+#[cfg(unix)]
+#[test]
+fn an_old_model_is_neither_exported_nor_kept_when_stopped() {
+    let mut b = bench(butene(false));
+    b.show("panel.model");
+    slow(&mut b);
+    let at = b.h.at(305.0, 200.0);
+    b.h.click(at);
+    b.h.key("Delete");
+    b.h.key("Escape");
+    b.h.frame();
+    assert!(b.h.app.viewer.model.is_some() && !b.h.app.model_is_current());
+    let file = b.folder.join("viejo.xyz");
+    b.h.app.export_model("xyz", &file);
+    assert!(!file.exists(), "se ha exportado la molécula de antes");
+    b.h.press_button("Detener");
+    b.wait();
+    assert!(b.h.app.viewer.model.is_none(), "el modelo de antes pasa por el de ahora");
+    b.h.press_button("Generar de nuevo");
+    b.wait();
+    assert!(b.h.app.model_is_current());
+    b.h.app.export_model("xyz", &file);
+    assert!(std::fs::read_to_string(&file).unwrap().starts_with('9'), "propeno: nueve átomos");
+}
+
+/// La masa de los espectros es la de este dibujo, también con el panel de análisis cerrado.
+#[test]
+fn the_spectra_use_the_mass_of_this_drawing() {
+    let mut b = bench(butene(false));
+    b.wait();
+    b.show("panel.spectra");
+    let at = b.h.at(305.0, 200.0);
+    b.h.click(at);
+    b.h.key("Delete");
+    b.h.key("Escape");
+    b.wait();
+    assert_eq!(b.h.app.analysis_freshness(), Freshness::Current);
+    assert_eq!(b.h.app.analysis.result().unwrap().as_ref().unwrap()["formula"], "C3H6");
 }
 
 fn draw(atoms: &[(&str, f64, f64)], bonds: &[(usize, usize, i32, BondStyle)]) -> Document {

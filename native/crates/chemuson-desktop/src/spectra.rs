@@ -27,6 +27,8 @@ pub enum Which {
 
 pub fn show(app: &mut App, ui: &mut Ui) {
     let p = app.palette;
+    // La masa exacta sale del análisis de **este** dibujo, esté o no abierto su panel.
+    app.update_analysis();
     let Some(tab) = app.tab() else {
         return title(ui, app, "Espectros", "Abre un documento para ver las señales estimadas.");
     };
@@ -34,11 +36,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
     if graph.is_empty() {
         return title(ui, app, "Espectros", "Dibuja una estructura para ver las señales estimadas.");
     }
-    let mass = app
-        .analysis
-        .result()
-        .and_then(|result| result.as_ref().ok())
-        .and_then(|value| value["exact_mass"].as_f64());
+    let mass = app.current_analysis().and_then(|value| value["exact_mass"].as_f64());
     let spectra = spectra::estimate(&graph, mass);
     title(ui, app, "Espectros estimados", "");
     ui.add_space(2.0);

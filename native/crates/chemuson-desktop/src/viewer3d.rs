@@ -28,6 +28,8 @@ pub struct Viewer {
     key: Option<Key>,
     source: MolGraph,
     pub model: Option<Model>,
+    /// De qué molécula es `model`. Mientras se calcula el nuevo se sigue viendo el anterior.
+    shown: Option<Key>,
     error: Option<String>,
     molecules: usize,
     job: Option<Cancel>,
@@ -51,6 +53,7 @@ impl Default for Viewer {
             key: None,
             source: MolGraph::new(),
             model: None,
+            shown: None,
             error: None,
             molecules: 0,
             job: None,
@@ -69,8 +72,14 @@ impl Default for Viewer {
 }
 
 impl Viewer {
+    /// Si el modelo es de lo que se pidió por última vez.
+    fn is_current(&self) -> bool {
+        self.model.is_some() && self.shown == self.key
+    }
+
     fn set_model(&mut self, model: Model) {
         self.model = Some(model);
+        self.shown.clone_from(&self.key);
         self.version += 1;
     }
 }
@@ -79,6 +88,12 @@ const FIELDS: [(Field, &str); 3] =
     [(Field::Mmff94, "MMFF94"), (Field::Mmff94s, "MMFF94s"), (Field::Uff, "UFF")];
 
 impl App {
+    /// Si el modelo es el de lo que hay dibujado ahora: sólo entonces se mide y se exporta.
+    pub fn model_is_current(&self) -> bool {
+        let now = self.tab().map(|tab| (tab.id, tab.editor.document.revisions().drawing()));
+        self.viewer.is_current() && self.viewer.key.as_ref().map(|key| (key.0, key.1)) == now
+    }
+
     /// Molécula que se muestra: la seleccionada o, si no hay, la mayor.
     fn molecule_to_show(&self) -> Option<(Key, MolGraph, usize)> {
         let tab = self.tab()?;
@@ -119,6 +134,10 @@ impl App {
         if self.viewer.key.as_ref() == Some(&key) {
             return;
         }
+        // El modelo de otro documento no se queda ni un momento.
+        if self.viewer.shown.as_ref().is_some_and(|shown| shown.0 != key.0) {
+            self.viewer.model = None;
+        }
         self.viewer.key = Some(key);
         self.viewer.source = part;
         self.build_model();
@@ -151,6 +170,11 @@ impl App {
                         app.viewer.camera = Camera::like_paper(&model, &paper);
                         app.viewer.fitted = false;
                         app.viewer.set_model(model);
+                    }
+                    // El que se veía es de otra molécula: detener el cálculo no lo hace de ésta.
+                    Err(Fault::Cancelled) if !app.viewer.is_current() => {
+                        app.viewer.model = None;
+                        app.viewer.error = Some("Cálculo detenido.".into());
                     }
                     Err(Fault::Cancelled) => {}
                     Err(fault) => {
@@ -220,6 +244,9 @@ impl App {
     }
 
     pub fn export_model(&mut self, format: &str, path: &Path) {
+        if !self.model_is_current() {
+            return self.fail("El modelo es del dibujo anterior. Espera al nuevo.".into());
+        }
         let Some(model) = &self.viewer.model else { return };
         let title = path.file_stem().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
         let (text, extension) = match format {
@@ -242,6 +269,9 @@ impl App {
 
     /// Lleva al papel lo que se ve, sobre fondo blanco.
     fn insert_model_image(&mut self) {
+        if !self.model_is_current() {
+            return self.fail("El modelo es del dibujo anterior. Espera al nuevo.".into());
+        }
         let viewer = &self.viewer;
         let Some(model) = &viewer.model else { return };
         const SIDE: f64 = 300.0;
@@ -302,12 +332,18 @@ pub fn show(app: &mut App, ui: &mut Ui) {
     ui.add_space(6.0);
     canvas(app, ui);
     if app.viewer.model.is_none() {
+        if app.viewer.error.is_some() && secondary(ui, "Generar de nuevo").clicked() {
+            app.build_model();
+        }
         return;
     }
     measures(app, ui);
     geometry(app, ui);
     section(ui, &p, "Llevar a otro sitio");
     ui.horizontal_wrapped(|ui| {
+        if !app.model_is_current() {
+            ui.disable();
+        }
         if secondary(ui, "Insertar imagen").clicked() {
             app.insert_model_image();
         }
@@ -449,11 +485,12 @@ fn canvas(app: &mut App, ui: &mut Ui) {
         painter.circle_filled(badge, 7.5, p.accent);
         painter.text(badge, Align2::CENTER_CENTER, order + 1, semibold(10.5), p.on_accent);
     }
-    if app.viewer.job.is_some() {
+    let current = app.model_is_current();
+    if app.viewer.job.is_some() || !current {
         ui.painter().text(
             rect.left_bottom() + Vec2::new(10.0, -8.0),
             Align2::LEFT_BOTTOM,
-            "Calculando…",
+            if current { "Calculando…" } else { "Del dibujo anterior: calculando…" },
             egui::FontId::proportional(11.5),
             p.soft,
         );
