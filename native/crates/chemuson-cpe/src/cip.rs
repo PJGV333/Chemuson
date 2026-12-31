@@ -269,7 +269,7 @@ enum Verdict {
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Mancude {
     /// Enlaces cuyo orden no cuenta: los sustituye la media.
-    soft: Vec<bool>,
+    pub(crate) soft: Vec<bool>,
     /// Número atómico —por [`SCALE`]— y masa del duplicado de cada átomo.
     mean: Vec<Option<(i64, Option<i64>)>>,
     /// Átomos de los que no se sabe qué duplicado llevan.

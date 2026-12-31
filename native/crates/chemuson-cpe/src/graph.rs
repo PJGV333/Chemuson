@@ -316,6 +316,12 @@ impl Molecule {
         self.rings.get_or_init(|| crate::cycles::perceive(self))
     }
 
+    /// Hidrógenos sin dibujar más los dibujados sin más.
+    pub(crate) fn implicit_hydrogens(&self, atom: usize) -> i32 {
+        let drawn = self.neighbors(atom).iter().filter(|n| self.is_drawn_hydrogen(n.atom)).count();
+        self.atoms[atom].hydrogens.max(0) + drawn as i32
+    }
+
     pub(crate) fn mancude(&self) -> &crate::cip::Mancude {
         self.mancude.get_or_init(|| crate::cip::Mancude::new(self))
     }

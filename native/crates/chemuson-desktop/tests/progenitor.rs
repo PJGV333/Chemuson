@@ -203,24 +203,25 @@ fn the_parent_chain_does_not_depend_on_the_order_of_the_atoms() {
     }
 }
 
-/// **Esto está mal y se sabe.** En el ácido 3-cianopropanoico el progenitor es
-/// propanoico: tres carbonos, porque el nitrilo se cita como prefijo «ciano-»
-/// y ese prefijo se lleva su carbono fuera del esqueleto. El motor cuenta
-/// cuatro, porque no sabe todavía qué prefijos arrastran carbono.
-///
-/// La prueba fija el error a propósito, para que salte cuando se arregle. Está
-/// en `docs/cpe/AUDIT_QUEUE.md`.
+/// En el ácido 3-cianopropanoico el progenitor es propanoico: el nitrilo se cita como
+/// prefijo «ciano-», y ese prefijo se lleva su carbono fuera del esqueleto. Cuando el
+/// nitrilo es el grupo principal, su carbono sí es de la cadena. Hasta CPE-III esta
+/// prueba fijaba el error —cuatro carbonos— a la espera de que se arreglara.
 #[test]
-fn a_cyano_carbon_is_still_counted_in_the_chain_and_it_should_not_be() {
+fn a_cyano_carbon_belongs_to_the_chain_only_when_the_nitrile_is_in_charge() {
     let mut b = bench();
-    b.draw("N#CCCC(=O)O");
-    let graph = b.h.app.tab().expect("una hoja").editor.document.graph().clone();
-    let got = pick(&graph).expect("elige cadena");
-    assert_eq!(got.class, cpe::priorities::class_of(cpe::groups::Kind::CarboxylicAcid), "manda el ácido");
-    assert_eq!(
-        got.carbons, 4,
-        "si esto ya son 3, el motor aprendió qué prefijos arrastran carbono: quítese la prueba"
-    );
+    for (smiles, kind, carbons) in [
+        ("N#CCCC(=O)O", cpe::groups::Kind::CarboxylicAcid, 3),
+        ("N#CCCCO", cpe::groups::Kind::Alcohol1, 3),
+        ("N#CCCC", cpe::groups::Kind::Nitrile, 4),
+        ("N#CCCC#N", cpe::groups::Kind::Nitrile, 4),
+    ] {
+        b.draw(smiles);
+        let graph = b.h.app.tab().expect("una hoja").editor.document.graph().clone();
+        let got = pick(&graph).expect("elige cadena");
+        assert_eq!(got.class, cpe::priorities::class_of(kind), "{smiles}");
+        assert_eq!(got.carbons, carbons, "{smiles}");
+    }
 }
 
 /// Lo que el motor elige cuando hay anillos y cadenas a la vez. El nombre del
