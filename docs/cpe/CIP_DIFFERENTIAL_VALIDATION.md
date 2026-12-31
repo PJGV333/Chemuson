@@ -32,6 +32,13 @@ de ahí. VS268 depende de la lectura de 4c y ahora se calla; VS300 era un fallo 
 corregido. Las 18 calladas: 10 de cumulenos (VS063, 118, 135, 154, 164), 2 de nitrógeno
 puente (VS132), 4 de isótopo dominante (VS176, 185), 1 que depende de un eje (VS231) y VS268.
 
-La suite no lleva licencia y no se copia aquí. Para repetirlo:
-`CHEMUSON_CIP_SUITE=compounds.smi cargo test -p chemuson-cpe --test corpus_cip -- --nocapture`.
-**Sin esa variable la prueba no comprueba nada y sale bien.**
+La suite no lleva licencia y no se copia aquí. Lo que el motor calla en ella está, caso a
+caso, en `chemuson-cpe/tests/corpus/cip-suite-2018.tsv`, y la prueba **falla** con cualquier
+letra distinta, de más, callada de nuevo, o que deje de estarlo sin tocar el inventario. Hasta
+CPE-V sólo imprimía el recuento y salía bien.
+
+| Qué se quiere | Orden | Sin el archivo |
+| --- | --- | --- |
+| Comprobar si está a mano | `CHEMUSON_CIP_SUITE=compounds.smi cargo test -p chemuson-cpe --test corpus_cip` | dice `SIN VALIDAR` |
+| Exigirla | lo mismo con `CHEMUSON_CIP_OBLIGATORIA=1` | falla |
+| Validar una campaña | lo mismo con `-- --ignored` | falla, y pide la versión conocida |

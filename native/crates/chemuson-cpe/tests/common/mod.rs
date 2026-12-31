@@ -2,6 +2,8 @@
 //! verificadas por su fórmula, su carga y sus anillos antes de usarse.
 #![allow(dead_code)]
 
+pub mod suite;
+
 use chemuson_cpe::stereo::{self, Centre, Layout, Ligand, Planar};
 use chemuson_cpe::{Atom, Bond, Molecule, Policy};
 
