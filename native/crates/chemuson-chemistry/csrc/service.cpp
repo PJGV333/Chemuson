@@ -1256,6 +1256,7 @@ void massSpectrum(const RWMol &mol, object &result) {
   const PeriodicTable &table = *PeriodicTable::getTable();
   std::map<int, unsigned> natural;
   std::map<std::string, unsigned> composition;
+  std::map<std::pair<int, unsigned>, unsigned> labelled;
   double fixed = 0;
   int charge = 0;
   for (const Atom *atom : mol.atoms()) {
@@ -1266,7 +1267,11 @@ void massSpectrum(const RWMol &mol, object &result) {
     if (!number) throw Failure("unknown_element");
     composition[table.getElementSymbol(number)] += 1;
     if (atom->getIsotope()) {
-      fixed += table.getMassForIsotope(number, atom->getIsotope());
+      const double mass = table.getMassForIsotope(number, atom->getIsotope());
+      // RDKit da cero de un isótopo que no conoce, y cero no es una masa.
+      if (mass <= 0) throw Failure("unknown_isotope");
+      fixed += mass;
+      labelled[{number, atom->getIsotope()}] += 1;
     } else {
       natural[number] += 1;
     }
@@ -1312,7 +1317,14 @@ void massSpectrum(const RWMol &mol, object &result) {
   }
   object counts;
   for (const auto &[symbol, count] : composition) counts[symbol] = count;
+  array isotopes;
+  for (const auto &[key, count] : labelled)
+    isotopes.push_back(object{{"element", table.getElementSymbol(key.first)},
+                              {"isotope", key.second},
+                              {"count", count},
+                              {"mass", table.getMassForIsotope(key.first, key.second)}});
   result["composition"] = counts;
+  result["isotopes"] = isotopes;
   result["charge"] = charge;
   result["peaks"] = peaks;
 }

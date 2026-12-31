@@ -182,9 +182,11 @@ fn masses(app: &mut App, ui: &mut Ui, peaks: &[MassPeak]) {
     }
     ui.add_space(6.0);
     ui.label(
-        egui::RichText::new("Sólo el ion molecular y su protonado. No se predice ninguna fragmentación.")
-            .size(11.5)
-            .color(p.faint),
+        egui::RichText::new(
+            "Sólo el ion molecular y su protonado, o el ion dibujado. No se predice ninguna fragmentación.",
+        )
+        .size(11.5)
+        .color(p.faint),
     );
     let _ = app;
 }

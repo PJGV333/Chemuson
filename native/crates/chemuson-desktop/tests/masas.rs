@@ -78,3 +78,79 @@ fn the_monoisotopic_mass_is_not_the_molar_mass() {
     assert!((caffeine.weight() - 194.19).abs() < 0.01, "{}", caffeine.weight());
     assert!((exact - 194.080376).abs() < 1e-4, "{exact}");
 }
+
+/// Los iones, los isótopos y las sales, contra números que no salen del programa: las masas de
+/// los nucleidos (AME) sumadas a mano y menos los electrones que faltan (CODATA).
+#[test]
+fn ions_isotopes_and_salts_weigh_what_they_should() {
+    const H: f64 = 1.007_825_032;
+    const C: f64 = 12.0;
+    const N: f64 = 14.003_074_004;
+    const O: f64 = 15.994_914_620;
+    const E: f64 = 0.000_548_579_909;
+    let service = service();
+    // SMILES, fórmula, masa de los átomos, carga, electrones.
+    for (smiles, formula, atoms, charge, electrons) in [
+        ("CC(=O)[O-]", "C2H3O2-", 2.0 * C + 3.0 * H + 2.0 * O, -1, 32),
+        ("[NH4+]", "H4N+", N + 4.0 * H, 1, 10),
+        ("[H+]", "H+", H, 1, 0),
+        ("[NH3+]CC[NH3+]", "C2H10N2+2", 2.0 * C + 10.0 * H + 2.0 * N, 2, 34),
+        ("[13CH4]", "CH4", 13.003_354_835 + 4.0 * H, 0, 10),
+        ("[2H]O[2H]", "H2O", 2.0 * 2.014_101_778 + O, 0, 10),
+        ("[NH3+]CC(=O)[O-]", "C2H5NO2", 2.0 * C + 5.0 * H + N + 2.0 * O, 0, 40),
+        ("[CH3]", "CH3", C + 3.0 * H, 0, 9),
+    ] {
+        let graph = formats::from_smiles(&service, smiles).unwrap();
+        let value = formats::summary(&service, &graph, &Cancel::default()).unwrap();
+        let species = elemental::Species::of_summary(&value).unwrap_or_else(|| panic!("{smiles}: {value}"));
+        assert_eq!((species.formula().as_str(), species.charge), (formula, charge), "{smiles}");
+        assert_eq!(species.electrons(), Some(electrons), "{smiles}");
+        let (mass, missing) = species.composition.monoisotopic_weight();
+        assert!(missing.is_empty() && (mass - atoms).abs() < 2e-5, "{smiles}: {mass} y es {atoms}");
+        match species.ion() {
+            None => assert_eq!(charge, 0, "{smiles}: es un ion"),
+            Some((ion, mz)) => {
+                assert!((ion - (atoms - f64::from(charge) * E)).abs() < 2e-5, "{smiles}: {ion}");
+                assert!((mz - ion / f64::from(charge.abs())).abs() < 1e-9, "{smiles}: {mz}");
+            }
+        }
+        // Lo que cuenta el documento por su lado es lo mismo.
+        let drawn = elemental::Species::together(&elemental::Species::of_drawing(&graph, &value).unwrap());
+        assert_eq!(drawn.formula(), formula, "{smiles}");
+        assert!((drawn.composition.weight() - species.composition.weight()).abs() < 1e-9, "{smiles}");
+        let theirs = value["descriptors"]["molecular_weight"].as_f64().unwrap();
+        assert!((species.composition.weight() - theirs).abs() < 0.02, "{smiles}: masa molar {theirs}");
+        let percent: f64 = species.composition.percentages().iter().map(|(_, p)| p).sum();
+        assert!((percent - 100.0).abs() < 1e-9, "{smiles}: {percent}");
+    }
+}
+
+/// Un grupo R no pesa cero: no se sabe lo que pesa.
+#[test]
+fn an_undefined_part_has_no_mass() {
+    let mut graph = MolGraph::new();
+    let a = graph.put_atom(Atom::new("C", 0.0, 0.0));
+    let b = graph.put_atom(Atom::new("R1", 40.0, 0.0));
+    graph.put_bond(chemuson_document::Bond::new(a, b));
+    let value = formats::summary(&service(), &graph, &Cancel::default()).unwrap();
+    assert!(elemental::Species::of_summary(&value).is_none(), "{value}");
+    assert!(elemental::Species::of_drawing(&graph, &value).is_none());
+}
+
+/// Lo que falta por decir en el dibujo se ve comparando las dos cuentas.
+#[test]
+fn an_undeclared_phosphorus_shows_as_two_formulas() {
+    let mut graph = MolGraph::new();
+    let p = graph.put_atom(Atom::new("P", 0.0, 0.0));
+    let o = graph.put_atom(Atom::new("O", 40.0, 0.0));
+    let c = graph.put_atom(Atom::new("C", -40.0, 0.0));
+    let d = graph.put_atom(Atom::new("C", 0.0, 40.0));
+    graph.put_bond(chemuson_document::Bond::new(p, d));
+    graph.put_bond(chemuson_document::Bond::new(p, o).with_order(2));
+    graph.put_bond(chemuson_document::Bond::new(p, c));
+    let value = formats::summary(&service(), &graph, &Cancel::default()).unwrap();
+    let engine = elemental::Species::of_summary(&value).unwrap();
+    let drawn = elemental::Species::together(&elemental::Species::of_drawing(&graph, &value).unwrap());
+    assert_eq!(drawn.formula(), "C2H6OP", "el documento no añade nada");
+    assert_ne!(engine.formula(), drawn.formula(), "RDKit sí lo supone");
+}

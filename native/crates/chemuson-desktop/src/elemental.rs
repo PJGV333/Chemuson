@@ -6,7 +6,7 @@
 
 use std::collections::BTreeMap;
 
-use chemuson_chemistry::elemental::{self, Composition, Found, Solvate};
+use chemuson_chemistry::elemental::{self, Composition, Found, Solvate, Species};
 use chemuson_chemistry::{formats, Cancel};
 use egui::{Align, DragValue, Layout, Ui, Vec2};
 
@@ -34,8 +34,8 @@ pub enum Order {
 
 pub struct Elemental {
     pub source: Source,
-    /// La fórmula de lo dibujado, que se pide al motor químico.
-    pub drawn: Option<Result<String, String>>,
+    /// Lo dibujado, con su carga y sus isótopos, que se pide al motor químico.
+    pub drawn: Option<Result<Species, String>>,
     pub asking: Option<Cancel>,
     /// La fórmula escrita a mano, que puede llevar solvatos y agrupaciones.
     pub typed: String,
@@ -152,10 +152,19 @@ impl Elemental {
                 }
             }
             _ => match &self.drawn {
-                Some(Ok(formula)) => Ok(formula.clone()),
+                Some(Ok(species)) => Ok(species.formula()),
                 Some(Err(error)) => Err(error.clone()),
                 None => Err("Calculando…".into()),
             },
+        }
+    }
+
+    /// La composición de `formula`. Lo dibujado no se vuelve a leer de su fórmula, que no dice
+    /// los isótopos y que en un ion lleva la carga.
+    fn composition(&self) -> Result<Composition, String> {
+        match (&self.source, &self.drawn) {
+            (Source::Sheet | Source::Selection, Some(Ok(species))) => Ok(species.composition.clone()),
+            _ => elemental::parse(&self.formula()?),
         }
     }
 
@@ -265,10 +274,9 @@ impl Elemental {
             move |app, result| {
                 app.elemental.asking = None;
                 app.elemental.drawn = Some(result.and_then(|value| {
-                    value["formula"]
-                        .as_str()
-                        .map(str::to_owned)
-                        .ok_or_else(|| "El motor químico no devolvió la fórmula.".to_owned())
+                    Species::of_summary(&value).ok_or_else(|| {
+                        "No se puede calcular mientras el dibujo tenga partes sin definir.".to_owned()
+                    })
                 }));
             },
         ));
@@ -319,11 +327,7 @@ pub fn dialog(app: &mut App, ui: &mut Ui, state: &mut Elemental) -> bool {
     let tall = (ui.ctx().content_rect().height() - 210.0).clamp(300.0, 1400.0);
     egui::ScrollArea::vertical().max_height(tall).show(ui, |ui| {
         where_from(app, ui, state);
-        let composition = match &formula {
-            Ok(text) => elemental::parse(text),
-            Err(problem) => Err(problem.clone()),
-        };
-        let composition = match composition {
+        let composition = match state.composition() {
             Ok(composition) => composition,
             Err(problem) => {
                 ui.add_space(8.0);

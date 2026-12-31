@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use chemuson_chemistry::elemental::{self, Composition, Found};
+use chemuson_chemistry::elemental::{self, Composition, Found, ELECTRON};
 use chemuson_chemistry::naming::Name;
 use chemuson_chemistry::{formats, stereo, Cancel};
 use chemuson_document::{AtomId, Point, Rect, RichText, Selection};
@@ -163,9 +163,16 @@ fn summary_text(value: &Value, composition: &Composition, name: Option<&Name>) -
             lines.push(format!("El nombre no dice {}.", name.omits.join(", ")));
         }
     }
-    lines.push(format!("Masa molar: {:.2} g/mol", weight_of(value, composition)));
-    if let Some(mass) = value["exact_mass"].as_f64() {
+    let (molar, exact) = masses_of(value);
+    if let Some(mass) = molar {
+        lines.push(format!("Masa molar: {mass:.2} g/mol"));
+    }
+    if let Some(mass) = exact {
         lines.push(format!("Masa monoisotópica: {mass:.4} Da"));
+    }
+    if molar.is_none() {
+        lines.push(UNDEFINED.to_owned());
+        return lines.join("\n");
     }
     let charged = value["charge"].as_i64().unwrap_or(0) != 0;
     let what = if charged { "Patrón isotópico (m/z)" } else { "Patrón isotópico (Da)" };
@@ -176,10 +183,15 @@ fn summary_text(value: &Value, composition: &Composition, name: Option<&Name>) -
     lines.join("\n")
 }
 
-/// Peso molecular. Con partes variables RDKit no lo calcula, así que se suma
-/// de la composición, donde esas partes pesan cero.
-fn weight_of(value: &Value, composition: &Composition) -> f64 {
-    value["descriptors"]["molecular_weight"].as_f64().unwrap_or_else(|| composition.weight())
+const UNDEFINED: &str = "Sin masa: el dibujo tiene partes sin definir.";
+
+/// La masa molar y la monoisotópica. Con partes variables —un grupo R— no hay ninguna de las
+/// dos: contarlas por cero daría un número con pinta de masa y que no lo es. La de un ion lleva
+/// descontados los electrones que le faltan, igual que su patrón isotópico.
+fn masses_of(value: &Value) -> (Option<f64>, Option<f64>) {
+    let Some(molar) = value["descriptors"]["molecular_weight"].as_f64() else { return (None, None) };
+    let electrons = value["charge"].as_f64().unwrap_or(0.0) * ELECTRON;
+    (Some(molar), value["exact_mass"].as_f64().map(|mass| mass - electrons))
 }
 
 fn peaks_text(value: &Value) -> String {
@@ -323,14 +335,19 @@ pub fn show(app: &mut App, ui: &mut Ui) {
     // La masa molar lleva unidad y la monoisotópica es otra cosa: la del
     // ion o la molécula con el isótopo más abundante de cada elemento. La
     // unidad va en el nombre para que al pulsar se copie sólo el número.
-    value_row(app, ui, rows::MOLAR_MASS, &format!("{:.2}", weight_of(&value, &composition)));
-    value_row(
-        app,
-        ui,
-        rows::MONOISOTOPIC,
-        &format!("{:.4}", value["exact_mass"].as_f64().unwrap_or_default()),
-    );
-    peaks(ui, app, &value);
+    let (molar, exact) = masses_of(&value);
+    for (name, shown) in [
+        (rows::MOLAR_MASS, molar.map(|mass| format!("{mass:.2}"))),
+        (rows::MONOISOTOPIC, exact.map(|mass| format!("{mass:.4}"))),
+    ] {
+        match shown {
+            Some(shown) => value_row(app, ui, name, &shown),
+            None => row(ui, &p, name, |ui| _ = ui.label("Sin definir")),
+        }
+    }
+    if molar.is_some() {
+        peaks(ui, app, &value);
+    }
     let named = match app.analysis.name.clone() {
         Some(Ok(Some(name))) => Some(name),
         _ => None,
@@ -346,7 +363,9 @@ pub fn show(app: &mut App, ui: &mut Ui) {
             app.write_analysis(&text);
         }
     });
-    elemental_section(app, ui, &formula, &composition);
+    if molar.is_some() {
+        elemental_section(app, ui, &formula, &composition);
+    }
     variables(app, ui);
     section(ui, &p, "IDENTIFICADORES");
     for (name, key) in [("SMILES", "smiles"), ("InChI", "inchi"), ("InChIKey", "inchikey")] {

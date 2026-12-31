@@ -4,6 +4,7 @@
 use std::path::{Path, PathBuf};
 
 use chemuson_chemistry::client::{Cancel, Service};
+use chemuson_chemistry::elemental::Species;
 use chemuson_chemistry::formats::{self, Format};
 use chemuson_chemistry::{elemental, naming, redraw};
 use chemuson_document::{persistence, Document, MolGraph};
@@ -133,7 +134,9 @@ fn capabilities(args: &Args) -> Answer {
             order("analyze", "Fórmula, masas, SMILES canónico, InChI y anillos.",
                   source.clone(), json!(["formula", "weight", "monoisotopic",
                                          "monoisotopic_missing", "smiles", "inchi",
-                                         "inchikey", "atoms", "bonds", "rings", "composition"])),
+                                         "inchikey", "atoms", "bonds", "rings", "composition",
+                                         "charge", "electrons", "ion", "components",
+                                         "undefined_because", "coherence"])),
             order("validate", "Comprueba valencias y aromáticos del documento.",
                   source.clone(), json!(["valid", "issues"])),
             order("name", "Nombre IUPAC de la estructura.",
@@ -437,11 +440,12 @@ fn draw(args: &Args) -> Answer {
     let service = service()?;
     let graph = from_smiles(&service, smiles)?;
     let document = document_of(&graph);
-    let formula = elemental::parse(&formula_of(&service, &graph)?).ok();
+    let summary = chemistry(formats::summary(&service, &graph, &Cancel::new()))?;
+    let species = Species::of_summary(&summary);
     let mut result = json!({
         "atoms": graph.atoms().len(),
         "bonds": graph.bonds().len(),
-        "formula": formula.as_ref().map(elemental::Composition::formula),
+        "formula": species.as_ref().map(Species::formula),
     });
     if let Some(out) = args.text("--out") {
         result["written"] = put(args, Path::new(out), persistence::to_string(&document).as_bytes())?;
@@ -473,11 +477,6 @@ fn monoisotopic_of(composition: &elemental::Composition) -> (Option<f64>, Vec<St
     }
 }
 
-fn formula_of(service: &Service, graph: &MolGraph) -> Result<String, Failure> {
-    let summary = chemistry(formats::summary(service, graph, &Cancel::new()))?;
-    Ok(summary["formula"].as_str().unwrap_or_default().to_owned())
-}
-
 fn analyze(args: &Args) -> Answer {
     only(args, &["--in", "--smiles"])?;
     let service = service()?;
@@ -487,18 +486,42 @@ fn analyze(args: &Args) -> Answer {
         return Err(failed(Code::Invalid, "nothing_to_analyze", "No hay ningún átomo que analizar."));
     }
     let summary = chemistry(formats::summary(&service, &graph, &Cancel::new()))?;
-    let formula = summary["formula"].as_str().unwrap_or_default().to_owned();
-    let composition = elemental::parse(&formula).ok();
-    let (monoisotopic, missing) = composition.as_ref().map_or((None, Vec::new()), monoisotopic_of);
+    let whole = Species::of_summary(&summary);
+    let composition = whole.as_ref().map(|species| &species.composition);
+    let (monoisotopic, missing) = composition.map_or((None, Vec::new()), monoisotopic_of);
+    // Lo que cuenta el documento por su lado. Si no cuadra con RDKit es que falta decir algo
+    // en el dibujo, casi siempre unos hidrógenos, y la fórmula de arriba los supone.
+    let parts = Species::of_drawing(&graph, &summary);
+    let drawn = parts.as_deref().map(Species::together);
+    let agree = whole.as_ref().zip(drawn.as_ref()).map(|(engine, drawn)| engine.formula() == drawn.formula());
+    let ion = |species: &Species| species.ion().map(|(mass, mz)| json!({"mass": mass, "mz": mz}));
+    let components: Option<Vec<Value>> = parts.as_ref().map(|parts| {
+        let tell = |species: &Species| {
+            json!({"formula": species.formula(), "charge": species.charge,
+                   "weight": species.composition.weight(),
+                   "monoisotopic": monoisotopic_of(&species.composition).0, "ion": ion(species)})
+        };
+        parts.iter().map(tell).collect()
+    });
     Ok(json!({
         "source": from,
         "atoms": graph.atoms().len(),
         "bonds": graph.bonds().len(),
-        "formula": formula,
-        "weight": composition.as_ref().map(elemental::Composition::weight),
+        "formula": summary["formula"].as_str().unwrap_or_default(),
+        "weight": composition.map(elemental::Composition::weight),
         "monoisotopic": monoisotopic,
         "monoisotopic_missing": missing,
-        "composition": composition.as_ref().map(|c| {
+        "charge": whole.as_ref().map(|species| species.charge),
+        "electrons": whole.as_ref().and_then(Species::electrons),
+        "ion": whole.as_ref().and_then(ion),
+        "components": components,
+        "undefined_because": whole.is_none().then(|| summary["descriptors_error"].clone()),
+        "coherence": {
+            "agree": agree,
+            "document_formula": drawn.as_ref().map(Species::formula),
+            "engine_formula": whole.as_ref().map(Species::formula),
+        },
+        "composition": composition.map(|c| {
             c.percentages().into_iter().map(|(e, p)| json!({"element": e, "percent": p})).collect::<Vec<_>>()
         }),
         "summary": summary,
