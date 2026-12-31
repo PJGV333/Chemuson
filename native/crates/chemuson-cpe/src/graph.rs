@@ -1,6 +1,7 @@
 //! La foto de la molécula: átomos, enlaces y vecindades en forma compacta.
 
 use std::collections::HashMap;
+use std::sync::OnceLock;
 
 use crate::{AtomId, BondId};
 
@@ -115,6 +116,10 @@ pub struct Molecule {
     adjacency: Vec<Neighbor>,
     /// Uniones que la foto dejó fuera y por qué, para poder decirlo.
     skipped: Vec<(BondId, &'static str)>,
+    /// Lecturas que se deducen de lo anterior y se calculan una vez, si alguien
+    /// las pide. La foto no cambia, así que no hay nada que invalidar.
+    kekule: OnceLock<crate::kekule::Kekule>,
+    rings: OnceLock<crate::cycles::Perception>,
 }
 
 /// Un vecino: a qué átomo se va y por qué enlace.
@@ -185,7 +190,19 @@ impl Molecule {
             slice.sort_by_key(|n| (atoms[n.atom].id, kept[n.bond].id));
         }
 
-        Self { policy, atoms, bonds: kept, by_atom, by_bond, ends, offsets, adjacency, skipped }
+        Self {
+            policy,
+            atoms,
+            bonds: kept,
+            by_atom,
+            by_bond,
+            ends,
+            offsets,
+            adjacency,
+            skipped,
+            kekule: OnceLock::new(),
+            rings: OnceLock::new(),
+        }
     }
 
     /// Foto sin átomos: el caso degenerado tiene que funcionar igual.
@@ -274,6 +291,40 @@ impl Molecule {
     /// El enlace que une dos átomos, si lo hay.
     pub fn bond_between(&self, a: usize, b: usize) -> Option<usize> {
         self.neighbors(a).iter().find(|n| n.atom == b).map(|n| n.bond)
+    }
+
+    /// La lectura de las marcas aromáticas: ver [`crate::kekule`].
+    pub fn kekule(&self) -> &crate::kekule::Kekule {
+        self.kekule.get_or_init(|| crate::kekule::read(self))
+    }
+
+    /// Orden **efectivo** de un enlace: el escrito, salvo en una marca aromática
+    /// de orden 1 a la que se le ha encontrado reparto de Kekulé. El escrito
+    /// sigue en `bond(i).order`.
+    pub fn order(&self, bond: usize) -> i32 {
+        if self.bonds[bond].aromatic {
+            self.kekule().orders[bond]
+        } else {
+            self.bonds[bond].order
+        }
+    }
+
+    /// Los anillos de esta foto.
+    pub fn rings(&self) -> &crate::cycles::Perception {
+        self.rings.get_or_init(|| crate::cycles::perceive(self))
+    }
+
+    /// Si este átomo es un hidrógeno dibujado sin más: ni isótopo, ni carga, ni
+    /// radical, y unido por un enlace sencillo a un solo átomo que no es otro
+    /// hidrógeno. Dibujarlo o no es la misma molécula.
+    pub fn is_drawn_hydrogen(&self, atom: usize) -> bool {
+        let seen = &self.atoms[atom];
+        if seen.z != 1 || seen.isotope.is_some() || seen.charge != 0 || seen.radical || seen.hydrogens != 0 {
+            return false;
+        }
+        let [only] = self.neighbors(atom) else { return false };
+        let bond = &self.bonds[only.bond];
+        bond.kind == Link::Covalent && bond.order == 1 && !self.atoms[only.atom].is_hydrogen()
     }
 
     /// Suma de los órdenes escritos de los enlaces de un átomo. No es una

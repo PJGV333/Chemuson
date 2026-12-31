@@ -24,11 +24,13 @@ pub mod descriptors;
 pub mod examples;
 pub mod graph;
 pub mod groups;
+pub mod kekule;
 pub mod matrices;
 pub mod numbering;
 pub mod priorities;
 pub mod stereo;
 pub mod symmetry;
+pub mod testing;
 pub mod topology;
 
 pub use graph::{Atom, Bond, Link, Molecule, Policy};

@@ -236,7 +236,7 @@ fn perceive(args: &Args) -> Answer {
                     chemuson_cpe::chemistry::Aromatic::Unknown => None,
                 },
                 "why": why,
-                "pi_electrons": chemuson_cpe::chemistry::huckel(&m, ring).electrons,
+                "pi_electrons": chemuson_cpe::chemistry::ring_electrons(&m, &rings, index),
             })
         })
         .collect();
