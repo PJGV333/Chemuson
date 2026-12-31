@@ -25,7 +25,24 @@ hasta completar la base.
 
 El resultado es el mismo, con el orden y el aviso de ambigüedad, en 20 000 grafos al azar.
 
-## Lo siguiente
-`symmetry::classes` da una vuelta por cada átomo de radio: 4,6 s con 16 000 átomos en cadena,
-igual que antes. Un refinamiento por cola de clases (Hopcroft, Paige–Tarjan) lo dejaría en
-O(E log V), pero cambia la numeración de las clases y pide su propia validación.
+## CPE-V: reparto y simetría
+
+| Caso | Antes | Ahora |
+| --- | --- | --- |
+| Clases, cadena de 16 000 átomos | 4,88 s | 3,5 ms |
+| Órbitas, polímero | 1,74 s | 12 ms |
+| Órbitas, aceno de 16 000 | 9,2 s, 403 MB | 0,87 s, 28 MB |
+| Aceno de 50 000 | no acababa | unos 8,8 s |
+| Ciclo de 16 000 | 8,7 s, 2 GB | 78 ms, 16 MB |
+| Anillo de 120 centros dependientes con 1000 butanoles al lado | perdía letras | las conserva todas |
+| Anillo de 240 centros dependientes | 306 ms | 364 ms: decide más y cuesta más |
+
+- El refinamiento va por cola de clases y la numeración de las clases no cambia. Los grupos y los
+  avisos son los mismos en toda la comparación (`cpe-V/simetria/ciclos-iguales.txt`).
+- **El presupuesto de las reglas 3 a 5 se reparte entre quien lo necesita.** Antes, las
+  moléculas fáciles de la hoja le quitaban su parte a la difícil, y hasta las letras.
+
+## Abierto
+- Dos fragmentos difíciles en la misma hoja todavía compiten por el mismo presupuesto.
+- Un aceno de 50 000 átomos tarda segundos: no es para llamarlo mientras se dibuja.
+- Medido en un solo equipo, rápido. Falta uno modesto.

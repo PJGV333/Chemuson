@@ -1,6 +1,6 @@
 # Cobertura de las reglas CIP
 
-**No es cobertura completa de CIP**: sólo centros tetraédricos y dobles enlaces. Norma:
+**No es cobertura completa de CIP**: centros tetraédricos, dobles enlaces y, desde CPE-V, cumulenos. Norma:
 IUPAC, *Nomenclature of Organic Chemistry. Recommendations 2013*, capítulo P-9, y su lista de
 correcciones. La interpretación algorítmica se contrastó con Hanson y otros, *J. Chem. Inf.
 Model.* 2018, 58 (10.1021/acs.jcim.8b00324): de ese artículo se consultaron su suite de

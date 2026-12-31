@@ -106,13 +106,14 @@ medias: es lo que hoy no se puede decir con este motor.
 - **No distingue un meso de un par de enantiómeros.** Del ácido tartárico
   dice que hay dos centros, que es verdad, y no dice si la molécula es
   quiral.
-- **Sólo centros tetraédricos y dobles enlaces.** No están la atropoisomería, la quiralidad
-  planar, los alenos y demás cumulenos, los helicenos, los centros de coordinación ni la
-  conformación de macrociclos. **La mayoría ni se señala**: que no salga un sitio no prueba
-  que no haya quiralidad. Sólo se avisa si un centro depende de un cumuleno.
-- **El nitrógeno no es centro**, tampoco en cabeza de puente (base de Tröger), donde sí lo es.
-- **`P–H` con `P=O` no se ve**: el modelo de valencias del documento no le cuenta ese
-  hidrógeno, y RDKit sí.
+- **Se deciden centros tetraédricos, dobles enlaces y cumulenos.** La atropoisomería, la quiralidad
+  planar, los helicenos, el nitrógeno cabeza de puente, la coordinación y los macrociclos sólo se
+  **señalan**, sin descriptor. El detalle, en [STEREO_COVERAGE.md](STEREO_COVERAGE.md).
+- **En porfirinas y otros macrociclos conjugados** la geometría de los dobles enlaces se toma del
+  dibujo aunque el SMILES no la declare.
+- **Un `P=O` dibujado a mano sin su hidrógeno** no lo recibe: sale un aviso de valencia. Leído de un
+  SMILES, se conserva el que trae.
+- **Una Fischer hecha a mano sin hidrógenos dibujados** no se lee como tal.
 - Las proyecciones de Haworth y de Fischer las lee `chemuson-chemistry::projection`.
 - **La distinción de sustituyentes es por refinamiento de colores** donde no
   interviene el árbol CIP, con el límite que eso tiene: dos ramas que el
@@ -136,8 +137,8 @@ medias: es lo que hoy no se puede decir con este motor.
 
 - **No hay cachés de documento** (CPE-13). Cada consulta reconstruye la foto; dentro de
   una misma foto, los anillos y la forma de Kekulé se calculan una vez.
-- **Un anillo de cientos de centros dependientes** agota el trabajo permitido y queda sin
-  decidir. Ver [CIP_PERFORMANCE.md](CIP_PERFORMANCE.md).
+- **Un anillo de varios cientos de centros dependientes** agota el trabajo permitido y queda sin
+  decidir, y dos fragmentos difíciles en la misma hoja compiten por él. Ver [CIP_PERFORMANCE.md](CIP_PERFORMANCE.md).
 - **Las órbitas de un policíclico fusionado de ese tamaño agotan el presupuesto** y salen
   «sin demostrar». Las de cualquier molécula sin ciclos son exactas y no buscan.
 
