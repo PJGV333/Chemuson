@@ -175,7 +175,7 @@ fn the_catalogue_says_what_the_program_does_and_what_it_never_does() {
     assert_eq!(code, 0);
     assert_eq!(value["ok"], true);
     let result = &value["result"];
-    assert_eq!(result["api"], "1.1", "el contrato está versionado");
+    assert_eq!(result["api"], "1.2", "el contrato está versionado");
     let names: Vec<&str> =
         result["commands"].as_array().unwrap().iter().filter_map(|c| c["name"].as_str()).collect();
     for expected in ["capabilities", "draw", "analyze", "validate", "name", "clean2d", "export", "elemental"]
@@ -279,7 +279,7 @@ fn the_result_and_the_explanations_never_share_a_channel() {
     assert_eq!(code, 0);
     assert!(said.trim().is_empty(), "una orden que sale bien no escribe por el error estándar: {said}");
     assert_eq!(value["command"], "analyze");
-    assert_eq!(value["chemuson"]["api"], "1.1");
+    assert_eq!(value["chemuson"]["api"], "1.2");
     // Con --quiet, ni siquiera al fallar.
     let (value, said, code) = run(&["elemental", "--formula", "Xx2", "--quiet"]);
     assert_eq!(code, 3);
@@ -427,4 +427,40 @@ fn what_is_drawn_lands_on_the_page() {
     for atom in document.graph().atoms() {
         assert!((0.0..page.paper_width).contains(&atom.x) && (0.0..page.paper_height).contains(&atom.y));
     }
+}
+
+/// MAN-01, por la orden de verdad: el nombre cuenta la molécula entera y no sólo un brazo.
+#[test]
+fn the_name_is_that_of_the_whole_molecule() {
+    let (answer, _, code) = run(&["name", "--smiles", "NCCCc1ccc(C(C)NCO)cc1"]);
+    assert_eq!(code, 0, "{answer}");
+    assert_eq!(answer["result"]["name"], "({1-[4-(3-aminopropyl)phenyl]ethyl}amino)methanol", "{answer}");
+}
+
+/// Lo que ya leía quien usaba la orden sigue ahí: `source`, `name` y `omits`. Lo añadido no estorba.
+#[test]
+fn the_name_order_keeps_its_fields_and_says_how_it_went() {
+    let ask = |smiles: &str| {
+        let (answer, _, code) = run(&["name", "--smiles", smiles]);
+        assert_eq!(code, 0, "{answer}");
+        answer["result"].clone()
+    };
+    let whole = ask("CCO");
+    assert_eq!(whole["source"], "CCO");
+    assert_eq!(whole["name"], "ethan-1-ol");
+    assert_eq!(whole["omits"], serde_json::json!([]));
+    assert_eq!(whole["status"], "complete");
+
+    // A medias: no hay nombre, y lo que se juntó va aparte con lo que le falta.
+    let partial = ask("C[15NH2]");
+    assert!(partial["name"].is_null(), "{partial}");
+    assert_eq!(partial["status"], "partial");
+    assert_eq!(partial["partial"]["text"], "methanamine");
+    assert_eq!(partial["partial"]["omits"], serde_json::json!(["los isótopos"]));
+    assert!(partial["why"].as_str().is_some_and(|why| why.starts_with("No se pudo generar")), "{partial}");
+
+    let none = ask("CCO.CCO");
+    assert!(none["name"].is_null(), "{none}");
+    assert_eq!(none["status"], "unsupported");
+    assert!(none["why"].is_string(), "{none}");
 }

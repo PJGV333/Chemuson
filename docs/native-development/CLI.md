@@ -27,7 +27,7 @@ Todo lo que se devuelve es un objeto JSON por la **salida estándar**, con la
 misma envoltura:
 
 ```json
-{"chemuson": {"api": "1.1", "version": "0.4.0-beta.1"},
+{"chemuson": {"api": "1.2", "version": "0.4.0-beta.1"},
  "command": "analyze", "ok": true, "result": { … }}
 ```
 
@@ -43,6 +43,21 @@ con `--quiet`, no van. Las dos cosas nunca se mezclan.
 
 `api` es la versión del contrato: la primera cifra cambia si algo que estaba
 deja de estar o cambia de significado; la segunda, si se añade.
+
+### Lo que devuelve `name` (desde `1.2`)
+
+| Campo | Cuándo | Qué es |
+| --- | --- | --- |
+| `source` | siempre | lo que se pidió |
+| `name` | siempre | el nombre si dice **toda** la molécula; si no, `null` |
+| `status` | siempre | `complete`, `partial`, `unsupported`, `ambiguous`, `resource-limit` o `failed` |
+| `omits` | con nombre | siempre `[]`: se conserva para quien ya lo leía |
+| `alternative` | con nombre | `true` si es correcto pero la norma prefiere otro |
+| `why` | sin nombre | el motivo |
+| `partial` | sin nombre | `null`, o `{"text", "omits"}`: para diagnóstico, no es el nombre |
+
+Hasta `1.1`, `name` podía traer un nombre incompleto acompañado de `omits`. Quien leyera sólo `name` lo tomaba
+por bueno; ahora ese texto sólo está en `partial`.
 
 ## Códigos de salida
 

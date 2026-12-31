@@ -143,7 +143,7 @@ fn capabilities(args: &Args) -> Answer {
             order("validate", "Comprueba valencias y aromáticos del documento.",
                   source.clone(), json!(["valid", "issues"])),
             order("name", "Nombre IUPAC de la estructura.",
-                  source.clone(), json!(["name", "omits"])),
+                  source.clone(), json!(["name", "omits", "status", "why", "partial", "alternative"])),
             order("clean2d", "Vuelve a dibujar las coordenadas; dice qué moléculas no pudo.",
                   json!([arg("--in", "documento", true), arg("--out", "destino", true),
                          arg("--aim", "clean o tidy", false)]),
@@ -623,11 +623,16 @@ fn name(args: &Args) -> Answer {
     only(args, &["--in", "--smiles"])?;
     let service = service()?;
     let (document, from) = source(args, &service)?;
-    let found = chemistry(naming::name(&service, document.graph(), &Cancel::new()))?;
-    Ok(match found {
-        Some(name) => json!({"source": from, "name": name.text, "omits": name.omits}),
-        None => json!({"source": from, "name": Value::Null,
-                       "why": "El motor no sabe nombrar esta estructura."}),
+    let report = chemistry(naming::describe(&service, document.graph(), &Cancel::new()))?;
+    let status = report.status.name();
+    // `name` sólo lleva un nombre que diga la molécula entera. Lo que se quedó a medias va en
+    // `partial`, con su lista, para que nadie que lea sólo `name` lo tome por bueno.
+    Ok(match report.name {
+        Some(name) => json!({"source": from, "name": name.text, "omits": name.omits, "status": status,
+                             "alternative": report.alternative}),
+        None => json!({"source": from, "name": Value::Null, "status": status,
+                       "why": format!("{}: {}.", naming::NO_NAME, report.why.unwrap_or_default()),
+                       "partial": report.partial.map(|name| json!({"text": name.text, "omits": name.omits}))}),
     })
 }
 
