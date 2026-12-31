@@ -1,6 +1,6 @@
 # Validación
 
-Código `cc06264a` (los commits posteriores son sólo documentación). Local, no CI. Mismo entorno
+Código `d56d2502` (el commit posterior es sólo documentación). Local, no CI. Mismo entorno
 que [baseline.md](baseline.md).
 
 | Orden | Salida | Resultado |
