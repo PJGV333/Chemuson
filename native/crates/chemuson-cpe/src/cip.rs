@@ -1143,4 +1143,17 @@ mod tests {
         );
         assert_eq!(ranked(&far, 0), [Some(1), Some(2), Some(3), None]);
     }
+
+    /// El ejemplo de P-92.2.2 para la regla 1b: en el C-5 del biciclo[3.1.0]hex-2-eno,
+    /// `C-1 > C-6 > C-4 > H`.
+    #[test]
+    fn the_example_of_the_norm_for_rule_one_b() {
+        let m = examples::drawn(
+            &[("C", 1, 0), ("C", 1, 0), ("C", 1, 0), ("C", 2, 0), ("C", 1, 0), ("C", 2, 0)],
+            &[(1, 2, 1), (2, 3, 2), (3, 4, 1), (4, 5, 1), (5, 6, 1), (6, 1, 1), (1, 5, 1)],
+        );
+        assert_eq!(ranked(&m, 4), [Some(0), Some(5), Some(3), None]);
+        let (_, reasons) = explain(&m, 4);
+        println!("{}", reasons.iter().map(Reason::told).collect::<Vec<_>>().join("; "));
+    }
 }

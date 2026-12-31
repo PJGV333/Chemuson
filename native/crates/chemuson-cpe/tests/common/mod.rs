@@ -9,8 +9,8 @@ use chemuson_cpe::{Atom, Bond, Molecule, Policy};
 /// estereoquímica: aquí las formas de Kekulé se escriben enteras.
 pub fn smiles(text: &str) -> Molecule {
     let s: Vec<char> = text.chars().collect();
-    let (mut atoms, mut fixed, mut bonds): (Vec<Atom>, Vec<bool>, Vec<(usize, usize, i32)>) =
-        (vec![], vec![], vec![]);
+    let (mut atoms, mut fixed) = (Vec::<Atom>::new(), Vec::<bool>::new());
+    let mut bonds: Vec<(usize, usize, i32)> = vec![];
     let (mut last, mut order, mut stack) = (None::<usize>, 1, vec![]);
     let mut open: std::collections::HashMap<u32, (usize, i32)> = Default::default();
     let mut i = 0;

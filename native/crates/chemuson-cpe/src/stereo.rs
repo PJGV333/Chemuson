@@ -54,9 +54,9 @@ pub fn sites(m: &Molecule) -> Vec<Site> {
     let classes = crate::symmetry::classes(m);
     let mut found = Vec::new();
     let mut unit = vec![false; m.atom_count()];
-    for atom in 0..m.atom_count() {
+    for (atom, marked) in unit.iter_mut().enumerate() {
         if let Some(site) = tetrahedral(m, &classes, atom) {
-            unit[atom] = true;
+            *marked = true;
             found.push(site);
         }
     }

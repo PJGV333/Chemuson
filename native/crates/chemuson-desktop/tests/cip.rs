@@ -328,3 +328,66 @@ fn a_centre_that_hangs_on_two_double_bonds_survives_the_drawing() {
     let got = compare(&mut b, r"O[C@H](C/C=C/C)C/C=C/C");
     assert_eq!((got.centres, got.unsure, got.sides), (0, 0, 2), "{got:?}");
 }
+
+/// Lo que el motor dice de un grafo, sin números de átomo: cada formato pone los suyos.
+fn seen(graph: &chemuson_document::MolGraph) -> Vec<String> {
+    use perception::engine::{chemistry, groups, symmetry};
+    let m = perception::structural(graph);
+    let sorted = |mut all: Vec<String>| {
+        all.sort();
+        all.join(" ")
+    };
+    let hand = |d: &Decision<_>| if let Decision::Is(h) = d { perception::Hand::letter(*h) } else { "?" };
+    let side = |d: &Decision<_>| if let Decision::Is(s) = d { perception::Side::letter(*s) } else { "?" };
+    vec![
+        sorted(groups::find(&m).iter().map(|g| g.kind.key().to_owned()).collect()),
+        sorted(perception::hands(graph, &m).iter().map(|(_, d)| hand(d).to_string()).collect()),
+        sorted(perception::sides(graph, &m).iter().map(|(_, d)| side(d).to_string()).collect()),
+        format!("aromáticos {}", chemistry::aromatic_parts(&m, m.rings()).atoms.len()),
+        format!("órbitas {}", symmetry::orbits(&m).count),
+    ]
+}
+
+/// Escribir la molécula en MOL, CML o SMILES y volverla a leer no cambia lo que el
+/// motor ve en ella: las cuñas, los dobles enlaces, la carga y las masas viajan.
+#[test]
+fn the_format_does_not_change_the_molecule() {
+    let mut b = bench();
+    let service = b.h.app.jobs.service.clone();
+    let mut wrong = Vec::new();
+    for smiles in [
+        "C[C@H](N)C(=O)O",
+        "O[C@H](C(=O)O)[C@@H](O)C(=O)O",
+        "C/C=C/C(=O)OC",
+        "C/C=C\\CC#N",
+        "NC(=O)Oc1ccccc1",
+        "O=C1NC(=O)c2ccccc12",
+        "c1ccc2[nH]ccc2c1",
+        "c1ccc2cccc2cc1",
+        "O=c1cc[nH]cc1",
+        "[O-]C(=O)c1cc[n+](C)cc1",
+        "[13CH3][C@H](C)O",
+        "C1CC2CCC1C2",
+        "CC(=O)SC.OC(=O)CCCl",
+        "O[C@H](C/C=C\\C)C/C=C/C",
+    ] {
+        b.draw(smiles);
+        let graph = b.h.app.tab().expect("una hoja").editor.document.graph().clone();
+        let direct = seen(&graph);
+        let mol = formats::to_mol(&service, &graph).expect("MOL");
+        let cml = chemuson_chemistry::cml::write(&service, &graph);
+        let text = formats::to_smiles(&service, &graph).expect("SMILES");
+        let back = [
+            ("MOL", formats::from_mol(&service, &mol).expect("leer MOL")),
+            ("CML", chemuson_chemistry::cml::read(&service, &cml).expect("leer CML").graph),
+            ("SMILES", formats::from_smiles(&service, &text).expect("leer SMILES")),
+        ];
+        for (format, graph) in &back {
+            let now = seen(graph);
+            if now != direct {
+                wrong.push(format!("{smiles} por {format}:\n  {direct:?}\n  {now:?}"));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}

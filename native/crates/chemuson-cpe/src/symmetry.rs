@@ -442,8 +442,7 @@ impl<'a> Symmetry<'a> {
         for atom in 0..n {
             let class = self.colour.of_atom[atom];
             let mut found = None;
-            for index in 0..leaders[class].len() {
-                let leader = leaders[class][index];
+            for &leader in &leaders[class] {
                 match self.folded_atoms(leader, atom) {
                     Same::Proven => {
                         found = Some(of_atom[leader]);
