@@ -40,9 +40,16 @@ use super::{Reason, Rule, Tree, Verdict};
 use crate::graph::Molecule;
 use crate::stereo::{self, Hand, Layout, Ligand, Side};
 
-/// Nodos que se pueden visitar comparando, en todo el centro. Es un tope de trabajo, no
-/// de tamaño: el árbol ya está desplegado.
+/// Nodos que se pueden visitar comparando, en un centro y en toda la molécula. Son topes de
+/// trabajo, no de tamaño: el árbol ya está desplegado. Un anillo de cientos de centros en el
+/// que todos dependen de todos pide el cubo de su tamaño.
 const WORK: usize = 6_000_000;
+const WORK_IN_ALL: usize = 60_000_000;
+
+/// Lo que le toca a cada uno de `sites` centros.
+pub(crate) fn share(sites: usize) -> usize {
+    (WORK_IN_ALL / sites.max(1)).min(WORK)
+}
 
 /// La rama que sube desde un nodo, en vez de la que baja.
 const UP: u32 = 1 << 31;
@@ -159,11 +166,12 @@ pub(super) struct Ranker<'a> {
     /// Los ligandos de cada nodo visto desde uno de sus hijos.
     above: std::collections::HashMap<u32, Vec<u32>>,
     work: usize,
+    allowed: usize,
 }
 
 impl<'a> Ranker<'a> {
     /// `tree` tiene que estar entero, y sus hijos ordenados por las reglas 1 y 2.
-    pub(super) fn new(m: &'a Molecule, layout: &'a Layout, tree: &'a Tree) -> Ranker<'a> {
+    pub(super) fn new(m: &'a Molecule, layout: &'a Layout, tree: &'a Tree, work: usize) -> Ranker<'a> {
         let count = tree.nodes.len();
         Ranker {
             m,
@@ -173,12 +181,13 @@ impl<'a> Ranker<'a> {
             loud: vec![false; count],
             orders: std::array::from_fn(|_| tree.sorted.clone()),
             above: Default::default(),
-            work: WORK,
+            work,
+            allowed: work,
         }
     }
 
     pub(super) fn work_done(&self) -> usize {
-        WORK - self.work
+        self.allowed - self.work
     }
 
     /// Ordena las ramas `roots`, que ya vienen ordenadas por las reglas 1 y 2.

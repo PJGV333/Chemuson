@@ -759,7 +759,13 @@ impl Assignment {
 /// **todas** las unidades: unas dependen de otras. `marks` es cuántos descriptores auxiliares
 /// se quieren por sitio en [`Assignment::judged`]; no cambia las respuestas.
 pub fn assign(m: &Molecule, layout: &Layout, marks: usize) -> Vec<Assignment> {
-    use crate::cip::{judge, Outcome};
+    use crate::cip::Outcome;
+    let sites = sites(m);
+    // El trabajo de las reglas 3 a 5 se reparte a partes iguales, y no por orden de llegada:
+    // si no, quién se queda sin letra dependería de cómo están numerados los átomos.
+    let work = crate::cip::auxiliary::share(sites.len());
+    let judge =
+        |m, layout, center, skip, marks| crate::cip::judge_within(m, layout, center, skip, marks, work);
     let one = |site: Site| {
         let judged = match site.bond {
             None => vec![judge(m, layout, site.atom, None, marks)],
@@ -822,7 +828,7 @@ pub fn assign(m: &Molecule, layout: &Layout, marks: usize) -> Vec<Assignment> {
         };
         out
     };
-    sites(m).into_iter().map(one).collect()
+    sites.into_iter().map(one).collect()
 }
 
 fn unit(v: [f64; 3]) -> [f64; 3] {

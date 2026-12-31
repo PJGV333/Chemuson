@@ -671,6 +671,18 @@ pub struct Judged {
 /// se mira es un doble enlace. `marks` es cuántos descriptores auxiliares se quieren ver:
 /// pedirlos no cambia nada de lo demás.
 pub fn judge(m: &Molecule, layout: &Layout, center: usize, skip: Option<usize>, marks: usize) -> Judged {
+    judge_within(m, layout, center, skip, marks, auxiliary::share(1))
+}
+
+/// Lo mismo, con un tope de trabajo para las reglas 3 a 5.
+pub(crate) fn judge_within(
+    m: &Molecule,
+    layout: &Layout,
+    center: usize,
+    skip: Option<usize>,
+    marks: usize,
+    work: usize,
+) -> Judged {
     let undecided = |why, depends_on| Outcome::Undecided { why, depends_on };
     let mut out = Judged {
         order: Vec::new(),
@@ -711,7 +723,7 @@ pub fn judge(m: &Molecule, layout: &Layout, center: usize, skip: Option<usize>, 
         out.outcome = Outcome::Distinct { swaps: false };
         return out;
     }
-    let mut ranker = auxiliary::Ranker::new(m, layout, &tree);
+    let mut ranker = auxiliary::Ranker::new(m, layout, &tree, work);
     let (order, reasons, outcome) = match ranker.rank(&roots) {
         auxiliary::Ranking::Distinct { order, reasons, swaps } => {
             (order, reasons, Outcome::Distinct { swaps })
