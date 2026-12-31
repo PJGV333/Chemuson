@@ -6,6 +6,11 @@
 //! o E: para eso hacen falta las reglas de Cahn–Ingold–Prelog completas y la
 //! geometría del dibujo, y ninguna de las dos cosas está aquí.
 //!
+//! Un centro puede serlo sólo por la **configuración** de sus ramas: dos dobles enlaces
+//! iguales en la constitución, uno *Z* y otro *E*. Ésos se dicen aparte, como
+//! [`Kind::Dependent`]: si hay dos formas depende de lo que se declare en las ramas, y su
+//! descriptor pide las reglas 3 a 5, que este motor no tiene. Se señalan; no se resuelven.
+//!
 //! Que sirva para lo que sirve: avisar de un centro sin declarar, contar los
 //! estereocentros de una molécula, y saber dónde hay que mirar.
 
@@ -19,6 +24,9 @@ pub enum Kind {
     Tetrahedral,
     /// Un doble enlace con dos sustituyentes distintos en cada extremo.
     DoubleBond,
+    /// Un átomo tetraédrico con dos sustituyentes iguales en la constitución que
+    /// pueden diferir en la configuración: serlo o no depende de ella.
+    Dependent,
 }
 
 /// Un sitio donde puede haber estereoquímica.
@@ -45,44 +53,55 @@ const HYDROGEN: usize = usize::MAX;
 pub fn sites(m: &Molecule) -> Vec<Site> {
     let classes = crate::symmetry::classes(m);
     let mut found = Vec::new();
+    let mut unit = vec![false; m.atom_count()];
     for atom in 0..m.atom_count() {
         if let Some(site) = tetrahedral(m, &classes, atom) {
+            unit[atom] = true;
             found.push(site);
         }
     }
     for bond in 0..m.bond_count() {
         if let Some(site) = double_bond(m, &classes, bond) {
+            let (a, b) = m.ends(bond);
+            unit[a] = true;
+            unit[b] = true;
             found.push(site);
         }
     }
+    found.extend(dependent(m, &classes, unit));
     found
 }
 
-/// Las clases de los sustituyentes de un átomo, con los hidrógenos dentro.
+/// Las clases de los sustituyentes de un átomo, con los hidrógenos dentro. Un
+/// hidrógeno dibujado es uno más.
 fn substituents(m: &Molecule, classes: &Classes, atom: usize) -> Vec<usize> {
-    let mut around: Vec<usize> =
-        m.neighbors(atom).iter().map(|neighbor| classes.of_atom[neighbor.atom]).collect();
+    let class = |other: usize| if m.is_drawn_hydrogen(other) { HYDROGEN } else { classes.of_atom[other] };
+    let mut around: Vec<usize> = m.neighbors(atom).iter().map(|neighbor| class(neighbor.atom)).collect();
     around.extend(std::iter::repeat_n(HYDROGEN, m.atoms()[atom].hydrogens.max(0) as usize));
     around
 }
 
-fn tetrahedral(m: &Molecule, classes: &Classes, atom: usize) -> Option<Site> {
-    let seen = &m.atoms()[atom];
-    if seen.is_pseudo() {
+/// Cuatro enlaces σ y ningún π: tetraédrico. Con pares libres cuenta el número
+/// estérico, que para un nitrógeno de amina es cuatro y por eso no entra: su
+/// inversión es rápida y no hay dos formas separables.
+fn four_ligands(m: &Molecule, classes: &Classes, atom: usize) -> Option<Vec<usize>> {
+    if m.atom(atom).is_pseudo() || m.degree(atom) < 3 {
         return None;
     }
     let shell = crate::chemistry::shell(m, atom);
-    // Cuatro enlaces σ y ningún π: tetraédrico. Con pares libres cuenta el
-    // número estérico, que para un nitrógeno de amina es cuatro y por eso
-    // no entra: su inversión es rápida y no hay dos formas separables.
-    if shell.pi != 0 || shell.sigma != 4 || m.degree(atom) < 3 {
-        return None;
-    }
-    let around = substituents(m, classes, atom);
-    let mut distinct = around.clone();
+    (shell.pi == 0 && shell.sigma == 4).then(|| substituents(m, classes, atom))
+}
+
+fn how_many_kinds(around: &[usize]) -> usize {
+    let mut distinct = around.to_vec();
     distinct.sort_unstable();
     distinct.dedup();
-    (distinct.len() == 4).then_some(Site {
+    distinct.len()
+}
+
+fn tetrahedral(m: &Molecule, classes: &Classes, atom: usize) -> Option<Site> {
+    let around = four_ligands(m, classes, atom)?;
+    (how_many_kinds(&around) == 4).then_some(Site {
         kind: Kind::Tetrahedral,
         atom,
         bond: None,
@@ -90,36 +109,90 @@ fn tetrahedral(m: &Molecule, classes: &Classes, atom: usize) -> Option<Site> {
     })
 }
 
+/// Los centros que sólo pueden serlo por la configuración de sus ramas. `unit` dice qué
+/// átomos llevan ya un sitio.
+fn dependent(m: &Molecule, classes: &Classes, unit: Vec<bool>) -> Vec<Site> {
+    // Candidatos: exactamente dos sustituyentes iguales, y que no sean hidrógenos.
+    let mut open: Vec<(usize, [usize; 2])> = Vec::new();
+    for atom in 0..m.atom_count() {
+        let Some(around) = four_ligands(m, classes, atom) else { continue };
+        if how_many_kinds(&around) != 3 {
+            continue;
+        }
+        let near = m.neighbors(atom);
+        let pair = (0..near.len()).find_map(|i| {
+            let twin = (i + 1..near.len()).find(|j| around[i] == around[*j] && around[i] != HYDROGEN)?;
+            Some([near[i].atom, near[twin].atom])
+        });
+        open.extend(pair.map(|pair| (atom, pair)));
+    }
+    // Cada una de las dos ramas tiene que llevar algo con configuración: un sitio, u
+    // otro candidato que siga en pie —los dos carbonos de un 1,4-dimetilciclohexano
+    // se sostienen el uno al otro—. Se quitan hasta que no cae ninguno.
+    loop {
+        let mut live = unit.clone();
+        open.iter().for_each(|(atom, _)| live[*atom] = true);
+        let before = open.len();
+        open.retain(|(center, pair)| {
+            pair.iter().all(|start| {
+                let mut seen = vec![false; m.atom_count()];
+                seen[*center] = true;
+                seen[*start] = true;
+                let mut stack = vec![*start];
+                while let Some(atom) = stack.pop() {
+                    if live[atom] {
+                        return true;
+                    }
+                    for next in m.neighbors(atom) {
+                        if !std::mem::replace(&mut seen[next.atom], true) {
+                            stack.push(next.atom);
+                        }
+                    }
+                }
+                false
+            })
+        });
+        if open.len() == before {
+            break;
+        }
+    }
+    open.into_iter()
+        .map(|(atom, _)| Site {
+            kind: Kind::Dependent,
+            atom,
+            bond: None,
+            why: "dos sustituyentes iguales en la constitución que pueden diferir en la configuración",
+        })
+        .collect()
+}
+
+/// Por qué un doble enlace no admite dos formas, si no las admite.
+fn cannot_turn(m: &Molecule, bond: usize) -> Option<&'static str> {
+    if m.order(bond) != 2 {
+        return Some("no es un doble enlace");
+    }
+    if m.bond(bond).aromatic {
+        return Some("es un enlace aromático");
+    }
+    // En un anillo pequeño el doble enlace no puede ser trans: no hay dos formas. Ocho es
+    // el tamaño a partir del cual sí las hay.
+    let small = m.rings().rings.iter().any(|ring| ring.size() < 8 && ring.bonds.contains(&bond));
+    small.then_some("en un anillo de menos de ocho átomos no hay dos formas")
+}
+
 fn double_bond(m: &Molecule, classes: &Classes, bond: usize) -> Option<Site> {
-    let seen = &m.bonds()[bond];
-    if seen.order != 2 || seen.aromatic {
+    if cannot_turn(m, bond).is_some() {
         return None;
     }
     let (a, b) = m.ends(bond);
-    // En un anillo pequeño el doble enlace no puede ser trans: no hay dos
-    // formas. Ocho es el tamaño a partir del cual sí las hay.
-    let rings = crate::cycles::perceive(m);
-    if rings
-        .rings_of_atom(a)
-        .iter()
-        .any(|ring| rings.rings[*ring].bonds.contains(&bond) && rings.rings[*ring].size() < 8)
-    {
-        return None;
-    }
-    for end in [a, b] {
-        let other = if end == a { b } else { a };
-        let mut around: Vec<usize> = m
-            .neighbors(end)
-            .iter()
-            .filter(|neighbor| neighbor.atom != other)
-            .map(|neighbor| classes.of_atom[neighbor.atom])
-            .collect();
-        around.extend(std::iter::repeat_n(HYDROGEN, m.atoms()[end].hydrogens.max(0) as usize));
-        if around.len() != 2 {
-            return None; // Un extremo con un solo sustituyente no distingue.
-        }
-        if around[0] == around[1] {
-            return None; // Dos sustituyentes iguales: no hay dos formas.
+    for (end, other) in [(a, b), (b, a)] {
+        let mut around = substituents(m, classes, end);
+        let at = m.neighbors(end).iter().position(|neighbor| neighbor.atom == other)?;
+        around.remove(at);
+        // Un extremo con un solo sustituyente no distingue, y con dos iguales
+        // tampoco.
+        if around.len() != 2 || around[0] == around[1] {
+            return None;
         }
     }
     Some(Site {
@@ -331,10 +404,15 @@ pub struct Place {
 /// sustituyentes —[`crate::cip`]— y hacia dónde sale cada uno. Si el
 /// orden tiene un empate, o si el dibujo no dice de qué lado está nadie, la
 /// respuesta es que no se puede decir.
+///
+/// Sólo un hidrógeno implícito puede faltar en `places`: su sitio es el que dejan
+/// los demás. Que falte la dirección de un átomo dibujado —porque está encima del
+/// centro, o porque nadie la dio— es que el dibujo está incompleto.
 pub fn hand(m: &Molecule, center: usize, places: &[Place]) -> Decision<Hand> {
     let order = crate::cip::rank(m, center);
-    let crate::cip::Order::Ranked(ranked) = &order else {
-        return Decision::No("no se pudieron ordenar los sustituyentes");
+    let ranked = match &order {
+        crate::cip::Order::Ranked(ranked) => ranked,
+        crate::cip::Order::Undecided(why) => return Decision::No(why),
     };
     if crate::cip::tie(&order) {
         return Decision::No("dos sustituyentes no se separan: no hay centro que asignar");
@@ -345,12 +423,12 @@ pub fn hand(m: &Molecule, center: usize, places: &[Place]) -> Decision<Hand> {
     // Las cuatro direcciones, en el orden de prioridad.
     let mut arrows: Vec<[f64; 3]> = Vec::new();
     for branch in ranked {
-        let found = places.iter().find(|place| place.atom == branch.atom);
+        let found = places.iter().find(|place| place.atom == branch.atom).map(|place| unit(place.at));
         match found {
-            Some(place) => arrows.push(unit(place.at)),
-            // El sustituyente sin dirección —el hidrógeno implícito— sale
-            // por donde no sale ningún otro.
-            None => arrows.push([f64::NAN; 3]),
+            Some(arrow) if !arrow[0].is_nan() => arrows.push(arrow),
+            // El hidrógeno implícito sale por donde no sale ningún otro.
+            _ if branch.atom.is_none() => arrows.push([f64::NAN; 3]),
+            _ => return Decision::No("el dibujo no dice hacia dónde sale un sustituyente"),
         }
     }
     let missing = arrows.iter().filter(|arrow| arrow[0].is_nan()).count();
@@ -386,62 +464,64 @@ pub fn hand(m: &Molecule, center: usize, places: &[Place]) -> Decision<Hand> {
 /// Aquí `places` lleva **posiciones** en la hoja —los dos extremos del
 /// enlace y lo que cuelga de ellos—, no direcciones: de qué lado cae un
 /// sustituyente sólo se sabe respecto de la recta que une los extremos.
+///
+/// Comprueba por su cuenta que el enlace admite dos formas: no hace falta haber
+/// pasado antes por [`sites`].
 pub fn side(m: &Molecule, bond: usize, places: &[Place]) -> Decision<Side> {
+    if let Some(why) = cannot_turn(m, bond) {
+        return Decision::No(why);
+    }
     let (a, b) = m.ends(bond);
-    if m.bond(bond).order != 2 {
-        return Decision::No("no es un doble enlace");
-    }
-    let mut winners = Vec::new();
-    for (end, other) in [(a, b), (b, a)] {
-        let order = crate::cip::rank(m, end);
-        let crate::cip::Order::Ranked(ranked) = &order else {
-            return Decision::No("no se pudieron ordenar los sustituyentes");
-        };
-        // El del otro extremo no cuenta: lo que se compara son los dos que
-        // cuelgan de este lado.
-        let mut side: Vec<_> = ranked.iter().filter(|branch| branch.atom != Some(other)).collect();
-        if side.len() != 2 {
-            return Decision::No("un extremo no tiene dos sustituyentes");
-        }
-        if crate::cip::compare_branches(side[0], side[1]) == std::cmp::Ordering::Equal {
-            return Decision::No("un extremo lleva dos sustituyentes iguales: no hay Z ni E");
-        }
-        let winner = side.remove(0);
-        let Some(place) = places.iter().find(|place| place.atom == winner.atom) else {
-            return Decision::No("el dibujo no dice hacia dónde sale un sustituyente");
-        };
-        winners.push((end, place.at));
-    }
-    // De qué lado de la recta que une los dos extremos cae cada ganador.
-    let Some((origin, axis)) = ends_axis(places, a, b) else {
+    let at = |atom: Option<usize>| {
+        let place = places.iter().find(|place| place.atom == atom && atom.is_some())?.at;
+        (place[0].is_finite() && place[1].is_finite()).then_some([place[0], place[1]])
+    };
+    let (Some(one), Some(two)) = (at(Some(a)), at(Some(b))) else {
         return Decision::No("el dibujo no coloca los dos extremos del enlace");
     };
-    let sides: Vec<f64> = winners
-        .iter()
-        .map(|(_, at)| {
-            let to = [at[0] - origin[0], at[1] - origin[1]];
-            axis[0] * to[1] - axis[1] * to[0]
-        })
-        .collect();
-    if sides.iter().any(|value| value.abs() < 1e-6) {
-        return Decision::No("un sustituyente cae sobre el eje del enlace: el dibujo no decide");
+    let axis = [two[0] - one[0], two[1] - one[1]];
+    let length = axis[0].hypot(axis[1]);
+    if length < 1e-9 {
+        return Decision::No("los dos extremos del enlace están en el mismo sitio");
+    }
+    let mut sides = Vec::new();
+    for (end, other, origin) in [(a, b, one), (b, a, two)] {
+        let order = crate::cip::rank_without(m, end, Some(other));
+        let pair = match &order {
+            crate::cip::Order::Ranked(pair) => pair,
+            crate::cip::Order::Undecided(why) => return Decision::No(why),
+        };
+        let [winner, loser] = &pair[..] else {
+            return Decision::No("un extremo no tiene dos sustituyentes");
+        };
+        if crate::cip::compare_branches(winner, loser) == std::cmp::Ordering::Equal {
+            return Decision::No("un extremo lleva dos sustituyentes iguales: no hay Z ni E");
+        }
+        // El seno del ángulo con el eje, con signo: de qué lado cae, sin que cuente
+        // la escala del dibujo.
+        let lean = |atom: Option<usize>| {
+            let place = at(atom)?;
+            let to = [place[0] - origin[0], place[1] - origin[1]];
+            let far = to[0].hypot(to[1]);
+            (far > length * 1e-6).then(|| (axis[0] * to[1] - axis[1] * to[0]) / (far * length))
+        };
+        let Some(which) = lean(winner.atom) else {
+            return Decision::No("el dibujo no dice hacia dónde sale un sustituyente");
+        };
+        if which.abs() < 1e-3 {
+            return Decision::No("un sustituyente cae sobre el eje del enlace: el dibujo no decide");
+        }
+        if lean(loser.atom).is_some_and(|back| back.abs() >= 1e-3 && back * which > 0.0) {
+            return Decision::No("los dos sustituyentes de un extremo están dibujados del mismo lado");
+        }
+        sides.push(which);
     }
     Decision::Is(if sides[0] * sides[1] > 0.0 { Side::Z } else { Side::E })
 }
 
-/// Dónde empieza el doble enlace y hacia dónde va, de las posiciones
-/// dadas. En este caso `Place::at` son posiciones en la hoja, no
-/// direcciones: para decir de qué lado cae alguien hace falta la recta.
-fn ends_axis(places: &[Place], a: usize, b: usize) -> Option<([f64; 2], [f64; 2])> {
-    let one = places.iter().find(|place| place.atom == Some(a))?.at;
-    let two = places.iter().find(|place| place.atom == Some(b))?.at;
-    let axis = [two[0] - one[0], two[1] - one[1]];
-    (axis[0].hypot(axis[1]) > 1e-9).then_some(([one[0], one[1]], axis))
-}
-
 fn unit(v: [f64; 3]) -> [f64; 3] {
     let length = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
-    if length < 1e-9 {
+    if !length.is_finite() || length < 1e-9 {
         return [f64::NAN; 3];
     }
     [v[0] / length, v[1] / length, v[2] / length]
@@ -561,5 +641,146 @@ mod descriptors {
             place(Some(3), -0.5, -0.87, 0.0),
         ];
         assert!(matches!(side(&m, 0, &places), Decision::No(_)));
+    }
+
+    /// ST-02: un sustituyente dibujado sin dirección no es un hidrógeno implícito.
+    #[test]
+    fn a_drawn_substituent_without_a_direction_leaves_the_centre_open() {
+        let m = drawn(
+            &[("C", 1, 0), ("Br", 0, 0), ("Cl", 0, 0), ("F", 0, 0)],
+            &[(1, 2, 1), (1, 3, 1), (1, 4, 1)],
+        );
+        let good = [
+            place(Some(1), 0.0, 1.0, 0.0),
+            place(Some(2), 0.87, -0.5, 0.0),
+            place(Some(3), -0.87, -0.5, 1.0),
+            place(None, f64::NAN, f64::NAN, f64::NAN),
+        ];
+        let Decision::Is(right) = hand(&m, 0, &good) else { panic!("el H implícito sí se deduce") };
+        let mut mirror = good;
+        mirror[2].at[2] = -1.0;
+        let Decision::Is(left) = hand(&m, 0, &mirror) else { panic!("la cuña de trazos también") };
+        assert_ne!(right, left, "dos geometrías opuestas, dos letras");
+        for spoiled in 0..3 {
+            for at in [[0.0; 3], [f64::NAN; 3], [f64::INFINITY, 0.0, 0.0]] {
+                let mut bad = good;
+                bad[spoiled].at = at;
+                assert!(matches!(hand(&m, 0, &bad), Decision::No(_)), "{spoiled} {at:?}");
+            }
+            let mut absent = good.to_vec();
+            absent.remove(spoiled);
+            assert!(matches!(hand(&m, 0, &absent), Decision::No(_)), "falta el {spoiled}");
+        }
+        // Con el hidrógeno dibujado da lo mismo, y también tiene que tener su sitio.
+        let full = crate::testing::with_drawn_hydrogens(&m, || true).m;
+        let mut places = good.to_vec();
+        places[3] = place(Some(4), 0.0, 0.0, -1.0);
+        assert_eq!(hand(&full, 0, &places), Decision::Is(right));
+        places[3].at = [0.0; 3];
+        assert!(matches!(hand(&full, 0, &places), Decision::No(_)));
+    }
+
+    /// ST-03: `side` no se fía de que quien pregunta haya mirado antes si hay dos formas.
+    #[test]
+    fn a_small_ring_has_no_side_even_when_asked_directly() {
+        let ring = |size: usize| {
+            let mut atoms = vec![("C", 1, 0), ("C", 1, 0)];
+            atoms.resize(size, ("C", 2, 0));
+            let mut bonds = vec![(1, 2, 2)];
+            bonds.extend((2..=size as i64).map(|i| (i, i % size as i64 + 1, 1)));
+            let full = crate::testing::with_drawn_hydrogens(&drawn(&atoms, &bonds), || true).m;
+            // Un polígono regular, con cada hidrógeno hacia fuera.
+            let corner = |i: usize, r: f64| {
+                let turn = std::f64::consts::TAU * i as f64 / size as f64;
+                [r * turn.cos(), r * turn.sin(), 0.0]
+            };
+            let places: Vec<Place> = (0..full.atom_count())
+                .map(|i| {
+                    let at = if i < size { corner(i, 3.0) } else { corner(full.neighbors(i)[0].atom, 4.0) };
+                    Place { atom: Some(i), at }
+                })
+                .collect();
+            side(&full, 0, &places)
+        };
+        for size in 3..8 {
+            assert!(matches!(ring(size), Decision::No(_)), "{size}");
+        }
+        assert_eq!(ring(8), Decision::Is(Side::Z), "un cis-cicloocteno");
+    }
+
+    #[test]
+    fn a_crooked_double_bond_is_not_read() {
+        let m =
+            drawn(&[("C", 1, 0), ("C", 1, 0), ("C", 3, 0), ("C", 3, 0)], &[(1, 2, 2), (1, 3, 1), (2, 4, 1)]);
+        let good = [
+            place(Some(0), 0.0, 0.0, 0.0),
+            place(Some(1), 1.0, 0.0, 0.0),
+            place(Some(2), -0.5, 0.87, 0.0),
+            place(Some(3), 1.5, 0.87, 0.0),
+        ];
+        for (index, at) in
+            [(1, [0.0; 3]), (2, [0.0; 3]), (2, [-1.0, 0.0, 0.0]), (3, [f64::NAN; 3]), (0, [f64::NAN; 3])]
+        {
+            let mut bad = good;
+            bad[index].at = at;
+            assert!(matches!(side(&m, 0, &bad), Decision::No(_)), "{index} {at:?}");
+        }
+        // La escala del dibujo no cuenta.
+        let tiny = good.map(|p| Place { at: p.at.map(|x| x * 1e-4), ..p });
+        assert_eq!(side(&m, 0, &tiny), Decision::Is(Side::Z));
+    }
+
+    /// ST-01: el centro del que cuelgan dos dobles enlaces iguales se señala, y no se
+    /// le pone letra.
+    #[test]
+    fn a_centre_that_hangs_on_the_shape_of_its_branches_is_pointed_out() {
+        let kinds = |m: &Molecule| {
+            let count = |kind: Kind| sites(m).iter().filter(|site| site.kind == kind).count();
+            [count(Kind::Tetrahedral), count(Kind::DoubleBond), count(Kind::Dependent)]
+        };
+        // CH₃–CH=CH–CH(OH)–CH=CH–CH₃
+        let diene = drawn(
+            &[
+                ("C", 3, 0),
+                ("C", 1, 0),
+                ("C", 1, 0),
+                ("C", 1, 0),
+                ("O", 1, 0),
+                ("C", 1, 0),
+                ("C", 1, 0),
+                ("C", 3, 0),
+            ],
+            &[(1, 2, 1), (2, 3, 2), (3, 4, 1), (4, 5, 1), (4, 6, 1), (6, 7, 2), (7, 8, 1)],
+        );
+        assert_eq!(kinds(&diene), [0, 2, 1]);
+        assert!(crate::cip::tie(&crate::cip::rank(&diene, 3)), "las reglas 1 y 2 empatan");
+        // Un anillo con metilos en 1 y 4: cis y trans, y los dos se sostienen.
+        let ring = |at: &[i64]| {
+            let mut atoms = vec![("C", 2, 0); 6];
+            let mut bonds: Vec<_> = (1..=6).map(|i| (i, i % 6 + 1, 1)).collect();
+            for place in at {
+                atoms[*place as usize - 1].1 -= 1;
+                atoms.push(("C", 3, 0));
+                bonds.push((*place, atoms.len() as i64, 1));
+            }
+            drawn(&atoms, &bonds)
+        };
+        assert_eq!(kinds(&ring(&[1, 4])), [0, 0, 2]);
+        assert_eq!(kinds(&ring(&[1])), [0, 0, 0], "el metilciclohexano no tiene ninguno");
+        assert_eq!(kinds(&ring(&[1, 4, 4])), [0, 0, 0], "ni el 1,4,4-trimetilado");
+        // Y un isopropilo corriente tampoco.
+        let propanol =
+            drawn(&[("C", 3, 0), ("C", 1, 0), ("C", 3, 0), ("O", 1, 0)], &[(1, 2, 1), (2, 3, 1), (2, 4, 1)]);
+        assert_eq!(kinds(&propanol), [0, 0, 0]);
+    }
+
+    /// Un hidrógeno dibujado de un CH₂ no es un cuarto sustituyente distinto.
+    #[test]
+    fn half_drawn_hydrogens_do_not_make_a_centre() {
+        let m = drawn(
+            &[("C", 1, 0), ("H", 0, 0), ("Cl", 0, 0), ("Br", 0, 0)],
+            &[(1, 2, 1), (1, 3, 1), (1, 4, 1)],
+        );
+        assert!(sites(&m).is_empty());
     }
 }

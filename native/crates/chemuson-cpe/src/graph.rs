@@ -120,6 +120,7 @@ pub struct Molecule {
     /// las pide. La foto no cambia, así que no hay nada que invalidar.
     kekule: OnceLock<crate::kekule::Kekule>,
     rings: OnceLock<crate::cycles::Perception>,
+    mancude: OnceLock<crate::cip::Mancude>,
 }
 
 /// Un vecino: a qué átomo se va y por qué enlace.
@@ -202,6 +203,7 @@ impl Molecule {
             skipped,
             kekule: OnceLock::new(),
             rings: OnceLock::new(),
+            mancude: OnceLock::new(),
         }
     }
 
@@ -312,6 +314,10 @@ impl Molecule {
     /// Los anillos de esta foto.
     pub fn rings(&self) -> &crate::cycles::Perception {
         self.rings.get_or_init(|| crate::cycles::perceive(self))
+    }
+
+    pub(crate) fn mancude(&self) -> &crate::cip::Mancude {
+        self.mancude.get_or_init(|| crate::cip::Mancude::new(self))
     }
 
     /// Si este átomo es un hidrógeno dibujado sin más: ni isótopo, ni carga, ni

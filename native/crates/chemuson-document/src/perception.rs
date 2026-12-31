@@ -114,7 +114,18 @@ fn arrow(graph: &MolGraph, from: AtomId, to: AtomId, bond: &Bond) -> Option<[f64
         }
     };
     let (dx, dy) = (there.x - here.x, -(there.y - here.y));
-    let length = dx.hypot(dy).max(1e-9);
+    let length = dx.hypot(dy);
+    // Un átomo encima del centro no sale hacia ningún lado, lleve o no cuña: ahí el
+    // dibujo no dice nada. Se mide contra el mayor enlace del centro, para que no
+    // dependa de la escala.
+    let longest = graph
+        .bonds_of(from)
+        .filter_map(|other| graph.atom(if other.a1_id == from { other.a2_id } else { other.a1_id }))
+        .map(|other| (other.x - here.x).hypot(other.y - here.y))
+        .fold(0.0, f64::max);
+    if !length.is_finite() || length <= longest * 1e-3 {
+        return None;
+    }
     // La cuña levanta el sustituyente fuera del plano; cuánto es cosa del
     // dibujo, no de la química: basta con que sea del orden del enlace.
     Some([dx / length, dy / length, z])
@@ -122,7 +133,8 @@ fn arrow(graph: &MolGraph, from: AtomId, to: AtomId, bond: &Bond) -> Option<[f64
 
 /// Los sustituyentes de un átomo con su dirección, como los quiere el
 /// motor. El hidrógeno implícito entra sin dirección: el motor lo coloca
-/// donde no hay nadie.
+/// donde no hay nadie. Un átomo dibujado encima del centro **no** entra, y el motor
+/// contesta que el dibujo no lo dice.
 pub fn places(graph: &MolGraph, m: &Molecule, center: usize) -> Vec<Place> {
     let center_id = m.atom_id(center);
     let mut out = Vec::new();

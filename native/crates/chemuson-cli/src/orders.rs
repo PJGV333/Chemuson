@@ -286,11 +286,15 @@ fn perceive(args: &Args) -> Answer {
                         None => Err("no se miró"),
                     }
                 }
+                chemuson_cpe::stereo::Kind::Dependent => {
+                    Err("depende de la configuración de sus ramas: harían falta las reglas 3 a 5")
+                }
             };
             json!({
                 "kind": match site.kind {
                     chemuson_cpe::stereo::Kind::Tetrahedral => "tetrahedral",
                     chemuson_cpe::stereo::Kind::DoubleBond => "double-bond",
+                    chemuson_cpe::stereo::Kind::Dependent => "dependent",
                 },
                 "atom": m.atom_id(site.atom),
                 "bond": site.bond.map(|bond| m.bond_id(bond)),
