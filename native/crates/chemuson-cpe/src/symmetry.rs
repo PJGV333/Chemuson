@@ -307,7 +307,36 @@ pub struct Symmetry<'a> {
     folded: Folded<'a>,
     looks: Vec<(Link, i32)>,
     colour: Classes,
+    parts: Parts,
     left: usize,
+}
+
+/// Los fragmentos de la foto.
+struct Parts {
+    of_atom: Vec<usize>,
+    size: Vec<usize>,
+    /// Si el fragmento no tiene ciclos. Ahí el refinamiento ya es exacto: dos átomos de la
+    /// misma clase ven el mismo árbol desplegado, y el despliegue de un árbol es él
+    /// mismo. El de un fragmento con ciclos es infinito y nunca coincide con él.
+    tree: Vec<bool>,
+}
+
+impl Parts {
+    fn new(m: &Molecule) -> Parts {
+        let of_atom = crate::topology::component_of(m);
+        let count = of_atom.iter().max().map_or(0, |last| last + 1);
+        let (mut size, mut links) = (vec![0; count], vec![0; count]);
+        of_atom.iter().for_each(|part| size[*part] += 1);
+        (0..m.bond_count()).for_each(|bond| links[of_atom[m.ends(bond).0]] += 1);
+        let tree = (0..count).map(|part| links[part] + 1 == size[part]).collect();
+        Parts { of_atom, size, tree }
+    }
+
+    /// El fragmento en el que están todos esos átomos, si es uno solo.
+    fn only(&self, mut atoms: impl Iterator<Item = usize>) -> Option<usize> {
+        let first = self.of_atom[atoms.next()?];
+        atoms.all(|atom| self.of_atom[atom] == first).then_some(first)
+    }
 }
 
 impl<'a> Symmetry<'a> {
@@ -319,12 +348,24 @@ impl<'a> Symmetry<'a> {
         let folded = Folded::new(m);
         let looks = bond_looks(&folded.m);
         let colour = refine(&folded.m, &looks);
-        Symmetry { folded, looks, colour, left: steps }
+        let parts = Parts::new(&folded.m);
+        Symmetry { folded, looks, colour, parts, left: steps }
     }
 
     /// Si un automorfismo lleva `a` a `b`.
     pub fn atoms(&mut self, a: usize, b: usize) -> Same {
         self.pairs(&[(a, b)])
+    }
+
+    /// Lo mismo, con dos átomos de la foto plegada.
+    fn folded_atoms(&mut self, a: usize, b: usize) -> Same {
+        if self.colour.of_atom[a] != self.colour.of_atom[b] {
+            return Same::No;
+        }
+        if self.parts.tree[self.parts.of_atom[a]] {
+            return Same::Proven;
+        }
+        self.search(&[(a, b)], None)
     }
 
     /// Si **un mismo** automorfismo lleva cada átomo de `from` al que ocupa su
@@ -384,6 +425,9 @@ impl<'a> Symmetry<'a> {
             }
             fixed.push((self.folded.to[*a], self.folded.to[*b]));
         }
+        if let [(a, b)] = fixed[..] {
+            return self.folded_atoms(a, b);
+        }
         self.search(&fixed, None)
     }
 
@@ -400,7 +444,7 @@ impl<'a> Symmetry<'a> {
             let mut found = None;
             for index in 0..leaders[class].len() {
                 let leader = leaders[class][index];
-                match self.search(&[(leader, atom)], None) {
+                match self.folded_atoms(leader, atom) {
                     Same::Proven => {
                         found = Some(of_atom[leader]);
                         break;
@@ -409,7 +453,14 @@ impl<'a> Symmetry<'a> {
                     // No se pudo demostrar ni descartar: se deja en su propia
                     // órbita y se dice. Juntarlos sería afirmar lo que no se
                     // sabe; separarlos, negarlo: lo único honesto es anotarlo.
-                    Same::Unknown => undecided.push((leader, atom)),
+                    Same::Unknown => {
+                        undecided.push((leader, atom));
+                        if self.left == 0 {
+                            // Con los demás saldría lo mismo: ya no queda con qué
+                            // mirar, y con uno basta para decir que no se sabe.
+                            break;
+                        }
+                    }
                 }
             }
             of_atom[atom] = found.unwrap_or_else(|| {
@@ -435,8 +486,29 @@ impl<'a> Symmetry<'a> {
     ///
     /// Vuelta atrás con pila propia: la profundidad es el número de átomos.
     fn search(&mut self, fixed: &[(usize, usize)], marks: Option<&[Vec<bool>; 2]>) -> Same {
+        if self.left == 0 {
+            return Same::Unknown;
+        }
         let m: &Molecule = &self.folded.m;
         let n = m.atom_count();
+        // Si todo lo que se pide sale de un fragmento y va a uno, basta con llevar ése: los
+        // demás se quedan como están, y si son dos distintos se intercambian.
+        let parts = &self.parts;
+        let (from, to) = match marks {
+            Some([left, right]) => (
+                parts.only((0..n).filter(|atom| left[*atom])),
+                parts.only((0..n).filter(|atom| right[*atom])),
+            ),
+            None => {
+                (parts.only(fixed.iter().map(|pair| pair.0)), parts.only(fixed.iter().map(|pair| pair.1)))
+            }
+        };
+        let part = from.filter(|_| to.is_some());
+        if let (Some(from), Some(to)) = (from, to) {
+            if self.parts.size[from] != self.parts.size[to] {
+                return Same::No;
+            }
+        }
         let allowed = |a: usize, b: usize| {
             self.colour.of_atom[a] == self.colour.of_atom[b]
                 && marks.is_none_or(|[left, right]| left[a] == right[b])
@@ -485,6 +557,9 @@ impl<'a> Symmetry<'a> {
                         front.push(other.atom);
                     }
                 }
+            }
+            if part.is_some() {
+                break;
             }
             // Otro componente: se sigue por el primero que quede.
             while rest < n && queued[rest] {
@@ -1118,7 +1193,39 @@ mod exact {
         // Un color por distancia al extremo, para no pagar el refinamiento aquí.
         let of_atom = (0..20_000usize).map(|i| i.min(19_999 - i)).collect();
         let colour = Classes { of_atom, rounds: 0, count: 10_000 };
-        let mut symmetry = Symmetry { folded: Folded::new(&m), looks, colour, left: SEARCH };
-        assert_eq!(symmetry.atoms(0, 19_999), Same::Proven);
+        let mut symmetry =
+            Symmetry { folded: Folded::new(&m), looks, colour, parts: Parts::new(&m), left: SEARCH };
+        assert_eq!(symmetry.search(&[(0, 19_999)], None), Same::Proven);
+    }
+
+    /// Lo que se da por demostrado sin buscar —los fragmentos sin ciclos— y lo que se busca
+    /// sólo en su fragmento, contra la búsqueda entera, en grafos al azar con varios trozos.
+    #[test]
+    fn the_short_cuts_agree_with_the_whole_search() {
+        let mut dice = crate::testing::Dice::new(17);
+        let mut split = 0;
+        for _ in 0..300 {
+            let n = 4 + dice.below(8);
+            let edges: Vec<(i64, i64)> = (1..=n as i64)
+                .flat_map(|a| (a + 1..=n as i64).map(move |b| (a, b)))
+                .filter(|_| dice.below(100) < 16)
+                .collect();
+            let m = examples::skeleton(n, &edges);
+            split += usize::from(crate::topology::component_count(&m) > 1);
+            let mut symmetry = Symmetry::with_budget(&m, usize::MAX);
+            for a in 0..n {
+                for b in 0..n {
+                    let short = symmetry.atoms(a, b);
+                    // Con otra pareja en cada fragmento no hay atajo posible.
+                    let whole = (0..n).any(|c| {
+                        let far = (0..n).find(|d| symmetry.parts.of_atom[*d] != symmetry.parts.of_atom[a]);
+                        let Some(far) = far else { return symmetry.search(&[(a, b)], None) == Same::Proven };
+                        symmetry.search(&[(a, b), (far, c)], None) == Same::Proven
+                    });
+                    assert_eq!(short == Same::Proven, whole, "{edges:?} {a} {b}");
+                }
+            }
+        }
+        assert!(split > 100);
     }
 }
