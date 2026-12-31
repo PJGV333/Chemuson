@@ -19,6 +19,7 @@
 
 pub mod chemistry;
 pub mod cip;
+pub mod coverage;
 pub mod cycles;
 pub mod descriptors;
 pub mod examples;

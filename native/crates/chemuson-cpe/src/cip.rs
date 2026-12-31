@@ -644,7 +644,8 @@ fn grown(m: &Molecule, center: usize, skip: Option<usize>) -> Result<(Tree, Vec<
     Ok((tree, ranked))
 }
 
-/// Los dos motivos que son un límite de este programa y no de la molécula ni de la norma.
+/// Los motivos que son un límite de este programa y no de la molécula ni de la norma.
+pub(crate) const NOT_DECLARED: &str = "depende de otra unidad cuya configuración no está declarada";
 pub(crate) const TOO_BIG: &str = "el árbol jerárquico se hizo demasiado grande";
 pub(crate) const TOO_MUCH: &str = "comparar las ramas pedía demasiado trabajo";
 
@@ -746,11 +747,8 @@ pub(crate) fn judge_within(
         }
         auxiliary::Ranking::Tied { order, reasons } => (order, reasons, Outcome::Tied),
         auxiliary::Ranking::Open { order, reasons, atom, undeclared } => {
-            let why = if undeclared {
-                "depende de otra unidad cuya configuración no está declarada"
-            } else {
-                "depende de otra unidad que no se sabe interpretar"
-            };
+            let why =
+                if undeclared { NOT_DECLARED } else { "depende de otra unidad que no se sabe interpretar" };
             (order, reasons, undecided(why, atom))
         }
         auxiliary::Ranking::Split { order, reasons } => {

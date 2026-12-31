@@ -160,7 +160,7 @@ fn capabilities(args: &Args) -> Answer {
                                 "required": false, "takes_value": false})]),
                   json!(["atoms", "bonds", "rings", "ring_systems", "ring_set_is_ambiguous",
                          "symmetry_classes", "atom_details", "functional_groups", "unsaturation",
-                         "possible_stereo", "configuration", "descriptors"])),
+                         "possible_stereo", "stereo_not_covered", "descriptors"])),
             order("elemental", "Análisis elemental de una fórmula.",
                   json!([arg("--formula", "por ejemplo C6H6", true),
                          arg("--found", "lo medido, «C:92.3,H:7.7»", false)]),
@@ -407,6 +407,7 @@ fn perceive(args: &Args) -> Answer {
                 }),
                 "why": site.why,
                 "status": found.status.name(),
+                "verdict": found.verdict().name(),
                 "configuration": found.letter(),
                 "undecided_because": found.why,
                 "depends_on": found.depends_on.map(|atom| m.atom_id(atom)),
@@ -417,10 +418,22 @@ fn perceive(args: &Args) -> Answer {
             told
         })
         .collect();
+    let uncovered: Vec<Value> = chemuson_cpe::coverage::uncovered(&m)
+        .iter()
+        .map(|zone| {
+            json!({
+                "family": zone.family.key(),
+                "atoms": zone.atoms.iter().map(|atom| m.atom_id(*atom)).collect::<Vec<_>>(),
+                "ortho_substituents": zone.crowded,
+                "why": zone.family.why(),
+            })
+        })
+        .collect();
     Ok(json!({
         "source": from,
         "policy": policy.name(),
         "possible_stereo": stereo,
+        "stereo_not_covered": uncovered,
         "skipped_bonds": m.skipped().len(),
         "atoms": m.atom_count(),
         "bonds": m.bond_count(),

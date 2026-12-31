@@ -692,7 +692,7 @@ fn twist(m: &Molecule, atoms: &[usize], places: [&[Place]; 2]) -> Result<Planar,
     let turns: Vec<f64> =
         [one.0 * two.1, -one.1 * two.0].into_iter().filter(|turn| turn.abs() > 1e-2).collect();
     match turns[..] {
-        [] => Err("el dibujo no dice hacia dónde gira el eje: falta una cuña en una de sus puntas"),
+        [] => Err(NO_TWIST),
         [one, two] if one * two < 0.0 => Err("las cuñas de las dos puntas se contradicen"),
         [turn, ..] => Ok(Planar { ligands: [ends[0][0].0, ends[1][0].0], together: turn > 0.0 }),
     }
@@ -712,11 +712,10 @@ pub struct Layout {
 impl Layout {
     /// Sin geometría ninguna.
     pub fn silent(m: &Molecule) -> Layout {
-        let nothing = "nadie ha dicho cómo está dispuesto";
         Layout {
-            centres: vec![Err(nothing); m.atom_count()],
-            bonds: vec![Err(nothing); m.bond_count()],
-            chains: cumulenes(m).into_iter().map(|atoms| Chain { atoms, seen: Err(nothing) }).collect(),
+            centres: vec![Err(SILENT); m.atom_count()],
+            bonds: vec![Err(SILENT); m.bond_count()],
+            chains: cumulenes(m).into_iter().map(|atoms| Chain { atoms, seen: Err(SILENT) }).collect(),
         }
     }
 
@@ -804,7 +803,7 @@ impl Centre {
         // conocida, en las pruebas.
         let volume = signed_volume(arrows[0], arrows[1], arrows[2], arrows[3]);
         if volume.abs() < 1e-6 {
-            return Err("el dibujo no dice de qué lado está ninguno: falta una cuña");
+            return Err(NO_WEDGE);
         }
         Ok(Centre { ligands: around, counterclockwise: volume > 0.0 })
     }
@@ -970,6 +969,43 @@ impl Status {
     }
 }
 
+/// Los motivos que son no haber dicho nada, y no haberlo dicho mal.
+const SILENT: &str = "nadie ha dicho cómo está dispuesto";
+const NO_WEDGE: &str = "el dibujo no dice de qué lado está ninguno: falta una cuña";
+const NO_TWIST: &str = "el dibujo no dice hacia dónde gira el eje: falta una cuña en una de sus puntas";
+
+/// [`Status`], con el motivo de no saber: no es lo mismo que falte una cuña que haber agotado el
+/// trabajo permitido.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Verdict {
+    Determined,
+    /// Los ligandos son distintos y nadie ha declarado cómo están.
+    Undeclared,
+    /// El dibujo dice algo, pero se contradice o le falta un sitio.
+    PoorGeometry,
+    NotStereogenic,
+    /// Depende de otra unidad que está sin declarar.
+    Incomplete,
+    /// Este motor, o la norma, no llega.
+    Unsupported,
+    /// Se acabó el trabajo permitido. Es un límite del programa, no de la molécula.
+    OutOfBudget,
+}
+
+impl Verdict {
+    pub fn name(self) -> &'static str {
+        match self {
+            Verdict::Determined => "determined",
+            Verdict::Undeclared => "undeclared",
+            Verdict::PoorGeometry => "insufficient-geometry",
+            Verdict::NotStereogenic => "not-stereogenic",
+            Verdict::Incomplete => "incomplete",
+            Verdict::Unsupported => "unsupported",
+            Verdict::OutOfBudget => "budget-exhausted",
+        }
+    }
+}
+
 /// Lo que se contesta de un sitio.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Assignment {
@@ -990,6 +1026,19 @@ pub struct Assignment {
 }
 
 impl Assignment {
+    /// La respuesta, con su motivo.
+    pub fn verdict(&self) -> Verdict {
+        match (self.status, self.why) {
+            (Status::Determined, _) => Verdict::Determined,
+            (Status::NotStereogenic, _) => Verdict::NotStereogenic,
+            (Status::Undeclared, Some(SILENT | NO_WEDGE | NO_TWIST)) => Verdict::Undeclared,
+            (Status::Undeclared, _) => Verdict::PoorGeometry,
+            (Status::Undetermined, Some(crate::cip::TOO_BIG | crate::cip::TOO_MUCH)) => Verdict::OutOfBudget,
+            (Status::Undetermined, Some(crate::cip::NOT_DECLARED)) => Verdict::Incomplete,
+            (Status::Undetermined, _) => Verdict::Unsupported,
+        }
+    }
+
     /// El descriptor, escrito.
     pub fn letter(&self) -> Option<&'static str> {
         self.hand.map(Hand::letter).or(self.side.map(Side::letter)).or(self.turn.map(Turn::letter))
