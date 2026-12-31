@@ -38,13 +38,23 @@ cuña está en el palo de una T, con los otros dos enlaces alineados a menos de 
 contesta ahí; InChI, no. En 6000 centros al azar, contra InChI, 0 letras contrarias; contra RDKit,
 11, y en 10 de ellas InChI da la razón al CPE.
 
-Una cruz se lee como Fischer sólo si es una cadena vertical y algún cruce lleva **un hidrógeno
-dibujado, y uno solo**. Antes bastaba la forma, y dos carbonos cuaternarios vecinos ganaban R/S que
-nadie había escrito. El precio: una Fischer hecha a mano **sin sus hidrógenos** ya no se lee.
+## Proyecciones
+**Fischer.** Se lee sola si es una cadena vertical y algún cruce lleva **un hidrógeno dibujado, y uno
+solo**, y sólo en su molécula. Sin hidrógenos se ofrece «Leer como Fischer»: la declaración se guarda en
+los enlaces de la cadena. `perceive` las nombra en `unread_projections`.
+
+**Haworth.** Anillo de 5 o 6 aplastado, con el borde de delante en negrita y los sustituyentes rectos.
+Una cuña hacia un sustituyente manda sobre la perspectiva.
+
+## Lo que coloca el programa no declara
+Al leer un SMILES sin E/Z, las posiciones las pone ChemUSON. Ese doble enlace lleva
+`ez_origin: automatic` y su veredicto es que no está declarado, hasta que alguien lo dibuja.
 
 ## Límites
-- **Porfirinas y otros macrociclos conjugados**: la geometría de sus dobles enlaces se toma del
-  dibujo aunque el SMILES no la declare. 14 de los 16 desacuerdos de la muestra a ciegas son esto.
-- Un doble enlace dibujado sin marcar tiene E/Z en `perceive`, pero no en el SMILES exportado.
-- Un aleno con `@` en el SMILES pierde su configuración al leerlo, sin aviso.
-- El InChIKey no distingue ejes ni planos: dos atropoisómeros tienen el mismo.
+- **La E/Z de un anillo que RDKit tiene por aromático** se pierde si se reparten de nuevo los dobles
+  enlaces. Se avisa. La de un macrociclo dibujado a mano la lee el CPE, pero no sale en el SMILES.
+- Un documento importado **antes de CPE-V.1** no dice qué colocó el programa: se lee como antes.
+- **RDKit dibuja alguna Z con los dos grupos del mismo lado** (CID 168982737): la letra se conserva, y del
+  dibujo se dice `insufficient-geometry`.
+- El CPE **no abre abreviaturas**: con `CH2OH` escrito así, los centros vecinos quedan `unsupported`.
+- El InChI no lleva ejes ni planos: dos atropoisómeros tienen el mismo. Al exportar un eje se avisa.

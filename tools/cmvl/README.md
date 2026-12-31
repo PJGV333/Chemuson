@@ -19,8 +19,13 @@ python3 tools/cmvl/cmvl.py informe /tmp/cmvl
 CMVL_CLI=$CLI python3 -m unittest discover tools/cmvl/pruebas
 ```
 
-El piloto entero son 102 casos y unas 5000 llamadas: unos 20 s con cuatro hilos. Si se corta, la misma orden sigue por
-donde iba. Un caso se repite si cambia él, el binario, el laboratorio, la semilla o las opciones.
+El piloto entero son 102 casos: unos 10 s con doce hilos. Si se corta, la misma orden sigue por donde iba. Un caso se
+repite si cambia **el contenido** de él, del binario o del laboratorio, la semilla o las opciones.
+
+`--salida` tiene que ser una carpeta nueva, vacía o del propio laboratorio. Lleva una marca y un cerrojo; con archivos
+ajenos se rechaza, y nunca se borra nada que el laboratorio no haya apuntado como suyo.
+
+`controles.jsonl` tiene que salir con 0 y `trampas.jsonl`, que lleva referencias equivocadas a propósito, con 1.
 
 Códigos de salida: **0** nada incorrecto; **1** hay incorrectos, errores o plazos agotados; **2** la orden o el catálogo
 están mal.
@@ -32,13 +37,14 @@ están mal.
 | `INFORME.md`, `resumen.json` | recuento por clase, propiedad y deformación; lista de graves y por revisar |
 | `resultados.jsonl` | un caso por línea, con todo lo visto |
 | `propiedades.csv`, `geometria.csv` | las comprobaciones y las medidas, una por fila |
+| `etapas.csv`, `cobertura.csv` | la identidad tras cada etapa; qué datos da la CLI, cuáles se comparan y con qué tolerancia |
 | `documentos/*.cmsn` | cada molécula, editable en ChemUSON |
-| `laminas/*.svg`, `*.png` | «Original · Deformada · Clean 2D», a la misma escala |
+| `laminas/*.svg`, `*.png` | «Original · Deformada · Primera limpieza · Segunda limpieza», a la misma escala |
 | `corridas.jsonl` | fecha, versiones, huellas, semilla y cuántos se corrieron o se reanudaron |
 
 ## Clases
 
-`correcto`, `incorrecto`, `capacidad no implementada`, `indeterminado`, `referencia ausente`, `entrada no válida`,
+`correcto`, `coincidencia parcial`, `incorrecto`, `capacidad no implementada`, `indeterminado`, `referencia ausente`, `entrada no válida`,
 `error de ejecución`, `timeout` y `discrepancia pendiente de revisión humana`. La última es para lo que una máquina no
 debe zanjar: un nombre distinto puede ser bueno, y si RDKit tampoco coincide con la referencia puede estar mal ella.
 Que falte la referencia **no** es un acierto. La clase de un caso es la peor de las suyas.
@@ -78,6 +84,6 @@ estética**. Las proyecciones se dejan como están y no se comparan. Las cajas d
 | `export` | `--in` o `--smiles`, `--out`, `--strict` | pérdidas | `.svg .png .mol .smi .inchi .cml .cmsn` |
 | `elemental` | `--formula`, `--found` | porcentajes, masas, desviación | — |
 
-Todas contestan un JSON con `ok`, `result` o `error`; `--quiet` calla lo demás y `--force` deja sobrescribir. Lo que le
-falta a la CLI para el laboratorio: leer MOL/CML/ChemDraw (sólo la ventana importa archivos), el espectro isotópico, los
-grupos funcionales, los grados de insaturación y cualquier gesto de dibujo.
+Todas contestan un JSON con `ok`, `result` o `error`; `--quiet` calla lo demás y `--force` deja sobrescribir. `draw` y
+`clean2d` sólo guardan `.cmsn`: para otra cosa está `export`. Pueden traer `warnings`, con lo que se perdió al leer. Lo que
+le falta a la CLI: leer MOL/CML/ChemDraw (sólo la ventana importa archivos) y cualquier gesto de dibujo.

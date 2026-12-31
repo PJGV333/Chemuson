@@ -48,8 +48,17 @@ modelo del isómero anterior. Corregido; lo demás, en [P7_INVALIDATION_DESIGN.m
 ## Límites conocidos
 - Un `P=O` dibujado a mano con suma de enlaces 4 **no** recibe un hidrógeno. Sale `coherence`
   falsa y aviso de valencia: hay que declararlo. Al leer un SMILES sí se conserva el que trae.
-- Mientras se recalcula, el panel enseña el resultado anterior un instante, sin decirlo.
+
+## De qué dibujo es lo que se ve
+| Estado | Qué enseña el panel | Copiar o exportar |
+| --- | --- | --- |
+| Vigente | el resultado | sí |
+| En cálculo, sin nada anterior | «calculando» | no |
+| Anterior a la vista | el de antes, con «Del dibujo anterior: recalculando…» | no |
+| Invalidado | nada: es otro documento, o no hay estructura | no |
+| Error químico | el motivo | no |
+| Cancelado | el visor queda vacío y ofrece generarlo de nuevo | no |
 
 ## No existe todavía
-Aductos y protonación (`[M+H]⁺`), distribución isotópica, pKa, logP, TPSA, punto isoeléctrico,
+Aductos y protonación (`[M+H]⁺`), pKa, logP, TPSA, punto isoeléctrico,
 número CAS. No se enseña ninguno, ni con cero.

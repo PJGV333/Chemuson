@@ -10,7 +10,8 @@ implementación, probada, en vez de una por cada módulo que lo necesite.
 | --- | --- |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | Cómo está montado y por qué; dependencias entre crates. |
 | [PROGRESS.md](PROGRESS.md) | **Empieza por aquí** para continuar la campaña. Estado, fase, siguiente paso. |
-| [CAMPAIGN_V.md](CAMPAIGN_V.md) | **La última campaña**: fiabilidad científica, laboratorio y diseños, con sus documentos. |
+| [CAMPAIGN_V1.md](CAMPAIGN_V1.md) | **La última campaña**: laboratorio y editor, con sus defectos y decisiones. |
+| [CAMPAIGN_V.md](CAMPAIGN_V.md) | Fiabilidad científica, laboratorio y diseños, con sus documentos. |
 | [CAMPAIGN_IV.md](CAMPAIGN_IV.md) | Estereoquímica y CIP, con sus documentos. |
 | [CAMPAIGN_III.md](CAMPAIGN_III.md) | La anterior: 22 entradas, defectos nuevos, decisiones y lo abierto. |
 | [CHEMICAL_MODEL.md](CHEMICAL_MODEL.md) | Qué es cada cosa: declarado, deducido, dependiente del modelo, ambiguo. |

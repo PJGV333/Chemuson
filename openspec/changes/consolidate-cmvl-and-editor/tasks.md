@@ -4,13 +4,14 @@
 - [x] V.1-C Correspondencia estereoquímica
 - [x] V.1-D Reanudación
 - [x] V.1-E Propiedades, m/z y nomenclatura
-- [ ] V.1-F Alenos y cumulenos
-- [ ] V.1-G Macrociclos conjugados
-- [ ] V.1-H Fischer
-- [ ] V.1-I Editor
-- [ ] V.1-I.1 Panel de análisis y visor 3D
-- [ ] V.1-L.1 Presupuestos CIP
-- [ ] V.1-J Repetir el piloto, y escalabilidad
-- [ ] V.1-K Evidencia visual (el visto bueno estético es del propietario)
-- [ ] V.1-L Preparación para un agente local
-- [ ] Validación final
+- [x] V.1-F Alenos y cumulenos
+- [x] V.1-G Macrociclos conjugados
+- [x] V.1-H Fischer
+- [x] V.1-I Editor
+- [x] V.1-I.1 Panel de análisis y visor 3D
+- [x] V.1-L.1 Presupuestos CIP
+- [x] V.1-J Repetir el piloto, y escalabilidad
+- [x] V.1-K Evidencia visual generada
+- [ ] V.1-K Visto bueno estético: es del propietario
+- [x] V.1-L Preparación para un agente local
+- [x] Validación final

@@ -109,12 +109,18 @@ medias: es lo que hoy no se puede decir con este motor.
 - **Se deciden centros tetraédricos, dobles enlaces y cumulenos.** La atropoisomería, la quiralidad
   planar, los helicenos, el nitrógeno cabeza de puente, la coordinación y los macrociclos sólo se
   **señalan**, sin descriptor. El detalle, en [STEREO_COVERAGE.md](STEREO_COVERAGE.md).
-- **En porfirinas y otros macrociclos conjugados** la geometría de los dobles enlaces se toma del
-  dibujo aunque el SMILES no la declare.
+- **La E/Z de un macrociclo aromático dibujado a mano** no sale en el SMILES.
 - **Un `P=O` dibujado a mano sin su hidrógeno** no lo recibe: sale un aviso de valencia. Leído de un
   SMILES, se conserva el que trae.
-- **Una Fischer hecha a mano sin hidrógenos dibujados** no se lee como tal.
-- Las proyecciones de Haworth y de Fischer las lee `chemuson-chemistry::projection`.
+- **Una Fischer hecha a mano sin hidrógenos dibujados** no se lee sola: hay que pedir «Leer como
+  Fischer», con la cadena vertical en ese momento.
+- **Un enlace coordinativo hacia C, N, O, S o P** le quita un hidrógeno a quien recibe en la fórmula, y la
+  hoja no. Un N-óxido se dibuja con cargas o con doble enlace.
+- **RDKit no da InChI de un enlace coordinativo** hacia un metal.
+- **Fusionar un anillo aromático a una piridina de dobles fijos** puede no tener reparto: se dibuja y se
+  marca el átomo.
+- **Clean 2D no separa fragmentos sueltos que se montan**, como las aguas de un hidrato, y en jaulas
+  como el cubano leído de un SMILES un enlace puede quedar tapado por otro. La química no cambia.
 - **La distinción de sustituyentes es por refinamiento de colores** donde no
   interviene el árbol CIP, con el límite que eso tiene: dos ramas que el
   refinamiento junta se dan por iguales.

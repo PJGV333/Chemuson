@@ -1,8 +1,8 @@
 ## ADDED Requirements
 
 ### Requirement: Fischer dibujada a mano
-Una proyección de Fischer con los hidrógenos sin dibujar SHALL leerse cuando el dibujo no tenga otra lectura
-razonable, y MUST NOT deducirse de una cruz cualquiera.
+Una proyección de Fischer con los hidrógenos sin dibujar SHALL ofrecerse para que la persona la declare, y
+MUST NOT deducirse de una cruz cualquiera.
 
 #### Scenario: Carbonos cuaternarios vecinos
 - **WHEN** dos carbonos cuaternarios se dibujan en cruz sin ser una proyección
