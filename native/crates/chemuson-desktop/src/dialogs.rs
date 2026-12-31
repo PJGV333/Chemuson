@@ -671,7 +671,12 @@ fn scale(app: &mut App, ui: &mut Ui, percent: &mut f64, styles: &mut bool) -> bo
             let (factor, styles) = (*percent / 100.0, *styles);
             app.editor(|e| {
                 if let Some(bounds) = e.selection_bounds() {
-                    e.edit(|d, s| transform::scale(d, s, bounds.center(), factor, styles));
+                    e.attempt(|d, s| {
+                        transform::keeping(d, "Cambiar tamaño", |d| {
+                            transform::scale(d, s, bounds.center(), factor, styles);
+                            true
+                        })
+                    });
                 }
             });
             return false;

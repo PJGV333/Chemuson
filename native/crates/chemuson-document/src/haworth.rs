@@ -4,17 +4,17 @@
 //! configuración con su convenio de dibujo. En la de Haworth el anillo se ve
 //! de canto —el borde grueso es el de delante— y cada sustituyente sale
 //! recto hacia arriba o hacia abajo de ese plano. La de Fischer se dice con
-//! cuñas y no hace falta levantarla: ver [`crate::prepare`].
+//! cuñas y no hace falta levantarla: ver [`crate::fischer`].
 //!
 //! Sin traducir ese convenio, el motor químico recibe un dibujo plano y sin
 //! cuñas, y entonces la α-D-glucosa y la β-D-glucosa son para él la misma
 //! molécula: glucosa sin estereoquímica. Aquí se levanta el dibujo al
 //! espacio —una profundidad por átomo— para que la configuración se lea de
-//! la geometría. **El dibujo no se toca**: esto es sólo lo que se le manda
-//! al motor.
+//! la geometría. **El dibujo no se toca**: esto es sólo lo que leen los
+//! motores, el de producción y el CPE.
 use std::collections::{BTreeMap, BTreeSet, HashSet, VecDeque};
 
-use chemuson_document::{AtomId, BondStyle, MolGraph};
+use crate::{AtomId, BondId, BondStyle, MolGraph};
 
 /// Lugar en el espacio de un átomo, en las coordenadas del documento.
 pub type Spot = (f64, f64, f64);
@@ -85,6 +85,29 @@ pub fn spatial(graph: &MolGraph) -> BTreeMap<AtomId, Spot> {
     out
 }
 
+/// Hacia dónde sale cada sustituyente de un átomo de anillo, en un sistema de mano derecha.
+pub type Arrows = Vec<(AtomId, [f64; 3])>;
+
+/// Los átomos de los anillos de Haworth, con las direcciones que el dibujo declara. Es lo mismo que
+/// [`spatial`], visto desde cada centro: con dos anillos unidos, cada uno en sus propios ejes.
+pub fn centres(graph: &MolGraph) -> BTreeMap<AtomId, Arrows> {
+    let mut out = BTreeMap::new();
+    for (ring, frame) in haworth_rings(graph) {
+        for id in &ring {
+            let Some(center) = graph.atom(*id) else { continue };
+            let arrows = graph.neighbors(*id).map(|(_, other)| {
+                let step = minus((other.x, other.y), (center.x, center.y));
+                let (across, front) = (dot(step, frame.along), dot(step, frame.front));
+                // En el anillo, lo que se ve alto es profundidad; fuera, es arriba o abajo de verdad.
+                let at = if ring.contains(&other.id) { [across, 0.0, front] } else { [across, -front, 0.0] };
+                (other.id, at)
+            });
+            out.insert(*id, arrows.collect());
+        }
+    }
+    out
+}
+
 /// Los anillos dibujados en perspectiva a la manera de Haworth: ciclo de
 /// cinco o seis con al menos un borde grueso, con sustituyentes, y todos
 /// ellos rectos hacia arriba o hacia abajo.
@@ -116,11 +139,7 @@ fn haworth_rings(graph: &MolGraph) -> Vec<(Vec<AtomId>, Frame)> {
 /// cae el borde grueso y el eje largo. Devuelve nada si el anillo no está
 /// aplastado —entonces no es una Haworth, es un anillo corriente— o si no
 /// se puede orientar.
-fn frame_of(
-    graph: &MolGraph,
-    ring: &[AtomId],
-    in_ring: &HashSet<chemuson_document::BondId>,
-) -> Option<Frame> {
+fn frame_of(graph: &MolGraph, ring: &[AtomId], in_ring: &HashSet<BondId>) -> Option<Frame> {
     let places: Vec<Vec2> = ring.iter().filter_map(|id| graph.atom(*id)).map(|a| (a.x, a.y)).collect();
     if places.len() != ring.len() {
         return None;
@@ -179,11 +198,7 @@ fn frame_of(
 }
 
 /// El ciclo de enlaces de anillo que pasa por un átomo, recorrido en orden.
-fn ring_through(
-    graph: &MolGraph,
-    in_ring: &HashSet<chemuson_document::BondId>,
-    start: AtomId,
-) -> Option<Vec<AtomId>> {
+fn ring_through(graph: &MolGraph, in_ring: &HashSet<BondId>, start: AtomId) -> Option<Vec<AtomId>> {
     let step = |from: AtomId, previous: Option<AtomId>| -> Option<AtomId> {
         graph
             .bonds_of(from)

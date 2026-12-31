@@ -332,7 +332,7 @@ pub static COMMANDS: &[Command] = &[
         "",
         Several,
         |a| {
-            a.change(|d, s| transform::distribute(d, s, Axis::Horizontal));
+            a.attempt(|d, s| transform::keeping(d, "Distribuir", |d| transform::distribute(d, s, Axis::Horizontal)));
         },
     ),
     command(
@@ -343,7 +343,7 @@ pub static COMMANDS: &[Command] = &[
         "",
         Several,
         |a| {
-            a.change(|d, s| transform::distribute(d, s, Axis::Vertical));
+            a.attempt(|d, s| transform::keeping(d, "Distribuir", |d| transform::distribute(d, s, Axis::Vertical)));
         },
     ),
     command(
@@ -1050,19 +1050,20 @@ impl App {
     fn turn(&mut self, degrees: f64) {
         self.editor(|e| {
             if let Some(bounds) = e.selection_bounds() {
-                e.edit(|d, s| {
+                e.attempt(|d, s| {
                     let mut all = s.clone();
                     all.atoms = s.covered_atoms(d.graph());
-                    d.begin("Girar");
-                    d.rotate(&all, bounds.center(), degrees);
-                    d.commit();
+                    transform::keeping(d, "Girar", |d| {
+                        d.rotate(&all, bounds.center(), degrees);
+                        true
+                    })
                 });
             }
         });
     }
 
     fn align(&mut self, how: Align) {
-        self.change(|d, s| transform::align(d, s, how));
+        self.attempt(|d, s| transform::keeping(d, "Alinear", |d| transform::align(d, s, how)));
     }
 
     fn selected_branch(&self) -> Option<transform::Branch> {

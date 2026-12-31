@@ -14,6 +14,8 @@ pub use chemuson_cpe::stereo::{Assignment, Decision, Hand, Layout, Place, Side, 
 use chemuson_cpe::stereo::{Centre, Chain, Planar};
 use chemuson_cpe::AtomId;
 
+use std::collections::BTreeSet;
+
 use crate::graph::{Bond, BondStereo, BondStyle, MolGraph};
 
 /// Qué clase de unión es cada estilo de enlace. El estilo es una decisión
@@ -206,12 +208,27 @@ fn placed_by_the_program(graph: &MolGraph, m: &Molecule, bond: usize) -> bool {
 /// La geometría que el dibujo declara en toda la molécula, sin prioridades ni letras.
 pub fn layout(graph: &MolGraph, m: &Molecule) -> Layout {
     let fischer = crate::fischer::centres(graph);
+    // Una cuña hacia un sustituyente manda sobre la perspectiva. Las del propio anillo son su
+    // borde de delante, que se afila hacia los lados.
+    let mut haworth = crate::haworth::centres(graph);
+    let edges: BTreeSet<AtomId> = haworth.keys().copied().collect();
+    haworth.retain(|id, _| {
+        let own = |b: &&Bond| b.a1_id == *id && crate::stereo::is_directional(b) && !edges.contains(&b.a2_id);
+        !graph.bonds_of(*id).any(|b| own(&b))
+    });
     Layout {
         centres: (0..m.atom_count())
             .map(|atom| match stereo::ligands(m, atom) {
                 Some(_) if wavy_from(graph, m.atom_id(atom)) => Err(stereo::UNKNOWN),
                 Some(_) => match fischer.get(&m.atom_id(atom)) {
                     Some(chain) => Centre::read(m, atom, &projected(graph, m, atom, chain)),
+                    None if haworth.contains_key(&m.atom_id(atom)) => {
+                        let arrows = haworth[&m.atom_id(atom)].iter();
+                        let mut places: Vec<Place> =
+                            arrows.map(|(to, at)| Place { atom: m.index_of(*to), at: *at }).collect();
+                        places.retain(|place| place.atom.is_some());
+                        Centre::read(m, atom, &places)
+                    }
                     None => Centre::drawn(m, atom, &places(graph, m, atom)),
                 },
                 None => Err("no es un átomo que pueda ser un centro"),

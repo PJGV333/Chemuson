@@ -14,7 +14,7 @@ pub fn payload(graph: &MolGraph, mode: &str) -> Value {
     // Una proyección dice la configuración con su convenio de dibujo, no con
     // cuñas. Si la hay, va con profundidad para que el motor la lea de la
     // geometría; si no, el dibujo es plano, como siempre.
-    let lifted = crate::projection::spatial(graph);
+    let lifted = chemuson_document::haworth::spatial(graph);
     let atoms: Vec<Value> = graph
         .atoms()
         .map(|atom| {
