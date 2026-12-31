@@ -17,6 +17,7 @@
 //! estaba declarado, lo que se deduce de la conectividad sin más, y lo que
 //! depende de un modelo químico. El motor no rellena lo que no sabe.
 
+pub mod characteristic;
 pub mod chemistry;
 pub mod cip;
 pub mod coverage;

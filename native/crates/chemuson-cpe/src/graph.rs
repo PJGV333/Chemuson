@@ -317,7 +317,7 @@ impl Molecule {
     }
 
     /// Hidrógenos sin dibujar más los dibujados sin más.
-    pub(crate) fn implicit_hydrogens(&self, atom: usize) -> i32 {
+    pub fn implicit_hydrogens(&self, atom: usize) -> i32 {
         let drawn = self.neighbors(atom).iter().filter(|n| self.is_drawn_hydrogen(n.atom)).count();
         self.atoms[atom].hydrogens.max(0) + drawn as i32
     }
