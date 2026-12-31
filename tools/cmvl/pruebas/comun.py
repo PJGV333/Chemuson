@@ -24,6 +24,8 @@ if orden == "capabilities": fin({{"version": "falsa"}})
 if orden == "draw":
     if modo == "cuelga": time.sleep(60)
     if modo == "muere": os.abort()
+    if modo == "come": time.sleep(0.3); x = b"x" * (600 << 20)
+    if modo == "escribe": time.sleep(0.3); open(valor("--out"), "wb").write(b"x" * (3 << 20))
     if modo == "invalida": fin(error={{"code": "x", "message": "no se entiende"}}, code=3)
     open(valor("--out"), "w").write(doc); fin({{}})
 if orden == "analyze":

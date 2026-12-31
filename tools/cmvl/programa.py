@@ -27,11 +27,15 @@ class Cancelado(BaseException):
     """La corrida se está cerrando: lo que quedaba a medias no es un resultado."""
 
 
-def _limites(plazo):
-    # El de procesador es por si el laboratorio muere sin poder matar al hijo.
-    resource.setrlimit(resource.RLIMIT_CPU, (int(4 * plazo) + 10,) * 2)
-    resource.setrlimit(resource.RLIMIT_AS, (MEMORIA,) * 2)
-    resource.setrlimit(resource.RLIMIT_FSIZE, (ARCHIVO,) * 2)
+def _limitar(pid, plazo):
+    """Desde fuera y no con `preexec_fn`, que en un programa con hilos puede dejar al hijo bloqueado antes de
+    arrancar, y con él a quien espera. El de procesador es por si el laboratorio muere sin poder matarlo."""
+    try:
+        for cual, cuanto in ((resource.RLIMIT_CPU, int(4 * plazo) + 10), (resource.RLIMIT_AS, MEMORIA),
+                             (resource.RLIMIT_FSIZE, ARCHIVO)):
+            resource.prlimit(pid, cual, (cuanto, cuanto))
+    except ProcessLookupError:
+        pass  # ya acabó
 
 
 class ChemUSON:
@@ -58,7 +62,8 @@ class ChemUSON:
                     raise Cancelado
                 hijo = subprocess.Popen(
                     [self.ruta, *map(str, args), "--quiet"], stdin=subprocess.DEVNULL, stdout=salida, stderr=error,
-                    start_new_session=True, preexec_fn=lambda: _limites(self.plazo))
+                    start_new_session=True)
+                _limitar(hijo.pid, self.plazo)
                 self._vivos.add(hijo.pid)
             pasado = threading.Event()
 
@@ -108,6 +113,13 @@ class ChemUSON:
         raise Fallo(clase, f"{args[0]}: {error.get('code')}: {error.get('message')}", codigo)
 
 
+def reponer_ctrl_c():
+    """RDKit pone su manejador de Ctrl-C al calcular las letras CIP y no devuelve el que había: desde ahí la
+    corrida no se podría cancelar. Sólo lo puede reponer el hilo principal; en otro no hace nada."""
+    if threading.current_thread() is threading.main_thread():
+        signal.signal(signal.SIGINT, signal.getsignal(signal.SIGINT))
+
+
 class Referencia:
     """RDKit, si está. Es otro cálculo, no una referencia independiente: ChemUSON lo lleva dentro."""
 
@@ -145,6 +157,8 @@ class Referencia:
             self.C.AssignCIPLabels(mol, maxRecursiveIterations=1_250_000)
         except Exception:  # noqa: BLE001 — RDKit lanza tipos propios al agotar su límite
             return None
+        finally:
+            reponer_ctrl_c()
         return sorted(cosa.GetProp("_CIPCode") for cosas in (mol.GetAtoms(), mol.GetBonds())
                       for cosa in cosas if cosa.HasProp("_CIPCode"))
 

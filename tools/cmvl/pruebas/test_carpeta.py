@@ -152,6 +152,7 @@ class Centinelas(ConCLI):
             limite = time.monotonic() + 15
             while "clean2d" not in self.ordenes() and hijo.poll() is None and time.monotonic() < limite:
                 time.sleep(0.05)
+            time.sleep(0.8)  # con RDKit, Ctrl-C sólo vuelve a oírse cuando el hilo principal la repone
             hijo.send_signal(senal)
             self.assertEqual(hijo.wait(15), 130)
             self.cuenta.unlink()

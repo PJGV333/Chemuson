@@ -10,7 +10,7 @@ import catalogo
 import geometria
 import identidad
 import propiedades
-from programa import ARCHIVO, MEMORIA, ChemUSON, Fallo, Referencia
+from programa import ARCHIVO, MEMORIA, ChemUSON, Fallo, Referencia, reponer_ctrl_c
 from propiedades import CLASES, GRAVEDAD, REVISAR  # noqa: F401 — las usa cmvl.py
 
 ABSOLUTOS = {"longitudes_rms": 0.02, "angulos_rms": 3.0, "anillos_rms": 0.02, "fusionados_peor": 0.03}
@@ -213,7 +213,8 @@ class Corrida:
                     vivos[grupo.submit(self.uno, caso)] = caso
                 if not vivos:
                     break
-                hechos, _ = wait(vivos, return_when=FIRST_COMPLETED)
+                reponer_ctrl_c()
+                hechos, _ = wait(vivos, timeout=0.5, return_when=FIRST_COMPLETED)
                 for hecho in hechos:
                     del vivos[hecho]
                     resultado = hecho.result()

@@ -8,6 +8,7 @@ import json
 import os
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
 
 from comun import RAIZ, ConCLI, caso, documento
@@ -19,6 +20,7 @@ import corrida
 import geometria
 import masas
 import nomenclatura
+import programa
 import propiedades
 
 
@@ -114,6 +116,12 @@ class Clases(ConCLI):
         [resultado], _ = self.correr("cuelga", plazo=0.6)
         self.assertEqual(resultado["clase"], "timeout")
         self.assertEqual(self.ordenes().count("draw"), 2)
+
+    def test_los_limites_de_memoria_y_de_disco_se_aplican(self):
+        for nombre, modo, tope in (("MEMORIA", "come", 300 << 20), ("ARCHIVO", "escribe", 1 << 20)):
+            with unittest.mock.patch.object(programa, nombre, tope):
+                [resultado], _ = self.correr(modo, caso(id="X-" + modo))
+            self.assertEqual(resultado["clase"], "error de ejecución", modo)
 
     def test_una_referencia_que_falta_no_es_un_acierto(self):
         [resultado], _ = self.correr("", caso(referencias={}))
