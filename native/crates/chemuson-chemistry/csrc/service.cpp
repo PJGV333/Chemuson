@@ -418,6 +418,13 @@ void applyGraphStereo(Built &built, const object &request) {
     MolOps::assignChiralTypesFromBondDirs(mol, -1, true);
   } catch (const std::exception &) {
   }
+  // Lo que dicen las cuñas, antes de que nadie lo limpie: percibir la
+  // estereoquímica borra la de un centro cuyas ramas parecen iguales, y dos
+  // ramas que sólo se diferencian en su Z y su E lo parecen hasta que se aplica
+  // la geometría de los dobles enlaces, más abajo.
+  std::map<unsigned, Atom::ChiralType> wedged;
+  for (const Atom *atom : mol.atoms())
+    if (isTetrahedral(atom)) wedged[atom->getIdx()] = atom->getChiralTag();
   // Esta primera pasada deja la molécula en condiciones —valencias al día—
   // y etiqueta lo que ya se pueda etiquetar.
   assignCip(mol);
@@ -447,6 +454,12 @@ void applyGraphStereo(Built &built, const object &request) {
     }
   }
   applyDoubleBondStereo(mol, targets, drawn);
+  // Se devuelve lo que se limpió antes de tiempo. Si el centro no lo es de
+  // verdad, la pasada siguiente lo vuelve a limpiar.
+  for (const auto &[index, tag] : wedged) {
+    Atom *atom = mol.getAtomWithIdx(index);
+    if (atom->getChiralTag() == Atom::CHI_UNSPECIFIED) atom->setChiralTag(tag);
+  }
   assignCip(mol);
   // Y ahora los centros. La configuración de un centro puede depender de la
   // geometría de un doble enlace de su rama —dos ramas iguales, una Z y otra

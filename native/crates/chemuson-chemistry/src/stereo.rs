@@ -50,6 +50,14 @@ pub fn derive(service: &Service, graph: &MolGraph, cancel: &Cancel) -> Result<Dr
 
 fn derive_as_is(service: &Service, graph: &MolGraph, cancel: &Cancel) -> Result<Drawn, Fault> {
     let mut request = payload(graph, "graph_stereo_extract");
+    // Se quitan los descriptores guardados, pero no que el doble enlace tenga geometría
+    // declarada: ésa se lee del dibujo. Sin ella, un centro cuyas ramas sólo se
+    // diferencian en su Z y su E parece llevar dos ramas iguales y se pierde.
+    for item in request["bonds"].as_array_mut().into_iter().flatten() {
+        if !item["stereo_ez"].is_null() {
+            item["ez_from_drawing"] = true.into();
+        }
+    }
     for (list, key) in [("atoms", "stereo_cip"), ("bonds", "stereo_ez")] {
         for item in request[list].as_array_mut().into_iter().flatten() {
             item[key] = Value::Null;

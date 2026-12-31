@@ -283,30 +283,48 @@ fn letters(b: &mut Bench, smiles: &str) -> (Vec<&'static str>, Vec<&'static str>
 /// dobles enlaces: las dos ramas son el mismo but-2-enilo, una Z y otra E.
 /// Lo separa la regla 3, que el motor propio no tiene.
 ///
-/// Pero el problema que esta prueba documenta no es ése: es que **el centro
-/// se pierde al dibujar la molécula**. RDKit lee la configuración del
-/// SMILES, y al poner las cuñas sobre las coordenadas que él mismo calcula
-/// no consigue un dibujo del que se recupere; ni con el método habitual ni
-/// con CoordGen. El resultado es que el documento se queda sin el centro y
-/// nadie —ni RDKit ni el motor propio— puede decir nada de él.
+/// Hasta CPE-III el centro **se perdía**, y se culpaba al dibujo. No era el dibujo: las
+/// cuñas y el MOL lo conservaban. Lo borraba la reconstrucción del grafo, que
+/// percibía la estereoquímica antes de aplicar la geometría de los dobles enlaces —y
+/// entonces las dos ramas son iguales y el centro no lo es—, y la pregunta por
+/// el dibujo, que olvidaba que esos dobles enlaces la tenían declarada.
 ///
-/// Por la línea de órdenes el mismo caso falla de otra manera, con
-/// `cannot_preserve_tetrahedral_descriptor:2:S`, porque ahí el descriptor sí
-/// llega guardado y la comprobación se hace **antes** de aplicar la
-/// configuración de los dobles enlaces, de la que depende.
-///
-/// Esto es una limitación conocida con su reproducción, no una prueba de que
-/// esté bien. Cuando se arregle, esta prueba fallará: entonces hay que venir
-/// a cambiarla, no a borrarla.
+/// Ahora RDKit lo etiqueta desde el documento y el motor propio señala el sitio como
+/// dependiente, sin ponerle letra: la regla 3 sigue sin estar.
 #[test]
-fn a_centre_that_hangs_on_two_double_bonds_is_lost_when_it_is_drawn() {
+fn a_centre_that_hangs_on_two_double_bonds_survives_the_drawing() {
     let mut b = bench();
-    let got = compare(&mut b, r"O[C@H](C/C=C\C)C/C=C/C");
-    assert!(got.wrong.is_empty() && got.invented.is_empty(), "{got:?}");
-    assert_eq!(got.sides, 2, "los dos dobles enlaces sí se leen, y los dos coinciden");
-    assert_eq!(
-        (got.centres, got.unsure),
-        (0, 0),
-        "hoy el centro no está en el documento: ni resuelto ni sin decidir, perdido"
-    );
+    for (smiles, letter) in [
+        (r"O[C@H](C/C=C\C)C/C=C/C", "S"),
+        (r"O[C@@H](C/C=C\C)C/C=C/C", "R"),
+        (r"O[C@H](/C=C\C)/C=C/C", "S"),
+        (r"O[C@@H](/C=C\C)/C=C/C", "R"),
+    ] {
+        let got = compare(&mut b, smiles);
+        assert!(got.wrong.is_empty() && got.invented.is_empty(), "{smiles}: {got:?}");
+        assert_eq!((got.sides, got.unsure_sides), (2, 0), "{smiles}: los dos dobles enlaces coinciden");
+        assert_eq!((got.centres, got.unsure), (0, 1), "{smiles}: RDKit lo ve, el motor no decide");
+        let graph = b.h.app.tab().expect("una hoja").editor.document.graph().clone();
+        let service = b.h.app.jobs.service.clone();
+        let theirs = rdkit_stereo::derive(&service, &graph, &chemuson_chemistry::client::Cancel::new())
+            .expect("RDKit contesta");
+        assert_eq!(theirs.cip.values().map(String::as_str).collect::<Vec<_>>(), [letter], "{smiles}");
+        // Y sale en el SMILES que se exporta: otra vuelta da la misma letra.
+        let again = formats::to_smiles(&service, &graph).expect("RDKit escribe el SMILES");
+        assert!(again.contains('@'), "{smiles}: {again}");
+        compare(&mut b, &again);
+        let graph = b.h.app.tab().expect("una hoja").editor.document.graph().clone();
+        let theirs = rdkit_stereo::derive(&service, &graph, &chemuson_chemistry::client::Cancel::new())
+            .expect("RDKit contesta");
+        assert_eq!(theirs.cip.values().map(String::as_str).collect::<Vec<_>>(), [letter], "{again}");
+        let m = perception::structural(&graph);
+        let pointed = perception::engine::stereo::sites(&m)
+            .into_iter()
+            .filter(|site| site.kind == perception::engine::stereo::Kind::Dependent)
+            .count();
+        assert_eq!(pointed, 1, "{smiles}");
+    }
+    // El control: con las dos ramas iguales también en la forma, no hay centro.
+    let got = compare(&mut b, r"O[C@H](C/C=C/C)C/C=C/C");
+    assert_eq!((got.centres, got.unsure, got.sides), (0, 0, 2), "{got:?}");
 }
