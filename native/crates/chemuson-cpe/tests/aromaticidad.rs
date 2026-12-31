@@ -112,3 +112,14 @@ fn a_fused_ring_is_counted_inside_its_system() {
         assert_eq!(ring_electrons(&m, m.rings(), ring), Some(6));
     }
 }
+
+/// 1,4-diciclopropilciclohexano, hallado contra el `AuxInfo` de InChI: el refinamiento no
+/// distingue el CH₂ del anillo de tres del de seis; la búsqueda, sí.
+#[test]
+fn orbits_tell_apart_what_refinement_cannot() {
+    use chemuson_cpe::symmetry;
+    let m = common::smiles("C1CC1C1CCC(C2CC2)CC1");
+    assert_eq!(symmetry::classes(&m).count, 2);
+    let orbits = symmetry::orbits(&m);
+    assert_eq!((orbits.count, orbits.complete()), (4, true));
+}

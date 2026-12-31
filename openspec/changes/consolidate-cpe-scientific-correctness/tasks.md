@@ -1,13 +1,13 @@
 # Tareas
 - [x] 0 Preservar sondas y línea base; rama; OpenSpec
-- [ ] 1 Grupos funcionales: GF-01, GF-02
-- [ ] 2 Aromaticidad: AR-01, consumidores de `huckel`
-- [ ] 3 Estereoquímica y CIP: ST-01, ST-02, ST-03, CIP-01, CIP-02
-- [ ] 4 Progenitor: PA-01, PA-02, PA-03; PA-04 comprobado
-- [ ] 5 Numeración: NU-01 a NU-04
-- [ ] 6 Simetría: SY-01 a SY-05
-- [ ] 7 Cobertura elemental: EL-01
-- [ ] 8 Pruebas metamórficas
-- [ ] 9 Validación independiente
-- [ ] 10 Rendimiento antes y después
-- [ ] 11 Validación final e informe
+- [x] 1 Grupos funcionales: GF-01, GF-02
+- [x] 2 Aromaticidad: AR-01, consumidores de `huckel`
+- [x] 3 Estereoquímica y CIP: ST-01, ST-02, ST-03, CIP-01, CIP-02
+- [x] 4 Progenitor: PA-01, PA-02, PA-03; PA-04 comprobado
+- [x] 5 Numeración: NU-01 a NU-04
+- [x] 6 Simetría: SY-01 a SY-05
+- [x] 7 Cobertura elemental: EL-01
+- [x] 8 Pruebas metamórficas
+- [x] 9 Validación independiente
+- [x] 10 Rendimiento antes y después
+- [x] 11 Validación final e informe

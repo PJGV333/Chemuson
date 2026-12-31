@@ -51,7 +51,7 @@ medias: es lo que hoy no se puede decir con este motor.
 ## Simetría
 
 - **Hay dos cosas, y no son la misma.** `symmetry::classes` es refinamiento de
-  colores —Morgan, 1-WL—: barato, y una cota superior fiable, porque dos
+  colores —Morgan, 1-WL—: barato, y una separación fiable, porque dos
   átomos de clases distintas no son equivalentes. `symmetry::orbits` lo
   **demuestra** buscando el automorfismo, con vuelta atrás y presupuesto.
 - **El refinamiento junta lo que no debe**, y no hacen falta grafos raros para
@@ -74,9 +74,11 @@ medias: es lo que hoy no se puede decir con este motor.
 
 ## Grupos funcionales
 
-- **Es un catálogo, no un motor de patrones.** Treinta y siete grupos, con
+- **Es un catálogo, no un motor de patrones.** Cincuenta y dos grupos, con
   su definición escrita. Lo que no está, no se reconoce: no hay fosfatos, ni
-  boronatos, ni silanos, ni carbamatos, ni ureas, ni azidas.
+  boronatos, ni silanos, ni azidas. Desde CPE-III sí están los tioácidos, los
+  tioésteres, las imidas y la familia carbónica (carbonatos, carbamatos, ureas
+  y sus análogos de azufre).
 - **Las definiciones son locales.** No se mira el contexto largo: un éster
   de un macrociclo y un éster de una cadena son el mismo éster.
 
@@ -88,12 +90,11 @@ medias: es lo que hoy no se puede decir con este motor.
   hacen falta —el ácido quínico es el caso de la batería—, el motor
   contesta que no puede decidir, con su motivo, en vez de dar una letra al
   azar.
-- **El orden en que se agotan las reglas está pendiente de auditar**, y con
-  él la comparación de isótopos en las raíces de las ramas y en todas las
-  esferas. Está anotado en `PROGRESS.md` como pendiente científico de la
-  siguiente campaña, con el ejemplo del Blue Book P-92.3: `81Br > Br >
-  79Br`, que es justo lo que hoy no se cumple, porque cualquier isótopo
-  declarado se pone por delante del elemento sin especificar.
+- **Hay un tope de veinte mil nodos por centro.** Pasado, el centro queda sin
+  decidir y el motivo lo dice. No hay tope de esferas.
+- **Una abreviatura o un átomo comodín no tiene prioridad** (`OTBS`, `R`, `*`): si
+  interviene en el orden, el centro queda sin decidir. Antes contaba como número
+  atómico cero y daba una letra sin fundamento.
 
 ## Estereoquímica
 
@@ -113,16 +114,35 @@ medias: es lo que hoy no se puede decir con este motor.
 - **La distinción de sustituyentes es por refinamiento de colores** donde no
   interviene el árbol CIP, con el límite que eso tiene: dos ramas que el
   refinamiento junta se dan por iguales.
+- **Un centro que sólo depende de otros** —dos ramas iguales en constitución y
+  distintas en configuración— se anuncia como dependiente (`Kind::Dependent`) y
+  no recibe letra: hacen falta las reglas 3 a 5.
+
+## Progenitor y numeración
+
+- **Un sistema de anillos fusionado, puenteado o espiro no se numera**: su
+  numeración fija es la de la nomenclatura correspondiente (P-25 en los
+  fusionados) y no está. `numbering::ring` no contesta.
+- **La familia carbónica queda fuera de cobertura** al elegir progenitor
+  (`Status::OutOfScope`): ureas, carbamatos y carbonatos tienen progenitor propio
+  (P-65) y elegirles una cadena sería inventarlo.
+- **Los subcriterios de P-44.2.2 entre policíclicos** no están; si hacen falta, no se
+  elige.
+- **Un empate entre candidatos no equivalentes no se rompe**, y una lista de cadenas
+  cortada por el tope se dice (`Status::Incomplete`) y no da ganador.
 
 ## Rendimiento
 
-- **No hay cachés** (CPE-13). Cada consulta reconstruye la foto, y el motor
-  cuesta el doble que el código específico al que sustituye. Las cifras
-  están en `PERFORMANCE.md`.
+- **No hay cachés de documento** (CPE-13). Cada consulta reconstruye la foto; dentro de
+  una misma foto, los anillos y la forma de Kekulé se calculan una vez.
+- **Los anillos de un sistema fusionado muy grande son lentos**: cinco segundos con mil
+  átomos en una sola pieza de acenos, y crece peor que el cuadrado. No ha cambiado en
+  CPE-III.
+- **Las órbitas de un policíclico fusionado de ese tamaño agotan el presupuesto** y salen
+  «sin demostrar». Las de cualquier molécula sin ciclos son exactas y no buscan.
 
 ## Fases sin empezar
 
-Nomenclatura y numeración IUPAC desde el motor (CPE-11), propiedades
-fisicoquímicas (CPE-12, parcial: están los descriptores topológicos) y
-percepción incremental (CPE-13). El motor de nombres actual sigue siendo el
-de `chemuson-chemistry`, que no ha cambiado.
+Nombres desde el motor (CPE-11D), propiedades fisicoquímicas (CPE-12, parcial: están los
+descriptores topológicos) y percepción incremental (CPE-13). El motor de nombres actual
+sigue siendo el de `chemuson-chemistry`, que no ha cambiado.

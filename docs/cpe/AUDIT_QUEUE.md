@@ -191,7 +191,7 @@ respuesta segura.
 | --- | --- | --- |
 | mio-inositol | 0 resueltos, 6 sin decidir | 6 resueltos |
 | ácido quínico | 2 resueltos, 2 sin decidir | 4 resueltos |
-| `O[C@H](C/C=C\C)C/C=C/C` | el centro ni siquiera llega al documento | 1 resuelto |
+| `O[C@H](C/C=C\C)C/C=C/C` | el centro llega y queda como dependiente, sin letra | 1 resuelto |
 
 Lo que hace falta, por orden:
 
@@ -214,18 +214,12 @@ bien.
 **Tarea**: A primero —decidir el algoritmo con la norma y la literatura de
 Hanson delante—, luego B y C.
 
-## El centro que se pierde al dibujar la molécula
+## El centro que se perdía al dibujar la molécula — corregido (ST-01)
 
-`O[C@H](C/C=C\C)C/C=C/C`: RDKit lee la configuración del SMILES y, al poner
-las cuñas sobre las coordenadas que él mismo calcula, no consigue un dibujo
-del que se recupere, ni con el método habitual ni con CoordGen
-(`depictWithWedges` en el servicio). El documento se queda sin el centro.
-
-Documentado con su prueba en `crates/chemuson-desktop/tests/cip.rs`,
-`a_centre_that_hangs_on_two_double_bonds_is_lost_when_it_is_drawn`. Cuando se
-arregle, esa prueba fallará: hay que cambiarla, no borrarla.
-
-**Tarea**: A y F.
+`O[C@H](C/C=C\C)C/C=C/C`. El dibujo y el MOL no perdían nada: lo perdía
+`applyGraphStereo`, en el servicio, que limpiaba las marcas quirales antes de aplicar la
+geometría de los dobles enlaces, y `derive_as_is`, que borraba `stereo_ez` sin declarar que
+venía del dibujo. Prueba: `a_centre_that_hangs_on_two_double_bonds_survives_the_drawing`.
 
 ## Los pendientes F y G de la campaña anterior
 
@@ -241,7 +235,7 @@ En `PROGRESS.md`. Siguen sin tocar:
 ## CPE-11B — Antigüedad de clases y cadena principal (abierto)
 
 **Qué hay.** `chemuson-cpe/src/priorities.rs`: la antigüedad de clases de
-P-41 para los 37 grupos del catálogo (`class_of`), el grupo principal de una
+P-41 para los 52 grupos del catálogo (`class_of`), el grupo principal de una
 molécula (`principal_group`), el mecanismo de eliminación por etapas
 (`choose`, `Test`, `Step`) y la cadena principal de un esqueleto acíclico
 (`principal_chain`). 15 casos de aceptación contra el progenitor que dice el
@@ -268,22 +262,14 @@ aplica después de decidir entre anillo y cadena, que es donde está colocado.
 los quince casos acíclicos y los diez con anillos de
 `chemuson-desktop/tests/progenitor.rs`.
 
-**Clase B — prefijos que se llevan su carbono.** El progenitor del ácido
-3-cianopropanoico es propanoico, de tres carbonos: el nitrilo se cita como
-prefijo «ciano-» y ese prefijo se lleva su carbono fuera del esqueleto. El
-motor cuenta cuatro. La prueba
-`a_cyano_carbon_is_still_counted_in_the_chain_and_it_should_not_be` **fija el
-error a propósito** para que salte cuando se arregle. Falta la regla general:
-qué prefijos de clases menos antiguas que la principal arrastran carbono
-—ciano, carboxi, alcoxicarbonil, carbamoil, formil— y cuáles no —oxo, hidroxi,
-amino—. **Riesgo**: cadenas de más en cualquier molécula con un grupo junior
-que se cite con carbono.
+**Clase B — prefijos que se llevan su carbono: el ciano, corregido en CPE-III.** El
+carbono del nitrilo queda fuera de la cadena cuando manda un grupo más antiguo. Los
+demás prefijos con carbono (carboxi, carbamoil, formil) siguen sin regla general.
 
 **Clase C — lo que todavía no se contesta.** `principal_structure` ya elige
 entre anillos y cadenas, con los criterios de P-44.1, P-44.2.1 y P-44.4.1(a),
 (b) y (h). Faltan: los subcriterios de P-44.2.2 entre sistemas policíclicos
-del mismo tipo —espiro, fusionado, puenteado, von Baeyer, ensamblaje—, los
-criterios de P-44.4.1 que van de (c) a (g) y de (i) a (l), y la nomenclatura de
+del mismo tipo —espiro, fusionado, puenteado, von Baeyer, ensamblaje— y la nomenclatura de
 reemplazo: la cadena es de carbonos y un heteroátomo no entra en el esqueleto
 del progenitor. Cuando los criterios que hay no deciden y los candidatos no son
 equivalentes, no se elige, y eso se nota en `Choice::winner`.

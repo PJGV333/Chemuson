@@ -10,6 +10,7 @@ implementación, probada, en vez de una por cada módulo que lo necesite.
 | --- | --- |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | Cómo está montado y por qué; dependencias entre crates. |
 | [PROGRESS.md](PROGRESS.md) | **Empieza por aquí** para continuar la campaña. Estado, fase, siguiente paso. |
+| [CAMPAIGN_III.md](CAMPAIGN_III.md) | La última campaña: 22 entradas, defectos nuevos, decisiones y lo abierto. |
 | [CHEMICAL_MODEL.md](CHEMICAL_MODEL.md) | Qué es cada cosa: declarado, deducido, dependiente del modelo, ambiguo. |
 | [ALGORITHMS.md](ALGORITHMS.md) | Inventario de algoritmos, el de antes y el de ahora, con su coste. |
 | [VALIDATION.md](VALIDATION.md) | Cómo se comprueba, y contra qué. |
