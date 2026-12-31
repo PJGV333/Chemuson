@@ -1039,6 +1039,23 @@ impl<'a> Ranker<'a> {
     }
 }
 
+/// Ordena de mayor a menor por inserción: son cuatro como mucho en casi todo, y la
+/// comparación necesita el motor entero, que no cabe en `sort_by`.
+fn sort(nodes: &mut [u32], mut compare: impl FnMut(u32, u32) -> Ordering) {
+    for end in 1..nodes.len() {
+        let mut at = end;
+        while at > 0 && compare(nodes[at - 1], nodes[at]).is_lt() {
+            nodes.swap(at - 1, at);
+            at -= 1;
+        }
+    }
+}
+
+/// Si de un orden a otro se va con un número impar de cambios.
+fn odd(one: &[u32], two: &[u32]) -> bool {
+    stereo::odd(one, two).unwrap_or(false)
+}
+
 #[cfg(test)]
 mod budget {
     use super::fair;
@@ -1089,21 +1106,4 @@ mod budget {
         // Diez que piden cada una su parte casi entera.
         assert!(spend(&[5_900_000; 10], 60_000_000, 6_000_000).0.iter().all(|done| *done));
     }
-}
-
-/// Ordena de mayor a menor por inserción: son cuatro como mucho en casi todo, y la
-/// comparación necesita el motor entero, que no cabe en `sort_by`.
-fn sort(nodes: &mut [u32], mut compare: impl FnMut(u32, u32) -> Ordering) {
-    for end in 1..nodes.len() {
-        let mut at = end;
-        while at > 0 && compare(nodes[at - 1], nodes[at]).is_lt() {
-            nodes.swap(at - 1, at);
-            at -= 1;
-        }
-    }
-}
-
-/// Si de un orden a otro se va con un número impar de cambios.
-fn odd(one: &[u32], two: &[u32]) -> bool {
-    stereo::odd(one, two).unwrap_or(false)
 }

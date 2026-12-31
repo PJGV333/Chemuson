@@ -227,7 +227,7 @@ fn planes(m: &Molecule, soft: &[bool], classes: &Classes, out: &mut Vec<Zone>) {
                 let walk = crate::topology::Walk::anywhere().atoms(&outside).within(BRIDGE as u32);
                 let Some(bridge) = crate::topology::shortest_path(m, from, to, &walk) else { continue };
                 let beside = |at: usize| [ring.atoms[(at + 1) % size], ring.atoms[(at + size - 1) % size]];
-                let straight = two - one == size / 2 && size.is_multiple_of(2);
+                let straight = two - one == size / 2 && size % 2 == 0;
                 let uneven = if straight {
                     let [a, b] = beside(one);
                     !classes.same(a, b)
