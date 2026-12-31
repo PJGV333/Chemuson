@@ -804,4 +804,18 @@ mod tests {
         assert!(!answer.agree);
         assert!(!answer.notes.is_empty(), "y se explica");
     }
+
+    /// EL-01: el francio y el radio son del bloque s, y se siguen por su grupo entero. Los
+    /// que no tienen un patrón fiable siguen sin contestarse.
+    #[test]
+    fn the_last_two_main_group_metals_are_counted_and_the_rest_is_not_guessed() {
+        for (group, want) in [([3, 11, 19, 37, 55, 87], 1), ([4, 12, 20, 38, 56, 88], 2)] {
+            for z in group {
+                assert_eq!(valence_electrons(z), Some(want), "Z = {z}");
+            }
+        }
+        for z in [0].into_iter().chain(21..=30).chain(39..=48).chain(57..=80).chain(89..=255) {
+            assert_eq!(valence_electrons(z), None, "Z = {z}");
+        }
+    }
 }
