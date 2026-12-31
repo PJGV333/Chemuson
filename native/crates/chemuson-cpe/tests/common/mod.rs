@@ -131,7 +131,7 @@ pub fn isomeric(text: &str) -> (Molecule, Layout) {
             "N" | "P" => &[3, 5],
             "O" => &[2],
             "S" => &[2, 4, 6],
-            _ => &[1],
+            _ => &[1, 3, 5, 7],
         };
         let v = allowed.iter().find(|v| **v >= used).unwrap_or_else(|| panic!("valencia en {text}"));
         atoms[index].hydrogens = v - used;

@@ -27,6 +27,11 @@
 //! | 5 (P-92.6) | *R* > *S*, *seqCis* > *seqTrans* | 1 a 4c, y *R* > *S* |
 //! | referencia (P-93.5.3.2) | lo más cercano al ligando elegido | 1 a 5, y cercanía |
 //!
+//! La norma no dice si al ordenar los hermanos para 4c y 5 se aplica antes la 4b **entre
+//! ellos**. Es lo que se sigue de agotar cada regla antes de la siguiente, pero los autores
+//! de la suite de validación de 2018 no lo hacen, y en alguna molécula cambia la letra. Se
+//! prueban las dos lecturas y sólo se contesta si dan lo mismo ([`Ranking::Split`]).
+//!
 //! Una *Z* o una *E* cuentan en 4a como unidad no quiral, junto a las pseudoasimétricas.
 
 use std::cmp::Ordering;
@@ -65,6 +70,8 @@ enum Said {
     Equal,
     /// Haría falta la marca de este nodo, y no está declarada o no se sabe.
     Open(u32),
+    /// Las dos lecturas de la norma dan órdenes distintos.
+    Split,
     /// Se acabó el trabajo permitido.
     Out,
 }
@@ -87,7 +94,9 @@ const LIKE: usize = 1; // y 2: semejanza a R, a S
 const LATE: usize = 3;
 const LAST: usize = 4; // y 5: R primero, S primero
 const NEAR: usize = 6;
-const ORDERS: usize = 7;
+/// Lo que se suma a `LATE` y `LAST` para los mismos órdenes sin la 4b entre hermanos.
+const PLAINLY: usize = 4;
+const ORDERS: usize = 10;
 
 fn nth(hand: Hand) -> usize {
     usize::from(matches!(hand, Hand::S | Hand::LittleS))
@@ -121,7 +130,21 @@ pub enum Ranking {
     /// Iguales por todas las reglas, y elegir uno de referencia sólo los separa contando cuál
     /// de dos ramas especulares es la diestra. P-93.5.3.2 no llega ahí: un cubano.
     Beyond { order: Vec<u32>, reasons: Vec<Reason> },
+    /// La norma admite dos lecturas y aquí dan órdenes distintos.
+    Split { order: Vec<u32>, reasons: Vec<Reason> },
     /// Se acabó el trabajo permitido.
+    Out,
+}
+
+/// Lo que sale de elegir un ligando de referencia.
+enum Referred {
+    /// La elección decide la respuesta, o no separa a los iguales: son iguales.
+    Same,
+    Order {
+        order: Vec<u32>,
+        swaps: bool,
+        chosen: u32,
+    },
     Out,
 }
 
@@ -213,68 +236,92 @@ impl<'a> Ranker<'a> {
 
     fn finish(&mut self, roots: &[u32]) -> Ranking {
         let right = self.arrange(roots, Hand::R);
-        let open = right.windows(2).find_map(|pair| match self.compare(pair[0], pair[1], Hand::R) {
-            Said::Open(node) => Some(node),
-            _ => None,
-        });
-        let mut reasons: Vec<Reason> =
-            right.windows(2).map(|pair| self.reason(pair[0], pair[1], None)).collect();
+        let left = self.arrange(roots, Hand::S);
+        let mut said = Vec::new();
+        for (order, hand) in [(&right, Hand::R), (&left, Hand::S)] {
+            for pair in order.windows(2) {
+                said.push(self.compare(pair[0], pair[1], hand));
+            }
+        }
+        let reasons: Vec<Reason> = right.windows(2).map(|pair| self.reason(pair[0], pair[1], None)).collect();
         if self.work == 0 {
             return Ranking::Out;
         }
-        if let Some(node) = open {
+        if let Some(node) = said.iter().find_map(|said| match said {
+            Said::Open(node) => Some(*node),
+            _ => None,
+        }) {
             let blind = self.marks[node as usize] == Mark::Blind;
             let atom = Some(self.tree.nodes[node as usize].is as usize);
             return Ranking::Open { order: right, reasons, atom, undeclared: !blind };
         }
-        let tied: Vec<bool> = reasons.iter().map(|reason| reason.rule.is_none()).collect();
-        if !tied.contains(&true) {
-            let left = self.arrange(roots, Hand::S);
+        if said.iter().any(|said| matches!(said, Said::Split)) {
+            return Ranking::Split { order: right, reasons };
+        }
+        if reasons.iter().all(|reason| reason.rule.is_some()) {
             return Ranking::Distinct { swaps: odd(&right, &left), order: right, reasons };
         }
-        // P-93.5.3.2: ligandos iguales por todas las reglas. Se elige uno del primer grupo
-        // de iguales y se mira quién le queda más cerca. La elección es arbitraria, así
-        // que sólo vale si con cualquiera de ellos sale la misma letra.
-        let first = tied.iter().position(|tie| *tie).unwrap_or(0);
+        match self.refer(&right) {
+            Referred::Same => Ranking::Tied { order: right, reasons },
+            Referred::Order { swaps: true, .. } => Ranking::Beyond { order: right, reasons },
+            Referred::Order { order, chosen, .. } => {
+                let reasons = order.windows(2).map(|p| self.reason(p[0], p[1], Some(chosen))).collect();
+                Ranking::Distinct { order, reasons, swaps: false }
+            }
+            Referred::Out => Ranking::Out,
+        }
+    }
+
+    /// P-93.5.3.2: ligandos iguales por todas las reglas. Se elige uno del primer grupo de
+    /// iguales y se mira quién le queda más cerca. La elección es arbitraria, así que sólo
+    /// vale si con cualquiera de ellos sale el mismo sentido.
+    fn refer(&mut self, right: &[u32]) -> Referred {
+        let mut tied = Vec::new();
+        for pair in right.windows(2) {
+            tied.push(self.place(pair[0], pair[1], 3, Hand::R).is_eq());
+        }
+        let Some(first) = tied.iter().position(|tie| *tie) else { return Referred::Same };
         let last = first + tied[first..].iter().take_while(|tie| **tie).count();
-        let mut answer: Option<(Vec<u32>, bool)> = None;
-        for chosen in &right[first..=last] {
-            let atom = self.tree.nodes[*chosen as usize].is;
+        let mut below = right.to_vec();
+        let mut at = 0;
+        while let Some(node) = below.get(at).copied() {
+            below.extend_from_slice(self.tree.kids(node));
+            at += 1;
+        }
+        let mut answer: Option<(Vec<u32>, bool, u32)> = None;
+        for node in &right[first..=last] {
+            let chosen = self.tree.nodes[*node as usize].is;
             let mut found = Vec::new();
             for hand in [Hand::R, Hand::S] {
-                self.approach(atom, hand);
-                let mut order = right.clone();
-                order.sort_by(|a, b| self.near(*b, *a, atom, hand));
-                if order.windows(2).any(|pair| self.near(pair[0], pair[1], atom, hand).is_eq()) {
-                    return self.tie(right, reasons);
+                self.approach(&below, chosen, hand);
+                let mut order = right.to_vec();
+                sort(&mut order, |a, b| self.near(a, b, chosen, hand));
+                let same = order.windows(2).any(|pair| self.near(pair[0], pair[1], chosen, hand).is_eq());
+                if self.work == 0 {
+                    return Referred::Out;
+                }
+                if same {
+                    return Referred::Same;
                 }
                 found.push(order);
             }
             let swaps = odd(&found[0], &found[1]);
             match &answer {
-                None => {
-                    reasons = found[0].windows(2).map(|p| self.reason(p[0], p[1], Some(atom))).collect();
-                    answer = Some((found.swap_remove(0), swaps));
-                }
-                Some((order, before)) if odd(order, &found[0]) || *before != swaps => {
-                    let reasons = right.windows(2).map(|pair| self.reason(pair[0], pair[1], None)).collect();
-                    return self.tie(right, reasons);
+                None => answer = Some((found.swap_remove(0), swaps, chosen)),
+                Some((order, before, _)) if odd(order, &found[0]) || *before != swaps => {
+                    return Referred::Same
                 }
                 Some(_) => {}
             }
         }
+        // La traza cuenta la primera elección: hay que dejar el árbol como ella lo dejó.
         match answer {
-            Some((order, true)) if self.work > 0 => Ranking::Beyond { order, reasons },
-            Some((order, false)) if self.work > 0 => Ranking::Distinct { order, reasons, swaps: false },
-            _ => Ranking::Out,
+            Some((order, swaps, chosen)) => {
+                self.approach(&below, chosen, Hand::R);
+                Referred::Order { order, swaps, chosen }
+            }
+            None => Referred::Same,
         }
-    }
-
-    fn tie(&self, order: Vec<u32>, reasons: Vec<Reason>) -> Ranking {
-        if self.work == 0 {
-            return Ranking::Out;
-        }
-        Ranking::Tied { order, reasons }
     }
 
     // ── Marcas ─────────────────────────────────────────────────────────
@@ -307,6 +354,12 @@ impl<'a> Ranker<'a> {
         }
         let (right, left) = match self.both_ways(&below) {
             Ok(Some(orders)) => orders,
+            // Tres brazos iguales atados en anillos: el orden cíclico puede distinguirlos.
+            Ok(None) if below.len() == 3 && self.bound(atom, &below) => match self.refer(&below) {
+                Referred::Same => return Mark::Flat,
+                Referred::Order { order, swaps: false, .. } => (order.clone(), order),
+                Referred::Order { .. } | Referred::Out => return Mark::Blind,
+            },
             Ok(None) => return Mark::Flat,
             Err(()) => return Mark::Blind,
         };
@@ -323,6 +376,18 @@ impl<'a> Ranker<'a> {
         } else {
             Mark::Chiral(hand)
         }
+    }
+
+    /// Si los tres cuelgan de enlaces de anillo y ninguno se distingue de los otros.
+    fn bound(&mut self, atom: usize, below: &[u32]) -> bool {
+        let rings = &self.m.rings().bond_in_ring;
+        let held = below.iter().all(|node| {
+            let other = self.tree.nodes[*node as usize].is;
+            other != super::NOBODY
+                && self.m.bond_between(atom, other as usize).is_some_and(|bond| rings[bond])
+        });
+        held && self.place(below[0], below[1], 3, Hand::R).is_eq()
+            && self.place(below[1], below[2], 3, Hand::R).is_eq()
     }
 
     fn look_at_bond(&mut self, near: u32, far: u32, bond: usize) -> Mark {
@@ -431,7 +496,7 @@ impl<'a> Ranker<'a> {
                 match self.compare(pair[0], pair[1], hand) {
                     Said::Decided(..) => {}
                     Said::Equal => tied = true,
-                    Said::Open(_) | Said::Out => return Err(()),
+                    Said::Open(_) | Said::Split | Said::Out => return Err(()),
                 }
             }
             if tied {
@@ -569,6 +634,9 @@ impl<'a> Ranker<'a> {
             (LATE, 2, Hand::R),
             (LAST, 3, Hand::R),
             (LAST + 1, 3, Hand::S),
+            (LATE + PLAINLY, 4, Hand::R),
+            (LAST + PLAINLY, 5, Hand::R),
+            (LAST + PLAINLY + 1, 5, Hand::S),
         ] {
             let mut order = kids.clone();
             sort(&mut order, |a, b| self.place(a, b, stage, hand));
@@ -591,16 +659,22 @@ impl<'a> Ranker<'a> {
         let rest = match stage {
             0 => Said::Equal,
             1 => self.walk(a, b, Look::Like(hand, hand), LIKE + nth(hand), LIKE + nth(hand)),
-            _ => match self.pairs(a, b) {
-                Said::Decided(order, reason) => Said::Decided(order, reason),
-                _ => match self.walk(a, b, Look::Pseudo, LATE, LATE) {
-                    Said::Decided(order, reason) => Said::Decided(order, reason),
-                    _ if stage == 3 => {
-                        self.walk(a, b, Look::Like(hand, hand), LAST + nth(hand), LAST + nth(hand))
-                    }
-                    other => other,
-                },
-            },
+            _ => {
+                let plainly = stage > 3;
+                let shift = if plainly { PLAINLY } else { 0 };
+                let paired = if plainly { Said::Equal } else { self.pairs(a, b) };
+                match paired {
+                    Said::Decided(..) => paired,
+                    _ => match self.walk(a, b, Look::Pseudo, LATE + shift, LATE + shift) {
+                        Said::Decided(order, reason) => Said::Decided(order, reason),
+                        _ if stage % 2 == 1 => {
+                            let slot = LAST + nth(hand) + shift;
+                            self.walk(a, b, Look::Like(hand, hand), slot, slot)
+                        }
+                        other => other,
+                    },
+                }
+            }
         };
         if let Said::Decided(order, _) = rest {
             order
@@ -628,34 +702,48 @@ impl<'a> Ranker<'a> {
         if !(self.loud[a as usize] || self.loud[b as usize]) {
             return Said::Equal;
         }
-        for step in 0..5 {
+        for step in 0..3 {
             let said = match step {
                 0 => self.walk(a, b, Look::Sides, PLAIN, PLAIN),
                 1 => self.walk(a, b, Look::Classes, PLAIN, PLAIN),
-                2 => self.pairs(a, b),
-                3 => self.walk(a, b, Look::Pseudo, LATE, LATE),
-                _ => {
-                    let slot = LAST + nth(hand);
-                    match self.walk(a, b, Look::Like(hand, hand), slot, slot) {
-                        Said::Decided(order, reason) => {
-                            Said::Decided(order, Reason { rule: Some(Rule::Enantiomorphs), ..reason })
-                        }
-                        other => other,
-                    }
-                }
+                _ => self.pairs(a, b),
             };
             if !matches!(said, Said::Equal) {
                 return said;
             }
         }
-        Said::Equal
+        let one = self.end(a, b, hand, 0);
+        let two = self.end(a, b, hand, PLAINLY);
+        match (one, two) {
+            (Said::Decided(x, _), Said::Decided(y, _)) if x == y => one,
+            (Said::Equal, Said::Equal) => Said::Equal,
+            (Said::Out, _) | (_, Said::Out) => Said::Out,
+            (Said::Open(_), _) => one,
+            (_, Said::Open(_)) => two,
+            _ => Said::Split,
+        }
+    }
+
+    /// Las reglas 4c y 5, con una de las dos lecturas del orden entre hermanos.
+    fn end(&mut self, a: u32, b: u32, hand: Hand, shift: usize) -> Said {
+        let said = self.walk(a, b, Look::Pseudo, LATE + shift, LATE + shift);
+        if !matches!(said, Said::Equal) {
+            return said;
+        }
+        let slot = LAST + nth(hand) + shift;
+        match self.walk(a, b, Look::Like(hand, hand), slot, slot) {
+            Said::Decided(order, reason) => {
+                Said::Decided(order, Reason { rule: Some(Rule::Enantiomorphs), ..reason })
+            }
+            other => other,
+        }
     }
 
     /// Por qué va una rama delante de otra. Repite la comparación que decidió.
     fn reason(&mut self, a: u32, b: u32, chosen: Option<u32>) -> Reason {
         match self.compare(a, b, Hand::R) {
             Said::Decided(_, reason) => reason,
-            Said::Open(_) => Reason { unknown: true, ..Reason::tied() },
+            Said::Open(_) | Said::Split => Reason { unknown: true, ..Reason::tied() },
             Said::Out => Reason { limit: true, ..Reason::tied() },
             Said::Equal => match chosen {
                 Some(atom) => match self.walk(a, b, Look::Is(atom), NEAR, NEAR) {
@@ -667,16 +755,13 @@ impl<'a> Ranker<'a> {
         }
     }
 
-    /// Ordena todo el árbol por cercanía a un átomo, a igualdad de lo demás.
-    fn approach(&mut self, atom: u32, hand: Hand) {
-        self.orders[NEAR] = self.orders[LAST + nth(hand)].clone();
-        for index in (1..self.tree.nodes.len() as u32).rev() {
-            let node = &self.tree.nodes[index as usize];
+    /// Ordena lo que cuelga de unas ramas por cercanía a un átomo, a igualdad de lo demás.
+    /// `below` son sus nodos, los padres antes que los hijos.
+    fn approach(&mut self, below: &[u32], atom: u32, hand: Hand) {
+        for index in below.iter().rev() {
+            let node = &self.tree.nodes[*index as usize];
             let (first, len) = (node.first as usize, node.len as usize);
-            if len < 2 {
-                continue;
-            }
-            let mut kids = self.orders[NEAR][first..first + len].to_vec();
+            let mut kids = self.orders[LAST + nth(hand)][first..first + len].to_vec();
             sort(&mut kids, |a, b| self.near(a, b, atom, hand));
             self.orders[NEAR][first..first + len].copy_from_slice(&kids);
         }
@@ -723,8 +808,16 @@ impl<'a> Ranker<'a> {
                             Look::Is(_) => Rule::Reference,
                         };
                         let atoms = (self.name(*one), self.name(*two));
-                        let reason =
-                            Reason { rule: Some(rule), sphere, found: (x, y), atoms, ..Reason::tied() };
+                        let copy = |node: u32| self.tree.nodes[node as usize].duplicates_at.is_some();
+                        let copies = (copy(*one), copy(*two));
+                        let reason = Reason {
+                            rule: Some(rule),
+                            sphere,
+                            found: (x, y),
+                            atoms,
+                            copies,
+                            ..Reason::tied()
+                        };
                         return Said::Decided(x.cmp(&y), reason);
                     }
                 }

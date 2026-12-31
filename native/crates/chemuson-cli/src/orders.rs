@@ -151,7 +151,10 @@ fn capabilities(args: &Args) -> Answer {
                   json!(["format", "written", "losses"])),
             order("perceive", "Lo que el motor de percepción ve: anillos, electrones, simetría y grupos.",
                   json!([arg("--in", "documento .cmsn", false), arg("--smiles", "estructura", false),
-                         arg("--policy", "covalent, coordination o everything", false)]),
+                         arg("--policy", "covalent, coordination o everything", false),
+                         json!({"name": "--explain-cip",
+                                "summary": "por qué cada centro y cada doble enlace lleva su descriptor",
+                                "required": false, "takes_value": false})]),
                   json!(["atoms", "bonds", "rings", "ring_systems", "ring_set_is_ambiguous",
                          "symmetry_classes", "atom_details", "functional_groups", "unsaturation",
                          "possible_stereo", "configuration", "descriptors"])),
@@ -182,10 +185,110 @@ fn capabilities(args: &Args) -> Answer {
     }))
 }
 
+/// Cuántos descriptores auxiliares se cuentan por sitio. Los demás se dicen en número.
+const MARKS: usize = 200;
+
+/// Las decisiones que dieron un descriptor, tal como las tomó el motor.
+fn explained(
+    m: &chemuson_cpe::Molecule,
+    layout: &chemuson_cpe::stereo::Layout,
+    found: &chemuson_cpe::stereo::Assignment,
+) -> Value {
+    use chemuson_cpe::cip::auxiliary::Mark;
+    use chemuson_cpe::stereo::{Hand, Ligand, Side};
+    let ligand = |ligand: &Ligand| match ligand {
+        Ligand::Atom(atom) => json!(m.atom_id(*atom)),
+        Ligand::Hydrogen => json!("H"),
+        Ligand::LonePair => json!("lone-pair"),
+    };
+    let ends: Vec<usize> = match found.site.bond {
+        None => vec![found.site.atom],
+        Some(bond) => vec![m.ends(bond).0, m.ends(bond).1],
+    };
+    let ranked: Vec<Value> = found
+        .judged
+        .iter()
+        .zip(&ends)
+        .map(|(judged, end)| {
+            let decisions: Vec<Value> = judged
+                .reasons
+                .iter()
+                .zip(judged.order.windows(2))
+                .map(|(reason, pair)| {
+                    let node = |atom: Option<u32>, copy: bool| {
+                        json!({"atom": atom.map(|atom| m.atom_id(atom as usize)), "duplicate": copy})
+                    };
+                    json!({
+                        "between": [ligand(&pair[0]), ligand(&pair[1])],
+                        "rule": reason.rule.map(|rule| rule.name()),
+                        "sphere": reason.rule.map(|_| reason.sphere),
+                        "nodes": reason.rule.map(|_| {
+                            [node(reason.atoms.0, reason.copies.0), node(reason.atoms.1, reason.copies.1)]
+                        }),
+                        "told": reason.told(),
+                    })
+                })
+                .collect();
+            let marks: Vec<Value> = judged
+                .marks
+                .iter()
+                .map(|seen| {
+                    let (class, letter) = match seen.mark {
+                        Mark::Flat => ("none", None),
+                        Mark::Plain(side) => ("double-bond", side.map(Side::letter)),
+                        Mark::Chiral(hand) => ("chiral", hand.map(Hand::letter)),
+                        Mark::Pseudo(hand) => {
+                            ("pseudoasymmetric", hand.map(|h| if h == Hand::R { "r" } else { "s" }))
+                        }
+                        Mark::Blind => ("unknown", None),
+                    };
+                    json!({
+                        "atom": m.atom_id(seen.atom),
+                        "path": seen.path.iter().map(|atom| m.atom_id(*atom)).collect::<Vec<_>>(),
+                        "class": class,
+                        "descriptor": letter,
+                    })
+                })
+                .collect();
+            json!({
+                "at": m.atom_id(*end),
+                "priority": judged.order.iter().map(ligand).collect::<Vec<_>>(),
+                "decisions": decisions,
+                "auxiliary": marks,
+                "auxiliary_found": judged.marks_found,
+                "auxiliary_truncated": judged.marks_found > judged.marks.len(),
+                "nodes": judged.nodes,
+                "spheres": judged.spheres,
+                "work": judged.work,
+            })
+        })
+        .collect();
+    let geometry = match found.site.bond {
+        None => layout.centres[found.site.atom].map(|centre| {
+            json!({
+                "seen_from": ligand(&centre.ligands[0]),
+                "others": centre.ligands[1..].iter().map(ligand).collect::<Vec<_>>(),
+                "turn": if centre.counterclockwise { "counterclockwise" } else { "clockwise" },
+            })
+        }),
+        Some(bond) => layout.bonds[bond].map(|planar| {
+            json!({
+                "ligands": planar.ligands.iter().map(ligand).collect::<Vec<_>>(),
+                "same_side": planar.together,
+            })
+        }),
+    };
+    json!({
+        "ranking": ranked,
+        "geometry": geometry.as_ref().ok(),
+        "geometry_missing_because": geometry.as_ref().err(),
+    })
+}
+
 /// Lo que el motor de percepción ve en una molécula, sin preguntar a nadie
 /// más: topología, anillos, electrones, simetría y grupos funcionales.
 fn perceive(args: &Args) -> Answer {
-    only(args, &["--in", "--smiles", "--policy"])?;
+    only(args, &["--in", "--smiles", "--policy", "--explain-cip"])?;
     let service = service()?;
     let (document, from) = source(args, &service)?;
     let graph = document.graph();
@@ -262,35 +365,16 @@ fn perceive(args: &Args) -> Answer {
             })
         })
         .collect();
-    // Lo que el dibujo declara en cada sitio: R o S, Z o E, o por qué no se
-    // puede decir. Es el motor propio quien lo decide, sin preguntar fuera.
-    use chemuson_document::perception::Decision;
-    let hands: std::collections::BTreeMap<_, _> =
-        chemuson_document::perception::hands(graph, &m).into_iter().collect();
-    let sides: std::collections::BTreeMap<_, _> =
-        chemuson_document::perception::sides(graph, &m).into_iter().collect();
-    let stereo: Vec<Value> = chemuson_cpe::stereo::sites(&m)
+    // Lo que el dibujo declara en cada sitio, o por qué no se puede decir. Es el motor
+    // propio quien lo decide, sin preguntar fuera.
+    let explain = args.has("--explain-cip");
+    let layout = chemuson_document::perception::layout(graph, &m);
+    let marks = if explain { MARKS } else { 0 };
+    let stereo: Vec<Value> = chemuson_cpe::stereo::assign(&m, &layout, marks)
         .iter()
-        .map(|site| {
-            let told = match site.kind {
-                chemuson_cpe::stereo::Kind::Tetrahedral => match hands.get(&m.atom_id(site.atom)) {
-                    Some(Decision::Is(hand)) => Ok(hand.letter()),
-                    Some(Decision::No(why)) => Err(*why),
-                    None => Err("no se miró"),
-                },
-                chemuson_cpe::stereo::Kind::DoubleBond => {
-                    let bond = site.bond.map(|bond| m.bond_id(bond));
-                    match bond.and_then(|bond| sides.get(&bond)) {
-                        Some(Decision::Is(side)) => Ok(side.letter()),
-                        Some(Decision::No(why)) => Err(*why),
-                        None => Err("no se miró"),
-                    }
-                }
-                chemuson_cpe::stereo::Kind::Dependent => {
-                    Err("depende de la configuración de sus ramas: harían falta las reglas 3 a 5")
-                }
-            };
-            json!({
+        .map(|found| {
+            let site = &found.site;
+            let mut told = json!({
                 "kind": match site.kind {
                     chemuson_cpe::stereo::Kind::Tetrahedral => "tetrahedral",
                     chemuson_cpe::stereo::Kind::DoubleBond => "double-bond",
@@ -299,9 +383,15 @@ fn perceive(args: &Args) -> Answer {
                 "atom": m.atom_id(site.atom),
                 "bond": site.bond.map(|bond| m.bond_id(bond)),
                 "why": site.why,
-                "configuration": told.ok(),
-                "undecided_because": told.err(),
-            })
+                "status": found.status.name(),
+                "configuration": found.letter(),
+                "undecided_because": found.why,
+                "depends_on": found.depends_on.map(|atom| m.atom_id(atom)),
+            });
+            if explain {
+                told["cip"] = explained(&m, &layout, found);
+            }
+            told
         })
         .collect();
     Ok(json!({

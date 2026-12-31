@@ -10,7 +10,8 @@ pub use chemuson_cpe::graph::{Link as Connection, Policy};
 /// El motor, para quien tenga el documento y no quiera nombrarlo aparte.
 pub use chemuson_cpe as engine;
 use chemuson_cpe::stereo;
-pub use chemuson_cpe::stereo::{Decision, Hand, Place, Side};
+pub use chemuson_cpe::stereo::{Assignment, Decision, Hand, Layout, Place, Side, Status};
+use chemuson_cpe::stereo::{Centre, Planar};
 use chemuson_cpe::AtomId;
 
 use crate::graph::{Bond, BondStereo, BondStyle, MolGraph};
@@ -151,42 +152,67 @@ pub fn places(graph: &MolGraph, m: &Molecule, center: usize) -> Vec<Place> {
     out
 }
 
-/// R o S en cada centro tetraédrico que la constitución permite, **según el
-/// dibujo**. Donde el dibujo no lo dice, se dice que no lo dice.
+/// Los dos extremos de un doble enlace y lo que cuelga de ellos, con su sitio en la hoja. La
+/// `z` no pinta nada: Z y E se ven en el plano.
+fn around(graph: &MolGraph, m: &Molecule, bond: usize) -> Vec<Place> {
+    let (a, b) = m.ends(bond);
+    let mut places = Vec::new();
+    for end in [a, b] {
+        for atom in std::iter::once(end).chain(m.neighbors(end).iter().map(|near| near.atom)) {
+            let Some(seen) = graph.atom(m.atom_id(atom)) else { continue };
+            places.push(Place { atom: Some(atom), at: [seen.x, -seen.y, 0.0] });
+        }
+    }
+    places
+}
+
+/// La geometría que el dibujo declara en toda la molécula, sin prioridades ni letras.
+pub fn layout(graph: &MolGraph, m: &Molecule) -> Layout {
+    Layout {
+        centres: (0..m.atom_count())
+            .map(|atom| match stereo::ligands(m, atom) {
+                Some(_) => Centre::read(m, atom, &places(graph, m, atom)),
+                None => Err("no es un átomo que pueda ser un centro"),
+            })
+            .collect(),
+        bonds: (0..m.bond_count())
+            .map(|bond| match m.order(bond) {
+                2 => Planar::read(m, bond, &around(graph, m, bond)),
+                _ => Err("no es un doble enlace"),
+            })
+            .collect(),
+    }
+}
+
+/// El descriptor de cada sitio, con todas las reglas CIP, **según el dibujo**. `marks` es
+/// cuántos descriptores auxiliares se quieren ver por sitio: no cambia las respuestas.
+pub fn assign(graph: &MolGraph, m: &Molecule, marks: usize) -> Vec<Assignment> {
+    stereo::assign(m, &layout(graph, m), marks)
+}
+
+fn decision<T>(found: Option<T>, why: Option<&'static str>) -> Decision<T> {
+    match found {
+        Some(found) => Decision::Is(found),
+        None => Decision::No(why.unwrap_or("no se sabe")),
+    }
+}
+
+/// El descriptor de cada centro tetraédrico. Donde el dibujo no lo dice, se dice que no lo
+/// dice. Los que resultan no ser estereogénicos no están.
 pub fn hands(graph: &MolGraph, m: &Molecule) -> Vec<(AtomId, Decision<Hand>)> {
-    stereo::sites(m)
+    assign(graph, m, 0)
         .into_iter()
-        .filter(|site| site.kind == stereo::Kind::Tetrahedral)
-        .map(|site| {
-            let places = places(graph, m, site.atom);
-            (m.atom_id(site.atom), stereo::hand(m, site.atom, &places))
-        })
+        .filter(|one| one.site.bond.is_none() && one.status != Status::NotStereogenic)
+        .map(|one| (m.atom_id(one.site.atom), decision(one.hand, one.why)))
         .collect()
 }
 
-/// Z o E en cada doble enlace que la constitución permite.
+/// El descriptor de cada doble enlace, igual.
 pub fn sides(graph: &MolGraph, m: &Molecule) -> Vec<(chemuson_cpe::BondId, Decision<Side>)> {
-    stereo::sites(m)
+    assign(graph, m, 0)
         .into_iter()
-        .filter(|site| site.kind == stereo::Kind::DoubleBond)
-        .filter_map(|site| {
-            let bond = site.bond?;
-            let (a, b) = m.ends(bond);
-            // Los dos extremos y lo que cuelga de ellos, todos con su sitio
-            // en la hoja. Aquí la `z` no pinta nada: Z y E se ven en el
-            // plano.
-            let mut places = Vec::new();
-            for end in [a, b] {
-                let id = m.atom_id(end);
-                let Some(atom) = graph.atom(id) else { continue };
-                places.push(Place { atom: Some(end), at: [atom.x, -atom.y, 0.0] });
-                for neighbor in m.neighbors(end) {
-                    let Some(other) = graph.atom(m.atom_id(neighbor.atom)) else { continue };
-                    places.push(Place { atom: Some(neighbor.atom), at: [other.x, -other.y, 0.0] });
-                }
-            }
-            Some((m.bond_id(bond), stereo::side(m, bond, &places)))
-        })
+        .filter(|one| one.status != Status::NotStereogenic)
+        .filter_map(|one| Some((m.bond_id(one.site.bond?), decision(one.side, one.why))))
         .collect()
 }
 

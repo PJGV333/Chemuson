@@ -51,6 +51,48 @@ fn alkene(wedge: i32, up: bool) -> Document {
     )
 }
 
+/// Pentano-2,3,4-triol, el meso: el centro de en medio es pseudoasimétrico (regla 5).
+fn triol(wedge: i32) -> Document {
+    document(
+        &[
+            ("C", 0.0, 0.0),
+            ("C", 34.6, -20.0),
+            ("C", 69.2, 0.0),
+            ("C", 103.8, -20.0),
+            ("C", 138.4, 0.0),
+            ("O", 34.6, -60.0),
+            ("O", 69.2, 40.0),
+            ("O", 103.8, -60.0),
+        ],
+        &[
+            (0, 1, 1, 0),
+            (1, 2, 1, 0),
+            (2, 3, 1, 0),
+            (3, 4, 1, 0),
+            (1, 5, 1, wedge),
+            (2, 6, 1, 1),
+            (3, 7, 1, wedge),
+        ],
+    )
+}
+
+/// Hepta-2,5-dien-4-ol con un doble enlace Z y otro E: el centro depende de ellos (regla 3).
+fn dienol() -> Document {
+    document(
+        &[
+            ("C", 0.0, 0.0),
+            ("O", 0.0, -40.0),
+            ("C", -34.6, 20.0),
+            ("C", -69.2, 0.0),
+            ("C", -103.8, 20.0),
+            ("C", 34.6, 20.0),
+            ("C", 69.2, 0.0),
+            ("C", 69.2, -40.0),
+        ],
+        &[(0, 1, 1, 1), (0, 2, 1, 0), (2, 3, 2, 0), (3, 4, 1, 0), (0, 5, 1, 0), (5, 6, 2, 0), (6, 7, 1, 0)],
+    )
+}
+
 type Seen = (Vec<Hand>, Vec<Side>, usize, Vec<String>);
 
 fn see(graph: &MolGraph) -> Seen {
@@ -104,6 +146,9 @@ fn cases() -> Vec<(&'static str, Document)> {
         ("alqueno Z", alkene(1, true)),
         ("alqueno E", alkene(-1, false)),
         ("benceno marcado", marked),
+        ("triol meso", triol(1)),
+        ("triol meso, epímero", triol(-1)),
+        ("dienol", dienol()),
         (
             "acético con el H del OH dibujado",
             document(
@@ -128,7 +173,12 @@ fn the_cases_are_what_they_say() {
     assert_eq!((&seen[2].1[..], &seen[3].1[..]), (&[Side::Z][..], &[Side::E][..]));
     assert_eq!((seen[2].0.len(), seen[3].0.len()), (1, 1));
     assert_eq!(seen[4].2, 6);
-    assert_eq!(seen[5].3, ["carboxylic-acid"]);
+    let hands = |index: usize| seen[index].0.iter().map(|hand| hand.letter()).collect::<Vec<_>>();
+    assert!(matches!(hands(5)[..], ["R", "S", "r" | "s"]), "{:?}", hands(5));
+    assert!(matches!(hands(6)[..], ["R", "S", "r" | "s"]), "{:?}", hands(6));
+    assert_ne!(hands(5)[2], hands(6)[2], "cambiar los dos centros de fuera cambia el de en medio");
+    assert_eq!(hands(7).len(), 1, "el del dienol se decide por sus dos dobles enlaces");
+    assert_eq!(seen[8].3, ["carboxylic-acid"]);
 }
 
 #[test]
@@ -173,8 +223,14 @@ fn moving_saving_copying_and_undoing_change_nothing() {
 #[test]
 fn a_mirror_swaps_the_hands_and_keeps_the_sides() {
     let swap = |hands: &[Hand]| -> Vec<Hand> {
-        let mut out: Vec<Hand> =
-            hands.iter().map(|hand| if *hand == Hand::R { Hand::S } else { Hand::R }).collect();
+        let mut out: Vec<Hand> = hands
+            .iter()
+            .map(|hand| match hand {
+                Hand::R => Hand::S,
+                Hand::S => Hand::R,
+                small => *small,
+            })
+            .collect();
         out.sort_by_key(|hand| hand.letter());
         out
     };

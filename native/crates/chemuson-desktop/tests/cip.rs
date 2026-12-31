@@ -156,16 +156,14 @@ const CASES: [Case; 28] = [
     // Centros dependientes y anillos.
     case("ácido (R,R)-tartárico",    "O[C@@H]([C@H](O)C(=O)O)C(=O)O",          2, 0, 0, 0),
     case("ácido meso-tartárico",     "O[C@@H]([C@@H](O)C(=O)O)C(=O)O",         2, 0, 0, 0),
-    // Los seis carbonos del mio-inositol tienen las dos ramas del anillo
-    // iguales en constitución: sólo se separan por la configuración de los
-    // centros que vienen detrás, que es la regla 4. El motor se abstiene en
-    // los seis, y eso es lo correcto mientras no estén las reglas 3 a 5.
-    case("mio-inositol",             "O[C@H]1[C@H](O)[C@@H](O)[C@H](O)[C@H](O)[C@H]1O", 0, 6, 0, 0),
+    // Los seis carbonos del mio-inositol tienen las dos ramas del anillo iguales en
+    // constitución: los separan las reglas 4 y 5. Hasta CPE-IV el motor se abstenía.
+    case("mio-inositol",             "O[C@H]1[C@H](O)[C@@H](O)[C@H](O)[C@H](O)[C@H]1O", 6, 0, 0, 0),
     case("α-D-glucopiranosa",        "OC[C@H]1O[C@H](O)[C@H](O)[C@@H](O)[C@@H]1O", 5, 0, 0, 0),
     case("β-D-glucopiranosa",        "OC[C@H]1O[C@@H](O)[C@H](O)[C@@H](O)[C@@H]1O", 5, 0, 0, 0),
     case("mentol",                   "CC(C)[C@@H]1CC[C@@H](C)C[C@H]1O",        3, 0, 0, 0),
     case("alcanfor",                 "CC1(C)[C@@H]2CC[C@@]1(C)C(=O)C2",        2, 0, 0, 0),
-    case("ácido quínico",            "O[C@@H]1C[C@](O)(C(=O)O)C[C@@H](O)[C@H]1O", 2, 2, 0, 0),
+    case("ácido quínico",            "O[C@@H]1C[C@](O)(C(=O)O)C[C@@H](O)[C@H]1O", 4, 0, 0, 0),
     case("efedrina",                 "C[C@@H](NC)[C@H](O)c1ccccc1",            2, 0, 0, 0),
     case("colesterol",               "C[C@H](CCCC(C)C)[C@H]1CC[C@H]2[C@@H]3CC=C4C[C@@H](O)CC[C@]4(C)[C@H]3CC[C@]12C", 8, 0, 0, 0),
     case("morfina",                  "CN1CC[C@]23[C@@H]4[C@H]1CC5=C2C(=C(C=C5)O)O[C@H]3[C@H](C=C4)O", 5, 0, 0, 0),
@@ -175,11 +173,10 @@ const CASES: [Case; 28] = [
     case("glicerol-1-13C marcado",   "OC[C@@H](O)[13CH2]O",                    1, 0, 0, 0),
 ];
 
-/// Los que el motor todavía no sabe mirar, y tiene que **abstenerse**, no
-/// equivocarse: centros sobre azufre o fósforo, que piden contar el par
-/// libre como sustituyente.
+/// Centros sobre azufre o fósforo, con su par libre y sus enlaces múltiples. Hasta CPE-IV el
+/// motor no los miraba.
 #[rustfmt::skip]
-const BEYOND: [(&str, &str); 3] = [
+const HEAVY: [(&str, &str); 3] = [
     ("sulfóxido de metilo y fenilo", "C[S@](=O)c1ccccc1"),
     ("sulfóxido de metilo y etilo",  "CC[S@@](C)=O"),
     ("óxido de metilfenilpropilfosfina", "CCC[P@](C)(=O)c1ccccc1"),
@@ -211,21 +208,21 @@ fn every_case_gives_exactly_what_is_expected_of_it() {
     println!("CIP: {centres} centros y {sides} enlaces de acuerdo; {unsure} sin decidir");
     assert!(off.is_empty(), "{off:#?}");
     // Que no se declare acuerdo sin haber comparado nada.
-    assert_eq!(centres, 56, "el total de centros comparados cambió");
+    assert_eq!(centres, 64, "el total de centros comparados cambió");
     assert_eq!(sides, 5, "el total de enlaces comparados cambió");
 }
 
 #[test]
-fn what_the_engine_cannot_do_yet_it_leaves_alone() {
+fn sulfur_and_phosphorus_are_centres_too() {
     let mut b = bench();
     let mut claimed: Vec<String> = Vec::new();
-    for (name, smiles) in BEYOND {
+    for (name, smiles) in HEAVY {
         let got = compare(&mut b, smiles);
         for bad in got.wrong.iter().chain(got.invented.iter()) {
             claimed.push(format!("{name}: {bad}"));
         }
-        if got.centres > 0 {
-            claimed.push(format!("{name}: el motor resolvió {} centros que no sabe mirar", got.centres));
+        if (got.centres, got.unsure) != (1, 0) {
+            claimed.push(format!("{name}: {got:?}"));
         }
     }
     assert!(claimed.is_empty(), "{claimed:#?}");
@@ -281,7 +278,7 @@ fn letters(b: &mut Bench, smiles: &str) -> (Vec<&'static str>, Vec<&'static str>
 
 /// Un centro cuya configuración **sólo** depende de la geometría de dos
 /// dobles enlaces: las dos ramas son el mismo but-2-enilo, una Z y otra E.
-/// Lo separa la regla 3, que el motor propio no tiene.
+/// Lo separa la regla 3.
 ///
 /// Hasta CPE-III el centro **se perdía**, y se culpaba al dibujo. No era el dibujo: las
 /// cuñas y el MOL lo conservaban. Lo borraba la reconstrucción del grafo, que
@@ -289,8 +286,7 @@ fn letters(b: &mut Bench, smiles: &str) -> (Vec<&'static str>, Vec<&'static str>
 /// entonces las dos ramas son iguales y el centro no lo es—, y la pregunta por
 /// el dibujo, que olvidaba que esos dobles enlaces la tenían declarada.
 ///
-/// Ahora RDKit lo etiqueta desde el documento y el motor propio señala el sitio como
-/// dependiente, sin ponerle letra: la regla 3 sigue sin estar.
+/// Desde CPE-IV el motor propio también lo resuelve, y con la misma letra.
 #[test]
 fn a_centre_that_hangs_on_two_double_bonds_survives_the_drawing() {
     let mut b = bench();
@@ -303,7 +299,7 @@ fn a_centre_that_hangs_on_two_double_bonds_survives_the_drawing() {
         let got = compare(&mut b, smiles);
         assert!(got.wrong.is_empty() && got.invented.is_empty(), "{smiles}: {got:?}");
         assert_eq!((got.sides, got.unsure_sides), (2, 0), "{smiles}: los dos dobles enlaces coinciden");
-        assert_eq!((got.centres, got.unsure), (0, 1), "{smiles}: RDKit lo ve, el motor no decide");
+        assert_eq!((got.centres, got.unsure), (1, 0), "{smiles}: los dos lo ven igual");
         let graph = b.h.app.tab().expect("una hoja").editor.document.graph().clone();
         let service = b.h.app.jobs.service.clone();
         let theirs = rdkit_stereo::derive(&service, &graph, &chemuson_chemistry::client::Cancel::new())
@@ -370,6 +366,12 @@ fn the_format_does_not_change_the_molecule() {
         "C1CC2CCC1C2",
         "CC(=O)SC.OC(=O)CCCl",
         "O[C@H](C/C=C\\C)C/C=C/C",
+        "O[C@H]1[C@H](O)[C@@H](O)[C@H](O)[C@H](O)[C@H]1O",
+        "C[C@H](O)[C@H](O)[C@@H](C)O",
+        "C[C@@H](Cl)[C@H](Cl)[C@H](O)[C@H](Cl)[C@@H](C)Cl",
+        "O[C@H]1CC[C@@H](O)CC1",
+        "C[S@](=O)c1ccccc1",
+        "C[C@H](O)CC(=C\\Cl)/C[C@@H](C)O",
     ] {
         b.draw(smiles);
         let graph = b.h.app.tab().expect("una hoja").editor.document.graph().clone();

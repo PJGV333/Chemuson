@@ -334,7 +334,44 @@ fn a_centre_that_depends_on_double_bonds_does_not_refuse_the_whole_molecule() {
     assert_eq!(code, 0, "{seen}");
     let sites = seen["result"]["possible_stereo"].as_array().expect("sitios");
     let sides: Vec<&str> = sites.iter().filter_map(|s| s["configuration"].as_str()).collect();
-    assert_eq!(sides, ["Z", "E"], "un doble enlace Z y otro E: {seen}");
+    assert_eq!(sides, ["Z", "E", "S"], "un doble enlace Z, otro E, y el centro que depende de ellos: {seen}");
+}
+
+/// La explicación sale de las decisiones del motor, sólo si se pide, y no cambia nada más.
+#[test]
+fn explain_cip_tells_why_and_changes_nothing_else() {
+    let smiles = r"O[C@H](C/C=C\C)C/C=C/C";
+    let (plain, _, code) = run(&["perceive", "--smiles", smiles]);
+    assert_eq!(code, 0);
+    let (mut told, _, code) = run(&["perceive", "--smiles", smiles, "--explain-cip"]);
+    assert_eq!(code, 0);
+    let sites = told["result"]["possible_stereo"].as_array_mut().expect("sitios");
+    let centre = sites.iter().find(|site| site["kind"] == "dependent").expect("el centro").clone();
+    assert_eq!(
+        (centre["configuration"].as_str(), centre["status"].as_str()),
+        (Some("S"), Some("determined"))
+    );
+    let ranking = &centre["cip"]["ranking"][0];
+    let rules: Vec<_> = ranking["decisions"]
+        .as_array()
+        .expect("decisiones")
+        .iter()
+        .map(|one| one["rule"].as_str().expect("una regla"))
+        .collect();
+    assert_eq!(rules, ["1a", "3", "1a"], "{ranking}");
+    let marks: Vec<_> = ranking["auxiliary"]
+        .as_array()
+        .expect("auxiliares")
+        .iter()
+        .map(|one| one["descriptor"].as_str().expect("declarado"))
+        .collect();
+    assert_eq!(marks, ["Z", "E"]);
+    assert_eq!(ranking["auxiliary_truncated"], false);
+    assert!(centre["cip"]["geometry"].is_object());
+    for site in sites {
+        site.as_object_mut().expect("objeto").remove("cip").expect("cada sitio se explica");
+    }
+    assert_eq!(told["result"], plain["result"], "sin la explicación, es la misma respuesta");
 }
 
 /// De quince elementos superpesados hay masa molar tabulada pero no masa del

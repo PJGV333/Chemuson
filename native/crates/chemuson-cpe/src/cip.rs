@@ -189,6 +189,8 @@ pub struct Reason {
     /// Los átomos en los que apareció la diferencia. `None` es un hidrógeno implícito, un
     /// fantasma o la media de un anillo aromático.
     pub atoms: (Option<u32>, Option<u32>),
+    /// Si esos nodos eran duplicados, de un enlace múltiple o de un cierre de anillo.
+    pub copies: (bool, bool),
     /// Si la comparación se quedó sin árbol. Entonces el empate es del
     /// motor, no de la molécula.
     pub limit: bool,
@@ -199,7 +201,15 @@ pub struct Reason {
 
 impl Reason {
     fn tied() -> Reason {
-        Reason { rule: None, sphere: 0, found: (0, 0), atoms: (None, None), limit: false, unknown: false }
+        Reason {
+            rule: None,
+            sphere: 0,
+            found: (0, 0),
+            atoms: (None, None),
+            copies: (false, false),
+            limit: false,
+            unknown: false,
+        }
     }
 
     /// En palabras, para un diagnóstico o una traza.
@@ -715,6 +725,9 @@ pub fn judge(m: &Molecule, layout: &Layout, center: usize, skip: Option<usize>, 
             };
             (order, reasons, undecided(why, atom))
         }
+        auxiliary::Ranking::Split { order, reasons } => {
+            (order, reasons, undecided("la norma admite dos lecturas y dan descriptores distintos", None))
+        }
         auxiliary::Ranking::Beyond { order, reasons } => {
             let why =
                 "sus ligandos son iguales por las cinco reglas y la norma no dice cómo elegir entre ellos";
@@ -907,7 +920,12 @@ impl Tree {
                             node.map(|node| self.nodes[node as usize].is).filter(|atom| *atom != NOBODY)
                         };
                         let atoms = (is(one), is(two));
-                        let reason = Reason { rule: Some(rule), sphere, found, atoms, ..Reason::tied() };
+                        let copy = |node: &Option<u32>| {
+                            node.is_some_and(|node| self.nodes[node as usize].duplicates_at.is_some())
+                        };
+                        let copies = (copy(one), copy(two));
+                        let reason =
+                            Reason { rule: Some(rule), sphere, found, atoms, copies, ..Reason::tied() };
                         return Verdict::Decided(order, reason);
                     }
                 }
