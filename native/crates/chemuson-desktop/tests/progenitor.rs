@@ -212,7 +212,9 @@ fn a_cyano_carbon_belongs_to_the_chain_only_when_the_nitrile_is_in_charge() {
     let mut b = bench();
     for (smiles, kind, carbons) in [
         ("N#CCCC(=O)O", cpe::groups::Kind::CarboxylicAcid, 3),
-        ("N#CCCCO", cpe::groups::Kind::Alcohol1, 3),
+        ("N#CCCC(N)=O", cpe::groups::Kind::Amide, 3),
+        // Un nitrilo manda sobre un alcohol: es el 4-hidroxibutanonitrilo.
+        ("N#CCCCO", cpe::groups::Kind::Nitrile, 4),
         ("N#CCCC", cpe::groups::Kind::Nitrile, 4),
         ("N#CCCC#N", cpe::groups::Kind::Nitrile, 4),
     ] {
