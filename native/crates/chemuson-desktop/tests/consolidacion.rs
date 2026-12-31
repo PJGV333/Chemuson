@@ -621,6 +621,8 @@ fn weak_and_dative_bonds_count_what_the_sheet_shows() {
         ("N", "O", BondStyle::Interaction, "N.O", "H5NO"),
         ("N", "B", BondStyle::Coordination, "[BH3-][NH3+]", "H6BN"),
         ("N", "Zn", BondStyle::Coordination, "[NH3]->[Zn]", "H3NZn"),
+        // Con un metal, la línea de puntos es un ligando.
+        ("N", "Pd", BondStyle::Interaction, "[NH2][Pd]", "H2NPd"),
     ] {
         let mut d = Document::new();
         d.begin("Dos átomos");

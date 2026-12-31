@@ -43,11 +43,9 @@ pub fn payload(graph: &MolGraph, mode: &str) -> Value {
         .collect();
     // El brazo horizontal de una Fischer viene hacia quien mira: es una cuña que sale del centro.
     let fischer = chemuson_document::fischer::centres(graph);
-    // Una interacción —un puente de hidrógeno— se dibuja y no une nada: sin quitarla, dos aguas
-    // con el suyo eran agua oxigenada.
     let bonds: Vec<Value> = graph
         .bonds()
-        .filter(|bond| bond.style.is_structural())
+        .filter(|bond| bond.style.is_structural() || !is_weak(graph, bond))
         .map(|bond| {
             let arm =
                 |from: AtomId| fischer.get(&from).is_some_and(|chain| !chain.contains(&bond.other(from)));
@@ -73,6 +71,21 @@ pub fn payload(graph: &MolGraph, mode: &str) -> Value {
         })
         .collect();
     json!({"mode": mode, "chain": [], "atoms": atoms, "bonds": bonds})
+}
+
+/// Una interacción entre no metales es un puente de hidrógeno y no une nada: contándola, dos aguas
+/// con el suyo eran agua oxigenada. Hacia un metal, en cambio, la línea de puntos es la manera de
+/// siempre de dibujar un ligando, y sin ella un complejo guardado se deshacía en sus piezas.
+fn is_weak(graph: &MolGraph, bond: &Bond) -> bool {
+    const NONMETALS: [&str; 24] = [
+        "H", "B", "C", "N", "O", "F", "Si", "P", "S", "Cl", "Ge", "As", "Se", "Br", "Sb", "Te", "I", "At",
+        "He", "Ne", "Ar", "Kr", "Xe", "Rn",
+    ];
+    let metal = |id: AtomId| {
+        let element = graph.atom(id).map_or("", |atom| &*atom.element);
+        chemuson_document::elements::is_element(element) && !NONMETALS.contains(&element)
+    };
+    !metal(bond.a1_id) && !metal(bond.a2_id)
 }
 
 /// Los hidrógenos que alguien ha fijado —el archivo de entrada, o la ficha del átomo—, o nada
