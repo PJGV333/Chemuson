@@ -43,8 +43,11 @@ pub fn payload(graph: &MolGraph, mode: &str) -> Value {
         .collect();
     // El brazo horizontal de una Fischer viene hacia quien mira: es una cuña que sale del centro.
     let fischer = chemuson_document::fischer::centres(graph);
+    // Una interacción —un puente de hidrógeno— se dibuja y no une nada: sin quitarla, dos aguas
+    // con el suyo eran agua oxigenada.
     let bonds: Vec<Value> = graph
         .bonds()
+        .filter(|bond| bond.style.is_structural())
         .map(|bond| {
             let arm =
                 |from: AtomId| fischer.get(&from).is_some_and(|chain| !chain.contains(&bond.other(from)));
@@ -196,7 +199,30 @@ pub fn scaled(graph: &MolGraph, factor: f64) -> MolGraph {
 
 /// Grafo para SMILES e InChI: sin átomos superpuestos ni abreviaturas.
 pub fn for_line_notation(graph: &MolGraph) -> MolGraph {
-    crate::abbreviations::expand(&merge_overlapping(graph))
+    let mut graph = crate::abbreviations::expand(&merge_overlapping(graph));
+    adducts(&mut graph);
+    graph
+}
+
+/// Los aductos del grupo del boro, con las cargas separadas: `[NH3+][BH3-]`, `CC[O+](CC)[B-](F)(F)F`.
+/// Es la misma molécula que N→B, y la única manera de escribirla que RDKit admite: con la flecha,
+/// o le quita un hidrógeno al boro o no la lee.
+fn adducts(graph: &mut MolGraph) {
+    let donor = |bond: &Bond| bond.donor_atom_id.unwrap_or(bond.a1_id);
+    let given: Vec<Bond> = graph.bonds().filter(|b| b.style == BondStyle::Coordination).cloned().collect();
+    let accepts = |id: AtomId| given.iter().filter(|b| b.touches(id) && donor(b) != id).count() == 1;
+    for bond in &given {
+        let (from, to) = (donor(bond), bond.other(donor(bond)));
+        let (Some(one), Some(two)) = (graph.atom(from).cloned(), graph.atom(to).cloned()) else { continue };
+        if two.charge != 0 || !accepts(to) || !matches!(&*two.element, "B" | "Al" | "Ga" | "In") {
+            continue;
+        }
+        // Los hidrógenos que enseña la hoja, antes de que las cargas los cambien.
+        let (few, many) = (graph.total_hydrogens(from), graph.total_hydrogens(to));
+        graph.put_atom(Atom { charge: one.charge + 1, explicit_h: Some(few), ..one });
+        graph.put_atom(Atom { charge: -1, explicit_h: Some(many), ..two });
+        graph.put_bond(Bond { style: BondStyle::Plain, order: 1, donor_atom_id: None, ..bond.clone() });
+    }
 }
 
 // --- Átomos superpuestos ----------------------------------------------------
