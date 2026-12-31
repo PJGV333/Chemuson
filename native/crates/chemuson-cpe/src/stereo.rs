@@ -66,7 +66,7 @@ pub fn sites(m: &Molecule) -> Vec<Site> {
     let mut found = Vec::new();
     let mut unit = vec![false; m.atom_count()];
     let mut open: Vec<Candidate> = Vec::new();
-    for atom in 0..m.atom_count() {
+    for (atom, unit) in unit.iter_mut().enumerate() {
         let Some(around) = ligands(m, atom) else { continue };
         let equal = twins(&around);
         let why = if equal.is_empty() {
@@ -77,7 +77,7 @@ pub fn sites(m: &Molecule) -> Vec<Site> {
             open.push(Candidate { ends: [atom, atom], bond: None, equal });
             continue;
         };
-        unit[atom] = true;
+        *unit = true;
         found.push(Site { kind: Kind::Tetrahedral, atom, bond: None, why });
     }
     for bond in 0..m.bond_count() {
@@ -101,9 +101,9 @@ pub fn sites(m: &Molecule) -> Vec<Site> {
     }
     // Un cumuleno puede llevar un eje quiral, que este motor no lee: lo que dependa de él se
     // señala y se deja sin decidir, no se calla.
-    for atom in 0..m.atom_count() {
+    for (atom, unit) in unit.iter_mut().enumerate() {
         let doubles = m.neighbors(atom).iter().filter(|n| m.order(n.bond) == 2).count();
-        unit[atom] |= doubles == 2 && m.degree(atom) == 2;
+        *unit |= doubles == 2 && m.degree(atom) == 2;
     }
     found.extend(dependent(m, open, unit));
     found
@@ -755,6 +755,9 @@ impl Assignment {
     }
 }
 
+/// Cuántos descriptores auxiliares se cuentan de una molécula entera, como mucho.
+const TOLD: usize = 10_000;
+
 /// El descriptor de cada sitio de la molécula, con todas las reglas, dada la geometría de
 /// **todas** las unidades: unas dependen de otras. `marks` es cuántos descriptores auxiliares
 /// se quieren por sitio en [`Assignment::judged`]; no cambia las respuestas.
@@ -764,6 +767,7 @@ pub fn assign(m: &Molecule, layout: &Layout, marks: usize) -> Vec<Assignment> {
     // El trabajo de las reglas 3 a 5 se reparte a partes iguales, y no por orden de llegada:
     // si no, quién se queda sin letra dependería de cómo están numerados los átomos.
     let work = crate::cip::auxiliary::share(sites.len());
+    let marks = marks.min(TOLD / sites.len().max(1));
     let judge =
         |m, layout, center, skip, marks| crate::cip::judge_within(m, layout, center, skip, marks, work);
     let one = |site: Site| {
