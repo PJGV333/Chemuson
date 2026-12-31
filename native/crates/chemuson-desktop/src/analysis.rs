@@ -14,8 +14,9 @@ use crate::inspector::title;
 use crate::theme::semibold;
 use crate::widgets::{row, section, tip};
 
-/// Documento, revisión y átomos a los que corresponde un resultado.
-type Key = (u64, u64, u64, Vec<AtomId>);
+/// Documento, dibujo y átomos a los que corresponde un resultado. El dibujo entero: mover un
+/// átomo al otro lado de un doble enlace o de una cuña da otro SMILES y otro nombre.
+type Key = (u64, (u64, u64, u64), Vec<AtomId>);
 
 #[derive(Default)]
 pub struct Analysis {
@@ -44,9 +45,9 @@ impl App {
         if tab.editor.is_busy() {
             return;
         }
-        let r = document.revisions();
+        let drawing = document.revisions().drawing();
         let atoms = selection.covered_atoms(document.graph()).into_iter().collect();
-        let key = (tab.id, r.topology, r.stereo, atoms);
+        let key = (tab.id, drawing, atoms);
         if self.analysis.key.as_ref() == Some(&key) {
             return;
         }
@@ -79,9 +80,9 @@ impl App {
         if tab.editor.is_busy() {
             return;
         }
-        let r = tab.editor.document.revisions();
+        let drawing = tab.editor.document.revisions().drawing();
         let atoms = tab.editor.selection.covered_atoms(tab.editor.document.graph()).into_iter().collect();
-        let key = (tab.id, r.topology, r.stereo, atoms);
+        let key = (tab.id, drawing, atoms);
         if self.analysis.name_key.as_ref() == Some(&key) {
             return;
         }

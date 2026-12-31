@@ -17,8 +17,8 @@ use crate::shell::plural;
 use crate::theme::semibold;
 use crate::widgets::{row, secondary, section, segmented, tip, IconButton};
 
-/// Documento, revisiones y molécula de la que salió el modelo.
-type Key = (u64, u64, u64, BTreeSet<AtomId>);
+/// Documento, dibujo y molécula de la que salió el modelo. Mover un átomo puede dar otro isómero.
+type Key = (u64, (u64, u64, u64), BTreeSet<AtomId>);
 /// Fotogramas de una relajación, con el cálculo al que pertenecen.
 type Frames = (Sender<(u64, Model)>, Receiver<(u64, Model)>);
 /// Todo lo que cambia el dibujo.
@@ -100,8 +100,8 @@ impl App {
         graph.bonds().filter(|b| best.contains(&b.a1_id) && best.contains(&b.a2_id)).for_each(|bond| {
             part.put_bond(bond.clone());
         });
-        let r = document.revisions();
-        Some(((tab.id, r.topology, r.stereo, best), part, count))
+        let drawing = document.revisions().drawing();
+        Some(((tab.id, drawing, best), part, count))
     }
 
     fn follow_molecule(&mut self) {
