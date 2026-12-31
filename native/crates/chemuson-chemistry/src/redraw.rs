@@ -94,6 +94,7 @@ fn is_fischer(graph: &MolGraph, molecule: &BTreeSet<AtomId>) -> bool {
     let centers: BTreeSet<AtomId> =
         molecule.iter().copied().filter(|atom| is_fischer_center(graph, *atom)).collect();
     centers.iter().any(|atom| graph.neighbors(*atom).any(|(_, other)| centers.contains(&other.id)))
+        && crate::projection::draws_hydrogens(graph, centers.iter().copied())
 }
 
 /// Copia de una molécula sin etiquetas guardadas: manda lo dibujado.
@@ -467,6 +468,7 @@ pub fn layouts(
     all.sort_by(|a, b| aim.rank(a).total_cmp(&aim.rank(b)));
     let mut good: Vec<Layout> = Vec::new();
     let senses = centres(&part);
+    let stacked = crate::prepare::stacks(&part);
     for mut layout in all {
         if good.len() >= if aim == Aim::Tidy { 1 } else { 6 } {
             break;
@@ -484,6 +486,10 @@ pub fn layouts(
         // RDKit no sabe nada de los ejes: se los reponemos, o el dibujo no vale.
         let Some(wedges) = crate::chains::restore(&part, &apply(&part, &layout)) else { continue };
         layout.wedges.extend(wedges);
+        // Dos átomos en el mismo punto se entienden como uno solo dibujado dos veces.
+        if !stacked && crate::prepare::stacks(&apply(&part, &layout)) {
+            continue;
+        }
         layout.wedges.extend(crate::wedges::readable(&apply(&part, &layout)));
         // Y nuestro lector tiene que decir lo mismo que decía, no sólo RDKit.
         if !same_centres(&senses, &centres(&apply(&part, &layout))) {

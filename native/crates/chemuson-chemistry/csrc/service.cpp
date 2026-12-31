@@ -146,6 +146,10 @@ std::string prop(const RDProps *item, const char *key) {
 
 std::string cipOf(const Atom *a) { return upper(prop(a, "_CIPCode")); }
 
+/// Hace `work` y devuelve a los dobles enlaces la geometría que éste les haya borrado porque una
+/// cuña ocupaba el enlace de al lado.
+void keepingDoubleBonds(ROMol &mol, const std::function<void()> &work);
+
 /// Percibe la estereoquímica y etiqueta R/S con el algoritmo CIP actual.
 void assignCip(ROMol &mol, bool fromBondDirs = false) {
   if (fromBondDirs) {
@@ -157,7 +161,7 @@ void assignCip(ROMol &mol, bool fromBondDirs = false) {
   mol.updatePropertyCache(false);
   VECT_INT_VECT rings;
   MolOps::symmetrizeSSSR(mol, rings);
-  MolOps::assignStereochemistry(mol, true, true);
+  keepingDoubleBonds(mol, [&] { MolOps::assignStereochemistry(mol, true, true); });
   MolOps::findPotentialStereoBonds(mol);
   CIPLabeler::assignCIPLabels(mol);
 }
@@ -331,6 +335,26 @@ Configs perceivedDoubleBonds(const ROMol &mol) {
     if (doubleBondEnds(mol, bond)) configs[bond->getIdx()] = {references[0], references[1], cis};
   }
   return configs;
+}
+
+/// RDKit guarda la geometría de un doble enlace dos veces: en él, y en la dirección de los
+/// sencillos de al lado. Una cuña usa ese mismo sitio, y al percibir de nuevo desde las direcciones
+/// la geometría se pierde. Sólo se repone donde hay una cuña que lo explique y RDKit no haya
+/// dicho otra cosa.
+void keepingDoubleBonds(ROMol &mol, const std::function<void()> &work) {
+  if (!mol.getRingInfo()->isInitialized()) return work();
+  const Configs before = perceivedDoubleBonds(mol);
+  work();
+  if (before.empty()) return;
+  const Configs after = perceivedDoubleBonds(mol);
+  for (const auto &[index, config] : before) {
+    if (after.count(index)) continue;
+    Bond *bond = mol.getBondWithIdx(index);
+    bool hidden = false;
+    for (const Atom *end : {bond->getBeginAtom(), bond->getEndAtom()})
+      for (const Bond *near : mol.atomBonds(end)) hidden |= near != bond && isWedge(near);
+    if (hidden) setStereo(bond, config);
+  }
 }
 
 std::set<unsigned> undefinedDoubleBonds(const ROMol &mol, const Configs &configs) {

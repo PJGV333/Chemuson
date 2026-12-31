@@ -193,6 +193,48 @@ pub fn for_line_notation(graph: &MolGraph) -> MolGraph {
 
 // --- Átomos superpuestos ----------------------------------------------------
 
+/// Si al escribir la estructura se fundirían átomos por estar uno encima de otro.
+pub(crate) fn stacks(graph: &MolGraph) -> bool {
+    merge_overlapping(graph).atoms().len() < graph.atoms().len()
+}
+
+/// Separa los átomos que un programa ha dibujado en el mismo punto, girando el extremo de cadena
+/// alrededor de su vecino lo justo. Sólo para dibujos hechos aquí: si el dibujo es de una persona,
+/// ponerlos juntos puede ser su manera de unirlos.
+pub(crate) fn unstacked(graph: MolGraph) -> MolGraph {
+    let mut graph = graph;
+    let all = graph.atoms().len();
+    for _ in 0..all {
+        let merged = merge_overlapping(&graph);
+        let kept: BTreeSet<AtomId> = merged.atoms().map(|atom| atom.id).collect();
+        let Some(gone) = graph.atoms().find(|atom| !kept.contains(&atom.id)).cloned() else { break };
+        let near = |id: AtomId| graph.atom(id).map(|atom| (atom.x - gone.x).hypot(atom.y - gone.y));
+        let twin = graph
+            .atoms()
+            .filter(|atom| atom.id != gone.id && compatible(atom, &gone))
+            .min_by(|a, b| near(a.id).unwrap_or(f64::MAX).total_cmp(&near(b.id).unwrap_or(f64::MAX)))
+            .map(|atom| atom.id);
+        let ends: Vec<AtomId> =
+            [Some(gone.id), twin].into_iter().flatten().filter(|id| graph.degree(*id) == 1).collect();
+        let turned = ends.into_iter().find_map(|id| {
+            let (_, hub) = graph.neighbors(id).next()?;
+            let atom = graph.atom(id)?;
+            let (dx, dy) = (atom.x - hub.x, atom.y - hub.y);
+            [12.0, -12.0, 24.0, -24.0, 36.0, -36.0].into_iter().find_map(|angle: f64| {
+                let (sin, cos) = angle.to_radians().sin_cos();
+                let mut trial = graph.clone();
+                let (x, y) = (hub.x + dx * cos - dy * sin, hub.y + dx * sin + dy * cos);
+                trial.put_atom(Atom { x, y, ..atom.clone() });
+                let better = merge_overlapping(&trial).atoms().len() > kept.len();
+                better.then_some(trial)
+            })
+        });
+        let Some(turned) = turned else { break };
+        graph = turned;
+    }
+    graph
+}
+
 fn compatible(a: &Atom, b: &Atom) -> bool {
     a.element == b.element
         && a.element != "H"

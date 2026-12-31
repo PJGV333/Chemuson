@@ -186,6 +186,7 @@ fn depict(service: &Service, text: &str, format: &str) -> Result<MolGraph> {
     }
     apply_metadata(&mut graph, &answer["metadata"]);
     apply_dative(&mut graph, &answer["dative"]);
+    let mut graph = crate::prepare::unstacked(graph);
     for (id, wedge) in crate::wedges::readable(&graph) {
         if let Some(mut bond) = graph.bond(id).cloned() {
             crate::redraw::set_wedge(&mut bond, wedge);

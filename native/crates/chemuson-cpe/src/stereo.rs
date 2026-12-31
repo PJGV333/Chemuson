@@ -1012,6 +1012,8 @@ impl Status {
 
 /// Los motivos que son no haber dicho nada, y no haberlo dicho mal.
 const SILENT: &str = "nadie ha dicho cómo está dispuesto";
+/// El dibujo dice expresamente que no se sabe.
+pub const UNKNOWN: &str = "una línea ondulada dice que su configuración no se conoce";
 const NO_WEDGE: &str = "el dibujo no dice de qué lado está ninguno: falta una cuña";
 /// Los tres enlaces de un centro en «T» y la marca en medio.
 pub const NO_SENSE: &str =
@@ -1079,7 +1081,7 @@ impl Assignment {
         match (self.status, self.why) {
             (Status::Determined, _) => Verdict::Determined,
             (Status::NotStereogenic, _) => Verdict::NotStereogenic,
-            (Status::Undeclared, Some(SILENT | NO_WEDGE | NO_TWIST)) => Verdict::Undeclared,
+            (Status::Undeclared, Some(SILENT | NO_WEDGE | NO_TWIST | UNKNOWN)) => Verdict::Undeclared,
             (Status::Undeclared, _) => Verdict::PoorGeometry,
             (Status::Undetermined, Some(crate::cip::TOO_BIG | crate::cip::TOO_MUCH)) => Verdict::OutOfBudget,
             (Status::Undetermined, Some(crate::cip::NOT_DECLARED)) => Verdict::Incomplete,

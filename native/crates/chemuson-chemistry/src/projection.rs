@@ -307,7 +307,7 @@ fn lift_fischer(graph: &MolGraph, out: &mut BTreeMap<AtomId, Spot>) {
             Some((id, way))
         })
         .collect();
-    if chain.len() < 2 {
+    if chain.len() < 2 || !draws_hydrogens(graph, chain.iter().map(|(id, _)| *id)) {
         return;
     }
     for (id, along) in &chain {
@@ -335,6 +335,15 @@ fn lift_fischer(graph: &MolGraph, out: &mut BTreeMap<AtomId, Spot>) {
             }
         }
     }
+}
+
+/// Si alguna de las cruces lleva un hidrógeno dibujado. Es lo que separa una Fischer de dos
+/// carbonos cuaternarios vecinos: cualquier programa dibuja éstos en cruz, y leerlos como
+/// proyección les inventaría una configuración que nadie ha declarado. Un CH, en cambio, sólo
+/// llega a tener cuatro enlaces dibujados si alguien quiso dibujar su hidrógeno. Uno: un CD₃ con sus
+/// tres deuterios también sale en cruz, y no es un centro.
+pub fn draws_hydrogens(graph: &MolGraph, crosses: impl IntoIterator<Item = AtomId>) -> bool {
+    crosses.into_iter().any(|id| graph.neighbors(id).filter(|(_, other)| other.element == "H").count() == 1)
 }
 
 /// Un cruce de Fischer: cuatro enlaces en dos parejas enfrentadas y

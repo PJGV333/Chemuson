@@ -166,17 +166,38 @@ fn around(graph: &MolGraph, m: &Molecule, bond: usize) -> Vec<Place> {
     places
 }
 
+fn is_wavy(bond: &Bond) -> bool {
+    bond.style == BondStyle::Wavy || bond.stereo == BondStereo::Either
+}
+
+/// Si de este átomo sale una línea ondulada: P-91.1 la reserva para decir que la configuración no
+/// se conoce.
+fn wavy_from(graph: &MolGraph, atom: AtomId) -> bool {
+    graph.bonds_of(atom).any(|bond| bond.order == 1 && bond.a1_id == atom && is_wavy(bond))
+}
+
+/// Si el documento dice que la geometría de este doble enlace no se conoce. Los átomos están en
+/// algún sitio de la hoja, y eso no la declara.
+fn says_unknown(graph: &MolGraph, m: &Molecule, bond: usize) -> bool {
+    let (a, b) = m.ends(bond);
+    graph.bond(m.bond_id(bond)).is_some_and(is_wavy)
+        || wavy_from(graph, m.atom_id(a))
+        || wavy_from(graph, m.atom_id(b))
+}
+
 /// La geometría que el dibujo declara en toda la molécula, sin prioridades ni letras.
 pub fn layout(graph: &MolGraph, m: &Molecule) -> Layout {
     Layout {
         centres: (0..m.atom_count())
             .map(|atom| match stereo::ligands(m, atom) {
+                Some(_) if wavy_from(graph, m.atom_id(atom)) => Err(stereo::UNKNOWN),
                 Some(_) => Centre::drawn(m, atom, &places(graph, m, atom)),
                 None => Err("no es un átomo que pueda ser un centro"),
             })
             .collect(),
         bonds: (0..m.bond_count())
             .map(|bond| match m.order(bond) {
+                2 if says_unknown(graph, m, bond) => Err(stereo::UNKNOWN),
                 2 => Planar::read(m, bond, &around(graph, m, bond)),
                 _ => Err("no es un doble enlace"),
             })
