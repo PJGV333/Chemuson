@@ -465,7 +465,7 @@ pub fn layouts(
     // Se comprueban por orden y sólo hasta tener suficientes.
     all.sort_by(|a, b| aim.rank(a).total_cmp(&aim.rank(b)));
     let mut good: Vec<Layout> = Vec::new();
-    for layout in all {
+    for mut layout in all {
         if good.len() >= if aim == Aim::Tidy { 1 } else { 6 } {
             break;
         }
@@ -479,6 +479,9 @@ pub fn layouts(
         if good.iter().any(repeated) {
             continue;
         }
+        // RDKit no sabe nada de los ejes: se los reponemos, o el dibujo no vale.
+        let Some(wedges) = crate::chains::restore(&part, &apply(&part, &layout)) else { continue };
+        layout.wedges.extend(wedges);
         let after = stereo::derive(service, &apply(&part, &layout), cancel)?;
         if same_identity(&before, &after) {
             good.push(layout);

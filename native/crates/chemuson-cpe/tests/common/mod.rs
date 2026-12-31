@@ -162,19 +162,53 @@ pub fn isomeric(text: &str) -> (Molecule, Layout) {
         }
         layout.centres[atom] = Ok(Centre { ligands: ligands.try_into().unwrap(), counterclockwise: *turn });
     }
+    // Hacia dónde queda el primer vecino con barra de cada extremo.
+    let lean = |end: usize, other: usize| {
+        slopes.iter().find_map(|(from, to, up)| match (*from == end, *to == end) {
+            (true, _) if *to != other => Some((*to, *up)),
+            (_, true) if *from != other => Some((*from, !up)),
+            _ => None,
+        })
+    };
+    for chain in &mut layout.chains {
+        let last = chain.atoms.len() - 1;
+        let tips = [(chain.atoms[0], chain.atoms[1]), (chain.atoms[last], chain.atoms[last - 1])];
+        if !chain.twisted() {
+            if let [Some((x, up)), Some((y, also))] = tips.map(|(end, near)| lean(end, near)) {
+                chain.seen = Ok(Planar { ligands: [Ligand::Atom(x), Ligand::Atom(y)], together: up == also });
+            }
+            continue;
+        }
+        // Un aleno: el `@` va en el átomo de en medio, y los cuatro ligandos de las puntas se
+        // cuentan en el orden en que salen, como si las puntas y el centro fueran uno solo.
+        let Some(turn) = turns[chain.atoms[last / 2]] else { continue };
+        let first = tips.map(|(end, inner)| {
+            let mut around: Vec<Ligand> = near[end]
+                .iter()
+                .filter_map(|n| match n {
+                    Near::Atom(other) if *other == inner => None,
+                    Near::Atom(other) => Some(Ligand::Atom(*other)),
+                    Near::Hydrogen => Some(Ligand::Hydrogen),
+                    Near::Ring(_) => unreachable!(),
+                })
+                .collect();
+            if around.len() == 1 {
+                // Detrás del átomo del que se viene; si se viene de la cadena, el primero,
+                // también delante de un cierre de anillo.
+                let from = matches!(near[end][0], Near::Atom(other) if other < end && other != inner);
+                around.insert(usize::from(from), Ligand::Hydrogen);
+            }
+            around[0]
+        });
+        // Un tetraedro (a, a', b, b') en sentido contrario al reloj visto desde a es, a lo largo
+        // del eje, ir de a a b como el reloj.
+        chain.seen = Ok(Planar { ligands: first, together: turn });
+    }
     for bond in 0..m.bond_count() {
         if m.order(bond) != 2 {
             continue;
         }
         let (a, b) = m.ends(bond);
-        // Hacia dónde queda el primer vecino con barra de cada extremo.
-        let lean = |end: usize, other: usize| {
-            slopes.iter().find_map(|(from, to, up)| match (*from == end, *to == end) {
-                (true, _) if *to != other => Some((*to, *up)),
-                (_, true) if *from != other => Some((*from, !up)),
-                _ => None,
-            })
-        };
         if let (Some((x, up)), Some((y, also))) = (lean(a, b), lean(b, a)) {
             layout.bonds[bond] =
                 Ok(Planar { ligands: [Ligand::Atom(x), Ligand::Atom(y)], together: up == also });

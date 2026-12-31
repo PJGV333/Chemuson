@@ -149,6 +149,8 @@ pub struct Seen {
     /// Por qué átomos se llega a ella desde el centro, sin contarlo.
     pub path: Vec<usize>,
     pub mark: Mark,
+    /// Si es la punta de un eje: ahí *M* cuenta como *R* y *P* como *S*.
+    pub axis: bool,
 }
 
 /// Lo que sale de ordenar los ligandos con todas las reglas.
@@ -191,6 +193,8 @@ pub(super) struct Ranker<'a> {
     m: &'a Molecule,
     layout: &'a Layout,
     tree: &'a Tree,
+    /// Las cadenas de dobles enlaces, por sus dos puntas.
+    chains: std::collections::HashMap<usize, &'a stereo::Chain>,
     marks: Vec<Mark>,
     /// Si en la rama de un nodo, él incluido, hay alguna marca.
     loud: Vec<bool>,
@@ -209,6 +213,12 @@ impl<'a> Ranker<'a> {
             m,
             layout,
             tree,
+            chains: layout
+                .chains
+                .iter()
+                .flat_map(|chain| [chain.atoms.first(), chain.atoms.last()].map(|end| (end, chain)))
+                .filter_map(|(end, chain)| Some((*end?, chain)))
+                .collect(),
             marks: vec![Mark::Flat; count],
             loud: vec![false; count],
             orders: std::array::from_fn(|_| tree.sorted.clone()),
@@ -269,7 +279,9 @@ impl<'a> Ranker<'a> {
                     at = self.tree.nodes[at].parent as usize;
                 }
                 path.reverse();
-                Seen { atom: self.tree.nodes[index].is as usize, path, mark: self.marks[index] }
+                let atom = self.tree.nodes[index].is as usize;
+                let axis = self.chains.get(&atom).is_some_and(|chain| chain.twisted());
+                Seen { atom, path, mark: self.marks[index], axis }
             })
             .collect();
         (told, marked().count())
@@ -375,6 +387,9 @@ impl<'a> Ranker<'a> {
         if let Some(ligands) = stereo::ligands(self.m, atom) {
             return self.look_at_centre(index, atom, &ligands);
         }
+        if let Some(chain) = self.chains.get(&atom) {
+            return self.look_along(index, chain);
+        }
         let kids: Vec<u32> = self.tree.kids(index).to_vec();
         for kid in kids {
             let other = &self.tree.nodes[kid as usize];
@@ -438,17 +453,54 @@ impl<'a> Ranker<'a> {
         if stereo::cannot_turn(self.m, bond).is_some() {
             return Mark::Flat;
         }
-        let (Some(_), Some(_)) =
-            (stereo::end_ligands(self.m, atom, other), stereo::end_ligands(self.m, other, atom))
-        else {
-            // Un cumuleno: su configuración es de un eje, y aquí no se representa.
-            let cumulated = [(atom, other), (other, atom)].iter().any(|(end, back)| {
-                self.m.neighbors(*end).iter().any(|n| n.atom != *back && self.m.order(n.bond) == 2)
-            });
-            return if cumulated { self.cumulated(atom, other) } else { Mark::Flat };
-        };
+        if stereo::end_ligands(self.m, atom, other).is_none()
+            || stereo::end_ligands(self.m, other, atom).is_none()
+        {
+            return Mark::Flat;
+        }
+        let drawn = self.layout.bonds[bond].ok();
+        self.look_across(near, far, far, drawn, ends.0 == atom, false)
+    }
+
+    /// Una punta de una cadena de dobles enlaces: hay que bajar hasta la otra.
+    fn look_along(&mut self, near: u32, chain: &stereo::Chain) -> Mark {
+        let atom = self.tree.nodes[near as usize].is as usize;
+        let forward = chain.atoms.first() == Some(&atom);
+        let mut far = near;
+        let mut path: Vec<usize> = chain.atoms.clone();
+        if !forward {
+            path.reverse();
+        }
+        for next in &path[1..] {
+            let below = self.ligands_below(far);
+            // Si la cadena no está debajo, es que por ella se vino: la mira su otra punta.
+            let Some(kid) = below.into_iter().find(|kid| self.tree.nodes[*kid as usize].is == *next as u32)
+            else {
+                return Mark::Flat;
+            };
+            far = kid;
+        }
+        let first = self
+            .ligands_below(near)
+            .into_iter()
+            .find(|kid| self.tree.nodes[*kid as usize].is == path[1] as u32);
+        let Some(first) = first else { return Mark::Flat };
+        self.look_across(near, first, far, chain.seen.ok(), forward, chain.twisted())
+    }
+
+    /// Dos extremos enfrentados: `near`, del que cuelga `step` hacia `far`. `forward` es si
+    /// `drawn` empieza por `near`; `twisted`, si están girados y lo que hay es un eje.
+    fn look_across(
+        &mut self,
+        near: u32,
+        step: u32,
+        far: u32,
+        drawn: Option<stereo::Planar>,
+        forward: bool,
+        twisted: bool,
+    ) -> Mark {
         let above = near | UP;
-        let beside: Vec<u32> = self.ligands_below(near).into_iter().filter(|kid| *kid != far).collect();
+        let beside: Vec<u32> = self.ligands_below(near).into_iter().filter(|kid| *kid != step).collect();
         let top = match beside[..] {
             [] => above,
             [one] => match self.rise(above, one) {
@@ -465,41 +517,23 @@ impl<'a> Ranker<'a> {
             Err(()) => return Mark::Blind,
         };
         let Some(first) = right.first() else { return Mark::Flat };
-        let side = self.layout.bonds[bond].as_ref().ok().map(|drawn| {
+        let side = drawn.map(|drawn| {
             let mut winners = [self.ligand(near, top), self.ligand(far, *first)];
-            if ends.0 != atom {
+            if !forward {
                 winners.swap(0, 1);
             }
             drawn.side(winners)
         });
+        if twisted {
+            // P-92.1.3.4: *M* es semejante a *R*, y *P* a *S*. Girar como el reloj es *P*.
+            let hand = side.map(|side| if side == Side::Z { Hand::S } else { Hand::R });
+            return if odd(&right, &left) { Mark::Pseudo(hand) } else { Mark::Chiral(hand) };
+        }
         if odd(&right, &left) {
             Mark::Chiral(side.map(|side| if side == Side::Z { Hand::R } else { Hand::S }))
         } else {
             Mark::Plain(side)
         }
-    }
-
-    /// Un doble enlace que sigue en otro. Si algún extremo no distingue, no hay eje; si
-    /// distingue, hay una configuración que este motor no lee.
-    fn cumulated(&self, a: usize, b: usize) -> Mark {
-        let (mut from, mut at) = (a, b);
-        for _ in 0..2 {
-            loop {
-                let next = self.m.neighbors(at).iter().find(|n| n.atom != from && self.m.order(n.bond) == 2);
-                let Some(next) = next else { break };
-                (from, at) = (at, next.atom);
-                if at == a || at == b {
-                    return Mark::Blind;
-                }
-            }
-            if stereo::end_ligands(self.m, at, from)
-                .is_none_or(|ends| ends[0] == ends[1] || self.m.implicit_hydrogens(at) >= 2)
-            {
-                return Mark::Flat;
-            }
-            (from, at) = (at, from);
-        }
-        Mark::Blind
     }
 
     /// Los ligandos de verdad que cuelgan de un nodo: sus vecinos, también aquel en el que

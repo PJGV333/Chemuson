@@ -10,8 +10,8 @@ pub use chemuson_cpe::graph::{Link as Connection, Policy};
 /// El motor, para quien tenga el documento y no quiera nombrarlo aparte.
 pub use chemuson_cpe as engine;
 use chemuson_cpe::stereo;
-pub use chemuson_cpe::stereo::{Assignment, Decision, Hand, Layout, Place, Side, Status};
-use chemuson_cpe::stereo::{Centre, Planar};
+pub use chemuson_cpe::stereo::{Assignment, Decision, Hand, Layout, Place, Side, Status, Turn};
+use chemuson_cpe::stereo::{Centre, Chain, Planar};
 use chemuson_cpe::AtomId;
 
 use crate::graph::{Bond, BondStereo, BondStyle, MolGraph};
@@ -181,6 +181,14 @@ pub fn layout(graph: &MolGraph, m: &Molecule) -> Layout {
                 _ => Err("no es un doble enlace"),
             })
             .collect(),
+        chains: stereo::cumulenes(m)
+            .into_iter()
+            .map(|atoms| {
+                let tip = |atom: Option<&usize>| atom.map_or_else(Vec::new, |atom| places(graph, m, *atom));
+                let (one, two) = (tip(atoms.first()), tip(atoms.last()));
+                Chain::read(m, &atoms, [&one, &two])
+            })
+            .collect(),
     }
 }
 
@@ -202,7 +210,7 @@ fn decision<T>(found: Option<T>, why: Option<&'static str>) -> Decision<T> {
 pub fn hands(graph: &MolGraph, m: &Molecule) -> Vec<(AtomId, Decision<Hand>)> {
     assign(graph, m, 0)
         .into_iter()
-        .filter(|one| one.site.bond.is_none() && one.status != Status::NotStereogenic)
+        .filter(|one| one.site.is_centre() && one.status != Status::NotStereogenic)
         .map(|one| (m.atom_id(one.site.atom), decision(one.hand, one.why)))
         .collect()
 }

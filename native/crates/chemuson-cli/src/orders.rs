@@ -204,9 +204,9 @@ fn explained(
         Ligand::Hydrogen => json!("H"),
         Ligand::LonePair => json!("lone-pair"),
     };
-    let ends: Vec<usize> = match found.site.bond {
-        None => vec![found.site.atom],
-        Some(bond) => vec![m.ends(bond).0, m.ends(bond).1],
+    let ends: Vec<usize> = match found.site.ends(m, layout)[..] {
+        [(a, _), (b, _)] => vec![a, b],
+        _ => vec![found.site.atom],
     };
     let ranked: Vec<Value> = found
         .judged
@@ -238,6 +238,12 @@ fn explained(
                 .map(|seen| {
                     let (class, letter) = match seen.mark {
                         Mark::Flat => ("none", None),
+                        Mark::Chiral(hand) if seen.axis => {
+                            ("chiral-axis", hand.map(|h| if h == Hand::R { "M" } else { "P" }))
+                        }
+                        Mark::Pseudo(hand) if seen.axis => {
+                            ("pseudoasymmetric-axis", hand.map(|h| if h == Hand::R { "m" } else { "p" }))
+                        }
                         Mark::Plain(side) => ("double-bond", side.map(Side::letter)),
                         Mark::Chiral(hand) => ("chiral", hand.map(Hand::letter)),
                         Mark::Pseudo(hand) => {
@@ -266,15 +272,24 @@ fn explained(
             })
         })
         .collect();
-    let geometry = match found.site.bond {
-        None => layout.centres[found.site.atom].map(|centre| {
+    let chain = found.site.chain.and_then(|chain| layout.chains.get(chain));
+    let geometry = match (found.site.bond, chain) {
+        (None, Some(chain)) => chain.seen.map(|seen| {
+            let ligands: Vec<_> = seen.ligands.iter().map(ligand).collect();
+            if chain.twisted() {
+                json!({"ligands": ligands, "turn": if seen.together { "clockwise" } else { "counterclockwise" }})
+            } else {
+                json!({"ligands": ligands, "same_side": seen.together})
+            }
+        }),
+        (None, None) => layout.centres[found.site.atom].map(|centre| {
             json!({
                 "seen_from": ligand(&centre.ligands[0]),
                 "others": centre.ligands[1..].iter().map(ligand).collect::<Vec<_>>(),
                 "turn": if centre.counterclockwise { "counterclockwise" } else { "clockwise" },
             })
         }),
-        Some(bond) => layout.bonds[bond].map(|planar| {
+        (Some(bond), _) => layout.bonds[bond].map(|planar| {
             json!({
                 "ligands": planar.ligands.iter().map(ligand).collect::<Vec<_>>(),
                 "same_side": planar.together,
@@ -381,10 +396,15 @@ fn perceive(args: &Args) -> Answer {
                 "kind": match site.kind {
                     chemuson_cpe::stereo::Kind::Tetrahedral => "tetrahedral",
                     chemuson_cpe::stereo::Kind::DoubleBond => "double-bond",
+                    chemuson_cpe::stereo::Kind::Cumulene => "cumulene",
+                    chemuson_cpe::stereo::Kind::Axis => "axis",
                     chemuson_cpe::stereo::Kind::Dependent => "dependent",
                 },
                 "atom": m.atom_id(site.atom),
                 "bond": site.bond.map(|bond| m.bond_id(bond)),
+                "chain": site.chain.map(|chain| {
+                    layout.chains[chain].atoms.iter().map(|atom| m.atom_id(*atom)).collect::<Vec<_>>()
+                }),
                 "why": site.why,
                 "status": found.status.name(),
                 "configuration": found.letter(),

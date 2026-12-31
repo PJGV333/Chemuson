@@ -447,7 +447,11 @@ impl Losses {
         let lost: Vec<String> = [
             count(self.centers, "centro R/S", "centros R/S"),
             count(self.double_bonds, "doble enlace E/Z", "dobles enlaces E/Z"),
-            count(self.descriptors, "descriptor axial o helicoidal", "descriptores axiales o helicoidales"),
+            count(
+                self.descriptors,
+                "descriptor de eje, hélice o cumuleno",
+                "descriptores de eje, hélice o cumuleno",
+            ),
         ]
         .into_iter()
         .flatten()
@@ -500,6 +504,14 @@ pub(crate) fn losses(
         unchecked_double_bonds: unchecked_double_bonds(graph),
         ..Losses::default()
     };
+    let read = match target {
+        Ok(text) if format == "mol" => crate::molfile::read(text).ok(),
+        Ok(_) => None,
+        Err(graph) => Some(graph.clone()),
+    };
+    let (chains, changed) = crate::chains::missing(graph, read.as_ref());
+    result.descriptors += chains;
+    result.changed = changed;
     let declared = has_annotations(graph)
         || graph.bonds().any(|bond| is_directional(bond) || (bond.order == 2 && declares_ez(bond)));
     if !declared {
@@ -521,6 +533,6 @@ pub(crate) fn losses(
     };
     result.centers = missing("centers");
     result.double_bonds = missing("double_bonds");
-    result.changed = answer["same"] != true && result.centers == 0 && result.double_bonds == 0;
+    result.changed = changed || (answer["same"] != true && result.centers == 0 && result.double_bonds == 0);
     result
 }

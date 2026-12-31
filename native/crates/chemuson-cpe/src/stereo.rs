@@ -26,7 +26,13 @@ pub enum Kind {
     Tetrahedral,
     /// Un doble enlace con dos sustituyentes distintos en cada extremo.
     DoubleBond,
-    /// Un átomo tetraédrico, o un doble enlace si lleva `bond`, con sustituyentes iguales
+    /// Un número impar de dobles enlaces seguidos: los cuatro sustituyentes de los extremos
+    /// están en un plano, y es *Z* o *E* como si fuera uno solo (P-93.4.2.3).
+    Cumulene,
+    /// Un número par de dobles enlaces seguidos: los sustituyentes de un extremo están
+    /// girados un cuarto de vuelta respecto de los del otro, y hay un eje quiral (P-93.4.2.2).
+    Axis,
+    /// Un átomo tetraédrico, un doble enlace si lleva `bond` o un cumuleno si lleva `chain`, con sustituyentes iguales
     /// en la constitución que pueden diferir en la configuración: serlo o no depende de ella.
     Dependent,
 }
@@ -39,7 +45,28 @@ pub struct Site {
     pub atom: usize,
     /// El enlace, en un doble enlace.
     pub bond: Option<usize>,
+    /// Cuál de [`cumulenes`], en una cadena de dobles enlaces.
+    pub chain: Option<usize>,
     pub why: &'static str,
+}
+
+impl Site {
+    /// Si es de un átomo solo.
+    pub fn is_centre(&self) -> bool {
+        self.bond.is_none() && self.chain.is_none()
+    }
+
+    /// Los dos extremos, cada uno con el átomo que tiene enfrente. Nada, si es un centro.
+    pub fn ends(&self, m: &Molecule, layout: &Layout) -> Vec<(usize, usize)> {
+        match (self.bond, self.chain.and_then(|chain| layout.chains.get(chain))) {
+            (Some(bond), _) => {
+                let (a, b) = m.ends(bond);
+                vec![(a, b), (b, a)]
+            }
+            (None, Some(chain)) => tips(&chain.atoms).to_vec(),
+            (None, None) => Vec::new(),
+        }
+    }
 }
 
 /// Lo que se ve de un sustituyente desde el centro: su clase, o la de los
@@ -85,17 +112,17 @@ pub fn sites(m: &Molecule) -> Vec<Site> {
                 Some(Outcome::Undecided { why, .. }) if *why == crate::cip::TOO_MUCH => {
                     let why = "ligandos iguales en anillos: compararlos pedía demasiado trabajo";
                     *unit = true;
-                    found.push(Site { kind: Kind::Dependent, atom, bond: None, why });
+                    found.push(Site { kind: Kind::Dependent, atom, bond: None, chain: None, why });
                     continue;
                 }
                 _ => {
-                    open.push(Candidate { ends: [atom, atom], bond: None, equal });
+                    open.push(Candidate { ends: [atom, atom], bond: None, chain: None, equal });
                     continue;
                 }
             }
         };
         *unit = true;
-        found.push(Site { kind: Kind::Tetrahedral, atom, bond: None, why });
+        found.push(Site { kind: Kind::Tetrahedral, atom, bond: None, chain: None, why });
     }
     for bond in 0..m.bond_count() {
         let (a, b) = m.ends(bond);
@@ -108,19 +135,26 @@ pub fn sites(m: &Molecule) -> Vec<Site> {
         }
         let equal = [twins(&one), twins(&two)].concat();
         if !equal.is_empty() {
-            open.push(Candidate { ends: [a, b], bond: Some(bond), equal });
+            open.push(Candidate { ends: [a, b], bond: Some(bond), chain: None, equal });
             continue;
         }
         unit[a] = true;
         unit[b] = true;
         let why = "dos sustituyentes distintos en cada extremo";
-        found.push(Site { kind: Kind::DoubleBond, atom: a, bond: Some(bond), why });
+        found.push(Site { kind: Kind::DoubleBond, atom: a, bond: Some(bond), chain: None, why });
     }
-    // Un cumuleno puede llevar un eje quiral, que este motor no lee: lo que dependa de él se
-    // señala y se deja sin decidir, no se calla.
-    for (atom, unit) in unit.iter_mut().enumerate() {
-        let doubles = m.neighbors(atom).iter().filter(|n| m.order(n.bond) == 2).count();
-        *unit |= doubles == 2 && m.degree(atom) == 2;
+    for (index, chain) in cumulenes(m).iter().enumerate() {
+        let [(a, near), (b, far)] = tips(chain);
+        let (Some(one), Some(two)) = (end_ligands(m, a, near), end_ligands(m, b, far)) else { continue };
+        let equal = [twins(&one), twins(&two)].concat();
+        if !equal.is_empty() {
+            open.push(Candidate { ends: [a, b], bond: None, chain: Some(index), equal });
+            continue;
+        }
+        (unit[a], unit[b]) = (true, true);
+        let kind = if twisted(chain) { Kind::Axis } else { Kind::Cumulene };
+        let why = "dobles enlaces seguidos con dos sustituyentes distintos en cada extremo";
+        found.push(Site { kind, atom: a, bond: None, chain: Some(index), why });
     }
     found.extend(dependent(m, open, unit));
     found
@@ -130,6 +164,7 @@ pub fn sites(m: &Molecule) -> Vec<Site> {
 struct Candidate {
     ends: [usize; 2],
     bond: Option<usize>,
+    chain: Option<usize>,
     equal: Vec<Ligand>,
 }
 
@@ -173,7 +208,7 @@ fn dependent(m: &Molecule, mut open: Vec<Candidate>, unit: Vec<bool>) -> Vec<Sit
     }
     let why = "sustituyentes iguales en la constitución que pueden diferir en la configuración";
     open.into_iter()
-        .map(|one| Site { kind: Kind::Dependent, atom: one.ends[0], bond: one.bond, why })
+        .map(|one| Site { kind: Kind::Dependent, atom: one.ends[0], bond: one.bond, chain: one.chain, why })
         .collect()
 }
 
@@ -259,6 +294,60 @@ pub fn end_ligands(m: &Molecule, end: usize, other: usize) -> Option<[Ligand; 2]
         around.push(Ligand::LonePair);
     }
     <[Ligand; 2]>::try_from(around).ok()
+}
+
+/// Las cadenas de dos o más dobles enlaces seguidos cuyos extremos llevan dos sustituyentes de
+/// verdad y que caben derechas: los átomos de cada una, de punta a punta.
+///
+/// Los de dentro son carbonos, o el N⁺ de un 2-azaalenio, sin nada más. No está una carbodiimida
+/// ni ninguna otra con un nitrógeno en la punta: su par libre se invierte y no hay dos formas
+/// que separar. Ni la de un anillo de menos de ocho átomos, que no puede ser recta.
+pub fn cumulenes(m: &Molecule) -> Vec<Vec<usize>> {
+    let inner = |atom: usize| {
+        let seen = m.atom(atom);
+        (seen.z == 6 || (seen.z, seen.charge) == (7, 1))
+            && seen.hydrogens == 0
+            && m.degree(atom) == 2
+            && m.neighbors(atom).iter().all(|near| m.order(near.bond) == 2)
+    };
+    let mut out = Vec::new();
+    for start in (0..m.atom_count()).filter(|atom| !inner(*atom)) {
+        for first in m.neighbors(start).iter().filter(|near| m.order(near.bond) == 2 && inner(near.atom)) {
+            let mut chain = vec![start, first.atom];
+            let mut last = first.atom;
+            while inner(last) {
+                let before = chain[chain.len() - 2];
+                let Some(next) = m.neighbors(last).iter().find(|near| near.atom != before) else { break };
+                last = next.atom;
+                chain.push(last);
+            }
+            let [(a, near), (b, far)] = tips(&chain);
+            // Cada una se encuentra por sus dos puntas.
+            if a >= b {
+                continue;
+            }
+            let real =
+                |end, other| end_ligands(m, end, other).is_some_and(|two| !two.contains(&Ligand::LonePair));
+            let straight = chain
+                .windows(2)
+                .all(|pair| m.bond_between(pair[0], pair[1]).is_some_and(|b| cannot_turn(m, b).is_none()));
+            if real(a, near) && real(b, far) && straight {
+                out.push(chain);
+            }
+        }
+    }
+    out
+}
+
+/// Las dos puntas de una cadena, cada una con el átomo que le sigue hacia dentro.
+fn tips(chain: &[usize]) -> [(usize, usize); 2] {
+    let last = chain.len() - 1;
+    [(chain[0], chain[1]), (chain[last], chain[last - 1])]
+}
+
+/// Si las puntas están giradas un cuarto de vuelta: con un número par de dobles enlaces.
+fn twisted(chain: &[usize]) -> bool {
+    chain.len() % 2 == 1
 }
 
 /// Por qué un doble enlace no admite dos formas, si no las admite.
@@ -471,6 +560,28 @@ impl Side {
     }
 }
 
+/// Los sentidos de un eje quiral.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Turn {
+    M,
+    P,
+    /// *m*: no cambia al reflejar la molécula.
+    LittleM,
+    /// *p*.
+    LittleP,
+}
+
+impl Turn {
+    pub fn letter(self) -> &'static str {
+        match self {
+            Turn::M => "M",
+            Turn::P => "P",
+            Turn::LittleM => "m",
+            Turn::LittleP => "p",
+        }
+    }
+}
+
 /// Lo que sale de mirar un sitio con el dibujo delante.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Decision<T> {
@@ -498,6 +609,95 @@ pub struct Planar {
     pub together: bool,
 }
 
+/// Una cadena de [`cumulenes`] y cómo está puesta.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Chain {
+    pub atoms: Vec<usize>,
+    /// Un ligando de cada punta, en el orden de `atoms`. Si las puntas están en un plano,
+    /// `together` es que están del mismo lado; si están giradas, que mirando la cadena de
+    /// punta a punta se va del más cercano al más lejano como las agujas del reloj.
+    pub seen: Result<Planar, &'static str>,
+}
+
+impl Chain {
+    pub fn twisted(&self) -> bool {
+        twisted(&self.atoms)
+    }
+
+    /// Lo que dice el dibujo. `places` son las **direcciones** de los ligandos de cada punta,
+    /// como en [`Centre::read`], también la del siguiente átomo de la cadena.
+    pub fn read(m: &Molecule, atoms: &[usize], places: [&[Place]; 2]) -> Chain {
+        let seen = if twisted(atoms) { twist(m, atoms, places) } else { flat(m, atoms, places) };
+        Chain { atoms: atoms.to_vec(), seen }
+    }
+}
+
+/// Un ligando de una punta: a la izquierda de la cadena, y hacia quien mira.
+type Lean = (Ligand, f64, f64);
+
+/// Los ligandos dibujados de las dos puntas, vistos siempre a lo largo de la cadena de la
+/// primera a la segunda.
+fn leans(m: &Molecule, atoms: &[usize], places: [&[Place]; 2]) -> Result<[Vec<Lean>; 2], &'static str> {
+    let mut out = [Vec::new(), Vec::new()];
+    for (index, (end, inner)) in tips(atoms).into_iter().enumerate() {
+        let to = |atom: usize| {
+            let at = places[index].iter().find(|place| place.atom == Some(atom))?.at;
+            let flat = at[0].hypot(at[1]);
+            (at[2].is_finite() && flat.is_finite() && flat > 1e-9)
+                .then(|| ([at[0] / flat, at[1] / flat], at[2] / flat))
+        };
+        let (mut along, _) = to(inner).ok_or("el dibujo no dice hacia dónde va la cadena")?;
+        if index == 1 {
+            along = [-along[0], -along[1]];
+        }
+        for ligand in end_ligands(m, end, inner).ok_or("un extremo no tiene dos sustituyentes")? {
+            let Ligand::Atom(atom) = ligand else { continue };
+            let (at, up) = to(atom).ok_or("el dibujo no dice hacia dónde sale un sustituyente")?;
+            out[index].push((ligand, along[0] * at[1] - along[1] * at[0], up));
+        }
+        if out[index].is_empty() {
+            return Err("un extremo no tiene sustituyentes dibujados");
+        }
+    }
+    Ok(out)
+}
+
+/// De qué lado sale un ligando de cada punta, con todo en el plano.
+fn flat(m: &Molecule, atoms: &[usize], places: [&[Place]; 2]) -> Result<Planar, &'static str> {
+    let mut chosen = Vec::new();
+    for end in leans(m, atoms, places)? {
+        let clear: Vec<&Lean> = end.iter().filter(|(_, left, _)| left.abs() >= 1e-3).collect();
+        if let [one, two] = clear[..] {
+            if one.1 * two.1 > 0.0 {
+                return Err("los dos sustituyentes de un extremo están dibujados del mismo lado");
+            }
+        }
+        chosen.push(**clear.first().ok_or("un sustituyente cae sobre el eje: el dibujo no decide")?);
+    }
+    Ok(Planar { ligands: [chosen[0].0, chosen[1].0], together: chosen[0].1 * chosen[1].1 > 0.0 })
+}
+
+/// Hacia dónde gira la cadena: una punta está en el papel y la otra, atravesada, lleva cuñas.
+fn twist(m: &Molecule, atoms: &[usize], places: [&[Place]; 2]) -> Result<Planar, &'static str> {
+    let ends = leans(m, atoms, places)?;
+    // Del segundo ligando al primero. Si sólo hay uno, el hidrógeno que falta está enfrente.
+    let across = |end: &[Lean]| match end {
+        [one, two, ..] => (one.1 - two.1, one.2 - two.2),
+        [one] => (one.1, one.2),
+        [] => (0.0, 0.0),
+    };
+    let (one, two) = (across(&ends[0]), across(&ends[1]));
+    // Mirando a lo largo de la cadena, con la izquierda a la izquierda: de arriba a la derecha
+    // se va como las agujas del reloj.
+    let turns: Vec<f64> =
+        [one.0 * two.1, -one.1 * two.0].into_iter().filter(|turn| turn.abs() > 1e-2).collect();
+    match turns[..] {
+        [] => Err("el dibujo no dice hacia dónde gira el eje: falta una cuña en una de sus puntas"),
+        [one, two] if one * two < 0.0 => Err("las cuñas de las dos puntas se contradicen"),
+        [turn, ..] => Ok(Planar { ligands: [ends[0][0].0, ends[1][0].0], together: turn > 0.0 }),
+    }
+}
+
 /// La geometría de todas las unidades de una molécula. Donde no la hay, por qué.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Layout {
@@ -505,13 +705,19 @@ pub struct Layout {
     pub centres: Vec<Result<Centre, &'static str>>,
     /// Por enlace.
     pub bonds: Vec<Result<Planar, &'static str>>,
+    /// Las de [`cumulenes`], en el mismo orden.
+    pub chains: Vec<Chain>,
 }
 
 impl Layout {
     /// Sin geometría ninguna.
     pub fn silent(m: &Molecule) -> Layout {
         let nothing = "nadie ha dicho cómo está dispuesto";
-        Layout { centres: vec![Err(nothing); m.atom_count()], bonds: vec![Err(nothing); m.bond_count()] }
+        Layout {
+            centres: vec![Err(nothing); m.atom_count()],
+            bonds: vec![Err(nothing); m.bond_count()],
+            chains: cumulenes(m).into_iter().map(|atoms| Chain { atoms, seen: Err(nothing) }).collect(),
+        }
     }
 
     /// La imagen especular.
@@ -519,7 +725,16 @@ impl Layout {
         let turn = |centre: &Result<Centre, _>| {
             centre.map(|centre| Centre { counterclockwise: !centre.counterclockwise, ..centre })
         };
-        Layout { centres: self.centres.iter().map(turn).collect(), bonds: self.bonds.clone() }
+        let other = |chain: &Chain| {
+            let turned = chain.twisted();
+            let seen = chain.seen.map(|seen| Planar { together: seen.together != turned, ..seen });
+            Chain { seen, ..chain.clone() }
+        };
+        Layout {
+            centres: self.centres.iter().map(turn).collect(),
+            bonds: self.bonds.clone(),
+            chains: self.chains.iter().map(other).collect(),
+        }
     }
 }
 
@@ -762,8 +977,10 @@ pub struct Assignment {
     pub status: Status,
     /// En un centro.
     pub hand: Option<Hand>,
-    /// En un doble enlace.
+    /// En un doble enlace, o en un número impar de ellos seguidos.
     pub side: Option<Side>,
+    /// En un eje.
+    pub turn: Option<Turn>,
     /// Por qué no hay descriptor.
     pub why: Option<&'static str>,
     /// El átomo de la unidad de la que depende, si es eso lo que falta.
@@ -775,7 +992,7 @@ pub struct Assignment {
 impl Assignment {
     /// El descriptor, escrito.
     pub fn letter(&self) -> Option<&'static str> {
-        self.hand.map(Hand::letter).or(self.side.map(Side::letter))
+        self.hand.map(Hand::letter).or(self.side.map(Side::letter)).or(self.turn.map(Turn::letter))
     }
 }
 
@@ -791,22 +1008,20 @@ pub fn assign(m: &Molecule, layout: &Layout, marks: usize) -> Vec<Assignment> {
     // Lo que hay que ordenar: un centro, o cada extremo de un doble enlace por su lado.
     let asked: Vec<(usize, Option<usize>)> = sites
         .iter()
-        .flat_map(|site| match site.bond {
-            None => vec![(site.atom, None)],
-            Some(bond) => {
-                let (a, b) = m.ends(bond);
-                vec![(a, Some(b)), (b, Some(a))]
-            }
+        .flat_map(|site| match site.ends(m, layout)[..] {
+            [(a, near), (b, far)] => vec![(a, Some(near)), (b, Some(far))],
+            _ => vec![(site.atom, None)],
         })
         .collect();
     let mut answers = judge_all(m, layout, &asked, marks).into_iter();
     let one = |site: Site| {
-        let judged: Vec<_> = answers.by_ref().take(1 + usize::from(site.bond.is_some())).collect();
+        let judged: Vec<_> = answers.by_ref().take(if site.is_centre() { 1 } else { 2 }).collect();
         let mut out = Assignment {
             site,
             status: Status::Undetermined,
             hand: None,
             side: None,
+            turn: None,
             why: None,
             depends_on: None,
             judged,
@@ -828,6 +1043,32 @@ pub fn assign(m: &Molecule, layout: &Layout, marks: usize) -> Vec<Assignment> {
                 }
             }
         }
+        let first = |end: usize| out.judged[end].order.first().copied().unwrap_or(Ligand::Hydrogen);
+        let sided = |planar: Planar| match (planar.side([first(0), first(1)]), swaps) {
+            (Side::Z, true) => Side::SeqCis,
+            (Side::E, true) => Side::SeqTrans,
+            (side, _) => side,
+        };
+        if let Some(chain) = out.site.chain.map(|chain| &layout.chains[chain]) {
+            (out.status, out.why) = match chain.seen.map(sided) {
+                Err(why) => (Status::Undeclared, Some(why)),
+                Ok(side) => {
+                    // Con las puntas giradas, «del mismo lado» es girar como el reloj: P.
+                    if chain.twisted() {
+                        out.turn = Some(match side {
+                            Side::Z => Turn::P,
+                            Side::E => Turn::M,
+                            Side::SeqCis => Turn::LittleP,
+                            Side::SeqTrans => Turn::LittleM,
+                        });
+                    } else {
+                        out.side = Some(side);
+                    }
+                    (Status::Determined, None)
+                }
+            };
+            return out;
+        }
         let found = match out.site.bond {
             None => layout.centres[out.site.atom].and_then(|centre| {
                 centre
@@ -841,14 +1082,7 @@ pub fn assign(m: &Molecule, layout: &Layout, marks: usize) -> Vec<Assignment> {
                     })
                     .ok_or("un centro tetraédrico tiene cuatro sustituyentes")
             }),
-            Some(bond) => layout.bonds[bond].map(|planar| {
-                let first = |end: usize| out.judged[end].order.first().copied().unwrap_or(Ligand::Hydrogen);
-                out.side = Some(match (planar.side([first(0), first(1)]), swaps) {
-                    (Side::Z, true) => Side::SeqCis,
-                    (Side::E, true) => Side::SeqTrans,
-                    (side, _) => side,
-                });
-            }),
+            Some(bond) => layout.bonds[bond].map(|planar| out.side = Some(sided(planar))),
         };
         (out.status, out.why) = match found {
             Ok(()) => (Status::Determined, None),

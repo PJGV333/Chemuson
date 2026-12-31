@@ -95,7 +95,7 @@ pub fn to_mol(service: &Service, graph: &MolGraph) -> Result<String> {
     request["v3000"] = large.into();
     request["place"] = place.into();
     match ask(service, &request).and_then(|answer| text_of(&answer, "molblock")) {
-        Ok(text) => Ok(molfile::normalize_header(&text)),
+        Ok(text) => Ok(crate::chains::wedge_block(&graph, molfile::normalize_header(&text))),
         Err(error) if annotated || large => Err(error),
         // Una valencia que RDKit rechaza no impide guardar el dibujo.
         Err(_) => Ok(molfile::write(&drawn)),

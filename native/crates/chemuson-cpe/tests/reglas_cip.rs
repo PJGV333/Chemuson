@@ -28,9 +28,20 @@ fn short(letter: &str) -> &str {
 }
 
 /// `3R` en un centro, `2=3Z` en un doble enlace, desde uno. `name` traduce los átomos.
-fn labels(m: &Molecule, found: &[Assignment], name: impl Fn(usize) -> usize) -> BTreeSet<String> {
+fn labels(
+    m: &Molecule,
+    layout: &Layout,
+    found: &[Assignment],
+    name: impl Fn(usize) -> usize,
+) -> BTreeSet<String> {
+    let chains = &layout.chains;
     let one = |site: &Assignment| {
         let letter = short(site.letter()?);
+        if let Some(chain) = site.site.chain {
+            let atoms = &chains[chain].atoms;
+            let (a, b) = (name(atoms[0]) + 1, name(atoms[atoms.len() - 1]) + 1);
+            return Some(format!("{}={}{letter}", a.min(b), a.max(b)));
+        }
         Some(match site.site.bond {
             None => format!("{}{letter}", name(site.site.atom) + 1),
             Some(bond) => {
@@ -44,7 +55,7 @@ fn labels(m: &Molecule, found: &[Assignment], name: impl Fn(usize) -> usize) -> 
 }
 
 fn told(m: &Molecule, layout: &Layout) -> BTreeSet<String> {
-    labels(m, &assign(m, layout, 0), |atom| atom)
+    labels(m, layout, &assign(m, layout, 0), |atom| atom)
 }
 
 fn wanted(cell: &str) -> BTreeSet<String> {
@@ -110,6 +121,20 @@ fn permuted(m: &Molecule, layout: &Layout, seed: &mut u64) -> (Molecule, Layout,
             Planar { ligands: if turned { [y, x] } else { [x, y] }, ..planar }
         });
     }
+    for chain in &mut moved.chains {
+        let old = layout
+            .chains
+            .iter()
+            .find(|old| {
+                [old.atoms[0], old.atoms[old.atoms.len() - 1]].map(|a| new[a]).contains(&chain.atoms[0])
+            })
+            .expect("la misma cadena");
+        let turned = new[old.atoms[0]] != chain.atoms[0];
+        chain.seen = old.seen.map(|seen| {
+            let [x, y] = seen.ligands.map(ligand);
+            Planar { ligands: if turned { [y, x] } else { [x, y] }, ..seen }
+        });
+    }
     (other, moved, new)
 }
 
@@ -142,7 +167,7 @@ fn the_names_and_the_order_of_the_atoms_do_not_matter() {
             let (other, moved, new) = permuted(&m, &layout, &mut seed);
             let mut old = vec![0; new.len()];
             new.iter().enumerate().for_each(|(atom, place)| old[*place] = atom);
-            let got = labels(&other, &assign(&other, &moved, 0), |atom| old[atom]);
+            let got = labels(&other, &moved, &assign(&other, &moved, 0), |atom| old[atom]);
             assert_eq!(got, want, "{} ({})", case[3], case[1]);
         }
     }
@@ -328,4 +353,61 @@ fn a_query_never_works_more_than_its_budget() {
     let cut = found.iter().filter(|one| one.status == Status::Undetermined).collect::<Vec<_>>();
     assert!(!cut.is_empty(), "el caso ya no agota el presupuesto: hace falta uno mayor");
     assert!(cut.iter().all(|one| one.why == Some("comparar las ramas pedía demasiado trabajo")));
+}
+
+/// Cadenas de dobles enlaces: SMILES, etiquetas y de dónde salen. Los dos primeros se deducen de
+/// la figura de P-93.4.2.2 a mano; los demás, de ellos por reflexión, por cambiar los dos
+/// ligandos de una punta o porque la norma dice que no hay dos formas.
+const CHAINS: &[(&str, &str, &str)] = &[
+    ("C[C@H](O)C=[C@]=CC", "2S 4=6M", "un centro y un eje que no dependen el uno del otro"),
+    ("CC=[C@]=CC", "2=4M", "penta-2,3-dieno"),
+    ("CC=[C@@]=CC", "2=4P", "su imagen"),
+    ("ClC(C)=[C@]=CC", "2=5M", "los sustituyentes de una punta, en el mismo orden de prioridad"),
+    ("CC(Cl)=[C@]=CC", "2=5P", "cambiados los de una punta"),
+    ("CC(Cl)=[C@]=C(C)Cl", "2=5P", "y los dos con cloro"),
+    ("CC(Cl)=[C@]=C(Cl)C", "2=5M", "cambiados otra vez"),
+    ("CC=C=CC", "", "sin declarar"),
+    ("CC(C)=[C@]=CC", "", "dos metilos en una punta"),
+    ("C=C=CC", "", "dos hidrógenos en una punta"),
+    ("[2H]C([13CH3])=[C@]=C([13CH3])C", "2=5M", "un isótopo basta: ¹³CH₃ va delante de ²H y de CH₃"),
+    ("CC=C=[C@]=C=CC", "2=6M", "cuatro dobles enlaces: también eje"),
+    (r"C/C=C=C=C/C", "2=5E", "tres: en el plano"),
+    (r"C/C=C=C=C\C", "2=5Z", "tres, del mismo lado"),
+    ("CC=C=C=CC", "", "tres, sin declarar"),
+    ("CN=C=NC", "", "una carbodiimida se invierte"),
+    ("C1CC=C=CCC1", "", "en un anillo de siete no cabe"),
+    ("CC=[C@]=CC(O)C=[C@]=CC", "2=4M 7=9M", "los dos ejes iguales: el centro no lo es"),
+    ("CC=[C@]=C[C@H](O)C=[C@@]=CC", "2=4M 5r 7=9P", "uno de cada: O, la rama M, la P y el H, y sale r"),
+];
+
+#[test]
+fn the_chains_of_double_bonds_carry_their_labels() {
+    let mut off = Vec::new();
+    let mut seed = 7;
+    for (text, want, name) in CHAINS {
+        let (m, layout) = common::isomeric(text);
+        let got = told(&m, &layout);
+        if got != wanted(want) {
+            off.push(format!("{name} ({text}): {got:?} y era {want}"));
+        }
+        for _ in 0..20 {
+            let (other, moved, new) = permuted(&m, &layout, &mut seed);
+            let mut old = vec![0; new.len()];
+            new.iter().enumerate().for_each(|(atom, place)| old[*place] = atom);
+            assert_eq!(labels(&other, &moved, &assign(&other, &moved, 0), |atom| old[atom]), got, "{name}");
+        }
+        // La imagen cambia los ejes y los centros, y deja lo plano y lo pseudoasimétrico.
+        let turned = got.iter().map(|label| {
+            let swap = |c| match c {
+                'M' => 'P',
+                'P' => 'M',
+                'R' => 'S',
+                'S' => 'R',
+                c => c,
+            };
+            label.chars().map(swap).collect::<String>()
+        });
+        assert_eq!(told(&m, &layout.mirrored()), turned.collect(), "{name}");
+    }
+    assert!(off.is_empty(), "{off:#?}");
 }

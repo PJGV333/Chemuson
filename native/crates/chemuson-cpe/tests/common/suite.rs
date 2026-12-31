@@ -5,7 +5,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 
-use chemuson_cpe::stereo::{assign, Site};
+use chemuson_cpe::stereo::{assign, Layout, Site};
 use chemuson_cpe::Molecule;
 
 /// Lo que se sabe del corpus antes de mirarlo.
@@ -65,10 +65,10 @@ pub struct Report {
 }
 
 /// En qué átomos escribe el corpus la etiqueta de un sitio.
-fn places(m: &Molecule, site: &Site) -> Vec<usize> {
-    match site.bond {
-        None => vec![site.atom],
-        Some(bond) => vec![m.ends(bond).0, m.ends(bond).1],
+fn places(m: &Molecule, layout: &Layout, site: &Site) -> Vec<usize> {
+    match site.ends(m, layout)[..] {
+        [(a, _), (b, _)] => vec![a, b],
+        _ => vec![site.atom],
     }
 }
 
@@ -127,7 +127,7 @@ pub fn check(text: &str, inventory: &Inventory, wanted: impl Fn(&str) -> bool) -
             }
         };
         for found in assign(&m, &layout, 0) {
-            for end in places(&m, &found.site) {
+            for end in places(&m, &layout, &found.site) {
                 let got = found.letter().map(|letter| match letter {
                     "seqCis" => "z",
                     "seqTrans" => "e",
