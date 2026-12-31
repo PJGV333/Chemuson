@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use chemuson_chemistry::elemental::{self, Composition, Found, ELECTRON};
-use chemuson_chemistry::naming::Name;
+use chemuson_chemistry::naming::{Report, NO_NAME};
 use chemuson_chemistry::{formats, stereo, Cancel};
 use chemuson_document::{AtomId, Point, Rect, RichText, Selection};
 use egui::{Align, Layout, Sense, Ui, Vec2};
@@ -32,7 +32,7 @@ pub struct Analysis {
     /// debe retrasar la fórmula ni las masas.
     name_key: Option<Key>,
     name_job: Option<Cancel>,
-    name: Option<Result<Option<chemuson_chemistry::naming::Name>, String>>,
+    name: Option<Result<Report, String>>,
     molecules: usize,
     pub(crate) found: BTreeMap<String, String>,
 }
@@ -146,7 +146,7 @@ impl App {
         let job = self.work(
             "Buscando el nombre",
             move |service, cancel| {
-                chemuson_chemistry::naming::name(service, &graph, cancel).map_err(|e| e.to_string())
+                chemuson_chemistry::naming::describe(service, &graph, cancel).map_err(|e| e.to_string())
             },
             move |app, result| {
                 if app.analysis.name_key.as_ref() == Some(&key) {
@@ -202,15 +202,17 @@ pub(crate) mod rows {
     pub const WITHOUT_UNIT: [&str; 7] = [LOGP, DONORS, ACCEPTORS, ROTATABLE, RINGS, CSP3, LIPINSKI];
 }
 
-fn summary_text(value: &Value, composition: &Composition, name: Option<&Name>) -> String {
+/// Lo que copia «Copiar todo» y escribe «Escribir en la hoja». Un nombre que no dice la molécula
+/// entera no entra: fuera del panel perdería el aviso de que le falta algo.
+fn summary_text(value: &Value, composition: &Composition, report: Option<&Report>) -> String {
     // La fórmula va la primera: `write_analysis` le da formato de fórmula a
     // esa línea y deja el resto en texto llano.
     let mut lines = vec![format!("Fórmula: {}", value["formula"].as_str().unwrap_or_default())];
-    if let Some(name) = name {
-        lines.push(format!("Nombre: {}", name.text));
-        if !name.omits.is_empty() {
-            lines.push(format!("El nombre no dice {}.", name.omits.join(", ")));
-        }
+    if let Some(report) = report {
+        lines.push(match &report.name {
+            Some(name) => format!("Nombre: {}", name.text),
+            None => format!("{NO_NAME}."),
+        });
     }
     let (molar, exact) = masses_of(value);
     if let Some(mass) = molar {
@@ -267,11 +269,10 @@ pub(crate) fn formula_job(formula: &str, color: egui::Color32, size: f32) -> egu
     job
 }
 
-/// El nombre sistemático, con lo que ese nombre no llegue a decir.
+/// El nombre sistemático, si dice la molécula entera.
 ///
-/// El motor da nombres de moléculas sencillas, hasta 120 átomos pesados y de
-/// una sola pieza. Cuando no sabe, lo dice; no se inventa un nombre ni se
-/// calla la parte que falta.
+/// Cuando no lo hay se dice por qué, y el resto del panel sigue igual. Lo que el motor haya llegado
+/// a juntar se enseña aparte, plegado y como diagnóstico: no se copia ni se escribe como un nombre.
 fn name_row(app: &mut App, ui: &mut Ui) {
     let p = app.palette;
     match app.analysis.name.clone() {
@@ -281,22 +282,28 @@ fn name_row(app: &mut App, ui: &mut Ui) {
         Some(Err(error)) => {
             ui.label(egui::RichText::new(format!("No se pudo buscar: {error}")).size(12.0).color(p.soft));
         }
-        Some(Ok(None)) => {
-            ui.label(
-                egui::RichText::new("Esta estructura no tiene un nombre que este motor sepa dar.")
-                    .size(12.0)
-                    .color(p.soft),
-            );
-        }
-        Some(Ok(Some(name))) => {
-            value_row(app, ui, "Nombre", &name.text);
-            if !name.omits.is_empty() {
-                ui.label(
-                    egui::RichText::new(format!("El nombre no dice {}.", name.omits.join(", ")))
-                        .size(11.5)
-                        .color(p.faint),
-                );
+        Some(Ok(report)) => {
+            let small = |text: String| egui::RichText::new(text).size(11.5).color(p.faint);
+            if let Some(name) = &report.name {
+                name_text(app, ui, &name.text);
+                if report.alternative {
+                    ui.label(small("Correcto, aunque la IUPAC prefiere otro para sus anillos.".into()));
+                }
+                return;
             }
+            ui.label(egui::RichText::new(format!("{NO_NAME}.")).size(12.0).color(p.soft));
+            egui::CollapsingHeader::new(small("Diagnóstico".into())).id_salt("diagnóstico del nombre").show(
+                ui,
+                |ui| {
+                    if let Some(why) = &report.why {
+                        ui.label(small(format!("Motivo: {why}.")));
+                    }
+                    if let Some(partial) = &report.partial {
+                        ui.label(small(format!("Parcial, no es el nombre: «{}».", partial.text)));
+                        ui.label(small(format!("No cuenta {}.", partial.omits.join(", "))));
+                    }
+                },
+            );
         }
     }
 }
@@ -328,15 +335,42 @@ fn value_row_as(app: &mut App, ui: &mut Ui, name: &str, shown: &str, formula: bo
         let at = egui::Align2::LEFT_CENTER
             .align_size_within_rect(galley.size(), rect.shrink2(Vec2::new(4.0, 0.0)));
         ui.painter().galley(at.min, galley, p.text);
-        if tip(response, &p, "Pulsa para copiar", shown, "").clicked() {
-            if app.analysis_freshness() == Freshness::Current {
-                app.copy_text(shown.to_owned());
-                app.say(format!("{name}: copiado"));
-            } else {
-                app.say("Ese valor es del dibujo anterior. Espera al nuevo.");
-            }
-        }
+        copies(app, response, name, shown);
     });
+}
+
+/// Pulsar un valor lo copia, si sigue siendo el de lo que hay dibujado.
+fn copies(app: &mut App, response: egui::Response, name: &str, shown: &str) {
+    if tip(response, &app.palette, "Pulsa para copiar", shown, "").clicked() {
+        if app.analysis_freshness() == Freshness::Current {
+            app.copy_text(shown.to_owned());
+            app.say(format!("{name}: copiado"));
+        } else {
+            app.say("Ese valor es del dibujo anterior. Espera al nuevo.");
+        }
+    }
+}
+
+/// El nombre, entero: si no cabe al lado de su rótulo se escribe debajo, en las líneas que haga
+/// falta. Cortado con puntos suspensivos no se distingue de uno que esté mal.
+fn name_text(app: &mut App, ui: &mut Ui, shown: &str) {
+    let p = app.palette;
+    let font = egui::FontId::proportional(13.0);
+    let short = ui.painter().layout_no_wrap(shown.to_owned(), font.clone(), p.text).size().x;
+    if short < ui.available_width() * 0.5 {
+        return value_row(app, ui, "Nombre", shown);
+    }
+    let width = ui.available_width();
+    let mut job = egui::text::LayoutJob::simple(shown.to_owned(), font, p.text, width - 8.0);
+    job.wrap.break_anywhere = true;
+    let galley = ui.painter().layout_job(job);
+    let (rect, response) = ui.allocate_exact_size(Vec2::new(width, galley.size().y + 8.0), Sense::click());
+    response.widget_info(|| {
+        egui::WidgetInfo::labeled(egui::Role::Button, true, format!("Copiar Nombre: {shown}"))
+    });
+    crate::widgets::surface(ui, rect, &response, false, true, &p);
+    ui.painter().galley(rect.min + Vec2::new(4.0, 4.0), galley, p.text);
+    copies(app, response, "Nombre", shown);
 }
 
 pub fn show(app: &mut App, ui: &mut Ui) {
@@ -406,7 +440,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         peaks(ui, app, &value);
     }
     let named = match app.analysis.name.clone() {
-        Some(Ok(Some(name))) => Some(name),
+        Some(Ok(report)) => Some(report),
         _ => None,
     };
     let text = summary_text(&value, &composition, named.as_ref());
@@ -699,15 +733,27 @@ mod tests {
             "formula": "C24H12", "exact_mass": 300.0939, "charge": 0,
             "descriptors": {"molecular_weight": 300.355}, "peaks": [],
         });
-        let name = chemuson_chemistry::naming::Name {
-            text: "coronene".to_owned(),
-            omits: vec!["la carga"],
-            locants: Default::default(),
+        use chemuson_chemistry::naming::{Name, Report, Status};
+        let name = |omits| Name { text: "coronene".to_owned(), omits, locants: Default::default() };
+        let whole = Report {
+            status: Status::Complete,
+            name: Some(name(vec![])),
+            partial: None,
+            why: None,
+            alternative: false,
+            coverage: None,
+            principal: vec![],
+            parts: None,
         };
-        let text = super::summary_text(&value, &super::Composition::default(), Some(&name));
+        let text = super::summary_text(&value, &super::Composition::default(), Some(&whole));
         let lines: Vec<&str> = text.lines().collect();
         assert_eq!(lines[0], "Fórmula: C24H12");
         assert_eq!(lines[1], "Nombre: coronene");
-        assert_eq!(lines[2], "El nombre no dice la carga.");
+        // Uno que se deja algo no sale del panel, ni con su aviso.
+        let partial = Some(name(vec!["la carga"]));
+        let short = Report { status: Status::Partial, name: None, partial, ..whole };
+        let text = super::summary_text(&value, &super::Composition::default(), Some(&short));
+        assert!(!text.contains("coronene"), "{text}");
+        assert!(text.contains(chemuson_chemistry::naming::NO_NAME), "{text}");
     }
 }

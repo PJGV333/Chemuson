@@ -6,12 +6,14 @@
 //!   arriba. Sirve para señalar átomos en una figura y **no es** la
 //!   numeración de la IUPAC.
 //! - La **química**, que la da el motor de nombres: el nitrógeno de la
-//!   piridina es el uno porque el nombre dice que lo es. Se escribe en el
-//!   documento, así que se guarda, se copia y se deshace.
+//!   piridina es el uno porque el nombre dice que lo es. Sale de la misma
+//!   decisión que el nombre —el progenitor que lleva el grupo principal—, y
+//!   sólo si ese nombre dice la molécula entera. Se escribe en el documento,
+//!   así que se guarda, se copia y se deshace.
 //! - La **personalizada**, la que escribe quien dibuja: `1'`, `3a`, `Ha`. Se
 //!   guarda igual, en el mismo sitio.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use chemuson_chemistry::naming;
 use chemuson_document::numbering::Numbering;
@@ -41,6 +43,8 @@ fn molecules(graph: &MolGraph, selection: &Selection) -> Vec<MolGraph> {
 /// quedado sin numerar.
 pub struct Chemical {
     pub numbers: BTreeMap<AtomId, String>,
+    /// Los átomos de las moléculas que se han mirado: lo que llevaran escrito queda anticuado.
+    pub looked: BTreeSet<AtomId>,
     /// Cuántas moléculas no tienen nombre, y por tanto tampoco numeración.
     pub unnamed: usize,
     /// Cuántas lo tienen pero sin numerar nada: un nombre retenido, como el
@@ -57,14 +61,20 @@ impl App {
             self.say("No hay ninguna estructura que numerar");
             return;
         }
+        let asked = (tab.id, tab.editor.document.revisions().drawing());
         self.work(
             "Numerando por el nombre",
             move |service, cancel| {
-                let mut done = Chemical { numbers: BTreeMap::new(), unnamed: 0, without_locants: 0 };
+                let mut done = Chemical {
+                    numbers: BTreeMap::new(),
+                    looked: parts.iter().flat_map(|part| part.atoms().map(|atom| atom.id)).collect(),
+                    unnamed: 0,
+                    without_locants: 0,
+                };
                 for part in parts {
                     match naming::name(service, &part, cancel) {
                         Ok(Some(name)) if !name.locants.is_empty() => {
-                            done.numbers.extend(name.locants.iter().map(|(id, at)| (*id, at.to_string())))
+                            done.numbers.extend(name.locants.iter().map(|(id, at)| (*id, at.clone())))
                         }
                         Ok(Some(_)) => done.without_locants += 1,
                         Ok(None) => done.unnamed += 1,
@@ -75,17 +85,35 @@ impl App {
                 }
                 done
             },
-            move |app, done| app.apply_chemical_numbers(done),
+            move |app, done| {
+                // Si se ha seguido dibujando, esos números ya no son de lo que hay.
+                let now = app.tab().map(|tab| (tab.id, tab.editor.document.revisions().drawing()));
+                if now == Some(asked) {
+                    app.apply_chemical_numbers(done);
+                } else {
+                    app.say("El dibujo ha cambiado mientras se numeraba: vuelve a pedirlo");
+                }
+            },
         );
     }
 
     fn apply_chemical_numbers(&mut self, done: Chemical) {
-        if done.numbers.is_empty() {
-            self.say("El motor no sabe numerar ninguna de estas estructuras");
+        let count = done.numbers.len();
+        let old = self.tab().map(|tab| tab.editor.document.atom_numbers().clone()).unwrap_or_default();
+        // Lo que se había escrito en otras moléculas de la hoja no se toca.
+        let mut numbers = old.clone();
+        numbers.retain(|atom, _| !done.looked.contains(atom));
+        let stale = numbers.len() < old.len();
+        numbers.extend(done.numbers);
+        if count == 0 {
+            // Sin nombre no hay localizadores, y los de antes serían de otra estructura.
+            if stale {
+                self.change(move |document, _| document.set_atom_numbers(numbers.clone()));
+            }
+            let also = if stale { ", y se han quitado los números que tenían" } else { "" };
+            self.say(format!("Ninguna de estas estructuras tiene un nombre que numere sus átomos{also}"));
             return;
         }
-        let numbers = done.numbers;
-        let count = numbers.len();
         // Los números y el encenderlos van en el mismo paso: deshacer una
         // numeración es una sola orden, no dos. Y si no se veían, se
         // encienden, que numerar sin enseñarlo sería trabajar para nada.
@@ -97,7 +125,9 @@ impl App {
             document.edit_settings(|settings| settings.numbering = mode);
             document.commit();
         });
-        let mut said = format!("Numerados {count} átomos con los localizadores del nombre");
+        let which =
+            if count == 1 { "Numerado 1 átomo".into() } else { format!("Numerados {count} átomos") };
+        let mut said = format!("{which} con los localizadores del nombre");
         if done.unnamed > 0 {
             said += &format!("; {} sin nombre, que se quedan sin número", done.unnamed);
         }
