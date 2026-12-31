@@ -98,7 +98,11 @@ fn index_list(value: &Value) -> Vec<usize> {
 /// quedan las extensiones, y quien exporta lo comprueba y avisa.
 fn standard(service: &Service, graph: &MolGraph) -> (Parities, Geometries) {
     let mut result = (Parities::new(), Geometries::new());
-    if !has_annotations(graph) && !graph.bonds().any(|b| b.ez_from_drawing || mark(b.style).is_some()) {
+    if !has_annotations(graph)
+        && !graph.bonds().any(|b| {
+            b.ez_from_drawing || b.ez_origin.is_some() || b.projection.is_some() || mark(b.style).is_some()
+        })
+    {
         return result;
     }
     let Ok(answer) = service.request(&payload(graph, "cml_stereo"), LIMIT) else { return result };
@@ -183,6 +187,8 @@ pub fn write(service: &Service, graph: &MolGraph) -> String {
         e.maybe("chemuson:stereoEndoExo", bond.stereo_endo_exo.as_deref());
         e.maybe("chemuson:stereoHelical", bond.stereo_helical.as_deref());
         e.flag("chemuson:ezFromDrawing", bond.ez_from_drawing);
+        e.maybe("chemuson:ezOrigin", bond.ez_origin.as_deref());
+        e.maybe("chemuson:projection", bond.projection.as_deref());
         if let Some((atoms, cis)) = geometries.get(&bond.id) {
             let value = if *cis { "C" } else { "T" };
             let _ = writeln!(
@@ -320,6 +326,8 @@ pub fn read(service: &Service, text: &str) -> Result<Reading, String> {
         bond.donor_atom_id =
             node.attribute((OWN, "donorAtomId")).and_then(|name| declared.names.get(name)).copied();
         bond.ez_from_drawing = own_flag(node, "ezFromDrawing").unwrap_or(false);
+        bond.ez_origin = own_text(node, "ezOrigin");
+        bond.projection = own_text(node, "projection");
         bond.stereo_ez = own_text(node, "stereoEz");
         bond.stereo_axial = own_text(node, "stereoAxial");
         bond.stereo_endo_exo = own_text(node, "stereoEndoExo");

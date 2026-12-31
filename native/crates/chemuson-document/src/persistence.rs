@@ -597,4 +597,5 @@ pub fn is_undeclared_double(bond: &Bond) -> bool {
         && bond.stereo == BondStereo::None
         && bond.stereo_ez.is_none()
         && !bond.ez_from_drawing
+        && bond.ez_origin.is_none()
 }

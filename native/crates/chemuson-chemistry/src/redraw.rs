@@ -59,42 +59,10 @@ pub fn is_projection(graph: &MolGraph, molecule: &BTreeSet<AtomId>) -> bool {
         .bonds()
         .filter(|b| molecule.contains(&b.a1_id) && rings.contains(&b.id))
         .any(|b| b.style == BondStyle::Bold);
-    thickened || is_fischer(graph, molecule)
-}
-
-/// Un centro de Fischer: cuatro enlaces en cruz, dos verticales y dos
-/// horizontales. En ese convenio los horizontales apuntan hacia quien mira,
-/// así que la cruz no es una casualidad del reparto: es la declaración.
-fn is_fischer_center(graph: &MolGraph, atom: AtomId) -> bool {
-    let Some(center) = graph.atom(atom) else { return false };
-    let mut vertical = 0;
-    let mut horizontal = 0;
-    let mut count = 0;
-    for (_, other) in graph.neighbors(atom) {
-        count += 1;
-        let (dx, dy) = (other.x - center.x, other.y - center.y);
-        let length = dx.hypot(dy);
-        if length < 1e-6 {
-            return false;
-        }
-        // Diez grados de margen: lo dibujado a mano no sale exacto.
-        let straight = 0.985;
-        if (dy / length).abs() > straight {
-            vertical += 1;
-        } else if (dx / length).abs() > straight {
-            horizontal += 1;
-        }
-    }
-    count == 4 && vertical == 2 && horizontal == 2
-}
-
-/// Dos centros en cruz unidos por la cadena vertical. Uno solo podría salir
-/// por casualidad; dos seguidos, no.
-fn is_fischer(graph: &MolGraph, molecule: &BTreeSet<AtomId>) -> bool {
-    let centers: BTreeSet<AtomId> =
-        molecule.iter().copied().filter(|atom| is_fischer_center(graph, *atom)).collect();
-    centers.iter().any(|atom| graph.neighbors(*atom).any(|(_, other)| centers.contains(&other.id)))
-        && crate::projection::draws_hydrogens(graph, centers.iter().copied())
+    // Una declarada lo es aunque ahora esté torcida: redibujarla en zigzag la destruiría.
+    thickened
+        || chemuson_document::fischer::centres(graph).keys().any(|atom| molecule.contains(atom))
+        || !chemuson_document::fischer::declared(graph, molecule).is_empty()
 }
 
 /// Copia de una molécula sin etiquetas guardadas: manda lo dibujado.
@@ -108,7 +76,8 @@ fn drawing_of(graph: &MolGraph, molecule: &BTreeSet<AtomId>) -> MolGraph {
     for bond in graph.bonds().filter(|b| molecule.contains(&b.a1_id) && molecule.contains(&b.a2_id)) {
         let mut bond = bond.clone();
         bond.stereo_ez = None;
-        bond.ez_from_drawing = bond.order == 2 && bond.stereo != BondStereo::Either;
+        bond.ez_from_drawing =
+            bond.order == 2 && bond.stereo != BondStereo::Either && bond.ez_origin.is_none();
         part.put_bond(bond);
     }
     part

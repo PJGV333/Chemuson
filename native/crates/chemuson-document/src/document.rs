@@ -209,7 +209,11 @@ fn bond_touches(before: Option<&Bond>, after: Option<&Bond>) -> Touches {
             || a.style.affects_valence() != b.style.affects_valence()
             || a.extra != b.extra,
         geometry: false,
-        stereo: a.style != b.style || a.stereo != b.stereo || a.ez_from_drawing != b.ez_from_drawing,
+        stereo: a.style != b.style
+            || a.stereo != b.stereo
+            || a.ez_from_drawing != b.ez_from_drawing
+            || a.ez_origin != b.ez_origin
+            || a.projection != b.projection,
         descriptors: a.stereo_ez != b.stereo_ez
             || a.stereo_axial != b.stereo_axial
             || a.stereo_endo_exo != b.stereo_endo_exo

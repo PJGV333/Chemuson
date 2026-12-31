@@ -3,7 +3,7 @@
 use chemuson_chemistry::redraw::Aim;
 use chemuson_document::Selection;
 use chemuson_editor::transform::{self, Align, Axis};
-use chemuson_editor::Tool;
+use chemuson_editor::{projections, Tool};
 use egui::{Key, KeyboardShortcut, Modifiers};
 
 use crate::app::App;
@@ -637,6 +637,23 @@ pub static COMMANDS: &[Command] = &[
         |a| a.clean(Aim::Another),
     ),
     command(
+        "structure.fischer",
+        "Leer como proyección de Fischer",
+        "Los enlaces verticales se alejan y los horizontales se acercan. Otra vez, deja de leerse así.",
+        "",
+        "",
+        Structure,
+        |a| {
+            a.editor(|e| {
+                let atoms = e.selection.covered_atoms(e.document.graph());
+                match e.edit(|d, _| projections::read_as_fischer(d, &atoms)) {
+                    Ok(told) => e.status(told),
+                    Err(why) => e.status(why),
+                }
+            });
+        },
+    ),
+    command(
         "structure.validate",
         "Revisar la estructura",
         "Busca valencias imposibles y estereoquímica dudosa.",
@@ -893,6 +910,7 @@ pub static MENUS: &[(&str, &[Entry])] = &[
             Run("structure.clean"),
             Run("structure.tidy"),
             Run("structure.another"),
+            Run("structure.fischer"),
             Line,
             Run("structure.import"),
             Run("structure.name"),

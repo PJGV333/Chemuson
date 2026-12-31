@@ -34,7 +34,7 @@ pub fn is_chemical(path: &Path) -> bool {
 fn read_many<'a>(
     service: &Service,
     texts: impl Iterator<Item = &'a str>,
-    read: fn(&Service, &str) -> Result<MolGraph, String>,
+    read: fn(&Service, &str) -> Told,
 ) -> Result<Import, String> {
     let mut import = Import::default();
     let (mut failures, mut total, mut reason) = (0, 0, String::new());
@@ -44,7 +44,10 @@ fn read_many<'a>(
             continue;
         }
         match read(service, text) {
-            Ok(graph) => import.graphs.push(graph),
+            Ok((graph, told)) => {
+                import.graphs.push(graph);
+                import.warnings.extend(told.filter(|told| !import.warnings.contains(told)));
+            }
             Err(error) => {
                 failures += 1;
                 reason = error;
@@ -121,12 +124,19 @@ fn lines(text: &str) -> impl Iterator<Item = &str> {
     })
 }
 
-fn read_line(service: &Service, line: &str) -> Result<MolGraph, String> {
+/// Una estructura y lo que su texto decía y no se ha podido leer.
+type Told = Result<(MolGraph, Option<String>), String>;
+
+fn read_line(service: &Service, line: &str) -> Told {
     if line.starts_with("InChI=") {
-        formats::from_inchi(service, line)
+        formats::from_inchi_telling(service, line)
     } else {
-        formats::from_smiles(service, line)
+        formats::from_smiles_telling(service, line)
     }
+}
+
+fn read_mol(service: &Service, block: &str) -> Told {
+    formats::from_mol(service, block).map(|graph| (graph, None))
 }
 
 /// Lee cualquier formato químico, reconociéndolo por su contenido.
@@ -143,10 +153,10 @@ pub fn read(service: &Service, data: &[u8]) -> Result<Import, String> {
     }
     if text.contains("$$$$") {
         let blocks = molfile::split_sdf(&text);
-        return read_many(service, blocks.iter().map(String::as_str), formats::from_mol);
+        return read_many(service, blocks.iter().map(String::as_str), read_mol);
     }
     if looks_like_mol(&text) {
-        return read_many(service, std::iter::once(&*text), formats::from_mol);
+        return read_many(service, std::iter::once(&*text), read_mol);
     }
     read_many(service, lines(&text), read_line)
 }

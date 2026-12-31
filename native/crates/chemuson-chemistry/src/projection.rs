@@ -3,8 +3,8 @@
 //! Una proyección de Haworth o de Fischer no lleva cuñas: dice la
 //! configuración con su convenio de dibujo. En la de Haworth el anillo se ve
 //! de canto —el borde grueso es el de delante— y cada sustituyente sale
-//! recto hacia arriba o hacia abajo de ese plano; en la de Fischer los
-//! enlaces horizontales de cada cruce apuntan hacia quien mira.
+//! recto hacia arriba o hacia abajo de ese plano. La de Fischer se dice con
+//! cuñas y no hace falta levantarla: ver [`crate::prepare`].
 //!
 //! Sin traducir ese convenio, el motor químico recibe un dibujo plano y sin
 //! cuñas, y entonces la α-D-glucosa y la β-D-glucosa son para él la misma
@@ -29,9 +29,6 @@ pub type Spot = (f64, f64, f64);
 /// molécula, y antes sí la cambiaba: una Haworth girada cuarenta y cinco
 /// grados dejaba de reconocerse y perdía su estereoquímica.
 const UPRIGHT: f64 = 40.0;
-/// Y cuánto puede apartarse un brazo de una cruz de Fischer de la
-/// perpendicular a su cadena.
-const FLAT: f64 = 10.0;
 
 /// Cuánto tiene que estar aplastado un anillo para pasar por una Haworth:
 /// su anchura, al menos esta vez su altura. Un hexágono regular da 0,87 de
@@ -85,7 +82,6 @@ pub fn spatial(graph: &MolGraph) -> BTreeMap<AtomId, Spot> {
     for (ring, frame) in haworth_rings(graph) {
         lift_haworth(graph, &ring, &frame, &mut out);
     }
-    lift_fischer(graph, &mut out);
     out
 }
 
@@ -282,89 +278,4 @@ fn lift_haworth(graph: &MolGraph, ring: &[AtomId], frame: &Frame, out: &mut BTre
             }
         }
     }
-}
-
-/// En una cruz de Fischer los brazos horizontales vienen hacia quien mira y
-/// la cadena vertical se va al fondo. Aquí se adelantan los horizontales de
-/// cada cruce; el resto del dibujo se queda donde está.
-fn lift_fischer(graph: &MolGraph, out: &mut BTreeMap<AtomId, Spot>) {
-    let crosses: Vec<AtomId> = graph.atoms().map(|atom| atom.id).filter(|id| is_cross(graph, *id)).collect();
-    // Una cruz suelta no es una proyección: cuatro enlaces en ángulo recto
-    // salen en cualquier dibujo hecho sobre una cuadrícula. Lo que delata a
-    // una de Fischer es la cadena: dos cruces o más encadenadas. La cadena
-    // da además el eje, de modo que girar el dibujo no cambia la lectura.
-    let chain: Vec<(AtomId, Vec2)> = crosses
-        .iter()
-        .copied()
-        .filter_map(|id| {
-            let center = graph.atom(id)?;
-            let at = (center.x, center.y);
-            let way = graph
-                .neighbors(id)
-                .filter(|(_, other)| crosses.contains(&other.id))
-                .filter_map(|(_, other)| unit(minus((other.x, other.y), at)))
-                .next()?;
-            Some((id, way))
-        })
-        .collect();
-    if chain.len() < 2 || !draws_hydrogens(graph, chain.iter().map(|(id, _)| *id)) {
-        return;
-    }
-    for (id, along) in &chain {
-        let Some(center) = graph.atom(*id) else { continue };
-        let at = (center.x, center.y);
-        out.entry(*id).or_insert((center.x, center.y, 0.0));
-        for (_, other) in graph.neighbors(*id) {
-            if chain.iter().any(|(other_id, _)| *other_id == other.id) {
-                continue;
-            }
-            let step = minus((other.x, other.y), at);
-            let length = step.0.hypot(step.1);
-            let Some(way) = unit(step) else { continue };
-            // Brazo es el que sale perpendicular a la cadena, se dibuje
-            // ésta donde se dibuje.
-            if dot(way, *along).abs() > FLAT.to_radians().sin() {
-                continue;
-            }
-            out.insert(other.id, (other.x, other.y, length));
-            // Lo que siga colgando de ese brazo se adelanta con él.
-            for (_, far) in graph.neighbors(other.id) {
-                if far.id != *id && !chain.iter().any(|(other_id, _)| *other_id == far.id) {
-                    out.entry(far.id).or_insert((far.x, far.y, length));
-                }
-            }
-        }
-    }
-}
-
-/// Si alguna de las cruces lleva un hidrógeno dibujado. Es lo que separa una Fischer de dos
-/// carbonos cuaternarios vecinos: cualquier programa dibuja éstos en cruz, y leerlos como
-/// proyección les inventaría una configuración que nadie ha declarado. Un CH, en cambio, sólo
-/// llega a tener cuatro enlaces dibujados si alguien quiso dibujar su hidrógeno. Uno: un CD₃ con sus
-/// tres deuterios también sale en cruz, y no es un centro. Y sin marcar: un deuterio se dibuja siempre.
-pub fn draws_hydrogens(graph: &MolGraph, crosses: impl IntoIterator<Item = AtomId>) -> bool {
-    crosses.into_iter().any(|id| {
-        graph.neighbors(id).filter(|(_, other)| other.element == "H" && other.isotope.is_none()).count() == 1
-    })
-}
-
-/// Un cruce de Fischer: cuatro enlaces en dos parejas enfrentadas y
-/// perpendiculares entre sí. No se mira si están rectos respecto de la
-/// hoja: una cruz girada sigue siendo una cruz.
-fn is_cross(graph: &MolGraph, id: AtomId) -> bool {
-    let Some(center) = graph.atom(id) else { return false };
-    let at = (center.x, center.y);
-    let ways: Vec<Vec2> =
-        graph.neighbors(id).filter_map(|(_, other)| unit(minus((other.x, other.y), at))).collect();
-    if ways.len() != 4 || graph.neighbors(id).count() != 4 {
-        return false;
-    }
-    // Dos parejas enfrentadas: cada enlace tiene enfrente a otro.
-    let opposite = |way: &Vec2| ways.iter().any(|other| dot(*way, *other) < -(1.0 - 0.03));
-    if !ways.iter().all(opposite) {
-        return false;
-    }
-    // Y las dos parejas, perpendiculares entre sí.
-    let first = ways[0];
-    ways.iter().filter(|way| dot(**way, first).abs() < FLAT.to_radians().sin()).count() == 2
 }

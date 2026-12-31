@@ -152,6 +152,17 @@ pub fn places(graph: &MolGraph, m: &Molecule, center: usize) -> Vec<Place> {
     out
 }
 
+/// Lo mismo en una proyección de Fischer: la cadena se aleja y lo demás se acerca.
+fn projected(graph: &MolGraph, m: &Molecule, center: usize, chain: &[AtomId; 2]) -> Vec<Place> {
+    let mut places = places(graph, m, center);
+    for place in &mut places {
+        if let Some(atom) = place.atom {
+            place.at[2] = if chain.contains(&m.atom_id(atom)) { -1.0 } else { 1.0 };
+        }
+    }
+    places
+}
+
 /// Los dos extremos de un doble enlace y lo que cuelga de ellos, con su sitio en la hoja. La
 /// `z` no pinta nada: Z y E se ven en el plano.
 fn around(graph: &MolGraph, m: &Molecule, bond: usize) -> Vec<Place> {
@@ -185,19 +196,31 @@ fn says_unknown(graph: &MolGraph, m: &Molecule, bond: usize) -> bool {
         || wavy_from(graph, m.atom_id(b))
 }
 
+/// Si las coordenadas de este doble enlace las puso el programa al colocar una estructura que no lo
+/// declaraba. Lo que se ve entonces es cómo ha quedado el dibujo, no un dato.
+fn placed_by_the_program(graph: &MolGraph, m: &Molecule, bond: usize) -> bool {
+    let origin = graph.bond(m.bond_id(bond)).and_then(|bond| bond.ez_origin.as_deref());
+    origin == Some(crate::graph::AUTOMATIC)
+}
+
 /// La geometría que el dibujo declara en toda la molécula, sin prioridades ni letras.
 pub fn layout(graph: &MolGraph, m: &Molecule) -> Layout {
+    let fischer = crate::fischer::centres(graph);
     Layout {
         centres: (0..m.atom_count())
             .map(|atom| match stereo::ligands(m, atom) {
                 Some(_) if wavy_from(graph, m.atom_id(atom)) => Err(stereo::UNKNOWN),
-                Some(_) => Centre::drawn(m, atom, &places(graph, m, atom)),
+                Some(_) => match fischer.get(&m.atom_id(atom)) {
+                    Some(chain) => Centre::read(m, atom, &projected(graph, m, atom, chain)),
+                    None => Centre::drawn(m, atom, &places(graph, m, atom)),
+                },
                 None => Err("no es un átomo que pueda ser un centro"),
             })
             .collect(),
         bonds: (0..m.bond_count())
             .map(|bond| match m.order(bond) {
                 2 if says_unknown(graph, m, bond) => Err(stereo::UNKNOWN),
+                2 if placed_by_the_program(graph, m, bond) => Err(stereo::AUTOMATIC),
                 2 => Planar::read(m, bond, &around(graph, m, bond)),
                 _ => Err("no es un doble enlace"),
             })
@@ -205,6 +228,13 @@ pub fn layout(graph: &MolGraph, m: &Molecule) -> Layout {
         chains: stereo::cumulenes(m)
             .into_iter()
             .map(|atoms| {
+                // Una marca de «no se sabe» en la cadena vale para toda ella.
+                let unknown = atoms
+                    .windows(2)
+                    .any(|pair| m.bond_between(pair[0], pair[1]).is_some_and(|b| says_unknown(graph, m, b)));
+                if unknown {
+                    return Chain { atoms, seen: Err(stereo::UNKNOWN) };
+                }
                 let tip = |atom: Option<&usize>| atom.map_or_else(Vec::new, |atom| places(graph, m, *atom));
                 let (one, two) = (tip(atoms.first()), tip(atoms.last()));
                 Chain::read(m, &atoms, [&one, &two])

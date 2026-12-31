@@ -5,7 +5,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use chemuson_document::stereo::atoms_with_own_wedge;
-use chemuson_document::{Atom, AtomId, Bond, BondStyle, MolGraph};
+use chemuson_document::{Atom, AtomId, Bond, BondStereo, BondStyle, MolGraph};
 use chemuson_geometry::{count_crossings, segments_cross, CrossingRule};
 use serde_json::{json, Value};
 
@@ -41,9 +41,17 @@ pub fn payload(graph: &MolGraph, mode: &str) -> Value {
             })
         })
         .collect();
+    // El brazo horizontal de una Fischer viene hacia quien mira: es una cuña que sale del centro.
+    let fischer = chemuson_document::fischer::centres(graph);
     let bonds: Vec<Value> = graph
         .bonds()
         .map(|bond| {
+            let arm =
+                |from: AtomId| fischer.get(&from).is_some_and(|chain| !chain.contains(&bond.other(from)));
+            let mut bond = bond.clone();
+            if let Some(from) = [bond.a1_id, bond.a2_id].into_iter().find(|end| arm(*end)) {
+                crate::redraw::set_wedge(&mut bond, Some((from, BondStereo::Up)));
+            }
             json!({
                 "id": bond.id,
                 "a1_id": bond.a1_id,

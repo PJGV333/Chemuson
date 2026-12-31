@@ -288,6 +288,7 @@ pub fn undeclared_double_bonds(graph: &MolGraph) -> BTreeSet<BondId> {
                 && bond.style == BondStyle::Plain
                 && bond.stereo == BondStereo::None
                 && !declares_ez(bond)
+                && bond.ez_origin.is_none()
         })
         .map(|bond| bond.id)
         .collect()
@@ -506,6 +507,10 @@ pub(crate) fn losses(
     };
     let read = match target {
         Ok(text) if format == "mol" => crate::molfile::read(text).ok(),
+        // Se relee sólo si hay algo que RDKit no sabe comprobar.
+        Ok(text) if format == "smiles" && !crate::chains::declared(graph).is_empty() => {
+            crate::formats::from_smiles(service, text).ok()
+        }
         Ok(_) => None,
         Err(graph) => Some(graph.clone()),
     };

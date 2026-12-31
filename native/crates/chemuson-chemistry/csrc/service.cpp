@@ -1043,6 +1043,17 @@ std::string unreadable(const std::string &smiles) {
   return "invalid_smiles: RDKit no puede leer el SMILES generado (" + smiles.substr(0, 200) + ")";
 }
 
+/// Los átomos del documento en el orden en que los ha escrito el último SMILES.
+array writtenOrder(const Built &built) {
+  std::map<unsigned, int> ids;
+  for (const auto &[id, index] : built.ids) ids[index] = id;
+  std::vector<unsigned> written;
+  built.mol->getPropIfPresent(common_properties::_smilesAtomOutputOrder, written);
+  array out;
+  for (const unsigned index : written) out.push_back(ids.count(index) ? ids[index] : 0);
+  return out;
+}
+
 object graphToSmiles(const object &request) {
   const Built built = require(request);
   std::string smiles;
@@ -1052,7 +1063,7 @@ object graphToSmiles(const object &request) {
     return failure("smiles_failed", e.what());
   }
   const std::string error = unreadable(smiles);
-  return error.empty() ? object{{"ok", true}, {"smiles", smiles}} : failure(error);
+  return error.empty() ? object{{"ok", true}, {"smiles", smiles}, {"order", writtenOrder(built)}} : failure(error);
 }
 
 object validateSmiles(const object &request) {
@@ -1375,7 +1386,11 @@ object graphSummary(const object &request) {
       result[std::string(name) + "_error"] = std::string(e.what());
     }
   };
-  part("smiles", [&]() -> value { return value(MolToSmiles(*built.mol)); });
+  part("smiles", [&]() -> value {
+    const std::string smiles = MolToSmiles(*built.mol);
+    result["order"] = writtenOrder(built);
+    return value(smiles);
+  });
   part("inchi", [&]() -> value {
     const std::string inchi = inchiOf(*built.mol);
     result["inchikey"] = inchi.empty() ? "" : InchiToInchiKey(inchi);

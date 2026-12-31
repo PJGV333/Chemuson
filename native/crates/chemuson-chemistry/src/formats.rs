@@ -13,7 +13,7 @@ use crate::prepare::{
     bond_lengths, for_line_notation, has_repeated_bonds, payload, scale_to, scaled, scaled_for_mol,
 };
 use crate::stereo::{has_annotations, losses, Losses, LIMIT};
-use crate::{abbreviations, cml, molfile};
+use crate::{abbreviations, cml, line, molfile};
 
 /// Longitud de enlace del lienzo, en píxeles.
 pub const BOND_LENGTH: f64 = 40.0;
@@ -60,7 +60,14 @@ fn ask(service: &Service, request: &Value) -> Result<Value> {
 }
 
 pub fn to_smiles(service: &Service, graph: &MolGraph) -> Result<String> {
-    text_of(&ask(service, &payload(&for_line_notation(graph), "graph_to_smiles"))?, "smiles")
+    let graph = for_line_notation(graph);
+    let answer = ask(service, &payload(&graph, "graph_to_smiles"))?;
+    Ok(line::spell(text_of(&answer, "smiles")?, &graph, &written(&answer)))
+}
+
+/// Los átomos en el orden en que los ha escrito RDKit.
+fn written(answer: &Value) -> Vec<i64> {
+    answer["order"].as_array().into_iter().flatten().filter_map(Value::as_i64).collect()
 }
 
 /// InChI y su clave.
@@ -95,7 +102,10 @@ pub fn to_mol(service: &Service, graph: &MolGraph) -> Result<String> {
     request["v3000"] = large.into();
     request["place"] = place.into();
     match ask(service, &request).and_then(|answer| text_of(&answer, "molblock")) {
-        Ok(text) => Ok(crate::chains::wedge_block(&graph, molfile::normalize_header(&text))),
+        Ok(text) => {
+            let text = crate::chains::fischer_block(&graph, molfile::normalize_header(&text));
+            Ok(crate::chains::wedge_block(&graph, text))
+        }
         Err(error) if annotated || large => Err(error),
         // Una valencia que RDKit rechaza no impide guardar el dibujo.
         Err(_) => Ok(molfile::write(&drawn)),
@@ -168,14 +178,43 @@ fn apply_metadata(graph: &mut MolGraph, metadata: &Value) {
 }
 
 pub fn from_smiles(service: &Service, smiles: &str) -> Result<MolGraph> {
-    depict(service, smiles, "smiles")
+    from_smiles_telling(service, smiles).map(|(graph, _)| graph)
+}
+
+/// La estructura de un SMILES, y lo que el texto dice y no se ha podido conservar.
+pub fn from_smiles_telling(service: &Service, smiles: &str) -> Result<(MolGraph, Option<String>)> {
+    let (graph, lost) = depict(service, smiles, "smiles")?;
+    let warning = match lost {
+        0 => None,
+        1 => {
+            Some("El SMILES declara la configuración de un doble enlace, aleno o cumuleno que no se ha podido leer.".into())
+        }
+        n => Some(format!(
+            "El SMILES declara {n} configuraciones de dobles enlaces, alenos o cumulenos que no se han podido leer."
+        )),
+    };
+    Ok((graph, warning))
 }
 
 pub fn from_inchi(service: &Service, inchi: &str) -> Result<MolGraph> {
-    depict(service, inchi, "inchi")
+    from_inchi_telling(service, inchi).map(|(graph, _)| graph)
 }
 
-fn depict(service: &Service, text: &str, format: &str) -> Result<MolGraph> {
+/// Lo mismo, de un InChI. RDKit no lee todas sus configuraciones —la de un aleno, por ejemplo— y no
+/// lo dice: se ve volviendo a escribirlo.
+pub fn from_inchi_telling(service: &Service, inchi: &str) -> Result<(MolGraph, Option<String>)> {
+    let (graph, _) = depict(service, inchi, "inchi")?;
+    let layers = |text: &str| -> Vec<String> {
+        text.trim().split('/').filter(|layer| layer.starts_with(['b', 't', 'm'])).map(str::to_owned).collect()
+    };
+    let said = layers(inchi);
+    let kept = said.is_empty() || to_inchi(service, &graph).is_ok_and(|(again, _)| layers(&again) == said);
+    let warning = "No se ha podido leer toda la configuración que declara el InChI.";
+    Ok((graph, (!kept).then(|| warning.into())))
+}
+
+/// Dibuja el texto, y dice cuántas cadenas declaradas en él no se han podido dibujar.
+fn depict(service: &Service, text: &str, format: &str) -> Result<(MolGraph, usize)> {
     let answer = ask(service, &json!({"mode": "to_molblock", "value": text.trim(), "format": format}))?;
     let mut graph = molfile::read(&text_of(&answer, "molblock")?)?;
     // Un SMILES o un InChI dicen todos los hidrógenos, también los que no escriben: el P de
@@ -187,13 +226,15 @@ fn depict(service: &Service, text: &str, format: &str) -> Result<MolGraph> {
     apply_metadata(&mut graph, &answer["metadata"]);
     apply_dative(&mut graph, &answer["dative"]);
     let mut graph = crate::prepare::unstacked(graph);
+    let lost = line::declare(&mut graph, if format == "smiles" { text } else { "" });
     for (id, wedge) in crate::wedges::readable(&graph) {
         if let Some(mut bond) = graph.bond(id).cloned() {
             crate::redraw::set_wedge(&mut bond, wedge);
             graph.put_bond(bond);
         }
     }
-    Ok(scale_to(&graph, BOND_LENGTH))
+    let lost = lost + line::origins(&mut graph, if format == "smiles" { text } else { "" });
+    Ok((scale_to(&graph, BOND_LENGTH), lost))
 }
 
 /// Los enlaces que el bloque trae como sencillos y son de coordinación: donante, metal y los
@@ -278,7 +319,12 @@ pub fn from_chemdraw(service: &Service, data: &[u8]) -> Result<Vec<MolGraph>> {
 
 /// Propiedades calculadas de una estructura.
 pub fn summary(service: &Service, graph: &MolGraph, cancel: &Cancel) -> Result<Value> {
-    service
-        .request_with(&payload(&for_line_notation(graph), "graph_summary"), LIMIT, cancel, |_| {})
-        .map_err(|fault| fault.to_string())
+    let graph = for_line_notation(graph);
+    let mut answer = service
+        .request_with(&payload(&graph, "graph_summary"), LIMIT, cancel, |_| {})
+        .map_err(|fault| fault.to_string())?;
+    if let Some(smiles) = answer["smiles"].as_str() {
+        answer["smiles"] = line::spell(smiles.to_owned(), &graph, &written(&answer)).into();
+    }
+    Ok(answer)
 }

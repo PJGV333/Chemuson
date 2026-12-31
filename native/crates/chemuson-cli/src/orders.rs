@@ -61,7 +61,10 @@ fn read_document(path: &Path) -> Result<Document, Failure> {
 }
 
 fn from_smiles(service: &Service, smiles: &str) -> Result<MolGraph, Failure> {
-    formats::from_smiles(service, smiles.trim()).map_err(|error| failed(Code::Invalid, "bad_smiles", error))
+    let (graph, warning) = formats::from_smiles_telling(service, smiles.trim())
+        .map_err(|error| failed(Code::Invalid, "bad_smiles", error))?;
+    warning.into_iter().for_each(crate::salida::warn);
+    Ok(graph)
 }
 
 fn document_of(graph: &MolGraph) -> Document {
@@ -160,7 +163,7 @@ fn capabilities(args: &Args) -> Answer {
                                 "required": false, "takes_value": false})]),
                   json!(["atoms", "bonds", "rings", "ring_systems", "ring_set_is_ambiguous",
                          "symmetry_classes", "atom_details", "functional_groups", "unsaturation",
-                         "possible_stereo", "stereo_not_covered", "descriptors"])),
+                         "possible_stereo", "stereo_not_covered", "unread_projections", "descriptors"])),
             order("elemental", "Análisis elemental de una fórmula.",
                   json!([arg("--formula", "por ejemplo C6H6", true),
                          arg("--found", "lo medido, «C:92.3,H:7.7»", false)]),
@@ -434,6 +437,7 @@ fn perceive(args: &Args) -> Answer {
         "policy": policy.name(),
         "possible_stereo": stereo,
         "stereo_not_covered": uncovered,
+        "unread_projections": chemuson_document::fischer::unread(graph, None),
         "skipped_bonds": m.skipped().len(),
         "atoms": m.atom_count(),
         "bonds": m.bond_count(),
