@@ -292,3 +292,40 @@ fn where_the_norm_stops_the_engine_stops() {
     let (m, layout) = common::isomeric("[C@@H]12[C@H]3[C@H]4[C@@H]1[C@@H]5[C@H]4[C@H]3[C@H]25");
     assert!(assign(&m, &layout, 0).iter().all(|site| site.letter().is_none()));
 }
+
+/// Un anillo de `k` carbonos con su OH, cada uno con una configuración: todos dependen de todos.
+fn cyclitol(k: usize) -> String {
+    let hand = |i: usize| if (i * i / 3 + i) % 3 == 1 { "@" } else { "@@" };
+    let middle: String = (1..k - 1).map(|i| format!("[C{}H](O)", hand(i))).collect();
+    format!("[C@H]1(O){middle}[C@@H]1O")
+}
+
+/// Poner al lado moléculas fáciles no le quita letras a una difícil, ni cambia las que tenía.
+#[test]
+fn an_unrelated_molecule_takes_nothing_away() {
+    let ring = cyclitol(90);
+    let of = |text: &str| -> Vec<_> {
+        let (m, layout) = common::isomeric(text);
+        assign(&m, &layout, 0)
+            .into_iter()
+            .filter(|one| one.site.atom < 180)
+            .map(|one| (one.site.atom, one.letter(), one.status))
+            .collect()
+    };
+    let alone = of(&ring);
+    assert!(alone.iter().all(|(_, _, status)| *status != Status::Undetermined));
+    let crowd = ".C[C@H](O)CC".repeat(1500) + &r".C/C=C\CC".repeat(500);
+    assert_eq!(of(&format!("{ring}{crowd}")), alone);
+}
+
+/// Con más trabajo del que hay, calla y dice que es por el trabajo; y no pasa del total.
+#[test]
+fn a_query_never_works_more_than_its_budget() {
+    let (m, layout) = common::isomeric(&cyclitol(420));
+    let found = assign(&m, &layout, 0);
+    let work: usize = found.iter().flat_map(|one| &one.judged).map(|judged| judged.work).sum();
+    assert!(work <= 60_000_000, "{work}");
+    let cut = found.iter().filter(|one| one.status == Status::Undetermined).collect::<Vec<_>>();
+    assert!(!cut.is_empty(), "el caso ya no agota el presupuesto: hace falta uno mayor");
+    assert!(cut.iter().all(|one| one.why == Some("comparar las ramas pedía demasiado trabajo")));
+}

@@ -14,6 +14,9 @@
 //! Que sirva para lo que sirve: avisar de un centro sin declarar, contar los
 //! estereocentros de una molécula, y saber dónde hay que mirar.
 
+use std::collections::BTreeMap;
+
+use crate::cip::Outcome;
 use crate::graph::Molecule;
 
 /// Qué clase de sitio es.
@@ -66,16 +69,30 @@ pub fn sites(m: &Molecule) -> Vec<Site> {
     let mut found = Vec::new();
     let mut unit = vec![false; m.atom_count()];
     let mut open: Vec<Candidate> = Vec::new();
-    for (atom, unit) in unit.iter_mut().enumerate() {
-        let Some(around) = ligands(m, atom) else { continue };
-        let equal = twins(&around);
+    let around: Vec<_> = (0..m.atom_count()).map(|atom| ligands(m, atom)).collect();
+    let equal: Vec<_> = around.iter().map(|around| around.as_ref().map(|around| twins(around))).collect();
+    let held = held_by_rings(m, &equal);
+    for ((atom, unit), equal) in unit.iter_mut().enumerate().zip(equal) {
+        let Some(equal) = equal else { continue };
         let why = if equal.is_empty() {
             "cuatro sustituyentes constitucionalmente distintos"
-        } else if held_by_rings(m, atom, &equal) {
-            "ligandos iguales que se distinguen por cómo se cierran los anillos"
         } else {
-            open.push(Candidate { ends: [atom, atom], bond: None, equal });
-            continue;
+            match held.get(&atom) {
+                Some(Outcome::Distinct { .. }) => {
+                    "ligandos iguales que se distinguen por cómo se cierran los anillos"
+                }
+                // No se llegó a saber. Callarlo sería decir que no lo es.
+                Some(Outcome::Undecided { why, .. }) if *why == crate::cip::TOO_MUCH => {
+                    let why = "ligandos iguales en anillos: compararlos pedía demasiado trabajo";
+                    *unit = true;
+                    found.push(Site { kind: Kind::Dependent, atom, bond: None, why });
+                    continue;
+                }
+                _ => {
+                    open.push(Candidate { ends: [atom, atom], bond: None, equal });
+                    continue;
+                }
+            }
         };
         *unit = true;
         found.push(Site { kind: Kind::Tetrahedral, atom, bond: None, why });
@@ -160,19 +177,26 @@ fn dependent(m: &Molecule, mut open: Vec<Candidate>, unit: Vec<bool>) -> Vec<Sit
         .collect()
 }
 
-/// Un átomo con ligandos iguales en anillos distintos: el espiro `Xaabb` de P-93.5.3.2 y
-/// sus parientes. Si la constitución sola los distingue, es una unidad.
-fn held_by_rings(m: &Molecule, atom: usize, equal: &[Ligand]) -> bool {
-    let inside = |ligand: &Ligand| {
+/// Los átomos con ligandos iguales en anillos distintos: el espiro `Xaabb` de P-93.5.3.2 y sus
+/// parientes. Si la constitución sola los distingue, son unidades. `equal` son los ligandos
+/// repetidos de cada átomo que podría serlo.
+fn held_by_rings(m: &Molecule, equal: &[Option<Vec<Ligand>>]) -> BTreeMap<usize, Outcome> {
+    let inside = |atom: usize, ligand: &Ligand| {
         let Ligand::Atom(other) = ligand else { return false };
         m.bond_between(atom, *other).is_some_and(|bond| m.rings().bond_in_ring[bond])
     };
-    equal.len() >= 3
-        && equal.iter().all(inside)
-        && matches!(
-            crate::cip::judge(m, &Layout::silent(m), atom, None, 0).outcome,
-            crate::cip::Outcome::Distinct { .. }
-        )
+    let asked: Vec<(usize, Option<usize>)> = equal
+        .iter()
+        .enumerate()
+        .filter_map(|(atom, equal)| Some((atom, equal.as_ref()?)))
+        .filter(|(atom, equal)| equal.len() >= 3 && equal.iter().all(|ligand| inside(*atom, ligand)))
+        .map(|(atom, _)| (atom, None))
+        .collect();
+    if asked.is_empty() {
+        return BTreeMap::new();
+    }
+    let answers = judge_all(m, &Layout::silent(m), &asked, 0);
+    asked.iter().map(|(atom, _)| *atom).zip(answers.into_iter().map(|judged| judged.outcome)).collect()
 }
 
 /// Los cuatro ligandos de un átomo que puede ser un centro, los dibujados primero. `None` si
@@ -762,22 +786,22 @@ const TOLD: usize = 10_000;
 /// **todas** las unidades: unas dependen de otras. `marks` es cuántos descriptores auxiliares
 /// se quieren por sitio en [`Assignment::judged`]; no cambia las respuestas.
 pub fn assign(m: &Molecule, layout: &Layout, marks: usize) -> Vec<Assignment> {
-    use crate::cip::Outcome;
     let sites = sites(m);
-    // El trabajo de las reglas 3 a 5 se reparte a partes iguales, y no por orden de llegada:
-    // si no, quién se queda sin letra dependería de cómo están numerados los átomos.
-    let work = crate::cip::auxiliary::share(sites.len());
     let marks = marks.min(TOLD / sites.len().max(1));
-    let judge =
-        |m, layout, center, skip, marks| crate::cip::judge_within(m, layout, center, skip, marks, work);
-    let one = |site: Site| {
-        let judged = match site.bond {
-            None => vec![judge(m, layout, site.atom, None, marks)],
+    // Lo que hay que ordenar: un centro, o cada extremo de un doble enlace por su lado.
+    let asked: Vec<(usize, Option<usize>)> = sites
+        .iter()
+        .flat_map(|site| match site.bond {
+            None => vec![(site.atom, None)],
             Some(bond) => {
                 let (a, b) = m.ends(bond);
-                vec![judge(m, layout, a, Some(b), marks), judge(m, layout, b, Some(a), marks)]
+                vec![(a, Some(b)), (b, Some(a))]
             }
-        };
+        })
+        .collect();
+    let mut answers = judge_all(m, layout, &asked, marks).into_iter();
+    let one = |site: Site| {
+        let judged: Vec<_> = answers.by_ref().take(1 + usize::from(site.bond.is_some())).collect();
         let mut out = Assignment {
             site,
             status: Status::Undetermined,
@@ -833,6 +857,25 @@ pub fn assign(m: &Molecule, layout: &Layout, marks: usize) -> Vec<Assignment> {
         out
     };
     sites.into_iter().map(one).collect()
+}
+
+/// Ordena los ligandos de todas esas evaluaciones con el presupuesto de **una** consulta.
+fn judge_all(
+    m: &Molecule,
+    layout: &Layout,
+    asked: &[(usize, Option<usize>)],
+    marks: usize,
+) -> Vec<crate::cip::Judged> {
+    use crate::cip::auxiliary::{fair, WORK, WORK_IN_ALL};
+    let mut answers = vec![None; asked.len()];
+    fair(asked.len(), WORK_IN_ALL, WORK, |index, limit| {
+        let (center, skip) = asked[index];
+        let (judged, done) = crate::cip::judge_within(m, layout, center, skip, marks, limit);
+        let spent = judged.work;
+        answers[index] = Some(judged);
+        (spent, done)
+    });
+    answers.into_iter().flatten().collect()
 }
 
 fn unit(v: [f64; 3]) -> [f64; 3] {

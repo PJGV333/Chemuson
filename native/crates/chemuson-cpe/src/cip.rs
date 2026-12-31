@@ -644,6 +644,10 @@ fn grown(m: &Molecule, center: usize, skip: Option<usize>) -> Result<(Tree, Vec<
     Ok((tree, ranked))
 }
 
+/// Los dos motivos que son un límite de este programa y no de la molécula ni de la norma.
+pub(crate) const TOO_BIG: &str = "el árbol jerárquico se hizo demasiado grande";
+pub(crate) const TOO_MUCH: &str = "comparar las ramas pedía demasiado trabajo";
+
 /// En qué queda ordenar los ligandos de un centro con todas las reglas.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Outcome {
@@ -678,10 +682,11 @@ pub struct Judged {
 /// se mira es un doble enlace. `marks` es cuántos descriptores auxiliares se quieren ver:
 /// pedirlos no cambia nada de lo demás.
 pub fn judge(m: &Molecule, layout: &Layout, center: usize, skip: Option<usize>, marks: usize) -> Judged {
-    judge_within(m, layout, center, skip, marks, auxiliary::share(1))
+    judge_within(m, layout, center, skip, marks, auxiliary::WORK).0
 }
 
-/// Lo mismo, con un tope de trabajo para las reglas 3 a 5.
+/// Lo mismo, con un tope de trabajo para las reglas 3 a 5, y si con él bastó. Con tope cero no
+/// se empiezan: `false` es que hacen falta.
 pub(crate) fn judge_within(
     m: &Molecule,
     layout: &Layout,
@@ -689,7 +694,7 @@ pub(crate) fn judge_within(
     skip: Option<usize>,
     marks: usize,
     work: usize,
-) -> Judged {
+) -> (Judged, bool) {
     let undecided = |why, depends_on| Outcome::Undecided { why, depends_on };
     let mut out = Judged {
         order: Vec::new(),
@@ -705,7 +710,7 @@ pub(crate) fn judge_within(
         Ok(found) => found,
         Err(why) => {
             out.outcome = undecided(why, None);
-            return out;
+            return (out, true);
         }
     };
     (out.nodes, out.spheres) = (tree.nodes.len(), tree.depth as usize);
@@ -720,15 +725,19 @@ pub(crate) fn judge_within(
     out.reasons = roots.windows(2).map(|pair| apart(&tree, pair[0], pair[1]).1).collect();
     if out.reasons.iter().any(|reason| reason.unknown) {
         out.outcome = undecided("un sustituyente no tiene prioridad definida", None);
-        return out;
+        return (out, true);
     }
     if out.reasons.iter().any(|reason| reason.limit) {
-        out.outcome = undecided("el árbol jerárquico se hizo demasiado grande", None);
-        return out;
+        out.outcome = undecided(TOO_BIG, None);
+        return (out, true);
     }
     if out.reasons.iter().all(|reason| reason.rule.is_some()) {
         out.outcome = Outcome::Distinct { swaps: false };
-        return out;
+        return (out, true);
+    }
+    if work == 0 {
+        out.outcome = undecided(TOO_MUCH, None);
+        return (out, false);
     }
     let mut ranker = auxiliary::Ranker::new(m, layout, &tree, work);
     let (order, reasons, outcome) = match ranker.rank(&roots) {
@@ -752,16 +761,15 @@ pub(crate) fn judge_within(
                 "sus ligandos son iguales por las cinco reglas y la norma no dice cómo elegir entre ellos";
             (order, reasons, undecided(why, None))
         }
-        auxiliary::Ranking::Out => {
-            (roots, out.reasons, undecided("comparar las ramas pedía demasiado trabajo", None))
-        }
+        auxiliary::Ranking::Out => (roots, out.reasons, undecided(TOO_MUCH, None)),
     };
     (out.order, out.reasons, out.outcome) = (ligands(&order), reasons, outcome);
     out.work = ranker.work_done();
     if marks > 0 {
         (out.marks, out.marks_found) = ranker.seen(marks);
     }
-    out
+    let done = !matches!(out.outcome, Outcome::Undecided { why, .. } if why == TOO_MUCH);
+    (out, done)
 }
 
 impl Tree {

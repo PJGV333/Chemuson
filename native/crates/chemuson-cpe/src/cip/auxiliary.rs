@@ -40,15 +40,47 @@ use super::{Reason, Rule, Tree, Verdict};
 use crate::graph::Molecule;
 use crate::stereo::{self, Hand, Layout, Ligand, Side};
 
-/// Nodos que se pueden visitar comparando, en un centro y en toda la molécula. Son topes de
-/// trabajo, no de tamaño: el árbol ya está desplegado. Un anillo de cientos de centros en el
-/// que todos dependen de todos pide el cubo de su tamaño.
-const WORK: usize = 6_000_000;
-const WORK_IN_ALL: usize = 60_000_000;
+/// Nodos que se pueden visitar comparando, en una evaluación —un centro, o un extremo de un
+/// doble enlace— y en toda la consulta. Son topes de trabajo, no de tamaño: el árbol ya está
+/// desplegado. Un anillo de cientos de centros en el que todos dependen de todos pide el cubo
+/// de su tamaño.
+pub(crate) const WORK: usize = 6_000_000;
+pub(crate) const WORK_IN_ALL: usize = 60_000_000;
 
-/// Lo que le toca a cada uno de `sites` centros.
-pub(crate) fn share(sites: usize) -> usize {
-    (WORK_IN_ALL / sites.max(1)).min(WORK)
+/// Reparte `budget` entre `count` evaluaciones que piden cada una lo que piden, sin pasarse
+/// **nunca** del total y sin que el resultado dependa del orden en que vienen.
+///
+/// `run(i, tope)` intenta la evaluación `i` y dice cuánto gastó y si acabó. Con tope cero sólo
+/// contesta si necesita trabajo; la que no, ni gasta ni cuenta para el reparto. A las demás se
+/// les da primero una fracción pequeña de su parte, igual para todas; lo que sobra se reparte
+/// entre las que no acabaron. Así una molécula fácil, por mucho que se repita al lado, no le
+/// quita nada a una difícil. Dos difíciles sí compiten: el total es el que es.
+pub(crate) fn fair(
+    count: usize,
+    budget: usize,
+    most: usize,
+    mut run: impl FnMut(usize, usize) -> (usize, bool),
+) {
+    let mut pending: Vec<usize> = (0..count).filter(|index| !run(*index, 0).1).collect();
+    let mut left = budget;
+    let mut level = (budget / pending.len().max(1) / 64).clamp(1, most);
+    loop {
+        // Todas con el mismo tope y antes de mirar cuánto sobra.
+        if pending.is_empty() || level.saturating_mul(pending.len()) > left {
+            return;
+        }
+        pending.retain(|index| {
+            let (spent, done) = run(*index, level);
+            left -= spent.min(level);
+            !done
+        });
+        let next = (left / pending.len().max(1)).min(most);
+        // Repetir para ganar menos del doble no compensa: se gastaría lo que queda en lo mismo.
+        if next < level.saturating_mul(2) {
+            return;
+        }
+        level = next;
+    }
 }
 
 /// La rama que sube desde un nodo, en vez de la que baja.
@@ -970,6 +1002,58 @@ impl<'a> Ranker<'a> {
             sets = next;
         }
         Ok(Vec::new())
+    }
+}
+
+#[cfg(test)]
+mod budget {
+    use super::fair;
+
+    /// Lo que pide cada una → cuáles acaban, y cuánto se gasta en total.
+    fn spend(demands: &[usize], budget: usize, most: usize) -> (Vec<bool>, usize) {
+        let (mut done, mut all) = (vec![false; demands.len()], 0);
+        fair(demands.len(), budget, most, |index, limit| {
+            let used = demands[index].min(limit);
+            all += used;
+            done[index] = demands[index] <= limit;
+            (used, done[index])
+        });
+        (done, all)
+    }
+
+    #[test]
+    fn the_total_is_never_exceeded() {
+        let mut dice = 7_u64;
+        for _ in 0..2000 {
+            let mut next = |top: u64| {
+                dice = dice.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+                (dice >> 33) % top
+            };
+            let count = next(40) as usize;
+            let demands: Vec<usize> = (0..count).map(|_| (1_usize << next(14)) - 1).collect();
+            let (budget, most) = (next(20_000) as usize, 1 + next(6_000) as usize);
+            let (done, all) = spend(&demands, budget, most);
+            assert!(all <= budget, "{all} de {budget} con {demands:?}");
+            // Lo mismo se pide, lo mismo se obtiene; y a quien pide menos no le va peor.
+            for (one, first) in demands.iter().zip(&done) {
+                for (two, second) in demands.iter().zip(&done) {
+                    assert!(one > two || *second <= *first, "{demands:?} {done:?}");
+                }
+            }
+            // Y las que no piden nada no cambian lo que les pasa a las demás.
+            let crowd: Vec<usize> = demands.iter().copied().chain(std::iter::repeat_n(0, 500)).collect();
+            assert_eq!(spend(&crowd, budget, most).0[..count], done);
+        }
+    }
+
+    #[test]
+    fn a_hard_one_gets_what_the_easy_ones_leave() {
+        // Mil baratas y una que pide casi todo lo que se le permite.
+        let mut demands = vec![100; 1000];
+        demands.push(5_000_000);
+        assert!(spend(&demands, 60_000_000, 6_000_000).0.iter().all(|done| *done));
+        // Diez que piden cada una su parte casi entera.
+        assert!(spend(&[5_900_000; 10], 60_000_000, 6_000_000).0.iter().all(|done| *done));
     }
 }
 
