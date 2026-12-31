@@ -10,6 +10,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::f64::consts::{PI, TAU};
 use std::time::Duration;
 
+use chemuson_document::perception::{self, engine::stereo::Centre};
 use chemuson_document::stereo::is_directional;
 use chemuson_document::{AtomId, BondId, BondStereo, BondStyle, MolGraph};
 use chemuson_geometry::grid::{Box2, Grid};
@@ -465,6 +466,7 @@ pub fn layouts(
     // Se comprueban por orden y sólo hasta tener suficientes.
     all.sort_by(|a, b| aim.rank(a).total_cmp(&aim.rank(b)));
     let mut good: Vec<Layout> = Vec::new();
+    let senses = centres(&part);
     for mut layout in all {
         if good.len() >= if aim == Aim::Tidy { 1 } else { 6 } {
             break;
@@ -482,6 +484,11 @@ pub fn layouts(
         // RDKit no sabe nada de los ejes: se los reponemos, o el dibujo no vale.
         let Some(wedges) = crate::chains::restore(&part, &apply(&part, &layout)) else { continue };
         layout.wedges.extend(wedges);
+        layout.wedges.extend(crate::wedges::readable(&apply(&part, &layout)));
+        // Y nuestro lector tiene que decir lo mismo que decía, no sólo RDKit.
+        if !same_centres(&senses, &centres(&apply(&part, &layout))) {
+            continue;
+        }
         let after = stereo::derive(service, &apply(&part, &layout), cancel)?;
         if same_identity(&before, &after) {
             good.push(layout);
@@ -499,6 +506,18 @@ impl Aim {
             Aim::Another => layout.quality,
         }
     }
+}
+
+/// La configuración de cada centro que el dibujo declara, sin letras.
+fn centres(graph: &MolGraph) -> BTreeMap<AtomId, Centre> {
+    let m = perception::structural(graph);
+    let all = perception::layout(graph, &m).centres.into_iter().enumerate();
+    all.filter_map(|(atom, centre)| Some((m.atom_id(atom), centre.ok()?))).collect()
+}
+
+/// Si lo que estaba declarado sigue igual. Lo que no se leía puede empezar a leerse.
+fn same_centres(before: &BTreeMap<AtomId, Centre>, after: &BTreeMap<AtomId, Centre>) -> bool {
+    before.iter().all(|(atom, centre)| after.get(atom) == Some(centre))
 }
 
 fn same_identity(before: &stereo::Drawn, after: &stereo::Drawn) -> bool {

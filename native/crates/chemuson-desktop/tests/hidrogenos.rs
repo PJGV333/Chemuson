@@ -212,3 +212,25 @@ fn the_count_fixed_by_hand_reaches_the_analysis() {
     graph.put_atom(carbon);
     assert_eq!(seen(&service, &graph).0, "C2H6OP", "un CH₂ fijado a mano es un radical, no un metilo");
 }
+
+/// Lo que un SMILES deja implícito también lo dice: el P de «CP(=O)C» lleva un hidrógeno.
+#[test]
+fn a_hydrogen_the_smiles_leaves_unsaid_is_declared_in_the_document() {
+    let service = service();
+    for (smiles, formula) in [
+        ("CP(=O)C", "C2H7OP"),
+        ("COP(=O)OC", "C2H7O3P"),
+        ("CS(=O)=O", "CH4O2S"),
+        ("CP(C)C", "C3H9P"),
+        ("CP(=O)(C)C", "C3H9OP"),
+        ("CS(=O)C", "C2H6OS"),
+    ] {
+        let graph = chemuson_chemistry::formats::from_smiles(&service, smiles).unwrap();
+        let ids: Vec<_> = graph.atoms().map(|atom| atom.id).collect();
+        let hydrogens: i32 = ids.iter().map(|id| graph.total_hydrogens(*id)).sum();
+        let wanted: String =
+            formula.split('H').nth(1).unwrap().chars().take_while(char::is_ascii_digit).collect();
+        assert_eq!(hydrogens, wanted.parse::<i32>().unwrap(), "{smiles}");
+        assert!(graph.valence_issues().is_empty(), "{smiles}");
+    }
+}

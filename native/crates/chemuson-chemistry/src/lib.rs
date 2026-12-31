@@ -20,6 +20,7 @@ pub mod projection;
 pub mod redraw;
 pub mod spectra;
 pub mod stereo;
+mod wedges;
 pub mod worker;
 
 pub use client::{Cancel, Fault, Service};

@@ -178,8 +178,20 @@ pub fn from_inchi(service: &Service, inchi: &str) -> Result<MolGraph> {
 fn depict(service: &Service, text: &str, format: &str) -> Result<MolGraph> {
     let answer = ask(service, &json!({"mode": "to_molblock", "value": text.trim(), "format": format}))?;
     let mut graph = molfile::read(&text_of(&answer, "molblock")?)?;
+    // Un SMILES o un InChI dicen todos los hidrógenos, también los que no escriben: el P de
+    // «CP(=O)C» lleva uno. El documento no lo deduciría, y un MOL no lo cuenta.
+    let ids: Vec<i64> = graph.atoms().map(|atom| atom.id).collect();
+    for (id, count) in ids.into_iter().zip(answer["hydrogens"].as_array().into_iter().flatten()) {
+        molfile::keep_hydrogens(&mut graph, id, count.as_i64().unwrap_or(-1) as i32);
+    }
     apply_metadata(&mut graph, &answer["metadata"]);
     apply_dative(&mut graph, &answer["dative"]);
+    for (id, wedge) in crate::wedges::readable(&graph) {
+        if let Some(mut bond) = graph.bond(id).cloned() {
+            crate::redraw::set_wedge(&mut bond, wedge);
+            graph.put_bond(bond);
+        }
+    }
     Ok(scale_to(&graph, BOND_LENGTH))
 }
 

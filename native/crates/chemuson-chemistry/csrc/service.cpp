@@ -881,7 +881,8 @@ object toMolblock(const object &request) {
     const object metadata = visualMetadata(*mol);
     // V2000 no tiene enlaces dativos, y con uno RDKit pasa a V3000. Van como sencillos y se
     // dice aparte cuáles son y quién dona.
-    array dative;
+    array dative, hydrogens;
+    for (const Atom *atom : mol->atoms()) hydrogens.push_back(atom->getTotalNumHs());
     for (Bond *bond : mol->bonds()) {
       if (bond->getBondType() != Bond::DATIVE) continue;
       const Atom *donor = bond->getBeginAtom(), *metal = bond->getEndAtom();
@@ -889,7 +890,8 @@ object toMolblock(const object &request) {
       bond->setBondType(Bond::SINGLE);
     }
     const std::string block = MolToMolBlock(*mol);
-    return {{"ok", true}, {"molblock", block}, {"metadata", metadata}, {"dative", dative}};
+    return {{"ok", true}, {"molblock", block}, {"metadata", metadata}, {"dative", dative},
+            {"hydrogens", hydrogens}};
   } catch (const std::exception &e) {
     return failure("molblock_failed", e.what());
   }

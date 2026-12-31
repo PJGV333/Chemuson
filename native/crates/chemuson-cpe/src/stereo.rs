@@ -766,7 +766,48 @@ impl Centre {
         Some(if odd(&self.ligands, &order)? == self.counterclockwise { Hand::R } else { Hand::S })
     }
 
-    /// Lo que dice el dibujo. Ver [`hand`].
+    /// Lo que dice un dibujo plano con cuñas, donde la `z` de cada [`Place`] es sólo una marca: hacia
+    /// quien mira, hacia atrás o nada.
+    ///
+    /// Cada marca declara un sentido ella sola: el de los otros enlaces vistos desde la suya. Si
+    /// dos se contradicen, la respuesta dependería de cuánto se imagine levantada cada una, y si
+    /// los otros dos están alineados con el centro, de un grado más o menos. En los dos casos el
+    /// dibujo no lo dice, y se contesta eso.
+    pub fn drawn(m: &Molecule, center: usize, places: &[Place]) -> Result<Centre, &'static str> {
+        // En una «T» exacta el volumen es cero y parecería que falta la cuña.
+        let read = Centre::read(m, center, places);
+        let seen: Vec<[f64; 3]> =
+            places.iter().filter(|place| place.atom.is_some()).map(|place| place.at).collect();
+        let cross = |a: [f64; 3], b: [f64; 3]| a[0] * b[1] - a[1] * b[0];
+        let mut told: Option<bool> = None;
+        for (index, arrow) in seen.iter().enumerate().filter(|(_, arrow)| arrow[2] != 0.0) {
+            // Los demás, en el orden que conserva la mano al dejar éste el primero.
+            let rest: Vec<[f64; 3]> = (1..seen.len()).map(|step| seen[(index + step) % seen.len()]).collect();
+            let (turn, least) = match rest[..] {
+                [a, b] => (cross(a, b), LEVEL),
+                // Con cuatro, quitar uno y girar los demás cambia la mano una vez de cada dos.
+                [a, b, c] => {
+                    let turn = cross(a, b) + cross(b, c) + cross(c, a);
+                    (if index % 2 == 0 { turn } else { -turn }, 1e-3)
+                }
+                _ => return read,
+            };
+            if turn.abs() < least {
+                continue;
+            }
+            let sense = (turn > 0.0) == (arrow[2] > 0.0);
+            if told.is_some_and(|told| told != sense) {
+                return Err(CONTRARY);
+            }
+            told = Some(sense);
+        }
+        match told {
+            None if seen.iter().any(|arrow| arrow[2] != 0.0) => Err(NO_SENSE),
+            _ => read,
+        }
+    }
+
+    /// La configuración de cuatro direcciones en el espacio. Ver [`hand`].
     pub fn read(m: &Molecule, center: usize, places: &[Place]) -> Result<Centre, &'static str> {
         let around = ligands(m, center).ok_or("un centro tetraédrico tiene cuatro sustituyentes")?;
         let mut arrows = [[f64::NAN; 3]; 4];
@@ -972,6 +1013,13 @@ impl Status {
 /// Los motivos que son no haber dicho nada, y no haberlo dicho mal.
 const SILENT: &str = "nadie ha dicho cómo está dispuesto";
 const NO_WEDGE: &str = "el dibujo no dice de qué lado está ninguno: falta una cuña";
+/// Los tres enlaces de un centro en «T» y la marca en medio.
+pub const NO_SENSE: &str =
+    "la cuña está en medio de dos enlaces alineados y no dice nada: ponla en uno de los otros dos";
+const CONTRARY: &str = "las cuñas de este átomo se contradicen";
+/// El seno de cinco grados. Más cerca de la línea recta que eso, la lectura cambia con el pulso de
+/// quien dibuja; es también donde deja de contestar InChI.
+const LEVEL: f64 = 0.0872;
 const NO_TWIST: &str = "el dibujo no dice hacia dónde gira el eje: falta una cuña en una de sus puntas";
 
 /// [`Status`], con el motivo de no saber: no es lo mismo que falte una cuña que haber agotado el

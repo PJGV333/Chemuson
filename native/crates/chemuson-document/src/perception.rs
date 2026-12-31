@@ -171,7 +171,7 @@ pub fn layout(graph: &MolGraph, m: &Molecule) -> Layout {
     Layout {
         centres: (0..m.atom_count())
             .map(|atom| match stereo::ligands(m, atom) {
-                Some(_) => Centre::read(m, atom, &places(graph, m, atom)),
+                Some(_) => Centre::drawn(m, atom, &places(graph, m, atom)),
                 None => Err("no es un átomo que pueda ser un centro"),
             })
             .collect(),

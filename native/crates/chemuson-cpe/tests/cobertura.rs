@@ -83,3 +83,41 @@ fn the_verdict_tells_the_reasons_apart() {
     assert_eq!(of("[C@@H]12[C@H]3[C@H]4[C@@H]1[C@@H]5[C@H]4[C@H]3[C@H]25", 1), Some(Verdict::Unsupported));
     assert_eq!(of("CC(C)O", 2), None, "ni siquiera es un sitio");
 }
+
+/// Un dibujo cuyas marcas se contradicen, o con la cuña en medio de una «T», no se lee.
+#[test]
+fn a_drawing_that_does_not_say_is_not_guessed() {
+    use chemuson_cpe::stereo::{Centre, Place, NO_SENSE};
+    let read = |text: &str, arrows: &[(f64, f64)]| {
+        let (m, _) = common::isomeric(text);
+        let place = |(index, (angle, z)): (usize, &(f64, f64))| {
+            let (sin, cos) = angle.to_radians().sin_cos();
+            Place { atom: Some([0, 2, 3, 4][index]), at: [cos, sin, *z] }
+        };
+        Centre::drawn(&m, 1, &arrows.iter().enumerate().map(place).collect::<Vec<_>>())
+    };
+    let three = |arrows: [(f64, f64); 3]| read("FC(Cl)Br", &arrows);
+    let four = |arrows: [(f64, f64); 4]| read("FC(Cl)(Br)I", &arrows);
+    // La marca en medio de la recta, y a cuatro grados: nada. A ocho, sí.
+    for bend in [0.0, 4.0, -4.0] {
+        assert_eq!(three([(180.0 + bend, 0.0), (0.0, 0.0), (270.0, 1.0)]), Err(NO_SENSE), "{bend}");
+    }
+    let (one, other) = (
+        three([(172.0, 0.0), (0.0, 0.0), (270.0, 1.0)]).unwrap(),
+        three([(188.0, 0.0), (0.0, 0.0), (270.0, 1.0)]).unwrap(),
+    );
+    assert_ne!(one, other, "a cada lado de la recta dice lo contrario: por eso cerca no se lee");
+    // En uno de los alineados se lee igual a los dos lados.
+    assert_eq!(
+        three([(176.0, 1.0), (0.0, 0.0), (270.0, 0.0)]),
+        three([(184.0, 1.0), (0.0, 0.0), (270.0, 0.0)])
+    );
+    // Dos marcas opuestas a los lados de un enlace liso.
+    assert!(three([(150.0, 1.0), (30.0, -1.0), (270.0, 0.0)]).is_err());
+    assert!(three([(150.0, 1.0), (30.0, 1.0), (270.0, 0.0)]).is_ok());
+    // Con cuatro: vecinas opuestas o alternas iguales concuerdan; al revés, no.
+    assert!(four([(0.0, 1.0), (90.0, -1.0), (180.0, 0.0), (270.0, 0.0)]).is_ok());
+    assert!(four([(0.0, 1.0), (90.0, 0.0), (180.0, 1.0), (270.0, 0.0)]).is_ok());
+    assert!(four([(0.0, 1.0), (90.0, 1.0), (180.0, 0.0), (270.0, 0.0)]).is_err());
+    assert!(four([(0.0, 1.0), (90.0, 0.0), (180.0, -1.0), (270.0, 0.0)]).is_err());
+}
