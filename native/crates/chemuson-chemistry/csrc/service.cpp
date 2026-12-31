@@ -339,14 +339,18 @@ Configs perceivedDoubleBonds(const ROMol &mol) {
 
 /// RDKit guarda la geometría de un doble enlace dos veces: en él, y en la dirección de los
 /// sencillos de al lado. Una cuña usa ese mismo sitio, y al percibir de nuevo desde las direcciones
-/// la geometría se pierde. Sólo se repone donde hay una cuña que lo explique y RDKit no haya
-/// dicho otra cosa.
+/// la geometría se pierde, y con ella los centros que dependían de que una rama fuese Z y otra E.
+/// Sólo se repone donde hay una cuña que lo explique y RDKit no haya dicho otra cosa.
 void keepingDoubleBonds(ROMol &mol, const std::function<void()> &work) {
   if (!mol.getRingInfo()->isInitialized()) return work();
   const Configs before = perceivedDoubleBonds(mol);
+  std::map<unsigned, Atom::ChiralType> centres;
+  for (const Atom *atom : mol.atoms())
+    if (isTetrahedral(atom)) centres[atom->getIdx()] = atom->getChiralTag();
   work();
   if (before.empty()) return;
   const Configs after = perceivedDoubleBonds(mol);
+  bool restored = false;
   for (const auto &[index, config] : before) {
     if (after.count(index)) continue;
     Bond *bond = mol.getBondWithIdx(index);
@@ -354,6 +358,12 @@ void keepingDoubleBonds(ROMol &mol, const std::function<void()> &work) {
     for (const Atom *end : {bond->getBeginAtom(), bond->getEndAtom()})
       for (const Bond *near : mol.atomBonds(end)) hidden |= near != bond && isWedge(near);
     if (hidden) setStereo(bond, config);
+    restored |= hidden;
+  }
+  if (!restored) return;
+  for (const auto &[index, tag] : centres) {
+    Atom *atom = mol.getAtomWithIdx(index);
+    if (atom->getChiralTag() == Atom::CHI_UNSPECIFIED) atom->setChiralTag(tag);
   }
 }
 

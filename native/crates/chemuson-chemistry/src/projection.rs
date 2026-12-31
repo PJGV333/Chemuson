@@ -341,9 +341,11 @@ fn lift_fischer(graph: &MolGraph, out: &mut BTreeMap<AtomId, Spot>) {
 /// carbonos cuaternarios vecinos: cualquier programa dibuja éstos en cruz, y leerlos como
 /// proyección les inventaría una configuración que nadie ha declarado. Un CH, en cambio, sólo
 /// llega a tener cuatro enlaces dibujados si alguien quiso dibujar su hidrógeno. Uno: un CD₃ con sus
-/// tres deuterios también sale en cruz, y no es un centro.
+/// tres deuterios también sale en cruz, y no es un centro. Y sin marcar: un deuterio se dibuja siempre.
 pub fn draws_hydrogens(graph: &MolGraph, crosses: impl IntoIterator<Item = AtomId>) -> bool {
-    crosses.into_iter().any(|id| graph.neighbors(id).filter(|(_, other)| other.element == "H").count() == 1)
+    crosses.into_iter().any(|id| {
+        graph.neighbors(id).filter(|(_, other)| other.element == "H" && other.isotope.is_none()).count() == 1
+    })
 }
 
 /// Un cruce de Fischer: cuatro enlaces en dos parejas enfrentadas y

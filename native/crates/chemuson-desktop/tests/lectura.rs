@@ -28,9 +28,11 @@ fn reading_neither_invents_nor_loses_a_configuration() {
         ("CC1CC2C1(C3(C2CC3C)C)C", "", "ciclobutanos fusionados, en cuadrícula"),
         ("CCC[Sn](CCC)(CCC)C(CC)(O)F", "", "un estaño en cruz"),
         ("[2H]C([2H])([2H])C(CCC)(CO)CN", "", "un CD3 también sale en cruz"),
+        ("[2H]C(C)(N)C([2H])([2H])O", "", "un deuterio dibujado no hace una Fischer"),
         ("C1C[C@@H]([C@@H](C1)/C=C/C)O", "ERS", "la cuña ocupa el enlace de al lado del doble"),
         ("C1C[C@@H]([C@@H](C1)/C=C\\C)O", "RSZ", "y con Z"),
         ("C1C[C@@H]([C@@H](C1)C=CC)O", "RS", "sin declarar sigue sin declarar"),
+        ("C/C=C\\[C@@H]1C[C@H](Cl)C[C@@H](/C=C/C)C1", "ERSSZ", "un centro que depende de la Z y la E"),
     ] {
         let graph = formats::from_smiles(&service, smiles).unwrap();
         let seen = letters(&graph);
