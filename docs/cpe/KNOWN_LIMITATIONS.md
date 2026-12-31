@@ -84,12 +84,11 @@ medias: es lo que hoy no se puede decir con este motor.
 
 ## Prioridades CIP
 
-- **Están las reglas 1a, 1b y 2**: número atómico, duplicados por enlace
-  múltiple y por cierre de anillo, e isótopo declarado. **No están las
-  reglas 3, 4 y 5**, las que comparan estereoquímica ya asignada. Donde
-  hacen falta —el ácido quínico es el caso de la batería—, el motor
-  contesta que no puede decidir, con su motivo, en vez de dar una letra al
-  azar.
+- **Están las reglas 1 a 5** para centros tetraédricos y dobles enlaces. El detalle, en
+  [CIP_RULES_COVERAGE.md](CIP_RULES_COVERAGE.md). No es CIP completo.
+- **La norma admite dos lecturas en 4c y 5** sobre el orden de los hermanos. Si dan letras
+  distintas, el centro queda sin decidir.
+- **Iguales por las cinco reglas** y atados en anillos, como en el cubano: sin decidir.
 - **Hay un tope de veinte mil nodos por centro.** Pasado, el centro queda sin
   decidir y el motivo lo dice. No hay tope de esferas.
 - **Una abreviatura o un átomo comodín no tiene prioridad** (`OTBS`, `R`, `*`): si
@@ -107,16 +106,18 @@ medias: es lo que hoy no se puede decir con este motor.
 - **No distingue un meso de un par de enantiómeros.** Del ácido tartárico
   dice que hay dos centros, que es verdad, y no dice si la molécula es
   quiral.
-- **Sólo centros tetraédricos y dobles enlaces.** No están la atropo-
-  isomería, los alenos, los helicenos ni los centros de coordinación. La
-  lectura de proyecciones de Haworth y de Fischer sigue haciéndola
-  `chemuson-chemistry::projection` sobre RDKit.
+- **Sólo centros tetraédricos y dobles enlaces.** No están la atropoisomería, la quiralidad
+  planar, los alenos y demás cumulenos, los helicenos, los centros de coordinación ni la
+  conformación de macrociclos. **La mayoría ni se señala**: que no salga un sitio no prueba
+  que no haya quiralidad. Sólo se avisa si un centro depende de un cumuleno.
+- **El nitrógeno no es centro**, tampoco en cabeza de puente (base de Tröger), donde sí lo es.
+- **`P–H` con `P=O` no se ve**: el modelo de valencias del documento no le cuenta ese
+  hidrógeno, y RDKit sí.
+- Las proyecciones de Haworth y de Fischer las lee `chemuson-chemistry::projection`.
 - **La distinción de sustituyentes es por refinamiento de colores** donde no
   interviene el árbol CIP, con el límite que eso tiene: dos ramas que el
   refinamiento junta se dan por iguales.
-- **Un centro que sólo depende de otros** —dos ramas iguales en constitución y
-  distintas en configuración— se anuncia como dependiente (`Kind::Dependent`) y
-  no recibe letra: hacen falta las reglas 3 a 5.
+- **Un centro que depende de otro sin declarar** queda sin decidir, y se dice de cuál.
 
 ## Progenitor y numeración
 
@@ -135,9 +136,8 @@ medias: es lo que hoy no se puede decir con este motor.
 
 - **No hay cachés de documento** (CPE-13). Cada consulta reconstruye la foto; dentro de
   una misma foto, los anillos y la forma de Kekulé se calculan una vez.
-- **Los anillos de un sistema fusionado muy grande son lentos**: cinco segundos con mil
-  átomos en una sola pieza de acenos, y crece peor que el cuadrado. No ha cambiado en
-  CPE-III.
+- **Un anillo de cientos de centros dependientes** agota el trabajo permitido y queda sin
+  decidir. Ver [CIP_PERFORMANCE.md](CIP_PERFORMANCE.md).
 - **Las órbitas de un policíclico fusionado de ese tamaño agotan el presupuesto** y salen
   «sin demostrar». Las de cualquier molécula sin ciclos son exactas y no buscan.
 

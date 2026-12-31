@@ -20,7 +20,8 @@ es ese sitio, para que nadie la reescriba en otro.
 | Clases de equivalencia | `symmetry::classes` | Refinamiento de colores; los enlaces aromáticos no distinguen |
 | Grupos funcionales | `groups::find` | Catálogo escrito de treinta y siete, definiciones locales |
 | Política de conectividad | `graph::Policy` | Declarada en la foto; lo excluido queda anotado |
-| Dónde puede haber estereoquímica | `stereo::sites` | Cuatro sustituyentes distintos; doble enlace fuera de anillo pequeño |
+| Dónde puede haber estereoquímica | `stereo::sites` | Cuatro ligandos distintos o que pueden serlo; doble enlace fuera de anillo pequeño |
+| Prioridades CIP | `cip`, `cip::auxiliary` | Reglas 1 a 5: [CIP_RULES_COVERAGE.md](CIP_RULES_COVERAGE.md) |
 
 ## Las cuatro reglas de aportación π
 

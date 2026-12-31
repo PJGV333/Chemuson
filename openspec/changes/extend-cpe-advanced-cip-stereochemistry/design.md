@@ -28,9 +28,12 @@ invertida. En un doble enlace, si sólo cambia un extremo es *seqCis* o *seqTran
 Una unidad estereogénica sin geometría es «sin declarar», no «no estereogénica». Si una
 comparación tropieza con ella, el centro queda sin decidir y se dice de qué átomo depende.
 
-## D6. Espiro
+## D6. Espiro y dos lecturas
 Con ligandos iguales por todas las reglas se elige uno de referencia y va delante lo que esté
 más cerca de él (P-93.5.3.2). Sólo se acepta si **toda** elección da la misma letra.
+
+La norma no dice si 4b ordena a los hermanos antes de 4c y 5. Se calcula de las dos maneras y
+sólo se contesta si coinciden. Se decidió tras la primera tirada de la mitad reservada.
 
 ## D7. Coste
 Las reglas 1 y 2 van primero y como antes. El resto sólo se calcula con empate y con el árbol

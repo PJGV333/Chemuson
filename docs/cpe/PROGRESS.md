@@ -204,3 +204,7 @@ de fusión (P-25) es el hueco grande que impide numerar policíclicos.
 Terminada en la rama `fix/cpe-iii-scientific-correctness`. Las 22 entradas, lo encontrado de
 nuevo y lo que queda abierto: [CAMPAIGN_III.md](CAMPAIGN_III.md). Donde las secciones de
 arriba y ese documento no coincidan, vale ese documento.
+
+## Campaña CPE-IV
+
+Terminada en la rama `feat/cpe-iv-advanced-stereochemistry`: [CAMPAIGN_IV.md](CAMPAIGN_IV.md).

@@ -179,40 +179,9 @@ pasada de `assignCip` hace falta para que las valencias estén al día, y
 
 # Lo que está abierto
 
-## Reglas 3, 4 y 5 — **la pieza grande que falta**
+## Reglas 3, 4 y 5 — hechas en CPE-IV
 
-No están. Donde harían falta, el motor se abstiene con su motivo, que es la
-respuesta segura.
-
-**Casos de aceptación, ya medidos**, en
-`crates/chemuson-desktop/tests/cip.rs`:
-
-| Molécula | Hoy | Con las reglas 3 a 5 |
-| --- | --- | --- |
-| mio-inositol | 0 resueltos, 6 sin decidir | 6 resueltos |
-| ácido quínico | 2 resueltos, 2 sin decidir | 4 resueltos |
-| `O[C@H](C/C=C\C)C/C=C/C` | el centro llega y queda como dependiente, sin letra | 1 resuelto |
-
-Lo que hace falta, por orden:
-
-1. **Regla 3** (P-92.4, *seqcis* antes que *seqtrans*): los nodos del árbol
-   tienen que llevar el descriptor Z/E del doble enlace en el que están. Ese
-   descriptor se calcula con prioridades CIP en los dos extremos, así que hay
-   recursión: el camino limpio es que quien ya lo sabe —`stereo::side` con el
-   dibujo delante— se lo pase al motor como dato, no que `cip.rs` mire
-   geometría, que es justo lo que no hace.
-2. **Reglas 4a, 4b y 4c** (P-92.5): piden descriptores auxiliares, que son
-   los R/S de cada centro **visto desde la raíz de la rama**, no los de la
-   molécula. No vale usar los descriptores finales: no son lo mismo.
-3. **Regla 5** (P-92.6) y la pseudoasimetría (`r`/`s`).
-
-**No empezar por el final.** Una regla 4 que use los descriptores de la
-molécula en vez de los auxiliares acertaría en el mio-inositol y fallaría en
-los casos que de verdad la necesitan, y el acierto haría pensar que está
-bien.
-
-**Tarea**: A primero —decidir el algoritmo con la norma y la literatura de
-Hanson delante—, luego B y C.
+Los tres casos de aceptación medidos aquí salen como se esperaba. Ver [CAMPAIGN_IV.md](CAMPAIGN_IV.md).
 
 ## El centro que se perdía al dibujar la molécula — corregido (ST-01)
 

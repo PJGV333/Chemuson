@@ -115,9 +115,7 @@ constitucional queda pendiente, la masa no decide por ella.
 El árbol vive en una arena y se recorre sin recursión. Tope: veinte mil nodos por centro,
 sin límite de esferas. Pasado, el centro queda sin decidir, con el motivo.
 
-**Reglas 3, 4 y 5 no están.** Hacen falta cuando dos ramas son idénticas en
-constitución y se diferencian sólo por su estereoquímica. Cuando eso pasa,
-la respuesta es que no se puede decidir, con su motivo.
+**Reglas 3, 4 y 5**: en `cip/auxiliary.rs` desde CPE-IV. Ver [CIP_ALGORITHM.md](CIP_ALGORITHM.md).
 
 ## Descriptores con el dibujo delante (CPE-9)
 
