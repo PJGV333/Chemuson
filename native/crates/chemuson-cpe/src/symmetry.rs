@@ -26,8 +26,6 @@ use crate::graph::{Link, Molecule};
 pub struct Classes {
     /// Clase de cada átomo, por índice de la foto.
     pub of_atom: Vec<usize>,
-    /// Cuántas vueltas de refinamiento hicieron falta.
-    pub rounds: u32,
     /// Cuántas clases distintas han salido.
     pub count: usize,
 }
@@ -149,45 +147,111 @@ pub fn classes(m: &Molecule) -> Classes {
     let folded = Folded::new(m);
     let found = refine(&folded.m, &bond_looks(&folded.m));
     let (of_atom, count) = folded.unfold(&found.of_atom, found.count);
-    Classes { of_atom, rounds: found.rounds, count }
+    Classes { of_atom, count }
 }
 
+/// El reparto más grueso en el que dos átomos de la misma clase tienen los mismos vecinos en
+/// cada clase y por los mismos enlaces. Es **único**, así que da igual en qué orden se parta.
+///
+/// Dar vueltas a la molécula entera hasta que nada cambie cuesta tantas vueltas como enlaces
+/// tenga de largo: en una cadena, el cuadrado de su tamaño. Aquí sólo se vuelve a mirar
+/// alrededor de lo que se acaba de partir, y de los trozos de una clase se dejan sin mirar los
+/// del mayor, porque lo que se ve de él es lo que se veía de la clase menos lo de los demás
+/// (Hopcroft; con multiplicidades, Cardon y Crochemore). Un átomo se mira tantas veces como su
+/// clase se queda en la mitad: el logaritmo del tamaño.
 fn refine(m: &Molecule, looks: &[(Link, i32)]) -> Classes {
     let n = m.atom_count();
-    if n == 0 {
-        return Classes { of_atom: Vec::new(), rounds: 0, count: 0 };
+    let look: Vec<usize> = numbered(looks.iter());
+    let first: Vec<Look> = (0..n).map(|atom| first_colour(m, atom)).collect();
+    let mut class = numbered(first.iter());
+    let count = class.iter().max().map_or(0, |last| last + 1);
+    // Los átomos, juntos por clases: cada clase es un trozo seguido de `row`.
+    let mut row: Vec<usize> = (0..n).collect();
+    row.sort_by_key(|atom| class[*atom]);
+    let mut at = vec![0; n];
+    let mut blocks: Vec<(usize, usize)> = vec![(0, 0); count];
+    for (place, atom) in row.iter().enumerate() {
+        at[*atom] = place;
+        let block = &mut blocks[class[*atom]];
+        if block.1 == 0 {
+            block.0 = place;
+        }
+        block.1 += 1;
     }
-    // Primer reparto: lo que se ve del átomo mismo.
-    let mut keys: BTreeMap<Look, usize> = BTreeMap::new();
-    let mut colour: Vec<usize> = (0..n)
-        .map(|atom| {
-            let next = keys.len();
-            *keys.entry(first_colour(m, atom)).or_insert(next)
+    let mut waiting = vec![true; count];
+    let mut queue: Vec<usize> = (0..count).rev().collect();
+    while let Some(splitter) = queue.pop() {
+        waiting[splitter] = false;
+        // Lo que cada vecino ve de esta clase: por qué enlaces, y cuántas veces.
+        let (start, size) = blocks[splitter];
+        let mut seen: Vec<(usize, usize)> = row[start..start + size]
+            .iter()
+            .flat_map(|atom| m.neighbors(*atom).iter().map(|other| (other.atom, look[other.bond])))
+            .collect();
+        seen.sort_unstable();
+        let view = |range: &std::ops::Range<usize>| seen[range.clone()].iter().map(|(_, look)| *look);
+        let mut touched: Vec<(usize, std::ops::Range<usize>)> = Vec::new();
+        let mut from = 0;
+        for one in seen.chunk_by(|a, b| a.0 == b.0) {
+            touched.push((one[0].0, from..from + one.len()));
+            from += one.len();
+        }
+        touched.sort_unstable_by(|(a, x), (b, y)| {
+            class[*a].cmp(&class[*b]).then_with(|| view(x).cmp(view(y))).then(a.cmp(b))
+        });
+        let mut rest = &touched[..];
+        while let Some((atom, _)) = rest.first() {
+            let old = class[*atom];
+            let (mine, others) = rest.split_at(rest.partition_point(|(atom, _)| class[*atom] == old));
+            rest = others;
+            // Quien no ve la clase se queda donde estaba; si la ven todos, el primer grupo.
+            let mut groups: Vec<_> = mine.chunk_by(|(_, x), (_, y)| view(x).eq(view(y))).collect();
+            if mine.len() == blocks[old].1 {
+                groups.remove(0);
+            }
+            let mut pieces = vec![old];
+            for group in groups {
+                let new = blocks.len();
+                for (atom, _) in group {
+                    // El último de la clase vieja pasa a ser el primero de la nueva.
+                    blocks[old].1 -= 1;
+                    let (here, end) = (at[*atom], blocks[old].0 + blocks[old].1);
+                    row.swap(here, end);
+                    at[row[here]] = here;
+                    at[row[end]] = end;
+                }
+                blocks.push((blocks[old].0 + blocks[old].1, group.len()));
+                group.iter().for_each(|(atom, _)| class[*atom] = new);
+                waiting.push(false);
+                pieces.push(new);
+            }
+            if pieces.len() == 1 {
+                continue;
+            }
+            let largest = pieces.iter().copied().max_by_key(|piece| blocks[*piece].1);
+            let whole = !waiting[old];
+            for piece in pieces {
+                if !waiting[piece] && !(whole && Some(piece) == largest) {
+                    waiting[piece] = true;
+                    queue.push(piece);
+                }
+            }
+        }
+    }
+    // El número de cada clase, por el primero de sus átomos: no depende de cómo se partió.
+    let of_atom = numbered(class.iter());
+    Classes { of_atom, count: blocks.len() }
+}
+
+/// Un número por cada valor distinto, en el orden en que aparecen.
+fn numbered<T: Ord>(values: impl Iterator<Item = T>) -> Vec<usize> {
+    let mut table: BTreeMap<T, usize> = BTreeMap::new();
+    values
+        .map(|value| {
+            let next = table.len();
+            *table.entry(value).or_insert(next)
         })
-        .collect();
-    let mut count = keys.len();
-    let mut rounds = 0;
-    // Y a partir de ahí, lo que se ve de los vecinos, hasta que deje de
-    // partir clases. Cada vuelta mira un enlace más lejos.
-    loop {
-        type Seen = (usize, Vec<((Link, i32), usize)>);
-        let mut table: BTreeMap<Seen, usize> = BTreeMap::new();
-        let mut next_colour = vec![0; n];
-        for atom in 0..n {
-            let mut around: Vec<((Link, i32), usize)> =
-                m.neighbors(atom).iter().map(|other| (looks[other.bond], colour[other.atom])).collect();
-            around.sort_unstable();
-            let size = table.len();
-            next_colour[atom] = *table.entry((colour[atom], around)).or_insert(size);
-        }
-        rounds += 1;
-        if table.len() == count {
-            // Ya no se parte más: las clases son éstas.
-            return Classes { of_atom: colour, rounds, count };
-        }
-        count = table.len();
-        colour = next_colour;
-    }
+        .collect()
 }
 
 /// Clases de enlaces por **equivalencia química**: mismos extremos, misma clase de
@@ -637,6 +701,69 @@ mod tests {
     use crate::examples::drawn;
     use crate::examples::*;
     use crate::graph::{Atom, Bond, Molecule, Policy};
+
+    /// La definición al pie de la letra: vueltas enteras hasta que nada se parta.
+    fn by_rounds(m: &Molecule, looks: &[(Link, i32)]) -> Classes {
+        let n = m.atom_count();
+        let first: Vec<Look> = (0..n).map(|atom| first_colour(m, atom)).collect();
+        let mut colour = numbered(first.iter());
+        let mut count = colour.iter().max().map_or(0, |last| last + 1);
+        loop {
+            let seen: Vec<_> = (0..n)
+                .map(|atom| {
+                    let mut around: Vec<_> = m
+                        .neighbors(atom)
+                        .iter()
+                        .map(|other| (looks[other.bond], colour[other.atom]))
+                        .collect();
+                    around.sort_unstable();
+                    (colour[atom], around)
+                })
+                .collect();
+            let next = numbered(seen.iter());
+            let now = next.iter().max().map_or(0, |last| last + 1);
+            if now == count {
+                return Classes { of_atom: colour, count };
+            }
+            (colour, count) = (next, now);
+        }
+    }
+
+    /// El reparto rápido es el de la definición, con el mismo número en cada clase.
+    #[test]
+    fn splitting_only_what_changed_gives_the_same_classes() {
+        let mut dice = crate::testing::Dice::new(5);
+        for round in 0..4000 {
+            let n = 1 + dice.below(24);
+            let kinds = 1 + dice.below(3);
+            let atoms = (0..n).map(|i| Atom::new(i as i64 + 1, ["C", "N", "O"][dice.below(kinds)])).collect();
+            let mut bonds = Vec::new();
+            // Un bosque, y unos cuantos enlaces más: de cadenas a grafos espesos.
+            for i in 1..n {
+                if dice.below(8) > 0 {
+                    bonds.push((if round % 3 == 0 { i - 1 } else { dice.below(i) }, i));
+                }
+            }
+            for _ in 0..[0, 1, 3, n][dice.below(4)] {
+                let (a, b) = (dice.below(n), dice.below(n));
+                if a != b && !bonds.contains(&(a.min(b), a.max(b))) {
+                    bonds.push((a.min(b), a.max(b)));
+                }
+            }
+            let orders = 1 + dice.below(2);
+            let bonds = bonds
+                .iter()
+                .enumerate()
+                .map(|(i, (a, b))| {
+                    Bond::new(i as i64 + 1, *a as i64 + 1, *b as i64 + 1, 1 + dice.below(orders) as i32)
+                })
+                .collect();
+            let m = Molecule::new(atoms, bonds, Policy::Covalent);
+            let looks = bond_looks(&m);
+            assert_eq!(refine(&m, &looks), by_rounds(&m, &looks), "{round}: {m:?}");
+        }
+        assert_eq!(classes(&Molecule::new(vec![], vec![], Policy::Covalent)).count, 0);
+    }
 
     fn how_many_classes(m: &Molecule) -> usize {
         classes(m).count
@@ -1191,7 +1318,7 @@ mod exact {
         let looks = bond_looks(&m);
         // Un color por distancia al extremo, para no pagar el refinamiento aquí.
         let of_atom = (0..20_000usize).map(|i| i.min(19_999 - i)).collect();
-        let colour = Classes { of_atom, rounds: 0, count: 10_000 };
+        let colour = Classes { of_atom, count: 10_000 };
         let mut symmetry =
             Symmetry { folded: Folded::new(&m), looks, colour, parts: Parts::new(&m), left: SEARCH };
         assert_eq!(symmetry.search(&[(0, 19_999)], None), Same::Proven);
