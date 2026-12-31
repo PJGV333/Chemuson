@@ -8,14 +8,13 @@
 //!
 //! Un centro puede serlo sólo por la **configuración** de sus ramas: dos dobles enlaces
 //! iguales en la constitución, uno *Z* y otro *E*. Ésos se dicen aparte, como
-//! [`Kind::Dependent`]: si hay dos formas depende de lo que se declare en las ramas, y su
-//! descriptor pide las reglas 3 a 5, que este motor no tiene. Se señalan; no se resuelven.
+//! [`Kind::Dependent`]: si hay dos formas depende de lo que se declare en las ramas. Quien
+//! tenga la geometría de toda la molécula lo resuelve con [`assign`].
 //!
 //! Que sirva para lo que sirve: avisar de un centro sin declarar, contar los
 //! estereocentros de una molécula, y saber dónde hay que mirar.
 
 use crate::graph::Molecule;
-use crate::symmetry::Classes;
 
 /// Qué clase de sitio es.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -24,8 +23,8 @@ pub enum Kind {
     Tetrahedral,
     /// Un doble enlace con dos sustituyentes distintos en cada extremo.
     DoubleBond,
-    /// Un átomo tetraédrico con dos sustituyentes iguales en la constitución que
-    /// pueden diferir en la configuración: serlo o no depende de ella.
+    /// Un átomo tetraédrico, o un doble enlace si lleva `bond`, con sustituyentes iguales
+    /// en la constitución que pueden diferir en la configuración: serlo o no depende de ella.
     Dependent,
 }
 
@@ -43,6 +42,7 @@ pub struct Site {
 /// Lo que se ve de un sustituyente desde el centro: su clase, o la de los
 /// hidrógenos, que se tratan como un sustituyente más.
 const HYDROGEN: usize = usize::MAX;
+const LONE_PAIR: usize = usize::MAX - 1;
 
 /// Los sitios donde la constitución permite estereoquímica.
 ///
@@ -52,91 +52,89 @@ const HYDROGEN: usize = usize::MAX;
 /// exige comparar las dos mitades con las reglas de CIP.
 pub fn sites(m: &Molecule) -> Vec<Site> {
     let classes = crate::symmetry::classes(m);
+    let class = |ligand: &Ligand| match ligand {
+        Ligand::Atom(atom) if m.is_drawn_hydrogen(*atom) => HYDROGEN,
+        Ligand::Atom(atom) => classes.of_atom[*atom],
+        Ligand::Hydrogen => HYDROGEN,
+        Ligand::LonePair => LONE_PAIR,
+    };
+    // Los ligandos que comparten clase con otro del mismo grupo.
+    let twins = |around: &[Ligand]| -> Vec<Ligand> {
+        let same = |one: &&Ligand| around.iter().filter(|two| class(one) == class(two)).count() > 1;
+        around.iter().filter(same).copied().collect()
+    };
     let mut found = Vec::new();
     let mut unit = vec![false; m.atom_count()];
-    for (atom, marked) in unit.iter_mut().enumerate() {
-        if let Some(site) = tetrahedral(m, &classes, atom) {
-            *marked = true;
-            found.push(site);
-        }
+    let mut open: Vec<Candidate> = Vec::new();
+    for atom in 0..m.atom_count() {
+        let Some(around) = ligands(m, atom) else { continue };
+        let equal = twins(&around);
+        let why = if equal.is_empty() {
+            "cuatro sustituyentes constitucionalmente distintos"
+        } else if held_by_rings(m, atom, &equal) {
+            "ligandos iguales que se distinguen por cómo se cierran los anillos"
+        } else {
+            open.push(Candidate { ends: [atom, atom], bond: None, equal });
+            continue;
+        };
+        unit[atom] = true;
+        found.push(Site { kind: Kind::Tetrahedral, atom, bond: None, why });
     }
     for bond in 0..m.bond_count() {
-        if let Some(site) = double_bond(m, &classes, bond) {
-            let (a, b) = m.ends(bond);
-            unit[a] = true;
-            unit[b] = true;
-            found.push(site);
+        let (a, b) = m.ends(bond);
+        if m.order(bond) != 2 {
+            continue;
         }
+        let (Some(one), Some(two)) = (end_ligands(m, a, b), end_ligands(m, b, a)) else { continue };
+        if cannot_turn(m, bond).is_some() {
+            continue;
+        }
+        let equal = [twins(&one), twins(&two)].concat();
+        if !equal.is_empty() {
+            open.push(Candidate { ends: [a, b], bond: Some(bond), equal });
+            continue;
+        }
+        unit[a] = true;
+        unit[b] = true;
+        let why = "dos sustituyentes distintos en cada extremo";
+        found.push(Site { kind: Kind::DoubleBond, atom: a, bond: Some(bond), why });
     }
-    found.extend(dependent(m, &classes, unit));
+    // Un cumuleno puede llevar un eje quiral, que este motor no lee: lo que dependa de él se
+    // señala y se deja sin decidir, no se calla.
+    for atom in 0..m.atom_count() {
+        let doubles = m.neighbors(atom).iter().filter(|n| m.order(n.bond) == 2).count();
+        unit[atom] |= doubles == 2 && m.degree(atom) == 2;
+    }
+    found.extend(dependent(m, open, unit));
     found
 }
 
-/// Las clases de los sustituyentes de un átomo, con los hidrógenos dentro. Un
-/// hidrógeno dibujado es uno más.
-fn substituents(m: &Molecule, classes: &Classes, atom: usize) -> Vec<usize> {
-    let class = |other: usize| if m.is_drawn_hydrogen(other) { HYDROGEN } else { classes.of_atom[other] };
-    let mut around: Vec<usize> = m.neighbors(atom).iter().map(|neighbor| class(neighbor.atom)).collect();
-    around.extend(std::iter::repeat_n(HYDROGEN, m.atoms()[atom].hydrogens.max(0) as usize));
-    around
+/// Algo que sería una unidad si los ligandos que la constitución iguala se distinguieran.
+struct Candidate {
+    ends: [usize; 2],
+    bond: Option<usize>,
+    equal: Vec<Ligand>,
 }
 
-/// Cuatro enlaces σ y ningún π: tetraédrico. Con pares libres cuenta el número
-/// estérico, que para un nitrógeno de amina es cuatro y por eso no entra: su
-/// inversión es rápida y no hay dos formas separables.
-fn four_ligands(m: &Molecule, classes: &Classes, atom: usize) -> Option<Vec<usize>> {
-    if m.atom(atom).is_pseudo() || m.degree(atom) < 3 {
-        return None;
-    }
-    let shell = crate::chemistry::shell(m, atom);
-    (shell.pi == 0 && shell.sigma == 4).then(|| substituents(m, classes, atom))
-}
-
-fn how_many_kinds(around: &[usize]) -> usize {
-    let mut distinct = around.to_vec();
-    distinct.sort_unstable();
-    distinct.dedup();
-    distinct.len()
-}
-
-fn tetrahedral(m: &Molecule, classes: &Classes, atom: usize) -> Option<Site> {
-    let around = four_ligands(m, classes, atom)?;
-    (how_many_kinds(&around) == 4).then_some(Site {
-        kind: Kind::Tetrahedral,
-        atom,
-        bond: None,
-        why: "cuatro sustituyentes constitucionalmente distintos",
-    })
-}
-
-/// Los centros que sólo pueden serlo por la configuración de sus ramas. `unit` dice qué
+/// Los candidatos que sólo pueden serlo por la configuración de sus ramas. `unit` dice qué
 /// átomos llevan ya un sitio.
-fn dependent(m: &Molecule, classes: &Classes, unit: Vec<bool>) -> Vec<Site> {
-    // Candidatos: exactamente dos sustituyentes iguales, y que no sean hidrógenos.
-    let mut open: Vec<(usize, [usize; 2])> = Vec::new();
-    for atom in 0..m.atom_count() {
-        let Some(around) = four_ligands(m, classes, atom) else { continue };
-        if how_many_kinds(&around) != 3 {
-            continue;
-        }
-        let near = m.neighbors(atom);
-        let pair = (0..near.len()).find_map(|i| {
-            let twin = (i + 1..near.len()).find(|j| around[i] == around[*j] && around[i] != HYDROGEN)?;
-            Some([near[i].atom, near[twin].atom])
-        });
-        open.extend(pair.map(|pair| (atom, pair)));
-    }
-    // Cada una de las dos ramas tiene que llevar algo con configuración: un sitio, u
+fn dependent(m: &Molecule, mut open: Vec<Candidate>, unit: Vec<bool>) -> Vec<Site> {
+    // Dos hidrógenos o dos pares libres no se distinguen nunca.
+    open.retain(|one| {
+        one.equal.iter().all(|ligand| matches!(ligand, Ligand::Atom(atom) if !m.is_drawn_hydrogen(*atom)))
+    });
+    // Cada una de las ramas iguales tiene que llevar algo con configuración: un sitio, u
     // otro candidato que siga en pie —los dos carbonos de un 1,4-dimetilciclohexano
     // se sostienen el uno al otro—. Se quitan hasta que no cae ninguno.
     loop {
         let mut live = unit.clone();
-        open.iter().for_each(|(atom, _)| live[*atom] = true);
+        open.iter().flat_map(|one| one.ends).for_each(|atom| live[atom] = true);
         let before = open.len();
-        open.retain(|(center, pair)| {
-            pair.iter().all(|start| {
+        open.retain(|one| {
+            one.equal.iter().all(|ligand| {
+                let Ligand::Atom(start) = ligand else { return false };
                 let mut seen = vec![false; m.atom_count()];
-                seen[*center] = true;
+                one.ends.iter().for_each(|end| seen[*end] = true);
                 seen[*start] = true;
                 let mut stack = vec![*start];
                 while let Some(atom) = stack.pop() {
@@ -156,18 +154,91 @@ fn dependent(m: &Molecule, classes: &Classes, unit: Vec<bool>) -> Vec<Site> {
             break;
         }
     }
+    let why = "sustituyentes iguales en la constitución que pueden diferir en la configuración";
     open.into_iter()
-        .map(|(atom, _)| Site {
-            kind: Kind::Dependent,
-            atom,
-            bond: None,
-            why: "dos sustituyentes iguales en la constitución que pueden diferir en la configuración",
-        })
+        .map(|one| Site { kind: Kind::Dependent, atom: one.ends[0], bond: one.bond, why })
         .collect()
 }
 
+/// Un átomo con ligandos iguales en anillos distintos: el espiro `Xaabb` de P-93.5.3.2 y
+/// sus parientes. Si la constitución sola los distingue, es una unidad.
+fn held_by_rings(m: &Molecule, atom: usize, equal: &[Ligand]) -> bool {
+    let inside = |ligand: &Ligand| {
+        let Ligand::Atom(other) = ligand else { return false };
+        m.bond_between(atom, *other).is_some_and(|bond| m.rings().bond_in_ring[bond])
+    };
+    equal.len() >= 3
+        && equal.iter().all(inside)
+        && matches!(
+            crate::cip::judge(m, &Layout::silent(m), atom, None, 0).outcome,
+            crate::cip::Outcome::Distinct { .. }
+        )
+}
+
+/// Los cuatro ligandos de un átomo que puede ser un centro, los dibujados primero. `None` si
+/// no puede.
+///
+/// Un tetraedro sin enlaces π, o un azufre, un fósforo o sus parientes, que lo son también
+/// con ellos y con un par libre en vez de un cuarto ligando (P-93.2, P-93.3.3). Una amina se
+/// invierte deprisa y no cuenta. Tampoco un átomo con un `=O` y un `O⁻`, que son el mismo
+/// oxígeno, ni un metal, cuya geometría no se supone.
+pub fn ligands(m: &Molecule, atom: usize) -> Option<[Ligand; 4]> {
+    let seen = m.atom(atom);
+    let near = m.neighbors(atom);
+    let hydrogens = seen.hydrogens.max(0) as usize;
+    if seen.is_pseudo() || !(2..=4).contains(&near.len()) || m.implicit_hydrogens(atom) > 1 {
+        return None;
+    }
+    let pi: i32 = near.iter().map(|n| (m.order(n.bond) - 1).max(0)).sum();
+    let bonds = near.len() + hydrogens;
+    let heavy = matches!(seen.z, 15 | 16 | 33 | 34 | 51 | 52);
+    let light = matches!(seen.z, 5 | 6 | 7 | 13 | 14 | 31 | 32 | 50 | 82);
+    let lone = match bonds {
+        4 if heavy || (light && pi == 0) => false,
+        3 if matches!(seen.z, 16 | 34 | 52) && (seen.charge, pi) == (0, 1) => true,
+        3 if matches!(seen.z, 16 | 34 | 52) && (seen.charge, pi) == (1, 0) => true,
+        3 if matches!(seen.z, 15 | 33 | 51) && (seen.charge, pi, hydrogens) == (0, 0, 0) => true,
+        _ => return None,
+    };
+    let ends = |order: i32, charge: i32| {
+        near.iter()
+            .filter(move |n| {
+                m.degree(n.atom) == 1 && m.order(n.bond) == order && m.atom(n.atom).charge == charge
+            })
+            .map(|n| (m.atom(n.atom).z, m.atom(n.atom).isotope))
+    };
+    if pi > 0 && ends(2, 0).any(|double| ends(1, -1).any(|single| single == double)) {
+        return None;
+    }
+    let mut out = [Ligand::LonePair; 4];
+    near.iter().zip(&mut out).for_each(|(n, place)| *place = Ligand::Atom(n.atom));
+    if hydrogens == 1 {
+        out[near.len()] = Ligand::Hydrogen;
+    }
+    (out.contains(&Ligand::LonePair) == lone).then_some(out)
+}
+
+/// Los dos ligandos de un extremo de un doble enlace, sin contar el otro extremo. `None` si
+/// no son dos. En un nitrógeno el par libre es uno de ellos (P-93.4.2.1.3); si el otro es un
+/// hidrógeno no se cuenta, que cambia de sitio con facilidad y no se dibuja.
+pub fn end_ligands(m: &Molecule, end: usize, other: usize) -> Option<[Ligand; 2]> {
+    let mut around = Vec::new();
+    for near in m.neighbors(end).iter().filter(|near| near.atom != other) {
+        if m.order(near.bond) != 1 {
+            return None;
+        }
+        around.push(Ligand::Atom(near.atom));
+    }
+    let seen = m.atom(end);
+    around.extend(std::iter::repeat_n(Ligand::Hydrogen, seen.hydrogens.max(0) as usize));
+    if around.len() == 1 && seen.z == 7 && seen.charge == 0 && m.implicit_hydrogens(end) == 0 {
+        around.push(Ligand::LonePair);
+    }
+    <[Ligand; 2]>::try_from(around).ok()
+}
+
 /// Por qué un doble enlace no admite dos formas, si no las admite.
-fn cannot_turn(m: &Molecule, bond: usize) -> Option<&'static str> {
+pub(crate) fn cannot_turn(m: &Molecule, bond: usize) -> Option<&'static str> {
     if m.order(bond) != 2 {
         return Some("no es un doble enlace");
     }
@@ -175,32 +246,10 @@ fn cannot_turn(m: &Molecule, bond: usize) -> Option<&'static str> {
         return Some("es un enlace aromático");
     }
     // En un anillo pequeño el doble enlace no puede ser trans: no hay dos formas. Ocho es
-    // el tamaño a partir del cual sí las hay.
-    let small = m.rings().rings.iter().any(|ring| ring.size() < 8 && ring.bonds.contains(&bond));
+    // el tamaño a partir del cual sí las hay (P-93.5.3.3).
+    let small = m.rings().bond_in_ring[bond]
+        && m.rings().rings.iter().any(|ring| ring.size() < 8 && ring.bonds.contains(&bond));
     small.then_some("en un anillo de menos de ocho átomos no hay dos formas")
-}
-
-fn double_bond(m: &Molecule, classes: &Classes, bond: usize) -> Option<Site> {
-    if cannot_turn(m, bond).is_some() {
-        return None;
-    }
-    let (a, b) = m.ends(bond);
-    for (end, other) in [(a, b), (b, a)] {
-        let mut around = substituents(m, classes, end);
-        let at = m.neighbors(end).iter().position(|neighbor| neighbor.atom == other)?;
-        around.remove(at);
-        // Un extremo con un solo sustituyente no distingue, y con dos iguales
-        // tampoco.
-        if around.len() != 2 || around[0] == around[1] {
-            return None;
-        }
-    }
-    Some(Site {
-        kind: Kind::DoubleBond,
-        atom: a,
-        bond: Some(bond),
-        why: "dos sustituyentes distintos en cada extremo",
-    })
 }
 
 #[cfg(test)]
@@ -345,11 +394,25 @@ mod tests {
 // Descriptores: qué forma es la dibujada
 // ───────────────────────────────────────────────────────────────────────
 
-/// Los dos sentidos de un centro tetraédrico.
+/// Un ligando de una unidad.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Ligand {
+    Atom(usize),
+    /// El hidrógeno implícito.
+    Hydrogen,
+    /// Un par libre: número atómico cero, siempre el último.
+    LonePair,
+}
+
+/// Los sentidos de un centro tetraédrico.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Hand {
     R,
     S,
+    /// *r*: pseudoasimétrico, no cambia al reflejar la molécula.
+    LittleR,
+    /// *s*.
+    LittleS,
 }
 
 impl Hand {
@@ -357,15 +420,20 @@ impl Hand {
         match self {
             Hand::R => "R",
             Hand::S => "S",
+            Hand::LittleR => "r",
+            Hand::LittleS => "s",
         }
     }
 }
 
-/// Los dos sentidos de un doble enlace.
+/// Los sentidos de un doble enlace.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Side {
     Z,
     E,
+    /// Como *Z*, pero entre ligandos enantiomorfos: cambia al reflejar (P-92.1.1(f)).
+    SeqCis,
+    SeqTrans,
 }
 
 impl Side {
@@ -373,6 +441,8 @@ impl Side {
         match self {
             Side::Z => "Z",
             Side::E => "E",
+            Side::SeqCis => "seqCis",
+            Side::SeqTrans => "seqTrans",
         }
     }
 }
@@ -384,6 +454,180 @@ pub enum Decision<T> {
     Is(T),
     /// No se puede decir, y por qué. No es lo mismo que no haberlo mirado.
     No(&'static str),
+}
+
+// ── Geometría sin letras ───────────────────────────────────────────────
+
+/// Cómo están puestos los cuatro ligandos de un centro: mirando desde el primero, los otros
+/// tres van al revés que las agujas del reloj, o como ellas. No dice nada de prioridades.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Centre {
+    pub ligands: [Ligand; 4],
+    pub counterclockwise: bool,
+}
+
+/// Dos ligandos de un doble enlace, uno por extremo en el orden de `Molecule::ends`, y si
+/// están del mismo lado.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Planar {
+    pub ligands: [Ligand; 2],
+    pub together: bool,
+}
+
+/// La geometría de todas las unidades de una molécula. Donde no la hay, por qué.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Layout {
+    /// Por átomo.
+    pub centres: Vec<Result<Centre, &'static str>>,
+    /// Por enlace.
+    pub bonds: Vec<Result<Planar, &'static str>>,
+}
+
+impl Layout {
+    /// Sin geometría ninguna.
+    pub fn silent(m: &Molecule) -> Layout {
+        let nothing = "nadie ha dicho cómo está dispuesto";
+        Layout { centres: vec![Err(nothing); m.atom_count()], bonds: vec![Err(nothing); m.bond_count()] }
+    }
+
+    /// La imagen especular.
+    pub fn mirrored(&self) -> Layout {
+        let turn = |centre: &Result<Centre, _>| {
+            centre.map(|centre| Centre { counterclockwise: !centre.counterclockwise, ..centre })
+        };
+        Layout { centres: self.centres.iter().map(turn).collect(), bonds: self.bonds.clone() }
+    }
+}
+
+/// Si se va de un orden a otro con un número impar de cambios. `None` si no llevan lo mismo.
+pub(crate) fn odd<T: PartialEq + Copy>(one: &[T], two: &[T]) -> Option<bool> {
+    let mut rest = one.to_vec();
+    let mut swaps = 0;
+    if one.len() != two.len() {
+        return None;
+    }
+    for (at, wanted) in two.iter().enumerate() {
+        let found = at + rest[at..].iter().position(|have| have == wanted)?;
+        if found != at {
+            rest.swap(at, found);
+            swaps += 1;
+        }
+    }
+    Some(swaps % 2 == 1)
+}
+
+impl Centre {
+    /// El sentido, con los ligandos de mayor a menor. El par libre puede faltar: es el último.
+    pub fn hand(&self, order: &[Ligand]) -> Option<Hand> {
+        let mut order = order.to_vec();
+        if order.len() == 3 {
+            order.push(Ligand::LonePair);
+        }
+        // Desde el primero, los demás al revés que las agujas del reloj: desde enfrente del
+        // último, los tres primeros también, y eso es S.
+        Some(if odd(&self.ligands, &order)? == self.counterclockwise { Hand::R } else { Hand::S })
+    }
+
+    /// Lo que dice el dibujo. Ver [`hand`].
+    pub fn read(m: &Molecule, center: usize, places: &[Place]) -> Result<Centre, &'static str> {
+        let around = ligands(m, center).ok_or("un centro tetraédrico tiene cuatro sustituyentes")?;
+        let mut arrows = [[f64::NAN; 3]; 4];
+        for (ligand, arrow) in around.iter().zip(&mut arrows) {
+            let Ligand::Atom(atom) = ligand else {
+                // Quien sepa por dónde sale el hidrógeno puede decirlo.
+                if let Some(place) = places.iter().find(|place| place.atom.is_none()) {
+                    *arrow = unit(place.at);
+                }
+                continue;
+            };
+            *arrow = places
+                .iter()
+                .find(|place| place.atom == Some(*atom))
+                .map(|place| unit(place.at))
+                .filter(|arrow| !arrow[0].is_nan())
+                .ok_or("el dibujo no dice hacia dónde sale un sustituyente")?;
+        }
+        if arrows.iter().filter(|arrow| arrow[0].is_nan()).count() > 1 {
+            return Err("el dibujo no dice hacia dónde salen dos de los sustituyentes");
+        }
+        // El hidrógeno implícito, o el par libre, sale por donde no sale ningún otro.
+        let mut sum = [0.0; 3];
+        for arrow in arrows.iter().filter(|arrow| !arrow[0].is_nan()) {
+            (0..3).for_each(|axis| sum[axis] += arrow[axis]);
+        }
+        if let Some(hole) = arrows.iter_mut().find(|arrow| arrow[0].is_nan()) {
+            *hole = unit([-sum[0], -sum[1], -sum[2]]);
+            if hole[0].is_nan() {
+                return Err("los otros tres sustituyentes no dejan sitio al cuarto");
+            }
+        }
+        // El volumen con signo de los cuatro: comprobado con un centro de configuración
+        // conocida, en las pruebas.
+        let volume = signed_volume(arrows[0], arrows[1], arrows[2], arrows[3]);
+        if volume.abs() < 1e-6 {
+            return Err("el dibujo no dice de qué lado está ninguno: falta una cuña");
+        }
+        Ok(Centre { ligands: around, counterclockwise: volume > 0.0 })
+    }
+}
+
+impl Planar {
+    /// De qué lado están los dos ligandos que mandan, uno por extremo.
+    pub fn side(&self, winners: [Ligand; 2]) -> Side {
+        let turned = self.ligands.iter().zip(&winners).filter(|(one, two)| one != two).count() == 1;
+        if self.together != turned {
+            Side::Z
+        } else {
+            Side::E
+        }
+    }
+
+    /// Lo que dice el dibujo. Ver [`side`].
+    pub fn read(m: &Molecule, bond: usize, places: &[Place]) -> Result<Planar, &'static str> {
+        if let Some(why) = cannot_turn(m, bond) {
+            return Err(why);
+        }
+        let (a, b) = m.ends(bond);
+        let at = |atom: usize| {
+            let place = places.iter().find(|place| place.atom == Some(atom))?.at;
+            (place[0].is_finite() && place[1].is_finite()).then_some([place[0], place[1]])
+        };
+        let (Some(one), Some(two)) = (at(a), at(b)) else {
+            return Err("el dibujo no coloca los dos extremos del enlace");
+        };
+        let axis = [two[0] - one[0], two[1] - one[1]];
+        let length = axis[0].hypot(axis[1]);
+        if length < 1e-9 {
+            return Err("los dos extremos del enlace están en el mismo sitio");
+        }
+        let mut chosen = Vec::new();
+        for (end, other, origin) in [(a, b, one), (b, a, two)] {
+            let around = end_ligands(m, end, other).ok_or("un extremo no tiene dos sustituyentes")?;
+            // El seno del ángulo con el eje, con signo: de qué lado cae, sin que cuente
+            // la escala del dibujo.
+            let lean = |atom: usize| {
+                let place = at(atom)?;
+                let to = [place[0] - origin[0], place[1] - origin[1]];
+                let far = to[0].hypot(to[1]);
+                (far > length * 1e-6).then(|| (axis[0] * to[1] - axis[1] * to[0]) / (far * length))
+            };
+            let mut leans = Vec::new();
+            for ligand in around {
+                let Ligand::Atom(atom) = ligand else { continue };
+                leans.push((ligand, lean(atom).ok_or("el dibujo no dice hacia dónde sale un sustituyente")?));
+            }
+            let clear: Vec<_> = leans.iter().filter(|(_, lean)| lean.abs() >= 1e-3).collect();
+            if let [one, two] = clear[..] {
+                if one.1 * two.1 > 0.0 {
+                    return Err("los dos sustituyentes de un extremo están dibujados del mismo lado");
+                }
+            }
+            let first =
+                clear.first().ok_or("un sustituyente cae sobre el eje del enlace: el dibujo no decide")?;
+            chosen.push(**first);
+        }
+        Ok(Planar { ligands: [chosen[0].0, chosen[1].0], together: chosen[0].1 * chosen[1].1 > 0.0 })
+    }
 }
 
 /// Hacia dónde sale cada sustituyente de un centro, en un sistema de mano
@@ -417,46 +661,14 @@ pub fn hand(m: &Molecule, center: usize, places: &[Place]) -> Decision<Hand> {
     if crate::cip::tie(&order) {
         return Decision::No("dos sustituyentes no se separan: no hay centro que asignar");
     }
-    if ranked.len() != 4 {
-        return Decision::No("un centro tetraédrico tiene cuatro sustituyentes");
+    let order: Vec<Ligand> =
+        ranked.iter().map(|branch| branch.atom.map_or(Ligand::Hydrogen, Ligand::Atom)).collect();
+    match Centre::read(m, center, places) {
+        Ok(centre) => centre
+            .hand(&order)
+            .map_or(Decision::No("un centro tetraédrico tiene cuatro sustituyentes"), Decision::Is),
+        Err(why) => Decision::No(why),
     }
-    // Las cuatro direcciones, en el orden de prioridad.
-    let mut arrows: Vec<[f64; 3]> = Vec::new();
-    for branch in ranked {
-        let found = places.iter().find(|place| place.atom == branch.atom).map(|place| unit(place.at));
-        match found {
-            Some(arrow) if !arrow[0].is_nan() => arrows.push(arrow),
-            // El hidrógeno implícito sale por donde no sale ningún otro.
-            _ if branch.atom.is_none() => arrows.push([f64::NAN; 3]),
-            _ => return Decision::No("el dibujo no dice hacia dónde sale un sustituyente"),
-        }
-    }
-    let missing = arrows.iter().filter(|arrow| arrow[0].is_nan()).count();
-    if missing > 1 {
-        return Decision::No("el dibujo no dice hacia dónde salen dos de los sustituyentes");
-    }
-    if missing == 1 {
-        let mut sum = [0.0; 3];
-        for arrow in arrows.iter().filter(|arrow| !arrow[0].is_nan()) {
-            for axis in 0..3 {
-                sum[axis] += arrow[axis];
-            }
-        }
-        let opposite = unit([-sum[0], -sum[1], -sum[2]]);
-        if opposite[0].is_nan() {
-            return Decision::No("los otros tres sustituyentes no dejan sitio al cuarto");
-        }
-        if let Some(hole) = arrows.iter_mut().find(|arrow| arrow[0].is_nan()) {
-            *hole = opposite;
-        }
-    }
-    // El volumen con signo de los cuatro. Negativo es R: comprobado con un
-    // centro de configuración conocida, en la prueba de aquí abajo.
-    let volume = signed_volume(arrows[0], arrows[1], arrows[2], arrows[3]);
-    if volume.abs() < 1e-6 {
-        return Decision::No("el dibujo no dice de qué lado está ninguno: falta una cuña");
-    }
-    Decision::Is(if volume < 0.0 { Hand::R } else { Hand::S })
 }
 
 /// Z o E en un doble enlace, con el dibujo delante.
@@ -472,51 +684,145 @@ pub fn side(m: &Molecule, bond: usize, places: &[Place]) -> Decision<Side> {
         return Decision::No(why);
     }
     let (a, b) = m.ends(bond);
-    let at = |atom: Option<usize>| {
-        let place = places.iter().find(|place| place.atom == atom && atom.is_some())?.at;
-        (place[0].is_finite() && place[1].is_finite()).then_some([place[0], place[1]])
-    };
-    let (Some(one), Some(two)) = (at(Some(a)), at(Some(b))) else {
-        return Decision::No("el dibujo no coloca los dos extremos del enlace");
-    };
-    let axis = [two[0] - one[0], two[1] - one[1]];
-    let length = axis[0].hypot(axis[1]);
-    if length < 1e-9 {
-        return Decision::No("los dos extremos del enlace están en el mismo sitio");
-    }
-    let mut sides = Vec::new();
-    for (end, other, origin) in [(a, b, one), (b, a, two)] {
+    let mut winners = Vec::new();
+    for (end, other) in [(a, b), (b, a)] {
         let order = crate::cip::rank_without(m, end, Some(other));
         let pair = match &order {
             crate::cip::Order::Ranked(pair) => pair,
             crate::cip::Order::Undecided(why) => return Decision::No(why),
         };
-        let [winner, loser] = &pair[..] else {
-            return Decision::No("un extremo no tiene dos sustituyentes");
-        };
-        if crate::cip::compare_branches(winner, loser) == std::cmp::Ordering::Equal {
-            return Decision::No("un extremo lleva dos sustituyentes iguales: no hay Z ni E");
+        match &pair[..] {
+            [_, _] if crate::cip::tie(&order) => {
+                return Decision::No("un extremo lleva dos sustituyentes iguales: no hay Z ni E")
+            }
+            [winner, ..] => winners.push(winner.atom.map_or(Ligand::Hydrogen, Ligand::Atom)),
+            [] => return Decision::No("un extremo no tiene dos sustituyentes"),
         }
-        // El seno del ángulo con el eje, con signo: de qué lado cae, sin que cuente
-        // la escala del dibujo.
-        let lean = |atom: Option<usize>| {
-            let place = at(atom)?;
-            let to = [place[0] - origin[0], place[1] - origin[1]];
-            let far = to[0].hypot(to[1]);
-            (far > length * 1e-6).then(|| (axis[0] * to[1] - axis[1] * to[0]) / (far * length))
-        };
-        let Some(which) = lean(winner.atom) else {
-            return Decision::No("el dibujo no dice hacia dónde sale un sustituyente");
-        };
-        if which.abs() < 1e-3 {
-            return Decision::No("un sustituyente cae sobre el eje del enlace: el dibujo no decide");
-        }
-        if lean(loser.atom).is_some_and(|back| back.abs() >= 1e-3 && back * which > 0.0) {
-            return Decision::No("los dos sustituyentes de un extremo están dibujados del mismo lado");
-        }
-        sides.push(which);
     }
-    Decision::Is(if sides[0] * sides[1] > 0.0 { Side::Z } else { Side::E })
+    match Planar::read(m, bond, places) {
+        Ok(planar) => Decision::Is(planar.side([winners[0], winners[1]])),
+        Err(why) => Decision::No(why),
+    }
+}
+
+// ── Asignar ────────────────────────────────────────────────────────────
+
+/// Con qué certeza se contesta en un sitio.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Status {
+    /// Hay descriptor, y es éste.
+    Determined,
+    /// Los ligandos son distintos, pero el dibujo no dice cómo están puestos.
+    Undeclared,
+    /// Demostrado: hay ligandos iguales por todas las reglas, y no hay dos formas.
+    NotStereogenic,
+    /// El orden no se pudo decidir.
+    Undetermined,
+}
+
+impl Status {
+    pub fn name(self) -> &'static str {
+        match self {
+            Status::Determined => "determined",
+            Status::Undeclared => "undeclared",
+            Status::NotStereogenic => "not-stereogenic",
+            Status::Undetermined => "undetermined",
+        }
+    }
+}
+
+/// Lo que se contesta de un sitio.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Assignment {
+    pub site: Site,
+    pub status: Status,
+    /// En un centro.
+    pub hand: Option<Hand>,
+    /// En un doble enlace.
+    pub side: Option<Side>,
+    /// Por qué no hay descriptor.
+    pub why: Option<&'static str>,
+    /// El átomo de la unidad de la que depende, si es eso lo que falta.
+    pub depends_on: Option<usize>,
+    /// Cómo se ordenaron los ligandos: los del centro, o los de cada extremo.
+    pub judged: Vec<crate::cip::Judged>,
+}
+
+impl Assignment {
+    /// El descriptor, escrito.
+    pub fn letter(&self) -> Option<&'static str> {
+        self.hand.map(Hand::letter).or(self.side.map(Side::letter))
+    }
+}
+
+/// El descriptor de cada sitio de la molécula, con todas las reglas, dada la geometría de
+/// **todas** las unidades: unas dependen de otras. `marks` es cuántos descriptores auxiliares
+/// se quieren por sitio en [`Assignment::judged`]; no cambia las respuestas.
+pub fn assign(m: &Molecule, layout: &Layout, marks: usize) -> Vec<Assignment> {
+    use crate::cip::{judge, Outcome};
+    let one = |site: Site| {
+        let judged = match site.bond {
+            None => vec![judge(m, layout, site.atom, None, marks)],
+            Some(bond) => {
+                let (a, b) = m.ends(bond);
+                vec![judge(m, layout, a, Some(b), marks), judge(m, layout, b, Some(a), marks)]
+            }
+        };
+        let mut out = Assignment {
+            site,
+            status: Status::Undetermined,
+            hand: None,
+            side: None,
+            why: None,
+            depends_on: None,
+            judged,
+        };
+        let mut swaps = false;
+        // Un extremo sin dos formas basta para que no las haya, sepa lo que se sepa del otro.
+        if out.judged.iter().any(|end| end.outcome == Outcome::Tied) {
+            out.status = Status::NotStereogenic;
+            out.why = Some("dos sustituyentes son iguales por todas las reglas: no hay dos formas");
+            return out;
+        }
+        for end in &out.judged {
+            match end.outcome {
+                Outcome::Distinct { swaps: more } => swaps ^= more,
+                Outcome::Tied => {}
+                Outcome::Undecided { why, depends_on } => {
+                    (out.why, out.depends_on) = (Some(why), depends_on);
+                    return out;
+                }
+            }
+        }
+        let found = match out.site.bond {
+            None => layout.centres[out.site.atom].and_then(|centre| {
+                centre
+                    .hand(&out.judged[0].order)
+                    .map(|hand| {
+                        out.hand = Some(match (hand, swaps) {
+                            (Hand::R, true) => Hand::LittleR,
+                            (Hand::S, true) => Hand::LittleS,
+                            (hand, _) => hand,
+                        })
+                    })
+                    .ok_or("un centro tetraédrico tiene cuatro sustituyentes")
+            }),
+            Some(bond) => layout.bonds[bond].map(|planar| {
+                let first = |end: usize| out.judged[end].order.first().copied().unwrap_or(Ligand::Hydrogen);
+                out.side = Some(match (planar.side([first(0), first(1)]), swaps) {
+                    (Side::Z, true) => Side::SeqCis,
+                    (Side::E, true) => Side::SeqTrans,
+                    (side, _) => side,
+                });
+            }),
+        };
+        (out.status, out.why) = match found {
+            Ok(()) => (Status::Determined, None),
+            Err(why) => (Status::Undeclared, Some(why)),
+        };
+        out
+    };
+    sites(m).into_iter().map(one).collect()
 }
 
 fn unit(v: [f64; 3]) -> [f64; 3] {

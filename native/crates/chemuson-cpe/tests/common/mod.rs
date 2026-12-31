@@ -2,22 +2,45 @@
 //! verificadas por su fórmula, su carga y sus anillos antes de usarse.
 #![allow(dead_code)]
 
+use chemuson_cpe::stereo::{self, Centre, Layout, Ligand, Planar};
 use chemuson_cpe::{Atom, Bond, Molecule, Policy};
 
 /// Un SMILES de juguete: átomos orgánicos, corchetes con isótopo, H y carga,
-/// enlaces `-=#`, ramas y cierres de anillo (`%nn`). Sin aromáticas en minúscula ni
-/// estereoquímica: aquí las formas de Kekulé se escriben enteras.
+/// enlaces `-=#`, ramas y cierres de anillo (`%nn`). Sin aromáticas en minúscula: aquí las
+/// formas de Kekulé se escriben enteras.
 pub fn smiles(text: &str) -> Molecule {
+    isomeric(text).0
+}
+
+/// Quién está al lado de un átomo, en el orden en que un SMILES lo cuenta.
+#[derive(Clone, Copy)]
+enum Near {
+    Atom(usize),
+    Hydrogen,
+    /// Un cierre de anillo que aún no se sabe con quién.
+    Ring(u32),
+}
+
+/// Lo mismo, con la geometría que declaran `@`, `@@`, `/` y `\\`.
+pub fn isomeric(text: &str) -> (Molecule, Layout) {
     let s: Vec<char> = text.chars().collect();
     let (mut atoms, mut fixed) = (Vec::<Atom>::new(), Vec::<bool>::new());
     let mut bonds: Vec<(usize, usize, i32)> = vec![];
     let (mut last, mut order, mut stack) = (None::<usize>, 1, vec![]);
     let mut open: std::collections::HashMap<u32, (usize, i32)> = Default::default();
+    let mut near: Vec<Vec<Near>> = vec![];
+    let mut turns: Vec<Option<bool>> = vec![];
+    // `(a, b, sube)`: yendo de a hacia b se sube.
+    let mut slopes: Vec<(usize, usize, bool)> = vec![];
+    let mut slope: Option<bool> = None;
+    let mut half: std::collections::HashMap<u32, bool> = Default::default();
     let mut i = 0;
     while i < s.len() {
         let c = s[i];
         i += 1;
         match c {
+            '/' => slope = Some(true),
+            '\\' => slope = Some(false),
             '-' => order = 1,
             '=' => order = 2,
             '#' => order = 3,
@@ -33,20 +56,40 @@ pub fn smiles(text: &str) -> Molecule {
                 };
                 let at = last.unwrap();
                 match open.remove(&digit) {
-                    Some((other, o)) => bonds.push((other, at, o.max(order))),
+                    Some((other, o)) => {
+                        bonds.push((other, at, o.max(order)));
+                        let mark = near[other]
+                            .iter_mut()
+                            .find(|n| matches!(n, Near::Ring(d) if *d == digit))
+                            .unwrap();
+                        *mark = Near::Atom(at);
+                        near[at].push(Near::Atom(other));
+                        if let Some(up) = half.remove(&digit) {
+                            slopes.push((other, at, up));
+                        }
+                        if let Some(up) = slope.take() {
+                            slopes.push((at, other, up));
+                        }
+                    }
                     None => {
                         open.insert(digit, (at, order));
+                        near[at].push(Near::Ring(digit));
+                        if let Some(up) = slope.take() {
+                            half.insert(digit, up);
+                        }
                     }
                 }
                 order = 1;
             }
             _ => {
                 let id = atoms.len() as i64 + 1;
+                let mut turn = None;
                 let (atom, known) = if c == '[' {
                     let end = i + s[i..].iter().position(|x| *x == ']').unwrap();
                     let inner: String = s[i..end].iter().collect();
                     i = end + 1;
-                    (bracket(id, &inner), true)
+                    turn = inner.contains('@').then(|| !inner.contains("@@"));
+                    (bracket(id, &inner.replace('@', "")), true)
                 } else {
                     let mut name = c.to_string();
                     if i < s.len() && matches!((c, s[i]), ('C', 'l') | ('B', 'r')) {
@@ -57,8 +100,19 @@ pub fn smiles(text: &str) -> Molecule {
                 };
                 atoms.push(atom);
                 fixed.push(known);
+                turns.push(turn);
+                near.push(vec![]);
+                let here = atoms.len() - 1;
                 if let Some(from) = last {
-                    bonds.push((from, atoms.len() - 1, order));
+                    bonds.push((from, here, order));
+                    near[from].push(Near::Atom(here));
+                    near[here].push(Near::Atom(from));
+                    if let Some(up) = slope.take() {
+                        slopes.push((from, here, up));
+                    }
+                }
+                if known && atoms[here].hydrogens > 0 {
+                    near[here].push(Near::Hydrogen);
                 }
                 last = Some(atoms.len() - 1);
                 order = 1;
@@ -87,7 +141,44 @@ pub fn smiles(text: &str) -> Molecule {
         .enumerate()
         .map(|(i, (a, b, o))| Bond::new(1000 + i as i64, a as i64 + 1, b as i64 + 1, o))
         .collect();
-    Molecule::new(atoms, bonds, Policy::Covalent)
+    let m = Molecule::new(atoms, bonds, Policy::Covalent);
+    let mut layout = Layout::silent(&m);
+    for (atom, turn) in turns.iter().enumerate() {
+        let (Some(turn), Some(potential)) = (turn, stereo::ligands(&m, atom)) else { continue };
+        let mut ligands: Vec<Ligand> = near[atom]
+            .iter()
+            .map(|n| match n {
+                Near::Atom(other) => Ligand::Atom(*other),
+                Near::Hydrogen => Ligand::Hydrogen,
+                Near::Ring(_) => unreachable!(),
+            })
+            .collect();
+        // El par libre va donde iría el hidrógeno: detrás del átomo del que se viene.
+        if potential.contains(&Ligand::LonePair) {
+            let first = near[atom].first().is_some_and(|n| matches!(n, Near::Atom(o) if *o < atom));
+            ligands.insert(usize::from(first), Ligand::LonePair);
+        }
+        layout.centres[atom] = Ok(Centre { ligands: ligands.try_into().unwrap(), counterclockwise: *turn });
+    }
+    for bond in 0..m.bond_count() {
+        if m.order(bond) != 2 {
+            continue;
+        }
+        let (a, b) = m.ends(bond);
+        // Hacia dónde queda el primer vecino con barra de cada extremo.
+        let lean = |end: usize, other: usize| {
+            slopes.iter().find_map(|(from, to, up)| match (*from == end, *to == end) {
+                (true, _) if *to != other => Some((*to, *up)),
+                (_, true) if *from != other => Some((*from, !up)),
+                _ => None,
+            })
+        };
+        if let (Some((x, up)), Some((y, also))) = (lean(a, b), lean(b, a)) {
+            layout.bonds[bond] =
+                Ok(Planar { ligands: [Ligand::Atom(x), Ligand::Atom(y)], together: up == also });
+        }
+    }
+    (m, layout)
 }
 
 fn bracket(id: i64, text: &str) -> Atom {

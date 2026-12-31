@@ -45,15 +45,14 @@
 //! | 1a (P-92.2.1) | Número atómico mayor, primero | **sí** |
 //! | 1b (P-92.2.2) | De dos duplicados, va delante el del átomo más cercano a la raíz | **sí** |
 //! | 2 (P-92.3) | Número másico mayor, primero | **sí** |
-//! | 3 (P-92.4) | *Z* antes que *E* | no |
-//! | 4 (P-92.5) | Como-contra; *R* antes que *S* | no |
-//! | 5 (P-92.6) | *R* antes que *S* | no |
+//! | 3 (P-92.4) | *Z* antes que *E* | en [`judge`] |
+//! | 4a, 4b, 4c (P-92.5) | Quiral, pseudoasimétrica, nada; semejantes; *r* antes que *s* | en [`judge`] |
+//! | 5 (P-92.6) | *R* antes que *S* | en [`judge`] |
 //!
-//! Las tres últimas sólo hacen falta cuando dos ramas son iguales hasta en
-//! la constitución y en los isótopos, y se diferencian nada más que por su
-//! estereoquímica. Eso no se inventa: cuando pasa, la respuesta es un empate
-//! que [`tie`] denuncia, y quien pregunte sabe que ahí no hay respuesta en
-//! vez de recibir una al azar.
+//! Las tres últimas sólo hacen falta cuando dos ramas son iguales hasta en la constitución
+//! y en los isótopos. Necesitan la geometría de las demás unidades, así que [`rank`], que no
+//! la recibe, contesta con un empate que [`tie`] denuncia; [`judge`] la recibe y sigue. Cómo,
+//! está en [`auxiliary`].
 //!
 //! # Lo que no se puede ver
 //!
@@ -90,6 +89,9 @@ use std::cmp::Ordering;
 use std::sync::Arc;
 
 use crate::graph::Molecule;
+use crate::stereo::{Layout, Ligand};
+
+pub mod auxiliary;
 
 /// Cuántos nodos se despliegan como mucho por centro. Un árbol jerárquico crece
 /// deprisa, y una molécula grande puede dar millones de nodos; pasado este tope
@@ -136,11 +138,23 @@ pub enum Rule {
     DuplicateDistance,
     /// P-92.3: número másico mayor, primero.
     MassNumber,
+    /// P-92.4: *Z*, *E* y lo demás.
+    DoubleBonds,
+    /// P-92.5.1: quiral, pseudoasimétrica, no estereogénica.
+    Classes,
+    /// P-92.5.2: el par semejante, delante del desemejante.
+    Pairs,
+    /// P-92.5.3: *r* antes que *s*.
+    Pseudoasymmetric,
+    /// P-92.6: *R* antes que *S*.
+    Enantiomorphs,
+    /// P-93.5.3.2: iguales por todas las reglas, y uno más cerca del ligando elegido.
+    Reference,
 }
 
 impl Rule {
-    /// Las tres, en el orden en que hay que agotarlas.
-    pub const ALL: [Rule; 3] = [Rule::AtomicNumber, Rule::DuplicateDistance, Rule::MassNumber];
+    /// Las que no miran la configuración, en el orden en que hay que agotarlas.
+    pub const CONSTITUTION: [Rule; 3] = [Rule::AtomicNumber, Rule::DuplicateDistance, Rule::MassNumber];
 
     /// Cómo se llama en la norma.
     pub fn name(self) -> &'static str {
@@ -148,6 +162,12 @@ impl Rule {
             Rule::AtomicNumber => "1a",
             Rule::DuplicateDistance => "1b",
             Rule::MassNumber => "2",
+            Rule::DoubleBonds => "3",
+            Rule::Classes => "4a",
+            Rule::Pairs => "4b",
+            Rule::Pseudoasymmetric => "4c",
+            Rule::Enantiomorphs => "5",
+            Rule::Reference => "P-93.5.3.2",
         }
     }
 }
@@ -163,8 +183,12 @@ pub struct Reason {
     pub sphere: usize,
     /// Qué se comparó en esa esfera por cada lado: número atómico para la
     /// regla 1a —en milésimas y negativo si es una media de P-92.1.4.4—, distancia a la raíz del duplicado —en negativo— para la 1b,
-    /// y masa en milésimas para la 2.
+    /// y masa en milésimas para la 2. En las demás, lo que vale cada marca: más es delante;
+    /// en la 4b, negativo si lo que decidió fue cuántas referencias tiene cada rama.
     pub found: (i64, i64),
+    /// Los átomos en los que apareció la diferencia. `None` es un hidrógeno implícito, un
+    /// fantasma o la media de un anillo aromático.
+    pub atoms: (Option<u32>, Option<u32>),
     /// Si la comparación se quedó sin árbol. Entonces el empate es del
     /// motor, no de la molécula.
     pub limit: bool,
@@ -175,7 +199,7 @@ pub struct Reason {
 
 impl Reason {
     fn tied() -> Reason {
-        Reason { rule: None, sphere: 0, found: (0, 0), limit: false, unknown: false }
+        Reason { rule: None, sphere: 0, found: (0, 0), atoms: (None, None), limit: false, unknown: false }
     }
 
     /// En palabras, para un diagnóstico o una traza.
@@ -197,11 +221,68 @@ impl Reason {
                 atomic(self.found.0),
                 atomic(self.found.1)
             ),
+            Some(Rule::DoubleBonds) => {
+                let name = |v: i64| ["sin Z ni E", "E", "Z"][v.clamp(0, 2) as usize];
+                format!(
+                    "regla 3, esfera {}: {} contra {}",
+                    self.sphere,
+                    name(self.found.0),
+                    name(self.found.1)
+                )
+            }
+            Some(Rule::Classes) => {
+                let name =
+                    |v: i64| ["no estereogénica", "pseudoasimétrica o Z/E", "quiral"][v.clamp(0, 2) as usize];
+                format!(
+                    "regla 4a, esfera {}: {} contra {}",
+                    self.sphere,
+                    name(self.found.0),
+                    name(self.found.1)
+                )
+            }
+            Some(Rule::Pairs) if self.found.0 < 0 => {
+                format!("regla 4b: {} referencia contra {}", -self.found.0, -self.found.1)
+            }
+            Some(Rule::Pairs) => {
+                let name = |v: i64| ["desemejante", "semejante"][v.clamp(0, 1) as usize];
+                format!(
+                    "regla 4b, esfera {}: par {} contra {}",
+                    self.sphere,
+                    name(self.found.0),
+                    name(self.found.1)
+                )
+            }
+            Some(Rule::Pseudoasymmetric) => {
+                let name = |v: i64| ["ninguna", "s", "r"][v.clamp(0, 2) as usize];
+                format!(
+                    "regla 4c, esfera {}: {} contra {}",
+                    self.sphere,
+                    name(self.found.0),
+                    name(self.found.1)
+                )
+            }
+            Some(Rule::Enantiomorphs) => {
+                let name = |v: i64| ["S", "R"][v.clamp(0, 1) as usize];
+                format!(
+                    "regla 5, esfera {}: {} contra {}",
+                    self.sphere,
+                    name(self.found.0),
+                    name(self.found.1)
+                )
+            }
+            Some(Rule::Reference) => {
+                format!(
+                    "iguales por las cinco reglas; más cerca del ligando elegido, en la esfera {}",
+                    self.sphere
+                )
+            }
             None if self.unknown => "no se decidió: hay un sustituyente sin prioridad definida".to_owned(),
             None if self.limit => {
                 "no se decidió: se agotó el recorrido antes de encontrar diferencia".to_owned()
             }
-            None => "iguales hasta donde llegan las reglas 1 y 2: harían falta las reglas 3 a 5".to_owned(),
+            None => "iguales por las reglas consultadas; sin la geometría de sus ramas, harían falta las \
+                     reglas 3 a 5"
+                .to_owned(),
         }
     }
 }
@@ -214,6 +295,9 @@ fn atomic(found: i64) -> String {
         found.to_string()
     }
 }
+
+/// El átomo de un nodo que no es de ninguno.
+const NOBODY: u32 = u32::MAX;
 
 /// Un nodo del árbol jerárquico.
 #[derive(Clone, Debug, PartialEq)]
@@ -235,6 +319,12 @@ struct Node {
     /// A qué distancia de la raíz está el átomo que este nodo duplica, para
     /// la regla 1b. `None` si el nodo no es un duplicado.
     duplicates_at: Option<u32>,
+    /// De qué átomo es, también si es un duplicado. [`NOBODY`] en un hidrógeno implícito y
+    /// en la media de un anillo aromático.
+    is: u32,
+    /// Si es el duplicado con el que se cierra un anillo: ahí hay un vecino de verdad, y no
+    /// el segundo enlace de un doble.
+    closes: bool,
     /// Sin prioridad definida: un resto, o lo que hay tras una marca sin leer.
     unknown: bool,
     /// Sus hijos: `first..first + len`, en `nodes` y, ya ordenados, en `sorted`.
@@ -300,6 +390,7 @@ impl Mancude {
                 out.soft[*bond] = true;
             }
         }
+        around_the_edge(m, &mut out.soft);
         let carries: Vec<bool> = (0..n)
             .map(|atom| m.neighbors(atom).iter().any(|o| out.soft[o.bond] && m.order(o.bond) == 2))
             .collect();
@@ -342,6 +433,67 @@ impl Mancude {
             }
         }
         out
+    }
+}
+
+/// Los perímetros conjugados que ningún anillo pequeño delata: un anuleno puenteado tiene dos
+/// formas de Kekulé aunque ninguno de sus anillos sea aromático por sí solo. Cambiar de
+/// forma es recorrer un ciclo en el que alternan dobles y sencillos; si lo hay de 4n+2
+/// enlaces, sus dobles no tienen sitio fijo (P-92.1.4.4). Con 4n, como en un
+/// ciclooctatetraeno, las dos formas son moléculas distintas y se respeta la dibujada.
+fn around_the_edge(m: &Molecule, soft: &mut [bool]) {
+    let ring = &m.rings().bond_in_ring;
+    let double = |atom: usize| m.neighbors(atom).iter().find(|o| m.order(o.bond) == 2);
+    let mut left = BUDGET * 50;
+    for start in 0..m.bond_count() {
+        if soft[start] || !ring[start] || m.order(start) != 2 {
+            continue;
+        }
+        let (goal, first) = m.ends(start);
+        // De cada átomo alcanzado, por qué enlace doble y desde cuál se llegó.
+        let mut from: std::collections::HashMap<usize, (usize, usize, usize)> = Default::default();
+        let mut queue = std::collections::VecDeque::from([first]);
+        'search: while let Some(at) = queue.pop_front() {
+            for step in m.neighbors(at) {
+                left = left.saturating_sub(1);
+                if left == 0 {
+                    return;
+                }
+                if !ring[step.bond] || m.order(step.bond) != 1 {
+                    continue;
+                }
+                if step.atom == goal {
+                    let mut bonds = vec![start, step.bond];
+                    let mut atoms = vec![goal, first];
+                    let mut here = at;
+                    while here != first {
+                        let (before, single, pair) = from[&here];
+                        bonds.extend([single, pair]);
+                        atoms.extend([here, {
+                            let (a, b) = m.ends(pair);
+                            if a == here {
+                                b
+                            } else {
+                                a
+                            }
+                        }]);
+                        here = before;
+                    }
+                    let length = atoms.len();
+                    atoms.sort_unstable();
+                    atoms.dedup();
+                    if atoms.len() == length && length % 4 == 2 {
+                        bonds.iter().for_each(|bond| soft[*bond] = true);
+                    }
+                    break 'search;
+                }
+                let Some(next) = double(step.atom).filter(|next| ring[next.bond]) else { continue };
+                if step.atom != first && next.atom != first && !from.contains_key(&next.atom) {
+                    from.insert(next.atom, (at, step.bond, next.bond));
+                    queue.push_back(next.atom);
+                }
+            }
+        }
     }
 }
 
@@ -406,8 +558,12 @@ pub fn compare_branches(a: &Branch, b: &Branch) -> Ordering {
 /// Cada regla se agota sobre el árbol entero antes de pasar a la siguiente,
 /// que es lo que pide P-92.1.3. Si una no se pudo agotar, no se pasa.
 pub fn tell_apart(a: &Branch, b: &Branch) -> (Ordering, Reason) {
-    for rule in Rule::ALL {
-        match a.tree.walk(a.root, b.root, rule, false) {
+    apart(&a.tree, a.root, b.root)
+}
+
+fn apart(tree: &Tree, a: u32, b: u32) -> (Ordering, Reason) {
+    for rule in Rule::CONSTITUTION {
+        match tree.walk(a, b, rule, false) {
             Verdict::Decided(order, reason) => return (order, reason),
             Verdict::Equal => {}
             Verdict::Cut(sphere) => {
@@ -423,6 +579,21 @@ pub fn tell_apart(a: &Branch, b: &Branch) -> (Ordering, Reason) {
 
 /// Las ramas de un centro, ya ordenadas.
 fn branches_of(m: &Molecule, center: usize, skip: Option<usize>) -> Result<Vec<Branch>, &'static str> {
+    let (tree, ranked) = grown(m, center, skip)?;
+    let tree = Arc::new(tree);
+    Ok(ranked
+        .into_iter()
+        .map(|root| {
+            let atom = tree.nodes[root as usize].atom.map(|atom| atom as usize);
+            let bond = atom.and_then(|atom| m.bond_between(center, atom));
+            Branch { atom, bond, tree: tree.clone(), root }
+        })
+        .collect())
+}
+
+/// El árbol de un centro, desplegado hasta donde hace falta, y las raíces de sus ramas
+/// ordenadas por las reglas 1 y 2.
+fn grown(m: &Molecule, center: usize, skip: Option<usize>) -> Result<(Tree, Vec<u32>), &'static str> {
     let mut tree = Tree::rooted(m, center);
     // Las raíces: los hijos del centro, sin los duplicados que dejaría un enlace
     // múltiple suyo, que no son sustituyentes.
@@ -453,15 +624,112 @@ fn branches_of(m: &Molecule, center: usize, skip: Option<usize>) -> Result<Vec<B
         }
         depth *= 2;
     }
-    let tree = Arc::new(tree);
-    Ok(ranked
-        .into_iter()
-        .map(|root| {
-            let atom = tree.nodes[root as usize].atom.map(|atom| atom as usize);
-            let bond = atom.and_then(|atom| m.bond_between(center, atom));
-            Branch { atom, bond, tree: tree.clone(), root }
-        })
-        .collect())
+    Ok((tree, ranked))
+}
+
+/// En qué queda ordenar los ligandos de un centro con todas las reglas.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Outcome {
+    /// Todos distintos. `swaps`: al reflejar la molécula el orden cambia en una
+    /// permutación impar, y por eso el descriptor no cambia: es *r* o *s*.
+    Distinct { swaps: bool },
+    /// Hay ligandos iguales por todas las reglas: no es una unidad estereogénica.
+    Tied,
+    /// No se sabe, y por qué. `depends_on` es el átomo de la unidad de la que depende.
+    Undecided { why: &'static str, depends_on: Option<usize> },
+}
+
+/// La respuesta de [`judge`], con las decisiones que la dieron.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Judged {
+    /// De mayor a menor. Sin el par libre, que siempre va el último.
+    pub order: Vec<Ligand>,
+    pub outcome: Outcome,
+    /// Por qué va cada uno delante del siguiente.
+    pub reasons: Vec<Reason>,
+    /// Los descriptores auxiliares que había a la vista, si se pidieron.
+    pub marks: Vec<auxiliary::Seen>,
+    /// Cuántos había, aunque no se den todos.
+    pub marks_found: usize,
+    /// Nodos del árbol, esferas desplegadas y nodos visitados por las reglas 3 a 5.
+    pub nodes: usize,
+    pub spheres: usize,
+    pub work: usize,
+}
+
+/// Ordena los ligandos de `center` con todas las reglas. `skip` es el otro extremo si lo que
+/// se mira es un doble enlace. `marks` es cuántos descriptores auxiliares se quieren ver:
+/// pedirlos no cambia nada de lo demás.
+pub fn judge(m: &Molecule, layout: &Layout, center: usize, skip: Option<usize>, marks: usize) -> Judged {
+    let undecided = |why, depends_on| Outcome::Undecided { why, depends_on };
+    let mut out = Judged {
+        order: Vec::new(),
+        outcome: Outcome::Tied,
+        reasons: Vec::new(),
+        marks: Vec::new(),
+        marks_found: 0,
+        nodes: 0,
+        spheres: 0,
+        work: 0,
+    };
+    let (tree, roots) = match grown(m, center, skip) {
+        Ok(found) => found,
+        Err(why) => {
+            out.outcome = undecided(why, None);
+            return out;
+        }
+    };
+    (out.nodes, out.spheres) = (tree.nodes.len(), tree.depth as usize);
+    let ligands = |order: &[u32]| {
+        let is = |root: &u32| match tree.nodes[*root as usize].is {
+            NOBODY => Ligand::Hydrogen,
+            atom => Ligand::Atom(atom as usize),
+        };
+        order.iter().map(is).collect()
+    };
+    out.order = ligands(&roots);
+    out.reasons = roots.windows(2).map(|pair| apart(&tree, pair[0], pair[1]).1).collect();
+    if out.reasons.iter().any(|reason| reason.unknown) {
+        out.outcome = undecided("un sustituyente no tiene prioridad definida", None);
+        return out;
+    }
+    if out.reasons.iter().any(|reason| reason.limit) {
+        out.outcome = undecided("el árbol jerárquico se hizo demasiado grande", None);
+        return out;
+    }
+    if out.reasons.iter().all(|reason| reason.rule.is_some()) {
+        out.outcome = Outcome::Distinct { swaps: false };
+        return out;
+    }
+    let mut ranker = auxiliary::Ranker::new(m, layout, &tree);
+    let (order, reasons, outcome) = match ranker.rank(&roots) {
+        auxiliary::Ranking::Distinct { order, reasons, swaps } => {
+            (order, reasons, Outcome::Distinct { swaps })
+        }
+        auxiliary::Ranking::Tied { order, reasons } => (order, reasons, Outcome::Tied),
+        auxiliary::Ranking::Open { order, reasons, atom, undeclared } => {
+            let why = if undeclared {
+                "depende de otra unidad cuya configuración no está declarada"
+            } else {
+                "depende de otra unidad que no se sabe interpretar"
+            };
+            (order, reasons, undecided(why, atom))
+        }
+        auxiliary::Ranking::Beyond { order, reasons } => {
+            let why =
+                "sus ligandos son iguales por las cinco reglas y la norma no dice cómo elegir entre ellos";
+            (order, reasons, undecided(why, None))
+        }
+        auxiliary::Ranking::Out => {
+            (roots, out.reasons, undecided("comparar las ramas pedía demasiado trabajo", None))
+        }
+    };
+    (out.order, out.reasons, out.outcome) = (ligands(&order), reasons, outcome);
+    out.work = ranker.work_done();
+    if marks > 0 {
+        (out.marks, out.marks_found) = ranker.seen(marks);
+    }
+    out
 }
 
 impl Tree {
@@ -523,14 +791,18 @@ impl Tree {
             if Some(neighbor.atom) == from {
                 continue;
             }
-            let bond = if mancude.soft[neighbor.bond] { 1 } else { m.order(neighbor.bond).max(1) };
+            // En el centro cada enlace cuenta uno: un S=O o un P=O de un tetraedro no
+            // duplican nada (P-93.2.4), y en un doble enlace el otro extremo no entra.
+            let single = index == 0 || mancude.soft[neighbor.bond];
+            let bond = if single { 1 } else { m.order(neighbor.bond).max(1) };
             // Volver a un átomo del camino sólo puede pasar por un enlace de anillo.
             let seen = if in_ring[neighbor.bond] { self.on_path(index, neighbor.atom) } else { None };
             if let Some(at) = seen {
                 // Cierre de anillo: un duplicado del átomo al que se vuelve, sin
                 // nada colgando. Su distancia a la raíz es la de aquel átomo.
-                for _ in 0..bond {
-                    self.nodes.push(duplicate(m, neighbor.atom, index, depth + 1, at));
+                for copy in 0..bond {
+                    let closes = copy == 0;
+                    self.nodes.push(Node { closes, ..duplicate(m, neighbor.atom, index, depth + 1, at) });
                 }
                 continue;
             }
@@ -542,10 +814,14 @@ impl Tree {
             self.nodes.push(real(m, neighbor.atom, index, depth + 1, bond));
         }
         if let Some((z, mass)) = mancude.mean[atom] {
-            self.nodes.push(Node { z, mass, ..duplicate(m, atom, index, depth + 1, depth) });
+            self.nodes.push(Node { z, mass, is: NOBODY, ..duplicate(m, atom, index, depth + 1, depth) });
         }
         if mancude.unknown[atom] {
-            self.nodes.push(Node { unknown: true, ..duplicate(m, atom, index, depth + 1, depth) });
+            self.nodes.push(Node {
+                unknown: true,
+                is: NOBODY,
+                ..duplicate(m, atom, index, depth + 1, depth)
+            });
         }
         for _ in 0..m.atom(atom).hydrogens.max(0) {
             self.nodes.push(Node {
@@ -556,6 +832,8 @@ impl Tree {
                 z: SCALE,
                 mass: weight(1),
                 duplicates_at: None,
+                is: NOBODY,
+                closes: false,
                 unknown: false,
                 first: 0,
                 len: 0,
@@ -600,7 +878,7 @@ impl Tree {
     /// se coloca siempre igual, y quien compara de verdad lo ve y se abstiene. Las
     /// reglas inferiores sólo entran con el árbol entero.
     fn order(&self, a: u32, b: u32) -> Ordering {
-        let rules = if self.complete { &Rule::ALL[..] } else { &Rule::ALL[..1] };
+        let rules = if self.complete { &Rule::CONSTITUTION[..] } else { &Rule::CONSTITUTION[..1] };
         for rule in rules {
             if let Verdict::Decided(order, _) = self.walk(a, b, *rule, true) {
                 return order;
@@ -625,7 +903,11 @@ impl Tree {
                     None => return Verdict::Unknown(sphere),
                     Some((Ordering::Equal, _)) => {}
                     Some((order, found)) => {
-                        let reason = Reason { rule: Some(rule), sphere, found, ..Reason::tied() };
+                        let is = |node: &Option<u32>| {
+                            node.map(|node| self.nodes[node as usize].is).filter(|atom| *atom != NOBODY)
+                        };
+                        let atoms = (is(one), is(two));
+                        let reason = Reason { rule: Some(rule), sphere, found, atoms, ..Reason::tied() };
                         return Verdict::Decided(order, reason);
                     }
                 }
@@ -694,6 +976,8 @@ impl Tree {
                 let close = (x - y).abs() < (SAME_MASS * 1000.0) as i64;
                 Some((if close { Ordering::Equal } else { x.cmp(&y) }, (x, y)))
             }
+            // Las demás miran marcas, que no están en el árbol: van en `auxiliary`.
+            _ => Some((Ordering::Equal, (0, 0))),
         }
     }
 }
@@ -708,6 +992,8 @@ fn real(m: &Molecule, atom: usize, parent: u32, depth: u32, order: i32) -> Node 
         z: i64::from(data.z) * SCALE,
         mass: mass_of(data.z, data.isotope),
         duplicates_at: None,
+        is: atom as u32,
+        closes: false,
         unknown: data.z == 0,
         first: 0,
         len: 0,
