@@ -302,7 +302,7 @@ pub struct Builder<'a> {
     /// Si alguna búsqueda se dejó a medias sin que falte nada en el nombre: puede no ser el preferido.
     pub cut: Cell<bool>,
     /// Si quien lo pidió ya no lo quiere.
-    stop: &'a dyn Fn() -> bool,
+    pub stop: &'a dyn Fn() -> bool,
 }
 
 /// Lo que se dice de los dobles de un esqueleto.
@@ -427,7 +427,7 @@ impl<'a> Builder<'a> {
             return known.clone();
         }
         let atoms = &self.systems[system];
-        let mut frames = ring_frames(self.m, atoms).unwrap_or_else(|| {
+        let mut frames = ring_frames(self.m, atoms, self.stop).unwrap_or_else(|| {
             // No se sabe cómo se llama: que no parezca que no tiene nombre.
             self.steps.set(STEPS + 1);
             Vec::new()

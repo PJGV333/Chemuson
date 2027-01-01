@@ -10,6 +10,7 @@
 //! y entonces no opina. Ante dos lecturas posibles vale cualquiera que cuadre.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::rc::Rc;
 use std::sync::OnceLock;
 
 use chemuson_cpe::Molecule;
@@ -77,6 +78,7 @@ impl Sum {
     }
 }
 
+/// Sin repetir y en orden.
 type Sums = BTreeSet<Sum>;
 
 /// Una palabra de la tabla.
@@ -463,17 +465,11 @@ fn read(items: Pieces) -> Result<Sums, Unread> {
     if sums.is_empty() {
         return Err(stuck);
     }
-    Ok(sums)
+    drop(seen);
+    Ok(Rc::unwrap_or_clone(sums))
 }
 
-type Seen = HashMap<(usize, usize), Sums>;
-
-fn fewer(sums: Sums) -> Result<Sums, Unread> {
-    if sums.len() > MANY {
-        return Err("demasiadas lecturas".into());
-    }
-    Ok(sums)
-}
+type Seen = HashMap<(usize, usize), Rc<Sums>>;
 
 /// Lo que puede venir en `(at, offset)`: dónde acaba y cuánto suma.
 fn entries(items: Pieces, at: usize, offset: usize) -> Vec<(usize, usize, Sum, bool)> {
@@ -683,23 +679,33 @@ fn centred(present: u32, sum: Sum, shared: i16) -> Vec<Sum> {
     all.into_iter().collect()
 }
 
+/// Apunta lecturas. Pasado el tope se deja en el acto: juntarlas todas para no usar ninguna llevaba a ciento
+/// cincuenta mil en un fosfolípido.
+fn put(out: &mut Sums, more: impl IntoIterator<Item = Sum>) -> Result<(), Unread> {
+    out.extend(more);
+    if out.len() > MANY {
+        return Err("demasiadas lecturas".into());
+    }
+    Ok(())
+}
+
 fn from(
     items: Pieces,
     at: usize,
     offset: usize,
     seen: &mut Seen,
     stuck: &mut String,
-) -> Result<Sums, Unread> {
+) -> Result<Rc<Sums>, Unread> {
     if at == items.list.len() {
-        return Ok(Sums::from([Sum::default()]));
+        return Ok(Rc::new(Sums::from([Sum::default()])));
     }
     if let Some(known) = seen.get(&(at, offset)) {
         return Ok(known.clone());
     }
     let mut out = Sums::new();
     for (item, next, sum, _) in entries(items, at, offset) {
-        for more in from(items, item, next, seen, stuck)? {
-            out.insert(more.plus(&sum, 1));
+        for more in from(items, item, next, seen, stuck)?.iter() {
+            put(&mut out, [more.plus(&sum, 1)])?;
         }
     }
     if let Item::Word(word) = &items.list[at] {
@@ -723,39 +729,41 @@ fn from(
                 let mut less = Sum { asks: true, ..Sum::default() };
                 (less.atoms[1], less.atoms[0]) = (carbons, hydrogens);
                 for (item, next, sum, _) in segments(items, to) {
-                    for more in from(items, item, next, seen, stuck)? {
-                        out.extend(centred(items.present, more.plus(&sum, times).plus(&less, 1), -carbons));
+                    for more in from(items, item, next, seen, stuck)?.iter() {
+                        put(
+                            &mut out,
+                            centred(items.present, more.plus(&sum, times).plus(&less, 1), -carbons),
+                        )?;
                     }
                 }
-                for more in from(items, to.0, to.1, seen, stuck)? {
-                    out.extend(centred(
-                        items.present,
-                        Sum::default().plus(&more, times).plus(&less, 1),
-                        -carbons,
-                    ));
+                for more in from(items, to.0, to.1, seen, stuck)?.iter() {
+                    put(
+                        &mut out,
+                        centred(items.present, Sum::default().plus(more, times).plus(&less, 1), -carbons),
+                    )?;
                 }
             }
             let Some(times) = multipliers().get(&rest[..end]).copied() else { continue };
             for (item, next, sum, chained) in segments(items, to) {
-                for more in from(items, item, next, seen, stuck)? {
+                for more in from(items, item, next, seen, stuck)?.iter() {
                     if chained {
                         let mut less = Sum::default();
                         less.atoms[0] = -2 * (times - 1);
-                        out.insert(more.plus(&sum, times).plus(&less, 1));
+                        put(&mut out, [more.plus(&sum, times).plus(&less, 1)])?;
                     }
-                    out.insert(more.plus(&sum, times));
+                    put(&mut out, [more.plus(&sum, times)])?;
                 }
             }
             // «Oxidiacético»: se repite todo lo que queda.
-            for more in from(items, to.0, to.1, seen, stuck)? {
-                out.insert(Sum::default().plus(&more, times));
+            for more in from(items, to.0, to.1, seen, stuck)?.iter() {
+                put(&mut out, [Sum::default().plus(more, times)])?;
             }
         }
         if out.is_empty() && stuck.is_empty() {
             *stuck = rest.to_owned();
         }
     }
-    let out = fewer(out)?;
+    let out = Rc::new(out);
     seen.insert((at, offset), out.clone());
     Ok(out)
 }

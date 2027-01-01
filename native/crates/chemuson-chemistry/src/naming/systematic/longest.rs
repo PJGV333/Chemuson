@@ -27,7 +27,12 @@ struct Reached {
 
 /// Los ciclos más largos, cada uno con los enlaces que lo forman. `None` si harían falta más de `limit`
 /// estados, o hay más de `limit` ciclos.
-pub fn cycles(vertices: usize, edges: &[Edge], limit: usize) -> Option<(usize, Vec<Vec<usize>>)> {
+pub fn cycles(
+    vertices: usize,
+    edges: &[Edge],
+    limit: usize,
+    stop: &dyn Fn() -> bool,
+) -> Option<(usize, Vec<Vec<usize>>)> {
     let order = sweep(vertices, edges);
     let mut last = vec![0; vertices];
     for (step, edge) in order.iter().enumerate() {
@@ -111,7 +116,7 @@ pub fn cycles(vertices: usize, edges: &[Edge], limit: usize) -> Option<(usize, V
         list.sort_unstable_by_key(|(_, at)| *at);
         states = list.into_iter().map(|(state, _)| state).collect();
         total += states.len();
-        if total > limit {
+        if total > limit || stop() {
             return None;
         }
         view = kept.iter().map(|at| view[*at]).collect();
@@ -230,7 +235,7 @@ mod tests {
                 .map(|_| Edge { ends: [draw(vertices), draw(vertices)], length: 1 + draw(4) })
                 .collect();
             let (best, mut want) = by_hand(vertices, &edges);
-            let (size, mut got) = cycles(vertices, &edges, 1_000_000).expect("es pequeño");
+            let (size, mut got) = cycles(vertices, &edges, 1_000_000, &|| false).expect("es pequeño");
             got.iter_mut().for_each(|one| one.sort_unstable());
             got.sort();
             want.sort();
@@ -249,9 +254,9 @@ mod tests {
                 edges.push(Edge { ends, length: 1 });
             }
         }
-        let (size, all) = cycles(2 * rungs, &edges, 200_000).expect("cabe");
+        let (size, all) = cycles(2 * rungs, &edges, 200_000, &|| false).expect("cabe");
         // Hamiltonianos: uno por peldaño que abre, y los dos en zigzag de un prisma par.
         assert_eq!((size, all.len()), (200, 102));
-        assert!(cycles(2 * rungs, &edges, 100).is_none(), "el límite se respeta y se dice");
+        assert!(cycles(2 * rungs, &edges, 100, &|| false).is_none(), "el límite se respeta y se dice");
     }
 }

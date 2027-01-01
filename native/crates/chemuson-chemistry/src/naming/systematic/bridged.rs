@@ -121,7 +121,7 @@ fn choose(
 ) -> bool {
     if count == 0 {
         *tries += 1;
-        if *tries > TRIES {
+        if *tries > TRIES || (web.stop)() {
             return false;
         }
         if let Some((kept, name, ways, row)) = left(web, chosen, tries) {
@@ -169,7 +169,7 @@ fn left(web: &Web, chosen: &[Bridge], tries: &mut usize) -> Option<Left> {
         return None;
     }
     let z: Vec<u8> = kept.iter().map(|a| web.z[*a]).collect();
-    let system = Fused::new(z, near, rings)?;
+    let system = Fused::new(z, near, rings, web.stop)?;
     let named = Namer::new(&system).name();
     // Un sistema grande cuesta por muchos pequeños.
     *tries += system.worked() / EACH;

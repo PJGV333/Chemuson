@@ -513,9 +513,11 @@ fn molecule(service: &Service, graph: &MolGraph, m: &Molecule, cancel: &Cancel) 
         });
     }
     let built = systematic::build(m, letters, &|| cancel.is_cancelled());
+    if cancel.is_cancelled() {
+        return Err(Fault::Cancelled);
+    }
     let built = match built {
         Ok(built) => built,
-        Err(systematic::Refusal::Limit) if cancel.is_cancelled() => return Err(Fault::Cancelled),
         Err(systematic::Refusal::Limit) => {
             return Ok(Report::without(Status::ResourceLimit, "se acabó el trabajo permitido"));
         }

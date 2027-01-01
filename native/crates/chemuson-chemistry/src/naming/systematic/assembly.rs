@@ -94,7 +94,7 @@ impl Builder<'_> {
 
     /// Las numeraciones de un sistema, como hidrocarburo si su nombre es de reemplazo.
     fn bare_frames(&self, system: usize) -> Vec<Frame> {
-        spiro::numbered(self.m, self.system_atoms(system), self.system_frames(system).to_vec())
+        spiro::numbered(self.m, self.system_atoms(system), self.stop, self.system_frames(system).to_vec())
     }
 
     /// Las numeraciones de una fila que dan a las uniones los números más bajos.

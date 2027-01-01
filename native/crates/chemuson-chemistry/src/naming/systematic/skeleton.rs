@@ -174,7 +174,7 @@ pub fn chain_frames(m: &Molecule, atoms: &[usize]) -> Vec<Frame> {
             both(format!("{}{outer}{middle}", times(atoms.len().div_ceil(2))), 0)
         }
         Kind::Replaced => {
-            let web = Web::new(m, atoms);
+            let web = Web::new(m, atoms, &|| false);
             let order: Vec<usize> = (0..atoms.len()).collect();
             let back: Vec<usize> = order.iter().rev().copied().collect();
             let ways = lowest(vec![(web.hetero(&order), order), (web.hetero(&back), back)]);
@@ -220,11 +220,11 @@ fn rank(z: u8) -> Option<usize> {
 /// Las numeraciones de un sistema de anillos entero, o nada si no se sabe nombrar.
 ///
 /// `None` si se acabó el trabajo: entonces no se sabe si tiene nombre, que no es lo mismo que no tenerlo.
-pub fn ring_frames(m: &Molecule, atoms: &[usize]) -> Option<Vec<Frame>> {
+pub fn ring_frames(m: &Molecule, atoms: &[usize], stop: Stop) -> Option<Vec<Frame>> {
     if atoms.iter().any(|a| m.atom(*a).z != 6 && rank(m.atom(*a).z).is_none()) {
         return Some(Vec::new());
     }
-    let near = Web::new(m, atoms);
+    let near = Web::new(m, atoms, stop);
     let rings = near.edges + 1 - atoms.len();
     match rings {
         1 => Some(monocycle(&near)),
@@ -252,16 +252,21 @@ pub fn ring_frames(m: &Molecule, atoms: &[usize]) -> Option<Vec<Frame>> {
     }
 }
 
+/// Si quien pidió el nombre ya no lo quiere. Un sistema grande tarda lo bastante para que se note: lo mira
+/// cada búsqueda, y no sólo quien las llama.
+pub type Stop<'a> = &'a dyn Fn() -> bool;
+
 /// El sistema con índices propios: lo que se recorre muchas veces.
-pub struct Web {
+pub struct Web<'a> {
     pub atoms: Vec<usize>,
     pub z: Vec<u8>,
     pub near: Vec<Vec<usize>>,
     pub edges: usize,
+    pub stop: Stop<'a>,
 }
 
-impl Web {
-    pub fn new(m: &Molecule, atoms: &[usize]) -> Web {
+impl<'a> Web<'a> {
+    pub fn new(m: &Molecule, atoms: &[usize], stop: Stop<'a>) -> Web<'a> {
         let place: BTreeMap<usize, usize> = atoms.iter().enumerate().map(|(at, atom)| (*atom, at)).collect();
         let near: Vec<Vec<usize>> = atoms
             .iter()
@@ -272,6 +277,7 @@ impl Web {
             edges: near.iter().map(Vec::len).sum::<usize>() / 2,
             atoms: atoms.to_vec(),
             near,
+            stop,
         }
     }
 
@@ -531,7 +537,7 @@ fn fused(m: &Molecule, web: &Web) -> Vec<Frame> {
         return Vec::new();
     }
     let named = |z: Vec<u8>| {
-        let system = Fused::new(z, web.near.clone(), rings.clone())?;
+        let system = Fused::new(z, web.near.clone(), rings.clone(), web.stop)?;
         Namer::new(&system).name()
     };
     let (name, ways) = match named(web.z.clone()) {
@@ -600,22 +606,22 @@ pub fn place(template: &Template, web: &Web, placed: &mut Vec<usize>, found: &mu
 const STEPS: usize = 200_000;
 
 /// Lo que lleva gastado la búsqueda de von Baeyer.
-#[derive(Default)]
-struct Work {
+struct Work<'a> {
     steps: usize,
+    stop: Stop<'a>,
 }
 
-impl Work {
+impl Work<'_> {
     fn spent(&mut self) -> bool {
         self.steps += 1;
-        self.steps >= STEPS
+        self.steps >= STEPS || (self.stop)()
     }
 }
 
 /// La nomenclatura de von Baeyer (P-23.2): anillo principal, puente principal y puentes secundarios.
 /// `None` si se acabó el trabajo.
 pub fn von_baeyer(web: &Web) -> Option<Vec<Frame>> {
-    let mut work = Work::default();
+    let mut work = Work { steps: 0, stop: web.stop };
     // De cada anillo, sus puentes principales. Siguen los más largos y, de ésos, los que lo parten más por
     // la mitad: es lo primero que se mira (P-23.2.5.1.2 y .3), y lo demás no los puede remontar.
     let mut starts = Vec::new();
@@ -723,7 +729,7 @@ fn main_rings(web: &Web) -> Option<Vec<Vec<usize>>> {
     }
     let edges: Vec<longest::Edge> =
         spans.iter().map(|one| longest::Edge { ends: one.ends, length: one.inner.len() + 1 }).collect();
-    let (_, found) = longest::cycles(web.len(), &edges, STEPS)?;
+    let (_, found) = longest::cycles(web.len(), &edges, STEPS, web.stop)?;
     // Los tramos de un ciclo, puestos en fila.
     let atoms = |mut path: Vec<usize>| {
         path.sort_unstable();
@@ -1047,6 +1053,7 @@ mod tests {
                 z: one.z.clone(),
                 near: one.near.clone(),
                 edges: one.edges,
+                stop: &|| false,
             };
             for other in &templates()[at + 1..] {
                 if (other.labels.len(), other.edges) == (one.labels.len(), one.edges) {

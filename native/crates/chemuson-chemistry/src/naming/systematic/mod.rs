@@ -222,6 +222,49 @@ mod controls {
     use super::*;
     use chemuson_cpe::examples::drawn;
 
+    /// Un nanografeno de seis por cinco hexágonos: colocarlo es la búsqueda más larga que hay. Cancelado en
+    /// cualquier momento, ninguna puede seguir por su cuenta.
+    #[test]
+    fn a_cancelled_name_stops_wherever_it_is() {
+        let mut atoms = Vec::new();
+        let mut bonds = Vec::new();
+        let (wide, high) = (9usize, 4usize);
+        for row in 0..high {
+            for col in 0..wide {
+                let at = row * wide + col + 1;
+                if col + 1 < wide {
+                    bonds.push((at as i64, at as i64 + 1, 1));
+                }
+                if row + 1 < high && (row + col) % 2 == 0 {
+                    bonds.push((at as i64, (at + wide) as i64, 1));
+                }
+            }
+        }
+        for at in 1..=(wide * high) as i64 {
+            let near = bonds.iter().filter(|(a, b, _)| *a == at || *b == at).count() as i32;
+            atoms.push(("C", 4 - near, 0));
+        }
+        let m = drawn(&atoms, &bonds);
+        let asked = std::cell::Cell::new(0usize);
+        let run = |limit: usize| {
+            asked.set(0);
+            let stop = || {
+                asked.set(asked.get() + 1);
+                asked.get() > limit
+            };
+            let done = build(&m, BTreeMap::new(), &stop).is_ok();
+            (done, asked.get())
+        };
+        let (_, whole) = run(usize::MAX);
+        assert!(whole > 1_000, "no se ha mirado: {whole}");
+        for part in 1..10 {
+            let limit = whole * part / 10;
+            let (done, after) = run(limit);
+            assert!(!done, "cancelado en {limit} de {whole} y dio un nombre");
+            assert!(after - limit < 2_000, "cancelado en {limit}, siguió hasta {after}");
+        }
+    }
+
     /// 5-{[(1R)-1-cloroetil]amino}-2-metilpent-3-enoato, con un carbono 13 y la configuración dicha.
     fn sample() -> (Molecule, BTreeMap<Site, String>) {
         let atoms = [

@@ -7,11 +7,11 @@
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, VecDeque};
 
-use super::skeleton::REPLACEMENT;
+use super::skeleton::{Stop, REPLACEMENT};
 use super::words::Label;
 
 /// Un sistema de anillos que se tocan de dos en dos por un enlace, con sus anillos en el sentido del reloj.
-pub struct Fused {
+pub struct Fused<'a> {
     pub z: Vec<u8>,
     pub near: Vec<Vec<usize>>,
     pub rings: Vec<Vec<usize>>,
@@ -23,6 +23,7 @@ pub struct Fused {
     known: RefCell<BTreeMap<u32, Option<Numbered>>>,
     /// Lo que se lleva gastado en colocar anillos, entre todos los trozos.
     work: Cell<usize>,
+    pub stop: Stop<'a>,
 }
 
 /// Cuántos anillos se saben manejar: lo que cabe en un conjunto de bits, y de sobra.
@@ -32,9 +33,14 @@ pub fn pair(a: usize, b: usize) -> (usize, usize) {
     (a.min(b), a.max(b))
 }
 
-impl Fused {
+impl<'a> Fused<'a> {
     /// El sistema, si todo él es de fusión: orto o peri, sin puentes, espiros ni agujeros.
-    pub fn new(z: Vec<u8>, near: Vec<Vec<usize>>, mut rings: Vec<Vec<usize>>) -> Option<Fused> {
+    pub fn new(
+        z: Vec<u8>,
+        near: Vec<Vec<usize>>,
+        mut rings: Vec<Vec<usize>>,
+        stop: Stop<'a>,
+    ) -> Option<Fused<'a>> {
         if rings.len() < 2 || rings.len() > RINGS || near.iter().any(|n| n.len() > 3 || n.len() < 2) {
             return None;
         }
@@ -93,7 +99,7 @@ impl Fused {
             }
         }
         let (known, work) = (RefCell::default(), Cell::new(0));
-        let all = Fused { z, near, rings, of_atom, of_bond, known, work };
+        let all = Fused { z, near, rings, of_atom, of_bond, known, work, stop };
         // El contorno es uno solo: dos serían un agujero o un punto de paso.
         let whole = all.whole();
         (all.outline(whole, false).len() == (0..all.z.len()).filter(|a| all.is_outer(whole, *a)).count())
@@ -243,10 +249,12 @@ const NODES: usize = 60_000;
 const WORK: usize = 1_000_000;
 
 struct Search<'a> {
-    web: &'a Fused,
+    web: &'a Fused<'a>,
     mask: u32,
     back: bool,
     order: Vec<usize>,
+    /// De cada anillo, sus lados compartidos: el suyo, con quién y cuál es del otro.
+    sides: Vec<Vec<(usize, usize, usize)>>,
     options: BTreeMap<usize, Vec<Vec<u8>>>,
     /// Hacia dónde mira cada lado de los anillos ya puestos.
     placed: BTreeMap<usize, Vec<u8>>,
@@ -261,14 +269,18 @@ type Orientation = (i32, i32, i32, i32);
 
 impl Search<'_> {
     /// El sitio de un enlace dentro de su anillo, en el sentido en que se recorre.
-    fn sides_of(&self, ring: usize) -> Vec<(usize, usize, usize)> {
-        let size = self.web.rings[ring].len();
-        let all = self.web.of_bond.values().filter_map(|of| {
+    fn sides_of(&self, ring: usize) -> &[(usize, usize, usize)] {
+        &self.sides[ring]
+    }
+
+    fn sides_in(web: &Fused, mask: u32, back: bool, ring: usize) -> Vec<(usize, usize, usize)> {
+        let size = web.rings[ring].len();
+        let all = web.of_bond.values().filter_map(|of| {
             let own = of.iter().find(|(one, _)| *one == ring)?;
-            let other = of.iter().find(|(one, _)| *one != ring && self.mask >> one & 1 == 1)?;
+            let other = of.iter().find(|(one, _)| *one != ring && mask >> one & 1 == 1)?;
             // El lado k va del átomo k al siguiente; vista la lista al revés, es el que empieza donde acababa.
-            let turn = |at: usize, size: usize| if self.back { (2 * size - 2 - at) % size } else { at };
-            Some((turn(own.1, size), other.0, turn(other.1, self.web.rings[other.0].len())))
+            let turn = |at: usize, size: usize| if back { (2 * size - 2 - at) % size } else { at };
+            Some((turn(own.1, size), other.0, turn(other.1, web.rings[other.0].len())))
         });
         all.collect()
     }
@@ -282,7 +294,7 @@ impl Search<'_> {
             self.judge(cost);
             return;
         };
-        let sides = self.sides_of(ring);
+        let sides = self.sides_of(ring).to_vec();
         for option in self.options[&ring].clone() {
             let mut bill = cost;
             for (own, other, its) in &sides {
@@ -312,7 +324,7 @@ impl Search<'_> {
         let mut rows = vec![vec![0i128; size + 2]; size];
         rows[0][0] = 1;
         for (row, ring) in rings.iter().enumerate().skip(1) {
-            for (own, other, its) in self.sides_of(*ring) {
+            for &(own, other, its) in self.sides_of(*ring) {
                 let col = of(other)?;
                 let (mine, theirs) =
                     (STEP[self.placed[ring][own] as usize], STEP[self.placed[&other][its] as usize]);
@@ -355,7 +367,7 @@ impl Search<'_> {
     fn gaps(&self, spots: &Spots) -> usize {
         let mut out = 0;
         for ring in &self.order {
-            for (own, other, its) in self.sides_of(*ring) {
+            for &(own, other, its) in self.sides_of(*ring) {
                 let (mine, theirs) =
                     (STEP[self.placed[ring][own] as usize], STEP[self.placed[&other][its] as usize]);
                 let (here, there) = (spots.at[ring], spots.at[&other]);
@@ -371,7 +383,7 @@ impl Search<'_> {
     /// al mismo lado no está en fila con ninguno: el eje no puede pasar por los dos.
     fn rows(&self) -> Vec<Vec<usize>> {
         let beside = |ring: usize, way: u8| {
-            let sides = self.sides_of(ring).into_iter();
+            let sides = self.sides_of(ring).iter().copied();
             let mut all = sides.filter(|(own, _, _)| self.placed[&ring][*own] == way);
             let one = all.next();
             one.filter(|_| all.next().is_none())
@@ -477,7 +489,7 @@ impl Search<'_> {
     }
 }
 
-impl Fused {
+impl Fused<'_> {
     /// Los localizadores que salen de recorrer el contorno así (P-25.3.3.1.1, .2 y .3).
     pub fn labelled(&self, mask: u32, outline: Vec<usize>) -> Numbering {
         let mut labels: BTreeMap<usize, Label> = BTreeMap::new();
@@ -563,7 +575,7 @@ impl Fused {
 
     /// Si se acabó el trabajo de este sistema: lo que salga después no es de fiar.
     fn spent(&self) -> bool {
-        self.work.get() > WORK
+        self.work.get() > WORK || (self.stop)()
     }
 
     /// La numeración del sistema que forman estos anillos.
@@ -596,6 +608,9 @@ impl Fused {
                     mask,
                     back,
                     order: order.clone(),
+                    sides: (0..self.rings.len())
+                        .map(|ring| Search::sides_in(self, mask, back, ring))
+                        .collect(),
                     options: BTreeMap::new(),
                     placed: BTreeMap::new(),
                     nodes: 0,

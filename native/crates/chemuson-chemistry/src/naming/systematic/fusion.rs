@@ -119,7 +119,7 @@ fn is_vowel(text: &str) -> bool {
 }
 
 pub struct Namer<'a> {
-    web: &'a Fused,
+    web: &'a Fused<'a>,
     /// Por dónde se tocan dos trozos, ya mirado.
     links: RefCell<BTreeMap<(u32, u32), Link>>,
 }
@@ -132,11 +132,11 @@ type Link = Result<Option<Rc<Vec<usize>>>, ()>;
 const SPLITS: usize = 20_000;
 
 impl<'a> Namer<'a> {
-    pub fn new(web: &'a Fused) -> Namer<'a> {
+    pub fn new(web: &'a Fused<'a>) -> Namer<'a> {
         Namer { web, links: RefCell::default() }
     }
 
-    fn sub(&self, mask: u32) -> Web {
+    fn sub(&self, mask: u32) -> Web<'_> {
         let atoms = self.web.atoms(mask);
         let inside = |a: usize, b: usize| {
             let of = &self.web.of_bond[&super::layout::pair(a, b)];
@@ -154,6 +154,7 @@ impl<'a> Namer<'a> {
             edges: near.iter().map(Vec::len).sum::<usize>() / 2,
             atoms,
             near,
+            stop: self.web.stop,
         }
     }
 
@@ -1260,7 +1261,7 @@ mod tests {
                     bonds.extend(after.map(|to| (put(at) as i64 + 1, put(*to) as i64 + 1, 1)));
                 }
                 let m = drawn(&atoms, &bonds);
-                let frames = ring_frames(&m, &(0..count).collect::<Vec<_>>()).expect("cabe");
+                let frames = ring_frames(&m, &(0..count).collect::<Vec<_>>(), &|| false).expect("cabe");
                 assert!(!frames.is_empty(), "{} se queda sin nombre", wanted.name);
                 for frame in &frames {
                     let Hydride::Mancude { name, .. } = &frame.hydride else {
