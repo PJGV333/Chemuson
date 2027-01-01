@@ -206,7 +206,10 @@ fn monocycle(web: &Web) -> Vec<Frame> {
         return frames.collect();
     }
     if size > 10 {
-        let ways = lowest(ways.into_iter().map(|order| (web.hetero(&order), order)).collect());
+        // El 1 es del más antiguo, aunque otro reparto dé un conjunto más bajo (P-22.2.3.2).
+        let first = |order: &[usize]| rank(web.z[order[0]]).unwrap_or(usize::MAX);
+        let ways =
+            lowest(ways.into_iter().map(|order| ((first(&order), web.hetero(&order)), order)).collect());
         let named = |order: &Vec<usize>| {
             let before = format!("{}cyclo", web.replaced(order));
             web.frame(order, Hydride::Endings { before, length: size })
@@ -541,7 +544,7 @@ fn cycles(web: &Web, path: &mut Vec<usize>, best: &mut Vec<Vec<usize>>, steps: &
 }
 
 type Baeyer = (Vec<usize>, String);
-/// Los criterios de P-23.2.5.1 y P-31.1.4.2.4, en su orden; lo mayor va en negativo.
+/// Los criterios de P-23.2.5.1 y P-23.3.1, en su orden; lo mayor va en negativo.
 type BaeyerKey = (isize, usize, Vec<isize>, Vec<usize>, Vec<Vec<usize>>, Vec<usize>, Vec<Vec<usize>>);
 
 /// Un puente: sus átomos y las cabezas de las que sale, en el mismo sentido.
@@ -781,7 +784,11 @@ pub fn endings(before: &str, length: usize, bonds: &[(Label, Label, i32)], locat
     match (doubles.is_empty(), triples.is_empty()) {
         (false, true) => format!("{stem}{link}{}", part(&doubles, "ene")),
         (true, false) => format!("{stem}{link}{}", part(&triples, "yne")),
-        _ => format!("{stem}{link}{}{}", part(&doubles, "en"), part(&triples, "yne")),
+        // La «e» sólo cae si lo que sigue empieza por vocal: «-en-4-ino», «-eno-5,11-diino».
+        _ => {
+            let double = if triples.len() == 1 { "en" } else { "ene" };
+            format!("{stem}{link}{}{}", part(&doubles, double), part(&triples, "yne"))
+        }
     }
 }
 

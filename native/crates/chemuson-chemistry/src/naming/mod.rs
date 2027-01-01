@@ -343,7 +343,7 @@ fn reported(m: &Molecule, built: systematic::Built) -> Report {
         name,
         partial,
         why,
-        alternative: built.alternative,
+        alternative: built.alternative || built.unsaid_acid,
         coverage: Some(Coverage {
             atoms: built.cover.atoms,
             covered_atoms: built.cover.covered_atoms,

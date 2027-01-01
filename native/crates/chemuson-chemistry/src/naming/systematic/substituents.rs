@@ -38,22 +38,32 @@ impl Builder<'_> {
 
     /// Lo que cuenta la palabra de un puente. El elemento lo dice **la palabra**, y no la molécula:
     /// copiarlo de ella haría que un selenio llamado «sulfanilo» cuadrara consigo mismo. El isótopo
-    /// sí se escribe tal cual, delante: «(18O)hidroxi».
-    fn told(&self, s: usize, z: u8, charge: i32) -> Told {
-        Told::charged(z, charge).isotope(self.m.atom(s).isotope.filter(|mass| *mass != 0))
+    /// lo apunta quien lo escribe: [`Self::marked`] y [`Self::isotopic`].
+    fn heavy(&self, s: usize) -> Option<i32> {
+        self.m.atom(s).isotope.filter(|mass| *mass != 0)
+    }
+
+    fn mark(&self, s: usize, claims: &mut Claims) {
+        for (atom, told) in &mut claims.atoms {
+            if *atom == s {
+                told.isotope = self.heavy(s);
+            }
+        }
     }
 
     fn marked(&self, s: usize, mut piece: Piece) -> Piece {
-        if let Some(mass) = self.m.atom(s).isotope.filter(|mass| *mass != 0) {
+        if let Some(mass) = self.heavy(s) {
             piece.text = format!("({mass}{}){}", self.m.atom(s).element, piece.text);
-            (piece.depth, piece.compound) = (piece.depth.max(1), true);
+            piece.depth = piece.depth.max(1);
+            self.mark(s, &mut piece.claims);
         }
         piece
     }
 
     /// La palabra de un puente, con el isótopo de su átomo pegado: «(15N)amino».
-    fn isotopic(&self, s: usize, word: &str) -> String {
-        match self.m.atom(s).isotope.filter(|mass| *mass != 0) {
+    fn isotopic(&self, s: usize, word: &str, claims: &mut Claims) -> String {
+        self.mark(s, claims);
+        match self.heavy(s) {
             Some(mass) => format!("({mass}{}){word}", self.m.atom(s).element),
             None => word.to_owned(),
         }
@@ -65,7 +75,9 @@ impl Builder<'_> {
             Some(3) => "tritio",
             _ => return Err(UNKNOWN),
         };
-        Ok(self.plain(word, self.linked(p, s, self.told(s, 1, 0))))
+        let mut claims = self.linked(p, s, Told::new(1));
+        self.mark(s, &mut claims);
+        Ok(self.plain(word, claims))
     }
 
     fn halogen(&self, p: usize, s: usize) -> Named<Piece> {
@@ -78,11 +90,11 @@ impl Builder<'_> {
         if !self.end(s) || self.charge(s) != 0 || self.degree(p, s) != 1 {
             return Err(Fail::Unsupported("un halógeno con más de un enlace"));
         }
-        Ok(self.marked(s, self.plain(word, self.linked(p, s, self.told(s, z, 0)))))
+        Ok(self.marked(s, self.plain(word, self.linked(p, s, Told::new(z)))))
     }
 
     fn oxygen(&self, p: usize, s: usize) -> Named<Piece> {
-        let claims = self.linked(p, s, self.told(s, 8, self.charge(s)));
+        let mut claims = self.linked(p, s, Told::charged(8, self.charge(s)));
         let others = self.others(s, p);
         let piece = match (self.degree(p, s), self.charge(s), &others[..]) {
             (2, 0, []) => self.plain("oxo", claims),
@@ -103,11 +115,12 @@ impl Builder<'_> {
                     let apart = inner.text.ends_with("amido") && !inner.compound;
                     let inner =
                         if apart { Rc::new(Piece { compound: true, ..(*inner).clone() }) } else { inner };
-                    return Ok(self.before(vec![inner], &self.isotopic(s, "oxy"), claims));
+                    let word = self.isotopic(s, "oxy", &mut claims);
+                    return Ok(self.before(vec![inner], &word, claims));
                 }
-                let text = format!("{}{}", &inner.text[..inner.text.len() - 2], self.isotopic(s, "oxy"));
-                let whole = self.plain(text, claims);
-                let (depth, compound) = (inner.depth, inner.compound);
+                let text = format!("{}oxy", &inner.text[..inner.text.len() - 2]);
+                let whole = self.marked(s, self.plain(text, claims));
+                let (depth, compound) = (inner.depth.max(whole.depth), inner.compound);
                 return Ok(Piece { parts: vec![(Label::default(), inner)], depth, compound, ..whole });
             }
             _ => return Err(UNKNOWN),
@@ -116,7 +129,7 @@ impl Builder<'_> {
     }
 
     fn peroxy(&self, s: usize, r: usize, mut claims: Claims) -> Named<Piece> {
-        let more = self.linked(s, r, self.told(r, 8, 0));
+        let more = self.linked(s, r, Told::new(8));
         claims.atoms.extend(more.atoms);
         claims.bonds.extend(more.bonds);
         match self.others(r, s)[..] {
@@ -129,7 +142,7 @@ impl Builder<'_> {
     fn sulfur(&self, p: usize, s: usize) -> Named<Piece> {
         let (degree, charge, others) = (self.degree(p, s), self.charge(s), self.others(s, p));
         let selenium = self.z(s) == 34;
-        let mut claims = self.linked(p, s, self.told(s, if selenium { 34 } else { 16 }, charge));
+        let mut claims = self.linked(p, s, Told::charged(if selenium { 34 } else { 16 }, charge));
         let word = |thio: &'static str, seleno: &'static str| if selenium { seleno } else { thio };
         if charge == 1 && degree == 1 && !selenium && others.iter().all(|(_, order)| *order == 1) {
             let parts = others.iter().map(|(r, _)| self.branch(s, *r, false)).collect::<Named<Vec<_>>>()?;
@@ -145,16 +158,18 @@ impl Builder<'_> {
                 if !selenium
                     && self.z(*r) == 16
                     && !self.ring(*r)
+                    && self.heavy(s).or(self.heavy(*r)).is_none()
                     && self.others(*r, s).iter().all(|(_, o)| *o == 1)
                 {
-                    let more = self.linked(s, *r, self.told(*r, 16, 0));
+                    let more = self.linked(s, *r, Told::new(16));
                     claims.atoms.extend(more.atoms);
                     claims.bonds.extend(more.bonds);
                     let far = self.others(*r, s);
                     let far = far.iter().map(|(far, _)| self.branch(*r, *far, false));
                     return Ok(self.before(far.collect::<Named<Vec<_>>>()?, "disulfanyl", claims));
                 }
-                self.before(vec![self.branch(s, *r, false)?], word("sulfanyl", "selanyl"), claims)
+                let word = self.isotopic(s, word("sulfanyl", "selanyl"), &mut claims);
+                return Ok(self.before(vec![self.branch(s, *r, false)?], &word, claims));
             }
             (1, 0, 1 | 2, [(r, 1)]) if !selenium => {
                 let bound = if oxo.len() == 2 { 6 } else { 4 };
@@ -191,7 +206,7 @@ impl Builder<'_> {
             let more = self.linked(s, r, Told::charged(8, self.charge(r)));
             claims.atoms.extend(more.atoms);
             claims.bonds.extend(more.bonds);
-            return Ok(self.plain(word, claims));
+            return Ok(self.with_letters(self.plain(word, claims)));
         }
         if self.z(r) == 7 && full && self.is_plain_nitrogen(r) {
             let more = self.linked(s, r, Told::new(7));
@@ -201,7 +216,7 @@ impl Builder<'_> {
                 self.others(r, s).iter().map(|(far, _)| self.branch(r, *far, false)).collect::<Named<_>>()?;
             return Ok(self.before(parts, "sulfamoyl", claims));
         }
-        Ok(self.before(vec![self.branch(s, r, false)?], word, claims))
+        Ok(self.with_letters(self.before(vec![self.branch(s, r, false)?], word, claims)))
     }
 
     fn is_plain_nitrogen(&self, n: usize) -> bool {
@@ -213,7 +228,7 @@ impl Builder<'_> {
 
     fn nitrogen(&self, p: usize, s: usize, framed: bool) -> Named<Piece> {
         let (degree, charge, others) = (self.degree(p, s), self.charge(s), self.others(s, p));
-        let mut claims = self.linked(p, s, self.told(s, 7, charge));
+        let mut claims = self.linked(p, s, Told::charged(7, charge));
         let z = |atom: usize| self.z(atom);
         let mut also = |atom: usize, told: Told, order: i32| {
             claims.atoms.push((atom, told));
@@ -289,7 +304,7 @@ impl Builder<'_> {
         if degree != 1 {
             return Err(UNKNOWN);
         }
-        // Un solo acilo y un hidrógeno: «acetamido» (P-66.1.1.4.3).
+        // Un solo acilo y un hidrógeno: «acetamido» (P-66.1.1.4).
         if let [(r, 1)] = others[..] {
             if self.is_acyl(r, s) {
                 let mut piece = self.acyl(s, r, AMIDO)?;
@@ -307,7 +322,8 @@ impl Builder<'_> {
                 return Ok(Piece { parts: vec![(Label::default(), one.clone())], depth, compound, ..whole });
             }
         }
-        Ok(self.before(parts, &self.isotopic(s, "amino"), claims))
+        let word = self.isotopic(s, "amino", &mut claims);
+        Ok(self.before(parts, &word, claims))
     }
 
     /// Escribe delante los descriptores que el trozo ha declarado suyos y no tienen localizador.
@@ -335,7 +351,7 @@ impl Builder<'_> {
 
     fn carbon(&self, p: usize, s: usize, framed: bool) -> Named<Piece> {
         let others = self.others(s, p);
-        let mut claims = self.linked(p, s, self.told(s, 6, 0));
+        let mut claims = self.linked(p, s, Told::new(6));
         if self.charge(s) != 0 {
             return Err(Fail::Unsupported("un carbono cargado"));
         }
@@ -412,7 +428,7 @@ impl Builder<'_> {
         let acid = |o: usize| self.z(o) == 8 && self.end(o) && self.charge(o) == 0;
         if let ([(a, 1), (b, 1)], 0) = (&others[..], self.charge(s)) {
             if acid(*a) && acid(*b) {
-                let mut claims = self.linked(p, s, self.told(s, 5, 0));
+                let mut claims = self.linked(p, s, Told::new(5));
                 for o in [*a, *b] {
                     claims.atoms.push((o, Told::new(8)));
                     claims.bonds.push((s, o, Order::Of(1)));
@@ -433,7 +449,7 @@ impl Builder<'_> {
         if !oxo(x) {
             return self.rooted(p, s, framed);
         }
-        let mut claims = self.linked(p, s, self.told(s, 15, 0).valence(5));
+        let mut claims = self.linked(p, s, Told::new(15).valence(5));
         let oxygen = self.z(*x) == 8;
         claims.atoms.push((*x, Told::new(if oxygen { 8 } else { 16 })));
         claims.bonds.push((s, *x, Order::Of(2)));

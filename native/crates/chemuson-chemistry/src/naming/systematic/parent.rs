@@ -352,6 +352,9 @@ impl Builder<'_> {
                 _ => {}
             }
         }
+        if function == Function::Thioester && alkyls.len() > 1 {
+            return Err(Fail::Unsupported("más de un tioéster"));
+        }
         if function == Function::Thioester {
             alkyls = alkyls.into_iter().map(|(at, one)| (at, self.lettered(&one, "S"))).collect();
         }

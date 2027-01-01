@@ -53,7 +53,9 @@ pub fn times(count: usize) -> String {
 
 /// Si `di`, `tri`… delante de este prefijo se leerían como otro número: «tridecilo» es un trece.
 pub fn misread(text: &str) -> bool {
-    text.starts_with("dec") || text.starts_with("icos")
+    // Y «diselanilo» son dos selenios seguidos, no dos veces uno.
+    let paired = ["sulfanyl", "selanyl", "phosphanyl", "boranyl", "silanyl", "germanyl", "stannanyl"];
+    text.starts_with("dec") || text.starts_with("icos") || paired.contains(&text)
 }
 
 /// `bis`, `tris`, `tetrakis`… para lo que ya lleva algo dentro (P-14.2.3).
@@ -107,6 +109,15 @@ impl Label {
         self
     }
 
+    /// Una N sin decir de qué posición; los demás, igual.
+    pub fn without_place(&self) -> Label {
+        if self.skeletal {
+            self.clone()
+        } else {
+            Label { number: 0, letter: String::new(), primes: 0, ..self.clone() }
+        }
+    }
+
     pub fn is_nitrogen(&self) -> bool {
         !self.skeletal
     }
@@ -158,7 +169,7 @@ pub fn joined(left: &str, right: &str) -> String {
 }
 
 /// Pone un sufijo con sus localizadores: la «e» final cae ante vocal, y la «a» del multiplicador ante
-/// otra «a» o una «o» (P-31.1.4.3, P-16.7.1).
+/// otra «a» o una «o» (P-16.7.1).
 pub fn suffixed(stem: &str, at: Option<&[Label]>, count: usize, word: &str) -> String {
     let mut multiplier = times(count);
     if multiplier.ends_with('a') && word.starts_with(['a', 'o']) {
@@ -177,9 +188,34 @@ pub fn suffixed(stem: &str, at: Option<&[Label]>, count: usize, word: &str) -> S
 }
 
 /// Lo que cuenta para ordenar alfabéticamente (P-14.5): las letras. Ni localizadores, ni signos, ni
-/// lo que va en cursiva —el H indicado, `tert`—.
+/// lo que va en cursiva —el H indicado, `tert`—, ni el símbolo de un isótopo.
 pub fn alphabetical(text: &str) -> String {
-    text.replace("tert-", "").chars().filter(|c| c.is_ascii_lowercase()).collect()
+    let mut symbol = false;
+    let letters = text.replace("tert-", "");
+    let counts = letters.chars().filter(|c| {
+        let kept = c.is_ascii_lowercase() && !symbol;
+        symbol = c.is_ascii_uppercase();
+        kept
+    });
+    counts.collect()
+}
+
+/// Cuántos descriptores hay escritos: «(2R,4E)-…» son dos.
+pub fn descriptors(text: &str) -> usize {
+    let of = |inside: &str| {
+        let letter = |one: &str| {
+            let place = one.trim_end_matches(['R', 'S', 'E', 'Z', 'r', 's', 'M', 'P', 'a', 'p']);
+            one.contains(['R', 'S', 'E', 'Z', 'r', 's', 'M', 'P'])
+                && place.chars().all(|c| c.is_ascii_digit() || c.is_ascii_lowercase() || c == '\'')
+        };
+        let all: Vec<&str> = inside.split(',').collect();
+        if all.iter().all(|one| letter(one)) {
+            all.len()
+        } else {
+            0
+        }
+    };
+    text.split(")-").filter_map(|before| before.rsplit_once('(')).map(|(_, inside)| of(inside)).sum()
 }
 
 #[cfg(test)]
@@ -220,5 +256,18 @@ mod tests {
         assert_eq!(suffixed("butane", Some(&[Label::new(1), Label::new(4)]), 2, "ol"), "butane-1,4-diol");
         assert_eq!(suffixed("benzene", Some(&one), 4, "ol"), "benzene-1-tetrol");
         assert_eq!(suffixed("ethane", None, 1, "thiol"), "ethanethiol");
+    }
+
+    #[test]
+    fn the_descriptors_written_are_counted() {
+        assert_eq!(descriptors("(2R,3S)-2-amino-3-(methylamino)-[(2E)-but-2-en-1-yl]"), 3);
+        assert_eq!(descriptors("[(S)-methanesulfinyl]benzene"), 1);
+        assert_eq!(descriptors("2-(propan-2-yl)-3-(4a)-furan-2(3H)-one"), 0);
+    }
+
+    #[test]
+    fn an_isotope_does_not_move_a_prefix() {
+        assert_eq!(alphabetical("(81Br)bromo"), "bromo");
+        assert_eq!(alphabetical("4-methylphenyl"), "methylphenyl");
     }
 }

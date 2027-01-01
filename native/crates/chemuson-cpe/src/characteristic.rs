@@ -259,7 +259,9 @@ fn carbon(near: &Near, c: usize) -> Vec<Characteristic> {
         Vec::from([Characteristic { function, center: c, inside: true, hangs: rest.clone(), atoms }])
     };
     if hets.is_empty() {
-        if near.z(x) == 8 && near.end(x) && rest.len() < 2 {
+        // Una cetena no lleva hidrógeno: es una cetona, «etenona».
+        let single = links.iter().all(|(other, order)| *other == x || *order == 1);
+        if near.z(x) == 8 && near.end(x) && rest.len() < 2 && single {
             return make(Function::Aldehyde, &[]);
         }
         return doubled(near, c, x, 2).into_iter().collect();
@@ -511,7 +513,7 @@ pub fn senior_parents(
 ) -> Parents {
     let inside = gather(m, found, principal, &extra, false);
     if principal.iter().filter(|group| group.inside).count() > 2 {
-        // P-65.1.2.2.2: más de dos carboxilos en una cadena van todos fuera.
+        // P-65.1.2.2.1: más de dos carboxilos en una cadena van todos fuera.
         let outside = gather(m, found, principal, &extra, true);
         if outside.carried > inside.carried.max(2) {
             return outside;

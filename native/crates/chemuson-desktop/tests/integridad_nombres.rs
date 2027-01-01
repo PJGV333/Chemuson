@@ -229,6 +229,30 @@ fn what_is_out_of_reach_is_not_named_by_halves() {
     }
 }
 
+/// Dos tioésteres o dos amidinas en el mismo carbono darían un nombre que se lee de dos maneras.
+#[test]
+fn what_would_read_two_ways_is_not_named() {
+    let service = service();
+    for smiles in ["CSC(=O)C(=O)SC", "CCNC(=N)C1(CCCCC1)C(=N)N(C)C"] {
+        let report =
+            naming::describe(&service, &read(&service, smiles), &Cancel::default()).expect("responde");
+        assert_eq!((report.status, report.name), (naming::Status::Unsupported, None), "{smiles}");
+    }
+}
+
+/// Un tioácido dicho como tiol es la misma molécula, pero no el nombre que prefiere la norma.
+#[test]
+fn an_acid_said_as_something_else_is_marked_as_alternative() {
+    let service = service();
+    // El InChI no distingue la isourea de la urea; el dibujo sí, y el nombre también.
+    assert_eq!(named(&service, &read(&service, "NC(=N)O")).as_deref(), Some("amino(imino)methanol"));
+    for (smiles, alternative) in [("CC(=O)S", true), ("CC(=N)O", true), ("CC(=O)O", false)] {
+        let report =
+            naming::describe(&service, &read(&service, smiles), &Cancel::default()).expect("responde");
+        assert_eq!((report.status, report.alternative), (naming::Status::Complete, alternative), "{smiles}");
+    }
+}
+
 #[test]
 fn a_cancelled_job_gives_no_name() {
     let service = service();

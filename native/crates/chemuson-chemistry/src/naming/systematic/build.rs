@@ -7,15 +7,17 @@
 
 use std::cell::{Cell, RefCell};
 use std::cmp::Reverse;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::rc::Rc;
 
 use chemuson_cpe::characteristic::{chain_carbons, Characteristic};
 use chemuson_cpe::Molecule;
 
-use super::cover::{Claims, Order, Site, Told};
+use super::cover::{Claims, Gap, Order, Site, Told};
 use super::skeleton::{assembly, benzene, endings, ring_frames, Frame, Hydride};
-use super::words::{alphabetical, enclosed, joined, listed, misread, suffixed, times, times_complex, Label};
+use super::words::{
+    alphabetical, descriptors, enclosed, joined, listed, misread, suffixed, times, times_complex, Label,
+};
 
 /// Por qué no hay nombre.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -72,12 +74,23 @@ impl Piece {
         self.parts.iter().for_each(|(_, part)| part.told(into));
     }
 
+    /// Los descriptores que un trozo se apunta y no escribe. Se cuentan en su texto, y lo repetido va
+    /// una vez: «bis[(1R)-1-cloroetil]».
+    pub fn unwritten(&self, gaps: &mut Vec<Gap>) {
+        let inside: BTreeSet<&str> = self.parts.iter().map(|(_, part)| part.text.as_str()).collect();
+        let expected: usize = inside.into_iter().map(descriptors).sum();
+        if descriptors(&self.text) < expected + self.claims.sites.len() {
+            gaps.extend(self.claims.sites.first().map(|site| Gap::Configuration(*site)));
+        }
+        self.parts.iter().for_each(|(_, part)| part.unwritten(gaps));
+    }
+
     pub fn is_alternative(&self) -> bool {
         self.alternative || self.parts.iter().any(|(_, part)| part.is_alternative())
     }
 }
 
-/// Por qué se elige una numeración o un progenitor: P-31.1.4 y P-45, en su orden. Menor es mejor. El
+/// Por qué se elige una numeración o un progenitor: P-14.4 y P-45, en su orden. Menor es mejor. El
 /// texto va al final para que un empate no dependa de cómo se dibujó la molécula.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Key {
@@ -86,8 +99,17 @@ pub struct Key {
     tail: Vec<Label>,
     unsaturated: Vec<Label>,
     doubles: Vec<Label>,
-    prefixes: (Reverse<usize>, Vec<Label>),
+    /// Cuántos, y dónde. El número de una N sólo cuenta si lo demás empata: «N4,2-dimetil», y no
+    /// «N2,4-» (P-62.2.4.1.2).
+    prefixes: (Reverse<usize>, Vec<Label>, Vec<Label>),
+    /// En el orden en que se citan: P-14.4 (g) y P-45.2.3.
     cited: Vec<Label>,
+    /// Los átomos con valencia fuera de lo normal, y antes el de más: P-14.4 (h).
+    lambda: Vec<(Label, Reverse<i32>)>,
+    /// Las letras del nombre, sin nada más (P-45.5).
+    letters: String,
+    /// `true` para E, S, P y s, que ceden el localizador bajo a Z, R, M y r: P-14.4 (j).
+    configuration: Vec<(Option<Label>, bool)>,
     pub text: String,
 }
 
@@ -524,7 +546,7 @@ impl<'a> Builder<'a> {
         }
     }
 
-    /// El hidrógeno indicado, el añadido y los «hidro» (P-31.1.4.2.4, P-31.1.4.3.4).
+    /// El hidrógeno indicado, el añadido y los «hidro» (P-14.7, P-31.1.4).
     ///
     /// Del dibujo se toman las posiciones que no llevan doble en el anillo, y se reparten: las que el
     /// hidruro necesita de por sí, las que la terminación se lleva con su hidrógeno añadido, y las
@@ -672,6 +694,10 @@ impl<'a> Builder<'a> {
             let same = |n: &&Nitrogen| n.at == nitrogen.at && n.primes == nitrogen.primes;
             let twins =
                 if nitrogen.primes > 0 { 0 } else { tail.nitrogens[..index].iter().filter(same).count() };
+            if tail.nitrogens[..index].iter().any(|n| same(&n)) && tail.nitrogens.iter().any(|n| n.primes > 0)
+            {
+                return Err(Fail::Unsupported("dos amidinas en la misma posición"));
+            }
             let at = Label::nitrogen((sites.len() > 1).then_some(&place), nitrogen.primes.max(twins));
             for (other, _) in self.links(nitrogen.atom) {
                 if !frame.has(other) && !tail.skip.contains(&(nitrogen.atom, other)) {
@@ -725,6 +751,7 @@ impl<'a> Builder<'a> {
         if !lambda.is_empty() && !matches!(frame.hydride, Hydride::Mancude { .. } | Hydride::Spiro { .. }) {
             stem = with_lambda(&stem, &lambda, mono);
         }
+        let nonstandard = lambda.iter().map(|(at, bound)| (at.clone(), Reverse(*bound))).collect();
         let retained = tail.on_benzene.filter(|_| {
             frame.is_benzene() && tail.at.len() == 1 && isotopes.is_empty() && tail.locate != Locate::Free
         });
@@ -745,7 +772,14 @@ impl<'a> Builder<'a> {
             body
         } else {
             let one = |(at, what): &(Label, String)| if mono { what.clone() } else { format!("{at}-{what}") };
-            format!("({}){body}", isotopes.iter().map(one).collect::<Vec<_>>().join(","))
+            let marks = format!("({})", isotopes.iter().map(one).collect::<Vec<_>>().join(","));
+            // Detrás de los «hidro» y delante del esqueleto: «2,3-dihidro(1-15N)-1H-indol».
+            match body.split_once("hydro") {
+                Some((front, rest)) if front.chars().all(|c| !c.is_ascii_uppercase()) => {
+                    format!("{front}hydro{}", joined(&marks, rest.trim_start_matches('-')))
+                }
+                _ => joined(&marks, &body),
+            }
         };
         // Los prefijos.
         let some_nitrogen = parts.iter().any(|(at, _)| at.is_nitrogen());
@@ -766,14 +800,20 @@ impl<'a> Builder<'a> {
         depth = depth.max(usize::from(!marks.is_empty() || !isotopes.is_empty()));
         let mut lows: Vec<Label> = parts.iter().map(|(at, _)| at.clone()).collect();
         lows.sort();
+        let mut plain: Vec<Label> = lows.iter().map(Label::without_place).collect();
+        plain.sort();
+        let yields = |letter: &str| letter.starts_with(['E', 'S', 'P', 's']);
         let key = Key {
             cations,
             indicated: bonds.indicated,
             tail: at,
             unsaturated: bonds.unsaturated,
             doubles: bonds.doubles,
-            prefixes: (Reverse(parts.len()), lows),
+            prefixes: (Reverse(parts.len()), plain, lows),
             cited,
+            lambda: nonstandard,
+            letters: super::words::alphabetical(&text),
+            configuration: marks.iter().map(|(at, letter)| (at.clone(), yields(letter))).collect(),
             text: text.clone(),
         };
         let compound = !parts.is_empty()
@@ -1142,11 +1182,12 @@ pub fn compose(
         let shown = labels.iter().all(&located);
         // Sin localizadores, el segundo se encierra para que no parezca puesto en el primero.
         let many = labels.len();
-        let apart =
-            !part.compound && ((!shown && index > 0 && !halogens) || (many > 1 && misread(&part.text)));
+        // «Di» delante de un isótopo tampoco se entiende.
+        let doubtful = misread(&part.text) || part.text.starts_with('(');
+        let apart = !part.compound && ((!shown && index > 0 && !halogens) || (many > 1 && doubtful));
         let (body, inner) = if apart { (enclosed(&part.text, part.depth), 1) } else { part.cited() };
         depth = depth.max(inner);
-        let body = match (part.compound || (apart && misread(&part.text)), many) {
+        let body = match (part.compound || (apart && doubtful), many) {
             (_, 1) => body,
             (true, _) => format!("{}{body}", times_complex(many)),
             (false, _) if body.starts_with("tert-") => format!("{}-{body}", times(many)),
