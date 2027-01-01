@@ -4,6 +4,7 @@
 //! dibujo sino a qué lado de cada anillo cae cada enlace compartido, que es lo único que usan los
 //! criterios. No se mira cómo está dibujada la molécula.
 
+use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, VecDeque};
 
 use super::skeleton::REPLACEMENT;
@@ -18,6 +19,10 @@ pub struct Fused {
     pub of_atom: Vec<u32>,
     /// Los anillos de cada enlace (átomos en orden) y el sitio que ocupa en cada uno.
     pub of_bond: BTreeMap<(usize, usize), Vec<(usize, usize)>>,
+    /// Lo que ya se ha numerado: un mismo trozo se pregunta muchas veces.
+    known: RefCell<BTreeMap<u32, Option<Numbered>>>,
+    /// Lo que se lleva gastado en colocar anillos, entre todos los trozos.
+    work: Cell<usize>,
 }
 
 /// Cuántos anillos se saben manejar: lo que cabe en un conjunto de bits, y de sobra.
@@ -87,7 +92,8 @@ impl Fused {
                 }
             }
         }
-        let all = Fused { z, near, rings, of_atom, of_bond };
+        let (known, work) = (RefCell::default(), Cell::new(0));
+        let all = Fused { z, near, rings, of_atom, of_bond, known, work };
         // El contorno es uno solo: dos serían un agujero o un punto de paso.
         let whole = all.whole();
         (all.outline(whole, false).len() == (0..all.z.len()).filter(|a| all.is_outer(whole, *a)).count())
@@ -165,6 +171,7 @@ impl Numbering {
 }
 
 /// Las numeraciones que quedan, y cuántos anillos caben en una fila.
+#[derive(Clone)]
 pub struct Numbered {
     pub ways: Vec<Numbering>,
     pub row: usize,
@@ -228,8 +235,12 @@ struct Spots {
     one: i128,
 }
 
-/// Tope de colocaciones que se miran.
+/// Tope de colocaciones que se miran en un trozo.
 const NODES: usize = 60_000;
+/// Tope para el sistema entero, en la misma moneda: cada colocación completa cuesta el cuadrado de sus
+/// anillos, que es lo que se tarda en resolver dónde cae cada uno. Un fulereno abierto tiene cientos de
+/// trozos, y cada uno por separado parece barato.
+const WORK: usize = 1_000_000;
 
 struct Search<'a> {
     web: &'a Fused,
@@ -264,7 +275,7 @@ impl Search<'_> {
 
     fn put(&mut self, step: usize, cost: usize) {
         self.nodes += 1;
-        if self.nodes > NODES {
+        if self.nodes > NODES || self.web.spent() {
             return;
         }
         let Some(ring) = self.order.get(step).copied() else {
@@ -386,6 +397,7 @@ impl Search<'_> {
     }
 
     fn judge(&mut self, cost: usize) {
+        self.web.spend(self.order.len() * self.order.len());
         let Some(spots) = self.spots() else { return };
         let near = |a: &(i128, i128), b: &(i128, i128)| (a.0 - b.0).abs() + (a.1 - b.1).abs() < spots.one;
         let all: Vec<&(i128, i128)> = spots.at.values().collect();
@@ -533,8 +545,28 @@ impl Fused {
         Numbering { outline, labels }
     }
 
+    /// Apunta trabajo, y dice si queda.
+    pub fn spend(&self, work: usize) -> bool {
+        self.work.set(self.work.get() + work);
+        !self.spent()
+    }
+
+    /// Si se acabó el trabajo de este sistema: lo que salga después no es de fiar.
+    fn spent(&self) -> bool {
+        self.work.get() > WORK
+    }
+
     /// La numeración del sistema que forman estos anillos.
     pub fn numbered(&self, mask: u32) -> Option<Numbered> {
+        if let Some(known) = self.known.borrow().get(&mask) {
+            return known.clone();
+        }
+        let found = self.laid(mask);
+        self.known.borrow_mut().insert(mask, found.clone());
+        found
+    }
+
+    fn laid(&self, mask: u32) -> Option<Numbered> {
         let mut best: Option<(Orientation, Vec<Numbering>)> = None;
         let mut order: Vec<usize> = Vec::new();
         let mut open = VecDeque::from([mask.trailing_zeros() as usize]);
@@ -579,7 +611,7 @@ impl Fused {
                     search.options.insert(*ring, options);
                 }
                 search.put(0, 0);
-                if search.nodes > NODES {
+                if !self.spend(search.nodes) || search.nodes > NODES {
                     return None;
                 }
                 found |= search.found;

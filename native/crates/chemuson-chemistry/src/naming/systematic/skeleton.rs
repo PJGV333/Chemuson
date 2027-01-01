@@ -980,14 +980,17 @@ fn numbered(web: &Web, ring: &[usize], main: &Bridge, plan: &[Bridge], out: &mut
             }
             order.extend(inner);
             let core = order.len();
+            // En qué sitio va cada átomo ya puesto; el cero es que aún no lo está.
+            let mut spots = vec![0; web.len()];
+            order.iter().enumerate().for_each(|(at, atom)| spots[*atom] = at + 1);
             // Primero los independientes, desde la cabeza de número más alto; luego, los que salen
             // de otro puente secundario.
             let mut waiting: Vec<&Bridge> = plan.iter().collect();
             let mut cited: Vec<(bool, usize, [usize; 2])> = Vec::new();
             while !waiting.is_empty() {
-                let ready = |one: &&Bridge| one.ends.iter().all(|end| order.contains(end));
+                let ready = |one: &&Bridge| one.ends.iter().all(|end| spots[*end] > 0);
                 let at = |one: &Bridge| {
-                    let mut at = one.ends.map(|end| spot(&order, end));
+                    let mut at = one.ends.map(|end| spots[end]);
                     at.sort_unstable();
                     at
                 };
@@ -999,18 +1002,14 @@ fn numbered(web: &Web, ring: &[usize], main: &Bridge, plan: &[Bridge], out: &mut
                 waiting.remove(index);
                 let heads = at(one);
                 let mut inner = one.inner.clone();
-                if spot(&order, one.ends[0]) != heads[1] {
+                if spots[one.ends[0]] != heads[1] {
                     inner.reverse();
                 }
+                inner.iter().enumerate().for_each(|(at, atom)| spots[*atom] = order.len() + at + 1);
                 order.extend(inner);
                 cited.push((heads[1] > core, one.inner.len(), heads));
             }
             cited.sort_by_key(|(dependent, length, at)| (*dependent, std::cmp::Reverse(*length), *at));
-            let secondary: String =
-                cited.iter().map(|(_, length, at)| format!(".{length}^{{{},{}}}", at[0], at[1])).collect();
-            let rings = web.edges + 1 - web.len();
-            let word = if rings == 2 { "bi".into() } else { number(rings) };
-            let descriptor = format!("{word}cyclo[{long}.{short}.{}{secondary}]", main.inner.len());
             let mut supers: Vec<usize> = cited.iter().flat_map(|(_, _, at)| *at).collect();
             supers.sort_unstable();
             let (all, each) = web.hetero(&order);
@@ -1023,6 +1022,17 @@ fn numbered(web: &Web, ring: &[usize], main: &Bridge, plan: &[Bridge], out: &mut
                 all,
                 each,
             );
+            // Sólo queda la mejor, y sus empates: de un fulereno abierto salen decenas de miles.
+            match out.first().map(|(best, _)| key.cmp(best)) {
+                Some(std::cmp::Ordering::Greater) => continue,
+                Some(std::cmp::Ordering::Less) => out.clear(),
+                _ => {}
+            }
+            let secondary: String =
+                cited.iter().map(|(_, length, at)| format!(".{length}^{{{},{}}}", at[0], at[1])).collect();
+            let rings = web.edges + 1 - web.len();
+            let word = if rings == 2 { "bi".into() } else { number(rings) };
+            let descriptor = format!("{word}cyclo[{long}.{short}.{}{secondary}]", main.inner.len());
             out.push((key, (order, descriptor)));
         }
     }

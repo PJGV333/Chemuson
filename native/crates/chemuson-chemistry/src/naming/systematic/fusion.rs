@@ -4,8 +4,10 @@
 //! progenitor y los demás se le unen, cada uno con los números y las letras de los lados que comparten.
 //! Lo que no se puede decir así se deja sin decir: quien llama tiene la nomenclatura de von Baeyer.
 
+use std::cell::RefCell;
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
 
 use super::layout::{around, Fused, Numbering};
 use super::skeleton::{monocycle, place, templates, Hydride, Web, REPLACEMENT};
@@ -118,14 +120,20 @@ fn is_vowel(text: &str) -> bool {
 
 pub struct Namer<'a> {
     web: &'a Fused,
+    /// Por dónde se tocan dos trozos, ya mirado.
+    links: RefCell<BTreeMap<(u32, u32), Link>>,
 }
+
+/// Los átomos que comparten dos componentes, seguidos; nada si no se tocan, y error si se tocan por más
+/// de un sitio.
+type Link = Result<Option<Rc<Vec<usize>>>, ()>;
 
 /// Cuántos repartos de los anillos se miran como mucho.
 const SPLITS: usize = 20_000;
 
 impl<'a> Namer<'a> {
     pub fn new(web: &'a Fused) -> Namer<'a> {
-        Namer { web }
+        Namer { web, links: RefCell::default() }
     }
 
     fn sub(&self, mask: u32) -> Web {
@@ -546,9 +554,17 @@ impl<'a> Namer<'a> {
         Some((found?.text, self.web.numbered(whole)?.ways))
     }
 
-    /// Los átomos que comparten dos componentes, seguidos; nada si no se tocan, y error si se tocan por
-    /// más de un sitio.
-    fn link(&self, one: u32, two: u32) -> Result<Option<Vec<usize>>, ()> {
+    fn link(&self, one: u32, two: u32) -> Link {
+        let pair = (one.min(two), one.max(two));
+        if let Some(known) = self.links.borrow().get(&pair) {
+            return known.clone();
+        }
+        let found = self.touch(one, two);
+        self.links.borrow_mut().insert(pair, found.clone());
+        found
+    }
+
+    fn touch(&self, one: u32, two: u32) -> Link {
         let of = |rings: &[(usize, usize)], mask: u32| rings.iter().any(|(ring, _)| mask >> ring & 1 == 1);
         let bonds = self.web.of_bond.iter().filter(|(_, rings)| of(rings, one) && of(rings, two));
         let mut left: Vec<(usize, usize)> = bonds.map(|(bond, _)| *bond).collect();
@@ -568,7 +584,7 @@ impl<'a> Namer<'a> {
         }
         let once: BTreeSet<&usize> = path.iter().collect();
         if left.is_empty() && once.len() == path.len() {
-            Ok(Some(path))
+            Ok(Some(Rc::new(path)))
         } else {
             Err(())
         }
@@ -579,7 +595,7 @@ impl<'a> Namer<'a> {
 struct Tree {
     nodes: Vec<usize>,
     /// De cada uno, de cuál cuelga y por qué átomos.
-    from: Vec<Option<(usize, Vec<usize>)>>,
+    from: Vec<Option<(usize, Rc<Vec<usize>>)>>,
     depth: Vec<usize>,
     parents: usize,
 }
@@ -650,6 +666,9 @@ impl Namer<'_> {
                 let mut sets = Vec::new();
                 choose(parts, &places, count, 0, &mut Vec::new(), &mut sets);
                 for set in sets {
+                    if !self.web.spend(parts.len()) {
+                        return None;
+                    }
                     let taken = set.iter().fold(0, |mask, at| mask | parts[*at].mask);
                     let middles: Vec<Option<usize>> = if count == 1 {
                         vec![None]
@@ -665,7 +684,12 @@ impl Namer<'_> {
                     for middle in middles {
                         let fixed: Vec<usize> = set.iter().copied().chain(middle).collect();
                         let mut trees = Vec::new();
-                        self.share_out(parts, count, &mut fixed.clone(), &mut trees, &mut steps);
+                        let apart = fixed.iter().try_fold((Vec::new(), Vec::new()), |(nodes, groups), at| {
+                            let groups = self.joined_to(parts, &nodes, &groups, *at)?;
+                            Some(([nodes, vec![*at]].concat(), groups))
+                        });
+                        let Some((mut nodes, groups)) = apart else { continue };
+                        self.share_out(parts, count, &mut nodes, &groups, &mut trees, &mut steps);
                         let keyed = trees.into_iter().map(|tree| (attached(&tree, &rank, count), tree));
                         let mut keyed: Vec<(Vec<Vec<usize>>, Tree)> = keyed.collect();
                         let Some(first) = keyed.iter().map(|(key, _)| key.clone()).min() else { continue };
@@ -697,17 +721,41 @@ impl Namer<'_> {
         None
     }
 
+    /// A qué grupo queda cada componente si se pone uno más. Nada si con él ya no puede salir un árbol:
+    /// se toca con alguno por dos sitios, o cierra una vuelta. Poner más no lo arregla.
+    fn joined_to(
+        &self,
+        parts: &[Component],
+        nodes: &[usize],
+        groups: &[usize],
+        at: usize,
+    ) -> Option<Vec<usize>> {
+        let mut near = Vec::new();
+        for (node, group) in nodes.iter().zip(groups) {
+            if self.link(parts[*node].mask, parts[at].mask).ok()?.is_some() {
+                if near.contains(group) {
+                    return None;
+                }
+                near.push(*group);
+            }
+        }
+        let new = nodes.len();
+        let merged = groups.iter().map(|group| if near.contains(group) { new } else { *group });
+        Some(merged.chain([new]).collect())
+    }
+
     /// Reparte en componentes los anillos que faltan, de todas las maneras que dan un árbol.
     fn share_out(
         &self,
         parts: &[Component],
         parents: usize,
         nodes: &mut Vec<usize>,
+        groups: &[usize],
         out: &mut Vec<Tree>,
         steps: &mut usize,
     ) {
         *steps += 1;
-        if *steps > SPLITS {
+        if *steps > SPLITS || !self.web.spend(parts.len()) {
             return;
         }
         let taken = nodes.iter().fold(0, |mask, at| mask | parts[*at].mask);
@@ -719,8 +767,9 @@ impl Namer<'_> {
         let ring = 1 << left.trailing_zeros();
         for (at, part) in parts.iter().enumerate() {
             if part.mask & ring != 0 && part.mask & taken == 0 {
+                let Some(groups) = self.joined_to(parts, nodes, groups, at) else { continue };
                 nodes.push(at);
-                self.share_out(parts, parents, nodes, out, steps);
+                self.share_out(parts, parents, nodes, &groups, out, steps);
                 nodes.pop();
             }
         }
@@ -728,7 +777,7 @@ impl Namer<'_> {
 
     fn tree(&self, parts: &[Component], parents: usize, nodes: &[usize]) -> Option<Tree> {
         let count = nodes.len();
-        let mut links: Vec<Vec<Option<Vec<usize>>>> = vec![vec![None; count]; count];
+        let mut links: Vec<Vec<Option<Rc<Vec<usize>>>>> = vec![vec![None; count]; count];
         let mut edges = 0;
         for one in 0..count {
             for two in one + 1..count {
@@ -742,7 +791,7 @@ impl Namer<'_> {
             return None;
         }
         // Con varios progenitores, el que los une es de primer orden, y lo suyo, de segundo.
-        let mut from: Vec<Option<(usize, Vec<usize>)>> = vec![None; count];
+        let mut from: Vec<Option<(usize, Rc<Vec<usize>>)>> = vec![None; count];
         let mut depth = vec![usize::MAX; count];
         depth[..parents].iter_mut().for_each(|one| *one = 0);
         let mut open: Vec<usize> = (0..parents).collect();
@@ -827,10 +876,12 @@ impl Namer<'_> {
         (letters, path)
     }
 
-    fn children(tree: &Tree, at: usize) -> Vec<(usize, &Vec<usize>)> {
+    fn children(tree: &Tree, at: usize) -> Vec<(usize, &[usize])> {
         let all = tree.from.iter().enumerate().skip(tree.parents);
-        all.filter_map(|(child, from)| from.as_ref().filter(|(one, _)| *one == at).map(|(_, p)| (child, p)))
-            .collect()
+        all.filter_map(|(child, from)| {
+            from.as_ref().filter(|(one, _)| *one == at).map(|(_, p)| (child, &p[..]))
+        })
+        .collect()
     }
 
     /// Los de un componente cuyos hijos se citan con sus números.
@@ -840,7 +891,7 @@ impl Namer<'_> {
             .map(|(child, path)| {
                 let back: Vec<usize> = path.iter().rev().copied().collect();
                 let (one, two) = (Self::cited(way, path), Self::cited(way, &back));
-                let (lower, path) = if one <= two { (one, path) } else { (two, &back) };
+                let (lower, path) = if one <= two { (one, path) } else { (two, &back[..]) };
                 Block { lower, ..self.block(parts, tree, child, path) }
             })
             .collect();

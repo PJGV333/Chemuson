@@ -288,7 +288,7 @@ impl Builder<'_> {
         let fixed = linker.parts.iter().all(|(at, _)| turned(at).as_ref() == Some(at));
         let benzene = linker.text.ends_with("phenylene") && linker.parts.is_empty();
         // En un fenileno sin nada más, el 1 es cualquiera de los dos.
-        let other = || Some(labels.iter().rev().cloned().collect()).filter(|_| benzene && labels.len() == 2);
+        let other = || (benzene && labels.len() == 2).then(|| labels.iter().rev().cloned().collect());
         let back = back.filter(|back| carbon && fixed && sorted(back) == sorted(labels)).or_else(other);
         // «Metileno acetato formiato»: sin localizadores, lo que empiece por una cifra no se sabría leer.
         let simple = anions.iter().all(|one| one.text.chars().all(|c| c.is_ascii_lowercase()));
