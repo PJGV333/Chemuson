@@ -2,11 +2,15 @@
 //! terminación. Las decisiones de P-41 y P-44 las toma el CPE sobre el grafo completo; aquí se les
 //! pone la palabra.
 
-use chemuson_cpe::characteristic::{principal, senior_parents, Characteristic, Function};
+use chemuson_cpe::characteristic::{
+    closed_by, principal, senior_parents, Characteristic, Doubled, Function, Joined, Swap,
+};
 use chemuson_cpe::priorities::Candidate;
 
-use super::build::{lonely, Builder, Fail, Key, Locate, Named, Nitrogen, Piece, Tail, OIC};
+use super::affixes::{self, Ending, Words};
+use super::build::{lonely, Builder, Fail, Key, Locate, Named, Nitrogen, Piece, Tail};
 use super::cover::{Claims, Order, Site, Told};
+use super::oxoacids::infix;
 use super::skeleton::Frame;
 use super::words::Label;
 
@@ -22,39 +26,44 @@ pub struct Decision {
 }
 
 /// Las palabras de una función: en la cadena que tiene su carbono, fuera de ella, y en el benceno.
-fn words(function: Function) -> (&'static str, &'static str, Option<&'static str>) {
-    match function {
-        Function::Acid => ("oic acid", "carboxylic acid", Some("benzoic acid")),
-        Function::Carboxylate | Function::Ester => ("oate", "carboxylate", Some("benzoate")),
-        Function::Thioester => ("thioate", "carbothioate", None),
-        Function::AcylHalide => ("oyl", "carbonyl", Some("benzoyl")),
-        Function::Amide => ("amide", "carboxamide", Some("benzamide")),
-        Function::Thioamide => ("thioamide", "carbothioamide", None),
-        Function::Amidine => ("imidamide", "carboximidamide", None),
-        Function::Nitrile => ("nitrile", "carbonitrile", Some("benzonitrile")),
-        Function::Aldehyde => ("al", "carbaldehyde", Some("benzaldehyde")),
-        Function::Ketone => ("one", "one", None),
-        Function::Thioketone => ("thione", "thione", None),
-        Function::Alcohol => ("ol", "ol", Some("phenol")),
-        Function::Thiol => ("thiol", "thiol", None),
-        Function::Amine => ("amine", "amine", Some("aniline")),
-        Function::Imine => ("imine", "imine", None),
-        Function::Olate => ("olate", "olate", Some("phenolate")),
-        Function::Thiolate => ("thiolate", "thiolate", None),
-        Function::Aminium => ("aminium", "aminium", Some("anilinium")),
-        Function::Iminium => ("iminium", "iminium", None),
-        Function::SulfonicAcid => ("sulfonic acid", "sulfonic acid", None),
-        Function::Sulfonate | Function::SulfonicEster => ("sulfonate", "sulfonate", None),
-        Function::SulfonylHalide => ("sulfonyl", "sulfonyl", None),
-        Function::Sulfonamide => ("sulfonamide", "sulfonamide", None),
-        Function::Anhydride
-        | Function::CarbonicAcid
-        | Function::CarbonicEster
-        | Function::Urea
-        | Function::Guanidine
-        | Function::PhosphorusAcid
-        | Function::PhosphorusEster
-        | Function::BoronicAcid => ("", "", None),
+fn words(function: Function, swap: &Swap) -> Words {
+    let ending = match function {
+        Function::Acid => Ending::Acid,
+        Function::Carboxylate | Function::Ester => Ending::Ate,
+        Function::AcylHalide => Ending::Acyl,
+        Function::Amide => Ending::Amide,
+        Function::Hydrazide => Ending::Hydrazide,
+        Function::Aldehyde => Ending::Aldehyde,
+        _ => return simple(function, swap),
+    };
+    affixes::words(swap, ending)
+}
+
+/// Las de los grupos que no salen de un ácido.
+fn simple(function: Function, swap: &Swap) -> Words {
+    let of = |word, benzene| Words::both(word, benzene);
+    match (function, swap.single, swap.double) {
+        (Function::Nitrile, _, _) => {
+            Words { inner: "nitrile".into(), outer: "carbonitrile".into(), benzene: Some("benzonitrile") }
+        }
+        (Function::Ketone, _, Doubled::Sulfur) => of("thione", None),
+        (Function::Ketone, _, Doubled::Selenium) => of("selone", None),
+        (Function::Ketone, _, Doubled::Tellurium) => of("tellone", None),
+        (Function::Ketone, _, _) => of("one", None),
+        (Function::Alcohol, Joined::Sulfur, _) => of("thiol", None),
+        (Function::Alcohol, Joined::Selenium, _) => of("selenol", None),
+        (Function::Alcohol, Joined::Tellurium, _) => of("tellurol", None),
+        (Function::Alcohol, _, _) => of("ol", Some("phenol")),
+        (Function::Olate, Joined::Sulfur, _) => of("thiolate", None),
+        (Function::Olate, Joined::Selenium, _) => of("selenolate", None),
+        (Function::Olate, Joined::Tellurium, _) => of("tellurolate", None),
+        (Function::Olate, _, _) => of("olate", Some("phenolate")),
+        (Function::Peroxol, _, _) => of("peroxol", None),
+        (Function::Amine, _, _) => of("amine", Some("aniline")),
+        (Function::Imine, _, _) => of("imine", None),
+        (Function::Aminium, _, _) => of("aminium", Some("anilinium")),
+        (Function::Iminium, _, _) => of("iminium", None),
+        _ => of("", None),
     }
 }
 
@@ -73,6 +82,16 @@ fn kept_whole(text: &str) -> Option<&'static str> {
 }
 
 const LOST: Fail = Fail::Unsupported("un grupo principal que no se sabe colgar de su esqueleto");
+
+/// Los átomos de un grupo que necesita quien lo nombra.
+#[derive(Default)]
+struct Members {
+    /// Lo que ocupa el sitio del «–OH».
+    closing: Vec<usize>,
+    /// Los nitrógenos que pueden llevar algo, en el orden de sus localizadores.
+    nitrogens: Vec<usize>,
+    halide: Option<String>,
+}
 
 /// Los alcoholes de los ésteres, con la posición del carboxilo de cada uno.
 type Alkyls = Vec<(Label, std::rc::Rc<Piece>)>;
@@ -209,7 +228,7 @@ impl Builder<'_> {
                 options.push(Frame::whole(&[a, b], if order == 1 { "hydrazine" } else { "diazene" }));
             }
         }
-        for z in [15, 14, 32, 50, 5] {
+        for z in [15, 33, 51, 83, 14, 32, 50, 82, 5] {
             if options.is_empty() {
                 let these = (0..count).filter(|atom| self.z(*atom) == z && free(*atom));
                 options.extend(these.filter_map(|atom| lonely(z, 0).map(|name| Frame::whole(&[atom], name))));
@@ -225,21 +244,46 @@ impl Builder<'_> {
         Some(Ok((piece, Decision { function: None, centers: Vec::new(), parent })))
     }
 
+    /// Con dos grupos en la misma posición, cuál es el primero lo deciden los localizadores de sus
+    /// nitrógenos, y no el orden en que se dibujaron (P-66.1.1.3.1.2).
     fn with_groups(&self, frame: &Frame, groups: &[&Characteristic], outside: bool) -> Named<(Key, Piece)> {
+        let mut orders = vec![groups.to_vec()];
+        let twins = |one: &Characteristic, two: &Characteristic| {
+            one.hangs == two.hangs && (one.atoms.len() > 1 || self.z(one.center) == 7)
+        };
+        for index in 1..groups.len() {
+            if twins(groups[index - 1], groups[index]) && orders.len() < 16 {
+                let swapped = orders.iter().map(|order| {
+                    let mut order = order.clone();
+                    order.swap(index - 1, index);
+                    order
+                });
+                orders.extend(swapped.collect::<Vec<_>>());
+            }
+        }
+        let named = orders.iter().map(|order| self.with_order(frame, order, outside));
+        let named = named.collect::<Named<Vec<_>>>()?;
+        named.into_iter().min_by(|one, two| one.0.cmp(&two.0)).ok_or(LOST)
+    }
+
+    fn with_order(&self, frame: &Frame, groups: &[&Characteristic], outside: bool) -> Named<(Key, Piece)> {
         let Some(first) = groups.first() else { return self.best(vec![(frame.clone(), Tail::none())]) };
         let (tail, alkyls, halide) = self.ending(frame, groups, first.function, outside)?;
         let places = tail.at.clone();
         let (mut key, mut piece) = self.best(vec![(frame.clone(), tail)])?;
         if let Some(halide) = halide {
-            let count = super::words::times(groups.len());
-            piece.text = format!("{} {count}{halide}", piece.text);
+            if halide.contains(' ') && !piece.parts.is_empty() {
+                return Err(Fail::Unsupported("un haluro de acilo con dos halógenos distintos"));
+            }
+            piece.text = format!("{} {halide}", piece.text);
         }
         if !alkyls.is_empty() {
             // «Propanodioato de etilo y metilo»: cambiarlos de sitio da lo mismo.
             let even = piece.parts.is_empty()
                 && groups.len() == 2
                 && (!frame.ring || self.same_kind(frame, &places));
-            piece = if even && first.function == Function::Ester {
+            let several = alkyls.len() > 1 && affixes::needs_letter(&first.swap);
+            piece = if (even || several) && first.function == Function::Ester {
                 self.spelled(piece, alkyls)
             } else {
                 self.with_alkyls(piece, alkyls)
@@ -274,13 +318,20 @@ impl Builder<'_> {
             text
         } else {
             alkyls.sort_by_key(|(at, one)| (super::words::alphabetical(&one.text), at.clone()));
-            let written = alkyls.iter().map(|(at, one)| {
+            // «1,1-dietil 3-metil»: los iguales van juntos.
+            let written = alkyls.chunk_by(|one, two| one.1.text == two.1.text).map(|same| {
+                let (one, count) = (&same[0].1, same.len());
                 let inside = if one.compound {
                     super::words::enclosed(&one.text, one.depth)
                 } else {
                     one.text.clone()
                 };
-                format!("{at}-{inside}")
+                let times = match one.compound && one.is_substituted() {
+                    true => super::words::times_complex(count),
+                    false => super::words::times(count),
+                };
+                let at: Vec<Label> = same.iter().map(|(at, _)| at.clone()).collect();
+                format!("{}-{times}{inside}", super::words::listed(&at))
             });
             written.collect::<Vec<_>>().join(" ")
         };
@@ -296,26 +347,29 @@ impl Builder<'_> {
         groups: &[&Characteristic],
         function: Function,
         outside: bool,
-    ) -> Named<(Tail, Alkyls, Option<&'static str>)> {
-        let (inner, outer, on_benzene) = words(function);
+    ) -> Named<(Tail, Alkyls, Option<String>)> {
+        let swap = groups[0].swap;
+        let Words { inner, outer, benzene: on_benzene } = words(function, &swap);
         let within = groups[0].inside && !frame.ring && !outside;
-        let double =
-            matches!(function, Function::Ketone | Function::Thioketone | Function::Imine | Function::Iminium);
+        let double = matches!(function, Function::Ketone | Function::Imine | Function::Iminium);
         let mut tail = Tail {
-            word: if within { inner } else { outer }.into(),
             on_benzene,
-            locate: match (within, outer) {
+            locate: match (within, function.class().number) {
                 (true, _) => Locate::Never,
-                (_, word) if word.starts_with("carb") || word.starts_with("sulf") => Locate::Needed,
+                // «Ciclohexanocarboxílico», «bencenosulfónico».
+                (_, 4 | 7..=15) if function != Function::Olate => Locate::Needed,
                 _ if frame.is_benzene() => Locate::Needed,
                 _ => Locate::Always,
             },
+            word: if within { inner } else { outer },
             pulls: double,
             cites: true,
             ..Tail::none()
         };
         let mut alkyls: Alkyls = Vec::new();
-        let mut halide: Option<&'static str> = None;
+        let mut halides: Vec<String> = Vec::new();
+        // Los nitrógenos de dos grupos en la misma posición siguen la cuenta de primas (P-66.4.1.4.2).
+        let mut count: std::collections::BTreeMap<usize, usize> = std::collections::BTreeMap::new();
         for group in groups {
             let center = group.center;
             let place = if within {
@@ -326,53 +380,34 @@ impl Builder<'_> {
                 let order = self.links(place).iter().find(|(o, _)| *o == center).map_or(1, |(_, o)| *o);
                 debug_assert!(double == (order == 2));
                 tail.claims.bonds.push((place, center, Order::Of(if double { 2 } else { 1 })));
-                let bound = if self.z(center) == 16 && groups[0].atoms.len() > 1 { 6 } else { 0 };
-                let told = Told::charged(self.z(center), self.charge(center));
-                tail.claims.atoms.push((center, if bound == 6 { told.valence(6) } else { told }));
+                let derived = !matches!(function.class().number, 14..=20 | 6) && function != Function::Olate;
+                let told = match (derived, function) {
+                    (true, _) => self.told_center(&swap),
+                    (_, Function::Nitrile) => Told::new(6),
+                    _ => Told::charged(self.z(center), self.charge(center)),
+                };
+                tail.claims.atoms.push((center, told));
+                if derived && self.letters.contains_key(&Site::Atom(center)) {
+                    tail.claims.sites.push(Site::Atom(center));
+                }
                 if self.ring(place) && self.z(place) == 7 {
                     tail.pulls = true;
                 }
                 place
             };
             tail.at.push(place);
-            for atom in group.atoms.iter().copied().filter(|atom| *atom != center) {
-                let order = self.links(center).iter().find(|(o, _)| *o == atom).map_or(0, |(_, o)| *o);
-                tail.skip.push((center, atom));
-                tail.claims.bonds.push((center, atom, Order::Of(order)));
-                tail.claims.atoms.push((atom, Told::charged(self.z(atom), self.charge(atom))));
-            }
-            // Lo que llevan los heteroátomos del grupo.
+            let own = self.members(group, within, &mut tail)?;
             let label = frame.label(place).cloned().unwrap_or_default();
             match function {
-                Function::Ester | Function::Thioester | Function::SulfonicEster => {
-                    let bridge = group.atoms.iter().copied().filter(|a| *a != center).find(|a| !self.end(*a));
-                    let bridge = bridge.ok_or(LOST)?;
-                    let (far, _) = *self.others(bridge, center).first().ok_or(LOST)?;
+                Function::Ester => {
+                    let bridge = *own.closing.last().ok_or(LOST)?;
+                    let before = if own.closing.len() > 1 { own.closing[0] } else { center };
+                    let (far, _) = *self.others(bridge, before).first().ok_or(LOST)?;
                     alkyls.push((label, self.branch(bridge, far, false)?));
                 }
-                Function::AcylHalide | Function::SulfonylHalide => {
-                    let atom = group.atoms.iter().copied().find(|a| matches!(self.z(*a), 9 | 17 | 35 | 53));
-                    let word = match atom.map(|a| self.z(a)).ok_or(LOST)? {
-                        9 => "fluoride",
-                        17 => "chloride",
-                        35 => "bromide",
-                        _ => "iodide",
-                    };
-                    if halide.is_some_and(|old| old != word) {
-                        return Err(Fail::Unsupported("un haluro de acilo con dos halógenos distintos"));
-                    }
-                    halide = Some(word);
-                }
-                Function::Amide | Function::Thioamide | Function::Sulfonamide | Function::Amidine => {
-                    for atom in group.atoms.iter().copied().filter(|a| self.z(*a) == 7) {
-                        let double = self.links(center).iter().any(|(o, order)| *o == atom && *order == 2);
-                        tail.skip.push((atom, center));
-                        tail.nitrogens.push(Nitrogen { atom, at: place, primes: usize::from(double) });
-                        let bond = self.m.bond_between(center, atom).map(Site::Bond);
-                        if double && !within {
-                            tail.claims.sites.extend(bond.filter(|site| self.letters.contains_key(site)));
-                        }
-                    }
+                Function::AcylHalide => {
+                    let word = own.halide.ok_or(LOST)?;
+                    halides.push(word);
                 }
                 Function::Amine | Function::Aminium | Function::Imine | Function::Iminium => {
                     tail.skip.push((center, place));
@@ -380,14 +415,125 @@ impl Builder<'_> {
                 }
                 _ => {}
             }
+            let nitrogens = own.nitrogens;
+            let before = count.entry(place).or_default();
+            for (index, atom) in nitrogens.iter().enumerate() {
+                tail.nitrogens.push(Nitrogen { atom: *atom, at: place, primes: *before + index });
+            }
+            *before += nitrogens.len();
         }
-        if function == Function::Thioester && alkyls.len() > 1 {
-            return Err(Fail::Unsupported("más de un tioéster"));
+        if function == Function::Ester && affixes::needs_letter(&swap) {
+            let letter = affixes::letter(swap.single);
+            alkyls = match &alkyls[..] {
+                [(at, one)] => vec![(at.clone(), self.lettered(one, letter))],
+                all if all.windows(2).all(|pair| pair[0].1.text == pair[1].1.text) => {
+                    all.iter().map(|(_, one)| (Label::lettered(letter), one.clone())).collect()
+                }
+                // «O1-etil O3-metil».
+                all => all
+                    .iter()
+                    .map(|(at, one)| (Label::default(), self.lettered(one, &format!("{letter}{at}"))))
+                    .collect(),
+            };
         }
-        if function == Function::Thioester {
-            alkyls = alkyls.into_iter().map(|(at, one)| (at, self.lettered(&one, "S"))).collect();
-        }
+        halides.sort();
+        // «Bromuro cloruro de butanodioílo», si da igual cuál va dónde (P-65.5.1).
+        let halide = match halides.chunk_by(|one, two| one == two).collect::<Vec<_>>()[..] {
+            [] => None,
+            [same] => Some(format!("{}{}", super::words::times(same.len()), same[0])),
+            [one, two] if halides.len() == 2 && (!frame.ring || self.same_kind(frame, &tail.at)) => {
+                Some(format!("{} {}", one[0], two[0]))
+            }
+            _ => return Err(Fail::Unsupported("un haluro de acilo con dos halógenos distintos")),
+        };
         Ok((tail, alkyls, halide))
+    }
+
+    /// Los átomos de un grupo alrededor de su centro, apuntados en la terminación: los dobles, y lo que
+    /// ocupa el sitio del «–OH».
+    fn members(&self, group: &Characteristic, within: bool, tail: &mut Tail) -> Named<Members> {
+        let (center, mut own) = (group.center, Members::default());
+        match group.function {
+            Function::Nitrile => {
+                let n = group.atoms[1];
+                tail.skip.push((center, n));
+                tail.claims.bonds.push((center, n, Order::Of(3)));
+                tail.claims.atoms.push((n, Told::new(7)));
+                return Ok(own);
+            }
+            Function::Peroxol => {
+                let far = group.atoms[1];
+                tail.skip.push((center, far));
+                tail.claims.bonds.push((center, far, Order::Of(1)));
+                tail.claims.atoms.push((far, Told::new(8)));
+                return Ok(own);
+            }
+            _ if group.atoms.len() == 1 => return Ok(own),
+            _ => {}
+        }
+        let doubles = self.doubles_of(center).ok_or(LOST)?;
+        let imino = self.claim_doubles(center, &doubles, &mut tail.claims);
+        for (_, x, far) in &doubles {
+            tail.skip.extend([(center, *x), (*x, center)]);
+            tail.skip.extend(far.iter().flat_map(|far| [(*x, *far), (*far, *x)]));
+            if !within {
+                let bond = self.m.bond_between(center, *x).map(Site::Bond);
+                tail.claims.sites.extend(bond.filter(|site| self.letters.contains_key(site)));
+            }
+        }
+        let inside = 1 + doubles.len() + doubles.iter().filter(|(_, _, far)| far.is_some()).count();
+        let closing = &group.atoms[inside..];
+        let Some(first) = closing.first().copied() else { return Ok(own) };
+        tail.skip.push((center, first));
+        if group.function == Function::AcylHalide {
+            let (word, claims) = self.halide(center, first)?;
+            tail.claims.atoms.extend(claims.atoms);
+            tail.claims.bonds.extend(claims.bonds);
+            own.halide = Some(word);
+            own.nitrogens = imino;
+            return Ok(own);
+        }
+        let mut before = center;
+        let nitrogenous = matches!(group.function, Function::Amide | Function::Hydrazide);
+        for atom in closing {
+            tail.skip.extend([(before, *atom), (*atom, before)]);
+            tail.claims.bonds.push((before, *atom, Order::Of(1)));
+            let z = match group.swap.single {
+                _ if nitrogenous => 7,
+                Joined::Oxygen | Joined::Peroxy => 8,
+                Joined::Sulfur => 16,
+                Joined::Selenium => 34,
+                Joined::Tellurium => 52,
+            };
+            let charge = if group.function == Function::Carboxylate { -1 } else { 0 };
+            tail.claims.atoms.push((*atom, Told::charged(z, charge)));
+            before = *atom;
+        }
+        // N el de la amida, N' el siguiente; los de los dobles, detrás (P-66.4.2.1).
+        own.nitrogens = if nitrogenous { [closing, &imino].concat() } else { imino };
+        own.closing = closing.to_vec();
+        Ok(own)
+    }
+
+    /// «Chloride», «azide», «cyanide»: la palabra de clase de un haluro o de lo que hace de él, con lo
+    /// que cuenta.
+    pub(super) fn halide(&self, center: usize, one: usize) -> Named<(String, Claims)> {
+        let piece = self.branch(center, one, false)?;
+        let word = match piece.text.as_str() {
+            "fluoro" => "fluoride",
+            "chloro" => "chloride",
+            "bromo" => "bromide",
+            "iodo" => "iodide",
+            "cyano" => "cyanide",
+            "cyanato" => "cyanate",
+            "azido" => "azide",
+            "isocyano" => "isocyanide",
+            "isocyanato" => "isocyanate",
+            "isothiocyanato" => "isothiocyanate",
+            "isoselenocyanato" => "isoselenocyanate",
+            _ => return Err(LOST),
+        };
+        Ok((word.into(), piece.claims.clone()))
     }
 
     /// «S-metil», para el alcohol de un tioéster.
@@ -405,10 +551,8 @@ impl Builder<'_> {
         for group in senior {
             let named = if group.function == Function::Anhydride {
                 self.anhydride(group).map(|piece| vec![(Vec::new(), piece)])
-            } else if group.function.is_phosphorus() {
-                self.phosphoric(group).map(|piece| vec![(Vec::new(), piece)])
-            } else if group.function == Function::BoronicAcid {
-                self.boronic(group).map(|piece| vec![(Vec::new(), piece)])
+            } else if group.function.is_oxoacid() {
+                self.oxoacid(group).map(|piece| vec![(Vec::new(), piece)])
             } else {
                 self.carbonic(group)
             };
@@ -434,136 +578,163 @@ impl Builder<'_> {
         best.map(|(_, piece, decision)| (piece, decision)).ok_or(failed)
     }
 
+    /// «Acético propanoico anhídrido», con el calcógeno que une los dos lados (P-65.7).
     fn anhydride(&self, group: &Characteristic) -> Named<Piece> {
         let c = group.center;
-        let bridge = group.atoms.iter().copied().find(|o| *o != c && !self.end(*o)).ok_or(LOST)?;
-        let (far, _) = *self.others(bridge, c).first().ok_or(LOST)?;
-        let mut sides = [self.acyl(bridge, c, OIC)?, self.acyl(bridge, far, OIC)?];
+        let inside = 1 + self.doubles_of(c).ok_or(LOST)?.len();
+        let bridge = &group.atoms[inside..];
+        let (one, last) = (*bridge.first().ok_or(LOST)?, *bridge.last().ok_or(LOST)?);
+        let before = if bridge.len() > 1 { one } else { c };
+        let (far, _) = *self.others(last, before).first().ok_or(LOST)?;
+        let mut sides = [self.acyl(one, c, Ending::Acid, &[])?, self.acyl(last, far, Ending::Acid, &[])?];
         sides.sort_by_key(|side| super::words::alphabetical(&side.text));
-        let word = |side: &Piece| side.text.trim_end_matches(" acid").to_owned();
-        let (one, two) = (word(&sides[0]), word(&sides[1]));
-        let text = if one == two { format!("{one} anhydride") } else { format!("{one} {two} anhydride") };
-        let claims = Claims { atoms: vec![(bridge, Told::new(8))], ..Claims::default() };
+        // «Etanotioico O-ácido»: aquí el calcógeno ya lo dice la clase.
+        let word = |side: &Piece| match side.text.rsplit_once(' ') {
+            Some((front, end)) if end.ends_with("acid") => front.to_owned(),
+            _ => side.text.clone(),
+        };
+        let z = self.z(one);
+        let class = match (z, bridge.len()) {
+            (8, 1) => "anhydride",
+            (16, 1) => "thioanhydride",
+            (34, 1) => "selenoanhydride",
+            (52, 1) => "telluroanhydride",
+            (8, 2) => "peroxyanhydride",
+            (16, 2) => "dithioperoxyanhydride",
+            (34, 2) => "diselenoperoxyanhydride",
+            _ => return Err(LOST),
+        };
+        let (first, second) = (word(&sides[0]), word(&sides[1]));
+        // «Bis(cloroacético)»: sin el «bis» parece que sólo uno lo lleva (P-65.7.8.1).
+        let text = match (first == second, sides[0].is_substituted()) {
+            (true, true) => format!("bis{} {class}", super::words::enclosed(&first, sides[0].depth)),
+            (true, false) => format!("{first} {class}"),
+            _ => format!("{first} {second} {class}"),
+        };
+        let mut claims = Claims::default();
+        claims.atoms.extend(bridge.iter().map(|atom| (*atom, Told::new(z))));
+        if bridge.len() > 1 {
+            claims.bonds.push((one, last, Order::Of(1)));
+        }
         let whole = self.plain(text, claims);
         let parts = sides.into_iter().map(|side| (Label::default(), std::rc::Rc::new(side))).collect();
         Ok(Piece { parts, ..whole })
     }
 
-    /// Los ácidos y ésteres del fósforo(V): fosfatos, fosfonatos y fosfinatos (P-67.1.2).
-    fn phosphoric(&self, group: &Characteristic) -> Named<Piece> {
-        let p = group.center;
-        let mut claims = Claims { atoms: vec![(p, Told::new(15).valence(5))], ..Claims::default() };
-        let (mut alkyls, mut hydrogens, mut bodies): (Alkyls, usize, Vec<_>) = (Vec::new(), 0, Vec::new());
-        for (atom, order) in self.links(p) {
-            if self.z(atom) == 6 || self.ring(atom) {
-                bodies.push(self.branch(p, atom, false)?);
-                continue;
-            }
-            claims.atoms.push((atom, Told::new(8)));
-            claims.bonds.push((p, atom, Order::Of(order)));
-            if order == 1 {
-                match self.others(atom, p)[..] {
-                    [(far, _)] => alkyls.push((Label::default(), self.branch(atom, far, false)?)),
-                    _ => hydrogens += 1,
-                }
-            }
-        }
-        let site = Site::Atom(p);
-        if self.letters.contains_key(&site) {
-            claims.sites.push(site);
-        }
-        let word = match bodies.len() {
-            0 => "phosph",
-            1 => "phosphon",
-            _ => "phosphin",
-        };
-        if alkyls.is_empty() {
-            let end = if bodies.is_empty() { "oric acid" } else { "ic acid" };
-            return Ok(self.with_letters(self.before(bodies, &format!("{word}{end}"), claims)));
-        }
-        let mut piece = self.with_letters(self.before(bodies, &format!("{word}ate"), claims));
-        if hydrogens > 0 {
-            piece.text = format!("{}hydrogen {}", super::words::times(hydrogens), piece.text);
-        }
-        Ok(self.spelled(piece, alkyls))
-    }
-
-    fn boronic(&self, group: &Characteristic) -> Named<Piece> {
-        let b = group.center;
-        let mut claims = Claims { atoms: vec![(b, Told::new(5))], ..Claims::default() };
-        let mut body = Vec::new();
-        for (atom, _) in self.links(b) {
-            if self.z(atom) == 6 {
-                body.push(self.branch(b, atom, false)?);
-            } else {
-                claims.atoms.push((atom, Told::new(8)));
-                claims.bonds.push((b, atom, Order::Of(1)));
-            }
-        }
-        Ok(self.before(body, "boronic acid", claims))
-    }
-
+    /// El ácido carbónico y lo que sale de él: el progenitor es su carbono, y lo que no es oxígeno se
+    /// dice con infijos (P-65.2.1). Las amidas son la urea y la guanidina (P-66.1.6, P-66.4.1.2).
     fn carbonic(&self, group: &Characteristic) -> Named<Vec<(Vec<Label>, Piece)>> {
         let c = group.center;
         let mut claims = Claims { atoms: vec![(c, Told::new(6))], ..Claims::default() };
-        let (mut double, mut nitrogens, mut bridges) = (0, Vec::new(), Vec::new());
-        for (atom, order) in self.links(c) {
-            // Las palabras de abajo sólo hablan de estos tres elementos.
-            let z = [7, 8, 16].into_iter().find(|z| *z == self.z(atom)).ok_or(LOST)?;
-            claims.atoms.push((atom, Told::new(z)));
-            claims.bonds.push((c, atom, Order::Of(order)));
-            match (z, order) {
-                (_, 2) => double = atom,
-                (7, _) => nitrogens.push(atom),
-                _ => bridges.push(atom),
-            }
+        let doubles = self.doubles_of(c).ok_or(LOST)?;
+        let double = doubles.first().ok_or(LOST)?.0;
+        let imino = self.claim_doubles(c, &doubles, &mut claims);
+        for (_, x, _) in &doubles {
+            let bond = self.m.bond_between(c, *x).map(Site::Bond);
+            claims.sites.extend(bond.filter(|site| self.letters.contains_key(site)));
         }
-        let thio = self.z(double) == 16;
+        let (mut amines, mut halides, mut singles) = (Vec::new(), Vec::new(), Vec::new());
         let mut alkyls: Alkyls = Vec::new();
-        for bridge in &bridges {
-            if let Some((far, _)) = self.others(*bridge, c).first() {
-                let one = self.branch(*bridge, *far, false)?;
-                // Con azufre de por medio hay que decir de cuál de los dos cuelga.
-                let one = match (self.z(*bridge), thio, group.function) {
-                    (16, false, _) => self.lettered(&one, "S"),
-                    (8, true, _) => self.lettered(&one, "O"),
-                    _ => one,
-                };
-                alkyls.push((Label::default(), one));
+        let mut acids: Vec<Joined> = Vec::new();
+        for (atom, _) in self.links(c).into_iter().filter(|(_, order)| *order == 1) {
+            match closed_by(self.m, atom, c) {
+                Some((Function::Amide | Function::Hydrazide, _, _)) => {
+                    claims.atoms.push((atom, Told::new(7)));
+                    claims.bonds.push((c, atom, Order::Of(1)));
+                    amines.push(atom);
+                }
+                Some((Function::Acid | Function::Ester, joined, _)) if joined != Joined::Peroxy => {
+                    let z = match joined {
+                        Joined::Sulfur => 16,
+                        Joined::Selenium => 34,
+                        Joined::Tellurium => 52,
+                        _ => 8,
+                    };
+                    claims.atoms.push((atom, Told::new(z)));
+                    claims.bonds.push((c, atom, Order::Of(1)));
+                    singles.push(joined);
+                    match self.others(atom, c)[..] {
+                        [(far, _)] => {
+                            let at = Label::lettered(affixes::letter(joined));
+                            alkyls.push((at, self.branch(atom, far, false)?));
+                        }
+                        _ => acids.push(joined),
+                    }
+                }
+                _ => {
+                    let (word, more) = self.halide(c, atom)?;
+                    claims.atoms.extend(more.atoms);
+                    claims.bonds.extend(more.bonds);
+                    halides.push(word);
+                }
             }
         }
-        let sulfur = bridges.iter().any(|atom| self.z(*atom) == 16);
-        let word = match group.function {
-            Function::Urea if thio => "thiourea",
-            Function::Urea => "urea",
-            Function::Guanidine => "guanidine",
-            Function::CarbonicAcid if !nitrogens.is_empty() => "carbamic acid",
-            Function::CarbonicAcid if alkyls.is_empty() => "carbonic acid",
-            Function::CarbonicAcid => "hydrogen carbonate",
-            _ if nitrogens.is_empty() && !sulfur => "carbonate",
-            _ if nitrogens.is_empty() => return Err(LOST),
-            _ => match (thio, sulfur) {
-                (false, false) => "carbamate",
-                (true, true) => "carbamodithioate",
-                _ => "carbamothioate",
-            },
+        // La letra sólo hace falta si hay calcógenos distintos donde elegir.
+        let own = affixes::chalcogen(double);
+        let all: std::collections::BTreeSet<&str> =
+            singles.iter().map(|one| affixes::letter(*one)).chain(own).collect();
+        // La letra del ácido, sólo si el hidrógeno puede estar en otro: en el doble (P-65.1.5.1).
+        let lettered = all.len() > 1;
+        let acid_lettered = lettered && own.is_some();
+        if !lettered {
+            alkyls.iter_mut().for_each(|(at, _)| *at = Label::default());
+        }
+        halides.sort_by_key(|word| (word.len() < 7 || word.starts_with("iso"), word.clone()));
+        let acidic = !singles.is_empty();
+        // Un haluro se queda de clase si no hay ácido ni éster, y los demás son infijos.
+        let kept: Vec<String> = if acidic { Vec::new() } else { halides.clone() };
+        let mixed = kept.iter().any(|one| one == "cyanide" || one == "azide")
+            && kept.len() == 2
+            && kept[0] != kept[1];
+        let (kept, inside): (Vec<String>, Vec<String>) = if acidic {
+            (kept, halides)
+        } else if mixed {
+            kept.into_iter().partition(|one| one != "cyanide" && one != "azide")
+        } else {
+            (kept, Vec::new())
         };
-        let mut orders = vec![nitrogens.clone()];
-        if nitrogens.len() == 2 {
-            orders.push(nitrogens.iter().rev().copied().collect());
+        let mut all = affixes::of(double, &singles).collect::<Vec<_>>();
+        for one in &inside {
+            all.push(infix(one).ok_or(LOST)?);
+        }
+        let stem = if amines.is_empty() { "carbon" } else { "carbam" };
+        let body = affixes::infixes(all.into_iter());
+        let build = |end: &str| match body.is_empty() {
+            true => format!("{stem}{end}"),
+            false => affixes::open(stem, &affixes::close(&body, end)),
+        };
+        let word = match (group.function, double) {
+            (Function::Urea, Doubled::Oxygen) => "urea".into(),
+            (Function::Urea, _) => format!("{}urea", affixes::infixes(affixes::of(double, &[]))),
+            (Function::Guanidine, _) => "guanidine".into(),
+            (Function::CarbonicHalide, _) => {
+                build(if body.is_empty() && amines.is_empty() { "yl" } else { "oyl" })
+            }
+            (_, _) if alkyls.is_empty() => {
+                let end = if acid_lettered {
+                    let mut letters: Vec<&str> = acids.iter().map(|one| affixes::letter(*one)).collect();
+                    letters.sort_unstable();
+                    format!("ic {}-acid", letters.join(","))
+                } else {
+                    "ic acid".into()
+                };
+                build(&end)
+            }
+            _ if acids.is_empty() => build("ate"),
+            _ if lettered => format!("{}-hydrogen {}", affixes::letter(acids[0]), build("ate")),
+            _ => format!("hydrogen {}", build("ate")),
+        };
+        let mut orders = vec![amines.clone()];
+        if amines.len() == 2 {
+            orders.push(amines.iter().rev().copied().collect());
         }
         let mut out = Vec::new();
-        for order in orders {
-            let mut order = order;
-            let mut claims = claims.clone();
-            if group.function == Function::Guanidine {
-                order.push(double);
-                let bond = self.m.bond_between(c, double).map(super::cover::Site::Bond);
-                claims.sites.extend(bond.filter(|site| self.letters.contains_key(site)));
-            }
+        for mut order in orders {
+            order.extend(&imino);
             let mut parts = Vec::new();
             for (primes, n) in order.iter().enumerate() {
-                for (far, _) in self.others(*n, c) {
+                let before = doubles.iter().find(|(_, _, far)| *far == Some(*n)).map_or(c, |(_, x, _)| *x);
+                for (far, _) in self.others(*n, before) {
                     parts.push((Label::nitrogen(None, primes), self.branch(*n, far, false)?));
                 }
             }
@@ -574,35 +745,48 @@ impl Builder<'_> {
             let full = same && order.iter().all(|n| self.hydrogens(*n) == 0);
             let one = parts.len() < 2 && group.function == Function::Urea;
             let shown = !(order.len() == 1 || one || (full && parts.len() > 2));
-            let (cited, piece) = self.located(parts, word, claims, shown);
+            let (cited, piece) = self.located(parts, &word, claims.clone(), shown);
             let mut piece = self.with_letters(piece);
             if !alkyls.is_empty() {
                 piece = self.spelled(piece, alkyls.clone());
+            }
+            if let Some(first) = kept.first() {
+                let words = match kept.iter().all(|one| one == first) {
+                    true => format!("{}{first}", super::words::times(kept.len())),
+                    false => kept.join(" "),
+                };
+                piece.text = format!("{} {words}", piece.text);
             }
             out.push((cited, piece));
         }
         Ok(out)
     }
 
-    /// Los alcoholes de un carbonato, un carbamato o un fosfato: no hay posiciones que decir.
-    fn spelled(&self, mut piece: Piece, mut alkyls: Alkyls) -> Piece {
-        alkyls.sort_by_key(|(_, one)| super::words::alphabetical(&one.text));
-        if alkyls.windows(2).any(|pair| pair[0].1.text != pair[1].1.text) {
-            let mut words: Vec<(String, usize)> = Vec::new();
-            for (_, one) in &alkyls {
-                let inside = if one.compound {
-                    super::words::enclosed(&one.text, one.depth)
-                } else {
-                    one.text.clone()
-                };
+    /// Los alcoholes de un carbonato, un carbamato o un fosfato: no hay posiciones que decir. Lo que
+    /// puede haber es la letra de su átomo: «O,S-dimetil».
+    pub(super) fn spelled(&self, mut piece: Piece, mut alkyls: Alkyls) -> Piece {
+        alkyls.sort_by_key(|(at, one)| (super::words::alphabetical(&one.text), at.clone()));
+        let lettered = alkyls.iter().any(|(at, _)| at.is_letter() && *at != Label::default());
+        if alkyls.windows(2).any(|pair| pair[0].1.text != pair[1].1.text) || lettered {
+            // Lo que lleva su propio paréntesis o su prefijo se encierra; lo demás son palabras.
+            let mut words: Vec<(std::rc::Rc<Piece>, Vec<Label>)> = Vec::new();
+            for (at, one) in &alkyls {
                 match words.last_mut() {
-                    Some((text, count)) if *text == inside => *count += 1,
-                    _ => words.push((inside, 1)),
+                    Some((same, all)) if same.text == one.text => all.push(at.clone()),
+                    _ => words.push((one.clone(), vec![at.clone()])),
                 }
             }
-            let written = words.into_iter().map(|(text, count)| match text.starts_with(['(', '[', '{']) {
-                true => format!("{}{text}", super::words::times_complex(count)),
-                false => format!("{}{text}", super::words::times(count)),
+            let written = words.into_iter().map(|(one, labels)| {
+                let count = labels.len();
+                let apart = one.compound && (count > 1 || lettered);
+                let inside =
+                    if apart { super::words::enclosed(&one.text, one.depth) } else { one.text.clone() };
+                let times = match one.is_substituted() && one.compound {
+                    true => super::words::times_complex(count),
+                    false => super::words::times(count),
+                };
+                let at = if lettered { format!("{}-", super::words::listed(&labels)) } else { String::new() };
+                format!("{at}{times}{inside}")
             });
             piece.text = format!("{} {}", written.collect::<Vec<_>>().join(" "), piece.text);
             piece.parts.extend(alkyls);

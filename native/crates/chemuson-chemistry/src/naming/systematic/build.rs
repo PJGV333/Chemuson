@@ -13,6 +13,9 @@ use std::rc::Rc;
 use chemuson_cpe::characteristic::{chain_carbons, Characteristic};
 use chemuson_cpe::Molecule;
 
+use chemuson_cpe::characteristic::{doubled_by, Doubled, Family, Joined, Swap};
+
+use super::affixes::{words, Ending};
 use super::cover::{Claims, Gap, Order, Site, Told};
 use super::skeleton::{assembly, benzene, endings, ring_frames, Frame, Hydride};
 use super::words::{
@@ -185,12 +188,6 @@ impl Tail {
         }
     }
 }
-
-/// Las palabras de un acilo: en cadena, en anillo y en el benceno.
-pub type Acyl = (&'static str, &'static str, &'static str);
-pub const OYL: Acyl = ("oyl", "carbonyl", "benzoyl");
-pub const AMIDO: Acyl = ("amido", "carboxamido", "benzamido");
-pub const OIC: Acyl = ("oic acid", "carboxylic acid", "benzoic acid");
 
 /// Cuántos esqueletos se construyen como mucho.
 const STEPS: usize = 60_000;
@@ -746,6 +743,12 @@ impl<'a> Builder<'a> {
         }
         // Los nitrógenos de la terminación: N si es uno; N1, N4… si son varios.
         let sites: std::collections::BTreeSet<usize> = tail.nitrogens.iter().map(|n| n.at).collect();
+        // Con dos en la misma posición, también se dice cuál: «N3-etil-N'3-metilhexano-3,3-diamina».
+        let numbered = sites.len() > 1
+            || (tail.at.len() > 1
+                && frame.atoms.len() > 1
+                && tail.locate != Locate::Never
+                && !sites.is_empty());
         for (index, nitrogen) in tail.nitrogens.iter().enumerate() {
             let place = label(nitrogen.at);
             let same = |n: &&Nitrogen| n.at == nitrogen.at && n.primes == nitrogen.primes;
@@ -755,7 +758,7 @@ impl<'a> Builder<'a> {
             {
                 return Err(Fail::Unsupported("dos amidinas en la misma posición"));
             }
-            let at = Label::nitrogen((sites.len() > 1).then_some(&place), nitrogen.primes.max(twins));
+            let at = Label::nitrogen(numbered.then_some(&place), nitrogen.primes.max(twins));
             for (other, _) in self.links(nitrogen.atom) {
                 if !frame.has(other) && !tail.skip.contains(&(nitrogen.atom, other)) {
                     parts.push((at.clone(), self.branch(nitrogen.atom, other, false)?));
@@ -811,7 +814,7 @@ impl<'a> Builder<'a> {
         for nitrogen in &tail.nitrogens {
             let tagged = self.m.isotopic_hydrogens(nitrogen.atom);
             let many = self.hydrogens(nitrogen.atom) > 1;
-            let at = Label::nitrogen((sites.len() > 1).then(|| label(nitrogen.at)).as_ref(), nitrogen.primes);
+            let at = Label::nitrogen(numbered.then(|| label(nitrogen.at)).as_ref(), nitrogen.primes);
             isotopes.extend(tagged.iter().map(|mass| Nuclide::new(1, "H", *mass, at.clone(), many)));
             let heavy = self.m.atom(nitrogen.atom).isotope.filter(|mass| *mass != 0);
             let single = (0..self.m.atom_count()).filter(|a| self.z(*a) == 7).count() == 1;
@@ -982,6 +985,8 @@ impl<'a> Builder<'a> {
                 "amide" if root == "oxal" => ("ox", "amide"),
                 "amide" | "amido" => (root, word),
                 "nitrile" => (root, "onitrile"),
+                "hydrazide" => (root, "ohydrazide"),
+                "hydrazido" => (root, "ohydrazido"),
                 // El de dos aldehídos es «etanodial», no uno de los conservados (P-66.6.1.1.1).
                 "al" if root != "oxal" => (root, "aldehyde"),
                 _ => ("", ""),
@@ -990,7 +995,7 @@ impl<'a> Builder<'a> {
                 return format!("{root}{end}");
             }
         }
-        if let (Hydride::Whole { name: "silane" | "germane" | "stannane" }, Some(short)) =
+        if let (Hydride::Whole { name: "silane" | "germane" | "stannane" | "plumbane" }, Some(short)) =
             (&frame.hydride, short)
         {
             if tail.locate == Locate::Free {
@@ -1388,54 +1393,172 @@ impl<'a> Builder<'a> {
         Ok(done)
     }
 
-    /// Un acilo `–C(=O)–R` con la palabra que se pida: «-oílo», «-amido», «-oico».
-    pub fn acyl(&self, p: usize, c: usize, words: Acyl) -> Named<Piece> {
-        let others = self.others(c, p);
-        let Some((oxygen, _)) = others.iter().find(|(o, order)| *order == 2 && self.z(*o) == 8) else {
-            return Err(Fail::Unsupported("un acilo sin oxígeno"));
+    /// El otro nitrógeno de una hidracina sin dobles, visto desde `from`.
+    pub fn hydrazine(&self, n: usize, from: usize) -> Option<usize> {
+        let simple = |n: usize| {
+            self.z(n) == 7
+                && !self.ring(n)
+                && self.charge(n) == 0
+                && self.links(n).iter().all(|(_, order)| *order == 1)
         };
-        let rest: Vec<usize> = others.iter().map(|(other, _)| *other).filter(|o| o != oxygen).collect();
-        let mut claims = Claims {
-            atoms: vec![(*oxygen, Told::new(8))],
-            bonds: vec![(c, *oxygen, Order::Of(2)), (p, c, Order::Of(1))],
-            sites: Vec::new(),
-        };
-        let ring = rest.first().copied().filter(|r| self.ring(*r));
-        let (frames, at, word, skip, locate) = match ring {
-            Some(r) => {
-                claims.atoms.push((c, Told::new(6)));
-                claims.bonds.push((r, c, Order::Of(1)));
-                let system = self.system_of(r).ok_or(Fail::Unsupported("un anillo perdido"))?;
-                (self.system_frames(system).to_vec(), r, words.1, vec![(r, c)], Locate::Needed)
-            }
-            None => {
-                let paths = self.longest(self.arms(p, c)?);
-                let frames = paths.iter().map(|path| Frame::chain(path)).collect();
-                (frames, c, words.0, vec![(c, p), (c, *oxygen)], Locate::Never)
-            }
-        };
-        let on_benzene = ring.map(|_| words.2);
-        let pulls = ring.is_some_and(|r| self.z(r) == 7);
-        let tail =
-            Tail { word: word.into(), locate, at: vec![at], pulls, skip, claims, on_benzene, ..Tail::none() };
-        self.best(frames.into_iter().map(|frame| (frame, tail.clone())).collect()).map(|(_, piece)| piece)
+        if !simple(n) {
+            return None;
+        }
+        let far: Vec<usize> =
+            self.others(n, from).into_iter().map(|(o, _)| o).filter(|o| simple(*o)).collect();
+        match far[..] {
+            [one] => Some(one),
+            _ => None,
+        }
     }
 
-    /// Un esqueleto de carbono con un grupo de azufre entre él y `p`: «metanosulfonilo».
-    pub fn sulfonyl(&self, s: usize, r: usize, word: &str, claims: Claims) -> Named<Piece> {
-        let mut claims = claims;
-        claims.bonds.push((r, s, Order::Of(1)));
+    /// Los dobles de un grupo que sale de un ácido, en el orden de sus infijos, si todos lo son.
+    pub fn doubles_of(&self, c: usize) -> Option<Vec<(Doubled, usize, Option<usize>)>> {
+        let doubles = self.links(c).into_iter().filter(|(_, order)| *order == 2);
+        let all = doubles.map(|(x, _)| doubled_by(self.m, x, c).map(|(kind, far)| (kind, x, far)));
+        let mut all = all.collect::<Option<Vec<_>>>()?;
+        all.sort();
+        Some(all)
+    }
+
+    /// El ácido del que sale el grupo de `c`.
+    pub fn swap_of(
+        &self,
+        c: usize,
+        doubles: &[(Doubled, usize, Option<usize>)],
+        single: Joined,
+    ) -> Option<Swap> {
+        let family = match (self.z(c), doubles.len()) {
+            (6, 1) => Family::Carboxylic,
+            (16, 2) => Family::Sulfonic,
+            (16, 1) => Family::Sulfinic,
+            (34, 2) => Family::Selenonic,
+            (34, 1) => Family::Seleninic,
+            (52, 2) => Family::Telluronic,
+            (52, 1) => Family::Tellurinic,
+            _ => return None,
+        };
+        Some(Swap { family, double: doubles[0].0, second: doubles.get(1).map(|one| one.0), single })
+    }
+
+    /// Lo que cuentan los infijos de los dobles: sus átomos, con las constantes de la palabra. Devuelve
+    /// los nitrógenos que pueden llevar algo.
+    pub fn claim_doubles(
+        &self,
+        c: usize,
+        doubles: &[(Doubled, usize, Option<usize>)],
+        claims: &mut Claims,
+    ) -> Vec<usize> {
+        let mut nitrogens = Vec::new();
+        for (kind, x, far) in doubles {
+            let z = match kind {
+                Doubled::Oxygen => 8,
+                Doubled::Sulfur => 16,
+                Doubled::Selenium => 34,
+                Doubled::Tellurium => 52,
+                Doubled::Imido | Doubled::Hydrazono => 7,
+            };
+            claims.atoms.push((*x, Told::new(z)));
+            claims.bonds.push((c, *x, Order::Of(2)));
+            match (kind, far) {
+                (Doubled::Hydrazono, Some(far)) => {
+                    claims.atoms.push((*far, Told::new(7)));
+                    claims.bonds.push((*x, *far, Order::Of(1)));
+                    nitrogens.push(*far);
+                }
+                (Doubled::Imido, _) => nitrogens.push(*x),
+                _ => {}
+            }
+        }
+        nitrogens
+    }
+
+    /// El átomo central de un grupo que no es del esqueleto.
+    pub fn told_center(&self, swap: &Swap) -> Told {
+        let (z, bound) = match swap.family {
+            Family::Carboxylic => return Told::new(6),
+            Family::Sulfonic => (16, 6),
+            Family::Sulfinic => (16, 4),
+            Family::Selenonic => (34, 6),
+            Family::Seleninic => (34, 4),
+            Family::Telluronic => (52, 6),
+            Family::Tellurinic => (52, 4),
+        };
+        Told::new(z).valence(bound)
+    }
+
+    /// Un esqueleto con un grupo que sale de un ácido entre él y `p`, con la terminación que se pida:
+    /// «acetilo», «metanosulfonilo», «etanotioílo», «acetamido», «bencenosulfonamido», «acetohidrazido».
+    /// `outer` son los nitrógenos que hay entre el grupo y `p`, el de al lado del grupo primero.
+    pub fn acyl(&self, p: usize, c: usize, ending: Ending, outer: &[usize]) -> Named<Piece> {
+        const LOST: Fail = Fail::Unsupported("un acilo que no se sabe decir");
+        let doubles = self.doubles_of(c).ok_or(LOST)?;
+        let swap = self.swap_of(c, &doubles, Joined::Oxygen).ok_or(LOST)?;
+        let words = words(&swap, ending);
+        let first = outer.first().copied().unwrap_or(p);
+        let mut claims = Claims { bonds: vec![(first, c, Order::Of(1))], ..Claims::default() };
+        let imino = self.claim_doubles(c, &doubles, &mut claims);
+        let rest: Vec<usize> =
+            self.others(c, first).iter().filter(|(_, order)| *order != 2).map(|(other, _)| *other).collect();
+        // En la cadena, el carbono del grupo es suyo; en lo demás, el grupo cuelga de ella.
+        let hydrazine = rest.first().and_then(|r| self.hydrazine(*r, c).map(|far| (*r, far)));
+        let apart = swap.family != Family::Carboxylic
+            || hydrazine.is_some()
+            || rest.first().is_some_and(|r| self.ring(*r));
+        let mut skip: Vec<(usize, usize)> = doubles.iter().map(|(_, x, _)| (c, *x)).collect();
+        skip.push((c, first));
+        let mut nitrogens: Vec<Nitrogen> = Vec::new();
+        let (frames, at) = if apart {
+            let r = *rest.first().ok_or(LOST)?;
+            claims.atoms.push((c, self.told_center(&swap)));
+            claims.bonds.push((r, c, Order::Of(1)));
+            skip.push((r, c));
+            match hydrazine {
+                Some((one, two)) => (vec![Frame::whole(&[one, two], "hydrazine")], r),
+                None => (self.around(c, r)?, r),
+            }
+        } else {
+            let paths = self.longest(self.arms(first, c)?);
+            (paths.iter().map(|path| Frame::chain(path)).collect(), c)
+        };
+        for (index, atom) in outer.iter().chain(&imino).enumerate() {
+            nitrogens.push(Nitrogen { atom: *atom, at, primes: index });
+        }
+        for (index, atom) in outer.iter().enumerate() {
+            let (near, far) =
+                (if index == 0 { c } else { outer[index - 1] }, outer.get(index + 1).copied().unwrap_or(p));
+            skip.extend([(*atom, near), (*atom, far)]);
+            claims.atoms.push((*atom, Told::new(7)));
+            claims.bonds.push((*atom, far, Order::Of(1)));
+        }
+        for (_, x, far) in &doubles {
+            skip.push((*x, c));
+            skip.extend(far.iter().flat_map(|far| [(*x, *far), (*far, *x)]));
+            if apart {
+                let bond = self.m.bond_between(c, *x).map(Site::Bond);
+                claims.sites.extend(bond.filter(|site| self.letters.contains_key(site)));
+            }
+        }
+        if apart && self.letters.contains_key(&Site::Atom(c)) {
+            claims.sites.push(Site::Atom(c));
+        }
         let tail = Tail {
-            word: word.into(),
-            locate: Locate::Needed,
-            at: vec![r],
-            pulls: self.ring(r) && self.z(r) == 7,
-            skip: vec![(r, s)],
+            word: if apart { words.outer } else { words.inner },
+            locate: if apart { Locate::Needed } else { Locate::Never },
+            at: vec![at],
+            pulls: apart && self.ring(at) && self.z(at) == 7,
+            skip,
+            nitrogens,
             claims,
+            cites: true,
+            on_benzene: words.benzene.filter(|_| apart),
             ..Tail::none()
         };
-        let options = self.around(s, r)?.into_iter().map(|frame| (frame, tail.clone())).collect();
-        self.best(options).map(|(_, piece)| piece)
+        // «(Etanotioil)», «(ciclohexanocarbonil)»: sólo los acilos de una cadena y el benzoílo van sueltos.
+        let simple = words.benzene.is_some();
+        let (_, mut piece) = self.best(frames.into_iter().map(|frame| (frame, tail.clone())).collect())?;
+        piece.compound |= !simple || (apart && !words.benzene.is_some_and(|word| piece.text.ends_with(word)));
+        Ok(piece)
     }
 
     /// Prefijos sin localizadores delante de una palabra: «etil(metil)amino».
@@ -1533,6 +1656,10 @@ pub fn lonely(z: u8, charge: i32) -> Option<&'static str> {
         (5, -1) => "boranuide",
         (14, 0) => "silane",
         (15, 0 | 1) => "phosphane",
+        (33, 0) => "arsane",
+        (51, 0) => "stibane",
+        (83, 0) => "bismuthane",
+        (82, 0) => "plumbane",
         (32, 0) => "germane",
         (50, 0) => "stannane",
         _ => return None,

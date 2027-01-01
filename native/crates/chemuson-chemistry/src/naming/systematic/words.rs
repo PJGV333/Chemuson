@@ -194,7 +194,11 @@ pub fn suffixed(stem: &str, at: Option<&[Label]>, count: usize, word: &str) -> S
     if multiplier.ends_with('a') && word.starts_with(['a', 'o']) {
         multiplier.pop();
     }
-    let word = format!("{multiplier}{word}");
+    let word = if super::affixes::guarded(word, count) {
+        format!("{}({word})", if count > 1 { times_complex(count) } else { String::new() })
+    } else {
+        format!("{multiplier}{word}")
+    };
     let stem = if word.starts_with(['a', 'e', 'i', 'o', 'u', 'y']) {
         stem.strip_suffix('e').unwrap_or(stem)
     } else {

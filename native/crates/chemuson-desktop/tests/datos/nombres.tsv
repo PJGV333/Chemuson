@@ -187,6 +187,43 @@ desempates	CCCCC(C=C=O)CC	3-ethylhept-1-en-1-one
 isótopos y cargas	C(C)S[34S]SCCC(=O)O	3-{[(ethylsulfanyl)(34S)sulfanyl]sulfanyl}propanoic acid
 isótopos y cargas	CC[18O]CCO	2-(18O)ethoxyethan-1-ol
 isótopos y cargas	[15NH]1CCc2ccccc12	2,3-dihydro(15N)-1H-indole
-estereoquímica	[N+](=O)([O-])C1=CC=C(C=C1)[S@](=O)OCC	1-[(R)-ethoxysulfinyl]-4-nitrobenzene
+estereoquímica	[N+](=O)([O-])C1=CC=C(C=C1)[S@](=O)OCC	ethyl (R)-4-nitrobenzene-1-sulfinate
 estereoquímica	C[C@@H](Cl)c1ccc(Oc2ccc([C@H](C)Cl)c([C@H](C)Cl)c2)cc1	1,2-bis[(1S)-1-chloroethyl]-4-{4-[(1R)-1-chloroethyl]phenoxy}benzene
 desempates	NC(=O)C#N	1-cyanoformamide
+clases funcionales con reemplazo	N(N)C(=N)C=1C=C(C(=O)O)C=CC1	3-(hydrazinecarboximidoyl)benzoic acid
+clases funcionales con reemplazo	C(C)(=S)C1=CC=C(C(=O)O)C=C1	4-(ethanethioyl)benzoic acid
+clases funcionales con reemplazo	C(C1=CC=CC=C1)(=O)NNC(C1=CC=CC=C1)=O	N'-benzoylbenzohydrazide
+clases funcionales con reemplazo	CN(S(N)(=O)=O)C	N,N-dimethylsulfuric diamide
+clases funcionales con reemplazo	C(OC)(=S)SC	O,S-dimethyl carbonodithioate
+clases funcionales con reemplazo	[Si](SC)(SC)(SC)OCC	O-ethyl S,S,S-trimethyl trithiosilicate
+clases funcionales con reemplazo	C1(=CC=CC=C1)P(SCC)(OC)=O	S-ethyl O-methyl phenylphosphonothioate
+clases funcionales con reemplazo	C(CC)(=S)[Se]C(C)=O	acetic propanethioic selenoanhydride
+clases funcionales con reemplazo	NC(C(=O)OO)=O	amino(oxo)ethaneperoxoic acid
+clases funcionales con reemplazo	C1(=CC=CC=C1)C(N)=NN	benzenecarbohydrazonamide
+clases funcionales con reemplazo	C1(=CC=CC=C1)C(N)=S	benzenecarbothioamide
+clases funcionales con reemplazo	C(C)S(=O)(=O)OS(=O)C1=CC=CC=C1	benzenesulfinic ethanesulfonic anhydride
+clases funcionales con reemplazo	C(C1=CC=CC=C1)(=O)NN	benzohydrazide
+clases funcionales con reemplazo	C(C1=CC=CC=C1)(=O)SC(C1=CC=CC=C1)=O	benzoic thioanhydride
+clases funcionales con reemplazo	ClCC(=O)OC(CCl)=O	bis(chloroacetic) anhydride
+clases funcionales con reemplazo	C(CCC(=O)Cl)(=O)Br	butanedioyl bromide chloride
+clases funcionales con reemplazo	C(CCC)(NN)=NN	butanehydrazonohydrazide
+clases funcionales con reemplazo	C1(CCCCC1)C(=N)Cl	cyclohexanecarboximidoyl chloride
+clases funcionales con reemplazo	P(OC)(OC)=O	dimethyl phosphonate
+clases funcionales con reemplazo	C1(=CC=CC=C1)P(C1=CC=CC=C1)Cl	diphenylphosphinous chloride
+clases funcionales con reemplazo	C(CC)N(N=O)CCC	dipropylnitrous amide
+clases funcionales con reemplazo	C(C)(=O)OO	ethaneperoxoic acid
+clases funcionales con reemplazo	C(C)P(=S)(SCC)CC	ethyl diethylphosphinodithioate
+clases funcionales con reemplazo	CN(P(N(C)C)(N(C)C)=O)C	hexamethylphosphoric triamide
+clases funcionales con reemplazo	C(CCCCC)(N)=S	hexanethioamide
+clases funcionales con reemplazo	C(CCCCC)(N)=N	hexanimidamide
+clases funcionales con reemplazo	C(=O)OO	methaneperoxoic acid
+clases funcionales con reemplazo	C(C)(OC)=N	methyl ethanimidate
+clases funcionales con reemplazo	C1(=CC=CC=C1)P(OC)(=O)Cl	methyl phenylphosphonochloridate
+clases funcionales con reemplazo	CN([N+](=O)[O-])[N+](=O)[O-]	methyl(nitro)nitramide
+clases funcionales con reemplazo	N(=O)OCCCCC	pentyl nitrite
+clases funcionales con reemplazo	CB(OC1=CC=CC=C1)C	phenyl dimethylborinate
+clases funcionales con reemplazo	C1(=CC=CC=C1)P(Cl)Br	phenylphosphonous bromide chloride
+clases funcionales con reemplazo	C1(=CC=CC=C1)[Sb](O)O	phenylstibonous acid
+clases funcionales con reemplazo	P(=O)(N=C=O)(N=C=O)N=C=O	phosphoryl triisocyanate
+clases funcionales con reemplazo	S(=O)(=O)(N=C=O)N=C=O	sulfuryl diisocyanate
+clases funcionales con reemplazo	P(OC)(OC)OC	trimethyl phosphite

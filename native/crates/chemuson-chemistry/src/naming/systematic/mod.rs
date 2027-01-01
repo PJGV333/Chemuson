@@ -5,8 +5,10 @@
 //! misma pieza y las veces que haga falta, lo que cuelga. Luego se suma lo que el nombre dice y se
 //! compara con la molécula: si no cuadra átomo por átomo y enlace por enlace, no hay nombre.
 
+mod affixes;
 mod build;
 pub mod cover;
+mod oxoacids;
 mod parent;
 mod skeleton;
 mod substituents;

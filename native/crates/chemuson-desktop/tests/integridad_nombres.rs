@@ -229,24 +229,31 @@ fn what_is_out_of_reach_is_not_named_by_halves() {
     }
 }
 
-/// Dos tioésteres o dos amidinas en el mismo carbono darían un nombre que se lee de dos maneras.
+/// Dos tioésteres o dos amidinas en el mismo carbono: cada letra y cada prima dice de cuál habla, y da
+/// igual por cuál se empiece a dibujar.
 #[test]
-fn what_would_read_two_ways_is_not_named() {
+fn two_groups_on_one_carbon_are_told_apart() {
     let service = service();
-    for smiles in ["CSC(=O)C(=O)SC", "CCNC(=N)C1(CCCCC1)C(=N)N(C)C"] {
-        let report =
-            naming::describe(&service, &read(&service, smiles), &Cancel::default()).expect("responde");
-        assert_eq!((report.status, report.name), (naming::Status::Unsupported, None), "{smiles}");
+    for (drawings, name) in [
+        (["CSC(=O)C(=O)SC", "C(=O)(C(SC)=O)SC"], "S,S-dimethyl ethanebis(thioate)"),
+        (
+            ["CCNC(=N)C1(CCCCC1)C(=N)N(C)C", "CN(C)C(=N)C1(CCCCC1)C(=N)NCC"],
+            "N''1-ethyl-N1,N1-dimethylcyclohexane-1,1-dicarboximidamide",
+        ),
+    ] {
+        for smiles in drawings {
+            assert_eq!(named(&service, &read(&service, smiles)).as_deref(), Some(name), "{smiles}");
+        }
     }
 }
 
-/// Un tioácido dicho como tiol es la misma molécula, pero no el nombre que prefiere la norma.
+/// Un ácido que no se sabe decir como ácido es la misma molécula, pero no el nombre que prefiere la norma.
 #[test]
 fn an_acid_said_as_something_else_is_marked_as_alternative() {
     let service = service();
     // El InChI no distingue la isourea de la urea; el dibujo sí, y el nombre también.
-    assert_eq!(named(&service, &read(&service, "NC(=N)O")).as_deref(), Some("amino(imino)methanol"));
-    for (smiles, alternative) in [("CC(=O)S", true), ("CC(=N)O", true), ("CC(=O)O", false)] {
+    assert_eq!(named(&service, &read(&service, "NC(=N)O")).as_deref(), Some("carbamimidic acid"));
+    for (smiles, alternative) in [("OC(=O)OO", true), ("CC(=O)S", false), ("CC(=O)O", false)] {
         let report =
             naming::describe(&service, &read(&service, smiles), &Cancel::default()).expect("responde");
         assert_eq!((report.status, report.alternative), (naming::Status::Complete, alternative), "{smiles}");

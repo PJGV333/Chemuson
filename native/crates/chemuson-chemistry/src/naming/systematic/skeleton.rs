@@ -79,14 +79,20 @@ impl Frame {
 }
 
 /// El prefijo de sustitución de cada elemento, en el orden de P-22.2.2.1.1.
-const REPLACEMENT: [(u8, &str); 8] = [
+const REPLACEMENT: [(u8, &str); 14] = [
     (8, "oxa"),
     (16, "thia"),
     (34, "selena"),
+    (52, "tellura"),
     (7, "aza"),
     (15, "phospha"),
+    (33, "arsa"),
+    (51, "stiba"),
+    (83, "bisma"),
     (14, "sila"),
     (32, "germa"),
+    (50, "stanna"),
+    (82, "plumba"),
     (5, "bora"),
 ];
 

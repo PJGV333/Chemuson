@@ -3,8 +3,12 @@
 
 use std::rc::Rc;
 
-use super::build::{nuclides, Builder, Fail, Named, Nuclide, Piece, AMIDO, OYL};
+use chemuson_cpe::characteristic::{closed_by, doubled_by, is_halide, Doubled, Family, Function, Joined};
+
+use super::affixes::{self, Ending};
+use super::build::{nuclides, Builder, Fail, Named, Nuclide, Piece};
 use super::cover::{Claims, Order, Site, Told};
+use super::oxoacids::infix;
 use super::skeleton::Frame;
 use super::words::Label;
 
@@ -22,11 +26,11 @@ impl Builder<'_> {
             6 => self.carbon(p, s, framed),
             7 => self.nitrogen(p, s, framed),
             8 => self.oxygen(p, s),
-            16 | 34 => self.sulfur(p, s),
+            16 | 34 | 52 => self.sulfur(p, s),
             9 | 17 | 35 | 53 => self.halogen(p, s),
             5 => self.boron(p, s, framed),
-            15 => self.phosphorus(p, s, framed),
-            14 | 32 | 50 => self.rooted(p, s, framed),
+            15 | 33 | 51 => self.phosphorus(p, s, framed),
+            14 | 32 | 50 | 82 | 83 => self.rooted(p, s, framed),
             _ => Err(UNKNOWN),
         }
     }
@@ -101,6 +105,11 @@ impl Builder<'_> {
                     return self.peroxy(s, r, claims);
                 }
                 let inner = self.branch(s, r, false)?;
+                if inner.text == "cyano" && self.heavy(s).is_none() {
+                    claims.atoms.extend(inner.claims.atoms.iter().cloned());
+                    claims.bonds.extend(inner.claims.bonds.iter().cloned());
+                    return Ok(self.plain("cyanato", claims));
+                }
                 // «Metoxi», «etoxi», «propoxi», «butoxi» y «fenoxi», también sustituidos (P-63.2.2.2).
                 let short = ["methyl", "ethyl", "propyl", "butyl"];
                 let chain = !self.ring(r) && short.iter().any(|end| inner.text.ends_with(end));
@@ -136,21 +145,32 @@ impl Builder<'_> {
 
     fn sulfur(&self, p: usize, s: usize) -> Named<Piece> {
         let (degree, charge, others) = (self.degree(p, s), self.charge(s), self.others(s, p));
-        let selenium = self.z(s) == 34;
-        let mut claims = self.linked(p, s, Told::charged(if selenium { 34 } else { 16 }, charge));
-        let word = |thio: &'static str, seleno: &'static str| if selenium { seleno } else { thio };
-        if charge == 1 && degree == 1 && !selenium && others.iter().all(|(_, order)| *order == 1) {
+        let z = self.z(s);
+        let mut claims = self.linked(p, s, Told::charged(z, charge));
+        // El elemento de la palabra, que es el que se ha apuntado: «sulfanilo», «selanilo», «telanilo».
+        let word = |end: &str| match z {
+            16 => format!("sulf{end}"),
+            34 => format!("sel{end}"),
+            _ => format!("tell{end}"),
+        };
+        if charge == 1 && degree == 1 && z == 16 && others.iter().all(|(_, order)| *order == 1) {
             let parts = others.iter().map(|(r, _)| self.branch(s, *r, false)).collect::<Named<Vec<_>>>()?;
             return Ok(self.before(parts, "sulfaniumyl", claims));
         }
-        let (oxo, rest): (Vec<_>, Vec<_>) =
-            others.iter().partition(|(o, order)| *order == 2 && self.z(*o) == 8 && self.end(*o));
-        let piece = match (degree, charge, oxo.len(), &rest[..]) {
-            (2, 0, 0, []) => self.plain(word("sulfanylidene", "selanylidene"), claims),
-            (1, 0, 0, []) => self.plain(word("sulfanyl", "selanyl"), claims),
-            (1, -1, 0, []) => self.plain(word("sulfido", "selenido"), claims),
+        let rest: Vec<(usize, i32)> = others.iter().filter(|(_, order)| *order != 2).copied().collect();
+        let piece = match (degree, charge, others.len() - rest.len(), &rest[..]) {
+            (2, 0, 0, []) => self.plain(word("anylidene"), claims),
+            (1, 0, 0, []) => self.plain(word("anyl"), claims),
+            (1, -1, 0, []) => {
+                let word = match z {
+                    16 => "sulfido",
+                    34 => "selenido",
+                    _ => "tellurido",
+                };
+                self.plain(word, claims)
+            }
             (1, 0, 0, [(r, 1)]) => {
-                if !selenium
+                if z == 16
                     && self.z(*r) == 16
                     && !self.ring(*r)
                     && self.heavy(s).or(self.heavy(*r)).is_none()
@@ -163,39 +183,46 @@ impl Builder<'_> {
                     let far = far.iter().map(|(far, _)| self.branch(*r, *far, false));
                     return Ok(self.before(far.collect::<Named<Vec<_>>>()?, "disulfanyl", claims));
                 }
-                let word = self.isotopic(s, word("sulfanyl", "selanyl"), &mut claims);
-                return Ok(self.before(vec![self.branch(s, *r, false)?], &word, claims));
-            }
-            (1, 0, 1 | 2, [(r, 1)]) if !selenium => {
-                let bound = if oxo.len() == 2 { 6 } else { 4 };
-                claims.atoms[0].1 = claims.atoms[0].1.clone().valence(bound);
-                for (o, _) in &oxo {
-                    claims.atoms.push((*o, Told::new(8)));
-                    claims.bonds.push((s, *o, Order::Of(2)));
+                let inner = self.branch(s, *r, false)?;
+                // «Tiocianato», que es el éster del ácido tiociánico (P-65.2.2).
+                if inner.text == "cyano" && z != 52 && self.heavy(s).is_none() {
+                    claims.atoms.extend(inner.claims.atoms.iter().cloned());
+                    claims.bonds.extend(inner.claims.bonds.iter().cloned());
+                    let word = if z == 16 { "thiocyanato" } else { "selenocyanato" };
+                    return Ok(self.plain(word, claims));
                 }
-                let site = Site::Atom(s);
-                if self.letters.contains_key(&site) {
-                    claims.sites.push(site);
-                }
-                let word = if oxo.len() == 2 { "sulfonyl" } else { "sulfinyl" };
-                return self.beyond_sulfur(s, *r, word, claims);
+                let word = self.isotopic(s, &word("anyl"), &mut claims);
+                return Ok(self.before(vec![inner], &word, claims));
             }
+            (1, 0, 1 | 2, [(r, 1)]) => return self.beyond_sulfur(p, s, *r),
             _ => return Err(UNKNOWN),
         };
         Ok(self.marked(s, piece))
     }
 
-    fn beyond_sulfur(&self, s: usize, r: usize, word: &str, mut claims: Claims) -> Named<Piece> {
-        let full = word == "sulfonyl";
+    /// Un sulfonilo, un sulfinilo o un análogo suyo, según lo que lleve detrás.
+    fn beyond_sulfur(&self, p: usize, s: usize, r: usize) -> Named<Piece> {
         if self.z(r) == 6 || self.ring(r) {
-            return self.sulfonyl(s, r, word, claims);
+            return self.acyl(p, s, Ending::Acyl, &[]);
         }
-        if self.z(r) == 8 && self.end(r) {
-            let word = match (full, self.charge(r)) {
-                (true, 0) => "sulfo",
-                (true, -1) => "sulfonato",
-                (false, 0) => "sulfino",
-                (false, -1) => "sulfinato",
+        let doubles = self.doubles_of(s).ok_or(UNKNOWN)?;
+        let swap = self.swap_of(s, &doubles, Joined::Oxygen).ok_or(UNKNOWN)?;
+        let mut claims = self.linked(p, s, self.told_center(&swap));
+        if !self.claim_doubles(s, &doubles, &mut claims).is_empty() {
+            return Err(UNKNOWN);
+        }
+        if self.letters.contains_key(&Site::Atom(s)) {
+            claims.sites.push(Site::Atom(s));
+        }
+        let plain = swap.doubles().all(|one| one == Doubled::Oxygen);
+        if self.z(r) == 8 && self.end(r) && plain {
+            let word = match (swap.family, self.charge(r)) {
+                (Family::Sulfonic, 0) => "sulfo",
+                (Family::Sulfonic, -1) => "sulfonato",
+                (Family::Sulfinic, 0) => "sulfino",
+                (Family::Sulfinic, -1) => "sulfinato",
+                (Family::Selenonic, 0) => "selenono",
+                (Family::Seleninic, 0) => "selenino",
                 _ => return Err(UNKNOWN),
             };
             let more = self.linked(s, r, Told::charged(8, self.charge(r)));
@@ -203,7 +230,7 @@ impl Builder<'_> {
             claims.bonds.extend(more.bonds);
             return Ok(self.with_letters(self.plain(word, claims)));
         }
-        if self.z(r) == 7 && full && self.is_plain_nitrogen(r) {
+        if swap.family == Family::Sulfonic && plain && self.is_plain_nitrogen(r) {
             let more = self.linked(s, r, Told::new(7));
             claims.atoms.extend(more.atoms);
             claims.bonds.extend(more.bonds);
@@ -211,7 +238,8 @@ impl Builder<'_> {
                 self.others(r, s).iter().map(|(far, _)| self.branch(r, *far, false)).collect::<Named<_>>()?;
             return Ok(self.before(parts, "sulfamoyl", claims));
         }
-        Ok(self.with_letters(self.before(vec![self.branch(s, r, false)?], word, claims)))
+        let word = affixes::words(&swap, Ending::Acyl).outer;
+        Ok(self.with_letters(self.before(vec![self.branch(s, r, false)?], &word, claims)))
     }
 
     fn is_plain_nitrogen(&self, n: usize) -> bool {
@@ -283,6 +311,15 @@ impl Builder<'_> {
         let twin = others.iter().find(|(r, order)| {
             z(*r) == 7 && !self.ring(*r) && self.charge(*r) == 0 && (*order == 1 || degree == 1)
         });
+        if let Some((r, 1)) = twin.filter(|_| degree == 1) {
+            // «Acetohidrazido»: la N es la del carbonilo, y la N', ésta (P-66.3.2.3).
+            let far = self.others(*r, s);
+            let acids: Vec<usize> =
+                far.iter().filter(|(c, k)| *k == 1 && self.gives_amide(*c, *r)).map(|(c, _)| *c).collect();
+            if let ([c], true) = (&acids[..], far.iter().all(|(_, k)| *k == 1)) {
+                return self.acyl(p, *c, Ending::Hydrazido, &[*r, s]);
+            }
+        }
         if let Some((r, order)) = twin {
             let name = if *order == 1 { "hydrazine" } else { "diazene" };
             return self.free_valence(p, s, vec![Frame::whole(&[s, *r], name)], framed);
@@ -299,14 +336,14 @@ impl Builder<'_> {
         if degree != 1 {
             return Err(UNKNOWN);
         }
-        // Un solo acilo y un hidrógeno: «acetamido» (P-66.1.1.4).
-        if let [(r, 1)] = others[..] {
-            if self.is_acyl(r, s) {
-                let mut piece = self.acyl(s, r, AMIDO)?;
-                piece.claims.atoms.extend(claims.atoms);
-                piece.claims.bonds.extend(claims.bonds);
-                return Ok(piece);
-            }
+        // Un solo acilo, con un hidrógeno o con otra cosa: «acetamido», «N-metilacetamido» (P-66.1.1.4).
+        let acids: Vec<usize> = others
+            .iter()
+            .filter(|(r, order)| *order == 1 && self.gives_amide(*r, s))
+            .map(|(r, _)| *r)
+            .collect();
+        if let ([r], true) = (&acids[..], others.len() < 3) {
+            return self.with_bridge(self.acyl(p, *r, Ending::Amido, &[s])?, s);
         }
         let parts = others.iter().map(|(r, _)| self.branch(s, *r, false)).collect::<Named<Vec<_>>>()?;
         if let ([one], None) = (&parts[..], self.m.atom(s).isotope) {
@@ -333,15 +370,37 @@ impl Builder<'_> {
         piece
     }
 
-    /// Un `–C(=O)–R` con R de carbono, de anillo o hidrógeno: lo que da un «-oílo».
+    /// El isótopo de un nitrógeno que cuentan las palabras de un grupo no tiene dónde decirse.
+    fn with_bridge(&self, piece: Piece, s: usize) -> Named<Piece> {
+        match self.heavy(s) {
+            Some(_) => Err(Fail::Unsupported("un isótopo en el nitrógeno de un amido")),
+            None => Ok(piece),
+        }
+    }
+
+    /// Un `–C(=X)–R` con R de carbono, de anillo o hidrógeno: lo que da un «-oílo», «-tioílo» o «-imidoílo».
     fn is_acyl(&self, c: usize, from: usize) -> bool {
         if self.z(c) != 6 || self.ring(c) || self.charge(c) != 0 {
             return false;
         }
         let others = self.others(c, from);
-        let oxo = others.iter().any(|(o, order)| *order == 2 && self.z(*o) == 8 && self.end(*o));
-        let mut rest = others.iter().filter(|(_, order)| *order != 2);
-        oxo && others.len() <= 2 && rest.all(|(r, _)| self.z(*r) == 6 || self.ring(*r))
+        let (doubles, rest): (Vec<_>, Vec<_>) = others.iter().partition(|(_, order)| *order == 2);
+        let [(x, _)] = doubles[..] else { return false };
+        doubled_by(self.m, x, c).is_some()
+            && rest.len() < 2
+            && rest.iter().all(|(r, order)| *order == 1 && (self.z(*r) == 6 || self.ring(*r)))
+    }
+
+    /// Si el nitrógeno que lleva este grupo es el de una amida suya: acilos y sulfonilos.
+    fn gives_amide(&self, c: usize, from: usize) -> bool {
+        if matches!(self.z(c), 16 | 34 | 52) && !self.ring(c) && self.charge(c) == 0 {
+            let others = self.others(c, from);
+            let (doubles, rest): (Vec<_>, Vec<_>) = others.iter().partition(|(_, order)| *order == 2);
+            return matches!(doubles.len(), 1 | 2)
+                && doubles.iter().all(|(x, _)| doubled_by(self.m, *x, c).is_some())
+                && matches!(rest[..], [(r, 1)] if self.z(r) == 6 || self.ring(r));
+        }
+        self.is_acyl(c, from)
     }
 
     fn carbon(&self, p: usize, s: usize, framed: bool) -> Named<Piece> {
@@ -364,58 +423,89 @@ impl Builder<'_> {
             others.iter().filter(|(x, o)| *o == 2 && self.z(*x) != 6).map(|(x, _)| *x).collect();
         let ([x], true) = (&doubles[..], others.len() <= 2) else { return self.rooted(p, s, framed) };
         let x = *x;
-        let rest = others.iter().find(|(other, _)| *other != x).map(|(other, _)| *other);
-        let terminal = self.end(x) && self.charge(x) == 0;
-        if self.z(x) == 8 && terminal {
-            if self.is_acyl(s, p) {
-                return self.acyl(p, s, OYL);
+        let Some((double, far)) = doubled_by(self.m, x, s) else { return self.rooted(p, s, framed) };
+        if self.is_acyl(s, p) {
+            return self.acyl(p, s, Ending::Acyl, &[]);
+        }
+        let Some(r) = others.iter().find(|(other, _)| *other != x).map(|(other, _)| *other) else {
+            return Err(UNKNOWN);
+        };
+        // «Hidracinacarbonilo»: la hidracina es un progenitor como otro cualquiera (P-68.3.1.2.2).
+        if self.hydrazine(r, s).is_some() {
+            return self.acyl(p, s, Ending::Acyl, &[]);
+        }
+        let doubles = [(double, x, far)];
+        let imino = self.claim_doubles(s, &doubles, &mut claims);
+        let bond = self.m.bond_between(s, x).map(Site::Bond);
+        claims.sites.extend(bond.filter(|site| self.letters.contains_key(site)));
+        let mut parts: Vec<(Label, Rc<Piece>)> = Vec::new();
+        for n in &imino {
+            let before = if far == Some(*n) { x } else { s };
+            for (other, _) in self.others(*n, before) {
+                parts.push((Label::nitrogen(None, 0), self.branch(*n, other, false)?));
             }
-            claims.atoms.push((x, Told::new(8)));
-            claims.bonds.push((s, x, Order::Of(2)));
-            let Some(r) = rest else { return Err(UNKNOWN) };
-            if self.z(r) == 8 && self.end(r) {
-                let more = self.linked(s, r, Told::charged(8, self.charge(r)));
-                claims.atoms.extend(more.atoms);
-                claims.bonds.extend(more.bonds);
+        }
+        let oxygen = double == Doubled::Oxygen;
+        let named = |rest: &[Joined], stem: &str, more: Option<&'static str>, end: &str| {
+            let body = affixes::infixes(affixes::of(double, rest).chain(more));
+            match body.is_empty() {
+                true => format!("{stem}{}", if stem == "carbon" { "yl" } else { end }),
+                false => affixes::open(stem, &affixes::close(&body, end)),
+            }
+        };
+        if self.is_plain_nitrogen(r) {
+            claims.atoms.push((r, Told::new(7)));
+            claims.bonds.push((s, r, Order::Of(1)));
+            let own = self.others(r, s);
+            // N la de la amida; la del imino, detrás.
+            parts.iter_mut().for_each(|(at, _)| *at = Label::nitrogen(None, 1));
+            for (other, _) in own {
+                parts.push((Label::nitrogen(None, 0), self.branch(r, other, false)?));
+            }
+            let shown = !imino.is_empty();
+            return Ok(
+                self.with_letters(self.located(parts, &named(&[], "carbam", None, "oyl"), claims, shown).1)
+            );
+        }
+        if is_halide(self.m, r, s) {
+            let inner = self.branch(s, r, false)?;
+            let (class, _) = self.halide(s, r)?;
+            let infix = infix(&class).ok_or(UNKNOWN)?;
+            claims.atoms.extend(inner.claims.atoms.iter().cloned());
+            claims.bonds.extend(inner.claims.bonds.iter().cloned());
+            let word = named(&[], "carbon", Some(infix), "oyl");
+            return Ok(self.with_letters(self.located(parts, &word, claims, true).1));
+        }
+        match closed_by(self.m, r, s) {
+            Some((Function::Acid | Function::Carboxylate, Joined::Oxygen, _)) if oxygen => {
+                claims.atoms.push((r, Told::charged(8, self.charge(r))));
+                claims.bonds.push((s, r, Order::Of(1)));
                 let word = if self.charge(r) == 0 { "carboxy" } else { "carboxylato" };
                 return Ok(self.plain(word, claims));
             }
-            if self.is_plain_nitrogen(r) {
-                return self.carbamoyl(s, r, "carbamoyl", claims);
+            Some((Function::Acid, Joined::Sulfur, _)) if double == Doubled::Sulfur => {
+                claims.atoms.push((r, Told::new(16)));
+                claims.bonds.push((s, r, Order::Of(1)));
+                return Ok(self.plain("dithiocarboxy", claims));
             }
-            return Ok(self.before(vec![self.branch(s, r, false)?], "carbonyl", claims));
-        }
-        let Some(r) = rest.filter(|r| self.is_plain_nitrogen(*r)) else { return self.rooted(p, s, framed) };
-        if self.z(x) == 16 && terminal {
-            claims.atoms.push((x, Told::new(16)));
-            claims.bonds.push((s, x, Order::Of(2)));
-            return self.carbamoyl(s, r, "carbamothioyl", claims);
-        }
-        if self.z(x) == 7 && !self.ring(x) && self.charge(x) == 0 && self.others(x, s).len() < 2 {
-            claims.atoms.extend([(x, Told::new(7)), (r, Told::new(7))]);
-            claims.bonds.extend([(s, x, Order::Of(2)), (s, r, Order::Of(1))]);
-            let bond = self.m.bond_between(s, x).map(Site::Bond);
-            claims.sites.extend(bond.filter(|site| self.letters.contains_key(site)));
-            let mut parts = Vec::new();
-            for (n, primes) in [(r, 0), (x, 1)] {
-                for (far, _) in self.others(n, s) {
-                    parts.push((Label::nitrogen(None, primes), self.branch(n, far, false)?));
+            Some((Function::Acid, Joined::Peroxy, atoms)) => {
+                for (before, atom) in [(s, atoms[0]), (atoms[0], atoms[1])] {
+                    claims.atoms.push((atom, Told::new(8)));
+                    claims.bonds.push((before, atom, Order::Of(1)));
                 }
+                let word = named(&[Joined::Peroxy], "carbon", None, "oyl");
+                return Ok(self.with_letters(self.located(parts, &word, claims, true).1));
             }
-            return Ok(self.with_letters(self.located(parts, "carbamimidoyl", claims, true).1));
+            _ => {}
         }
-        self.rooted(p, s, framed)
-    }
-
-    fn carbamoyl(&self, c: usize, n: usize, word: &str, mut claims: Claims) -> Named<Piece> {
-        claims.atoms.push((n, Told::new(7)));
-        claims.bonds.push((c, n, Order::Of(1)));
-        let parts = self
-            .others(n, c)
-            .iter()
-            .map(|(far, _)| self.branch(n, *far, false))
-            .collect::<Named<Vec<Rc<_>>>>()?;
-        Ok(self.before(parts, word, claims))
+        let word = named(&[], "carbon", None, "oyl");
+        let inner = self.branch(s, r, false)?;
+        if imino.is_empty() {
+            return Ok(self.before(vec![inner], &word, claims));
+        }
+        // «C-hidroxicarbonimidoílo»: hay un nitrógeno con el que confundirse.
+        parts.push((Label::lettered("C"), inner));
+        Ok(self.with_letters(self.located(parts, &word, claims, true).1))
     }
 
     fn boron(&self, p: usize, s: usize, framed: bool) -> Named<Piece> {
@@ -434,35 +524,13 @@ impl Builder<'_> {
         self.rooted(p, s, framed)
     }
 
+    /// Un fósforo, un arsénico o un antimonio: el acilo de su oxoácido o, si no lo es, su hidruro.
     fn phosphorus(&self, p: usize, s: usize, framed: bool) -> Named<Piece> {
-        let others = self.others(s, p);
-        let doubles: Vec<usize> = others.iter().filter(|(_, order)| *order == 2).map(|(x, _)| *x).collect();
-        let oxo = |x: &usize| matches!(self.z(*x), 8 | 16) && self.end(*x) && self.charge(*x) == 0;
-        let ([x], 1, 3, 0) = (&doubles[..], self.degree(p, s), others.len(), self.charge(s)) else {
-            return self.rooted(p, s, framed);
-        };
-        if !oxo(x) {
-            return self.rooted(p, s, framed);
-        }
-        let mut claims = self.linked(p, s, Told::new(15).valence(5));
-        let oxygen = self.z(*x) == 8;
-        claims.atoms.push((*x, Told::new(if oxygen { 8 } else { 16 })));
-        claims.bonds.push((s, *x, Order::Of(2)));
-        let site = Site::Atom(s);
-        if self.letters.contains_key(&site) {
-            claims.sites.push(site);
-        }
-        let rest: Vec<usize> = others.iter().map(|(r, _)| *r).filter(|r| r != x).collect();
-        let acid = |o: &usize| self.z(*o) == 8 && self.end(*o) && self.charge(*o) == 0;
-        if self.z(*x) == 8 && rest.iter().all(acid) {
-            for o in rest {
-                claims.atoms.push((o, Told::new(8)));
-                claims.bonds.push((s, o, Order::Of(1)));
+        if self.degree(p, s) == 1 && self.charge(s) == 0 {
+            if let Some(piece) = self.oxo_acyl(p, s)? {
+                return Ok(piece);
             }
-            return Ok(self.plain("phosphono", claims));
         }
-        let parts = rest.iter().map(|r| self.branch(s, *r, false)).collect::<Named<Vec<_>>>()?;
-        let word = if oxygen { "phosphoryl" } else { "phosphorothioyl" };
-        Ok(self.with_letters(self.before(parts, word, claims)))
+        self.rooted(p, s, framed)
     }
 }
