@@ -5,7 +5,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use chemuson_document::stereo::atoms_with_own_wedge;
-use chemuson_document::{Atom, AtomId, Bond, BondStereo, BondStyle, MolGraph};
+use chemuson_document::{Atom, AtomId, Bond, BondId, BondStereo, BondStyle, MolGraph};
 use chemuson_geometry::{count_crossings, segments_cross, CrossingRule};
 use serde_json::{json, Value};
 
@@ -43,8 +43,10 @@ pub fn payload(graph: &MolGraph, mode: &str) -> Value {
         .collect();
     // El brazo horizontal de una Fischer viene hacia quien mira: es una cuña que sale del centro.
     let fischer = chemuson_document::fischer::centres(graph);
+    let spelled = spelled(graph);
     let bonds: Vec<Value> = graph
         .bonds()
+        .map(|bond| spelled.get(&bond.id).unwrap_or(bond))
         .filter(|bond| bond.style.is_structural() || !is_weak(graph, bond))
         .map(|bond| {
             let arm =
@@ -71,6 +73,22 @@ pub fn payload(graph: &MolGraph, mode: &str) -> Value {
         })
         .collect();
     json!({"mode": mode, "chain": [], "atoms": atoms, "bonds": bonds})
+}
+
+/// Los enlaces marcados como aromáticos, con el orden que les encuentra la percepción. RDKit también sabe
+/// repartirlos, pero no ve el triple de un arino ni la valencia de una λ⁵-fosfinina: lo que se le pide tiene
+/// que ser la misma molécula que se nombra. Los que no tienen reparto van marcados, y él dirá.
+fn spelled(graph: &MolGraph) -> BTreeMap<BondId, Bond> {
+    if !graph.bonds().any(|bond| bond.is_aromatic && bond.order == 1) {
+        return BTreeMap::new();
+    }
+    let m = chemuson_document::perception::structural(graph);
+    let read = (0..m.bond_count()).filter_map(|at| {
+        let bond = graph.bond(m.bond_id(at)).filter(|bond| bond.is_aromatic && bond.order == 1)?;
+        let known = m.kekule().derived[at];
+        known.then(|| (bond.id, Bond { order: m.order(at), is_aromatic: false, ..bond.clone() }))
+    });
+    read.collect()
 }
 
 /// Una interacción entre no metales es un puente de hidrógeno y no une nada: contándola, dos aguas

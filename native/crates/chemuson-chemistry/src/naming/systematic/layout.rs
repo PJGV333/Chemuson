@@ -551,6 +551,11 @@ impl Fused {
         !self.spent()
     }
 
+    /// Da el trabajo por agotado: alguna búsqueda se quedó a medias.
+    pub fn exhaust(&self) {
+        self.work.set(WORK + 1);
+    }
+
     /// Lo que lleva gastado este sistema.
     pub fn worked(&self) -> usize {
         self.work.get()

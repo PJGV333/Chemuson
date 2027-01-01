@@ -203,7 +203,7 @@ pub fn build(
         text: piece.text.clone(),
         reading: reading::read_back(m, &piece.text, &letters),
         misplaced: reading::anchors(m, &root),
-        alternative: piece.is_alternative() || phane::preferred(m, &decision.centers),
+        alternative: piece.is_alternative() || builder.cut.get() || phane::preferred(m, &decision.centers),
         cover,
         decision,
         root,

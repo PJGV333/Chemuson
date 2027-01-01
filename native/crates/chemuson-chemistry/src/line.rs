@@ -310,10 +310,13 @@ pub(crate) fn origins(graph: &mut MolGraph, text: &str) -> usize {
     for site in stereo::sites(&m) {
         let Some((at, seen)) = site.bond.and_then(|at| Some((at, layout.bonds[at].ok()?))) else { continue };
         let Some(mut bond) = graph.bond(m.bond_id(at)).cloned() else { continue };
-        if bond.stereo_ez.is_some() || bond.ez_from_drawing {
+        let said = mapped.as_ref().and_then(|mapped| mapped.side(at));
+        // RDKit puede dibujar al revés el de un macrociclo: su letra sería la del texto, y el papel otra.
+        let reversed = said.is_some_and(|said| said.side(said.ligands) != seen.side(said.ligands));
+        if (bond.stereo_ez.is_some() || bond.ez_from_drawing) && !reversed {
             continue;
         }
-        let said = mapped.as_ref().and_then(|mapped| mapped.side(at));
+        bond.stereo_ez = None;
         bond.ez_from_drawing = said.is_some_and(|said| said.side(said.ligands) == seen.side(said.ligands));
         if !bond.ez_from_drawing {
             lost += usize::from(said.is_some());

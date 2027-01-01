@@ -1177,3 +1177,12 @@ N.3 discrepancias	CCCC[C@H]([C@@H]1[C@@H]2[C@@H]([C@H]([C@H](O1)O[C@@H]3[C@H](O[
 N.3 discrepancias	CC(NC1=CC(=C(C=C1)F)C2=NN3C=C(C=NC3=N2)C4=CCOCC4)N(C)C	N'1-{3-[6-(3,6-dihydro-2H-pyran-4-yl)[1,2,4]triazolo[1,5-a]pyrimidin-2-yl]-4-fluorophenyl}-N1,N1-dimethylethane-1,1-diamine
 N.3 discrepancias	CCCCCCC/C=C\C(=C/C=C)\C(=C\C=C\C(=C\C)\C=C)\C=C/C=C	(3E,4E,6E,8E,9Z)-7-[(1Z)-buta-1,3-dien-1-yl]-3-ethylidene-8-(prop-2-en-1-ylidene)heptadeca-1,4,6,9-tetraene
 N.3 discrepancias	CC1=C(C=C(C=C1)C(C)C)N(C2=CC3=C(C4=C(C(=C3C=C2)C)C5=C4C(=C6C=CC(=CC6=C5C)N(C7=CC=CC=C7C)C8=C(C=CC(=C8)C(C)C)C)C)C)C9=CC=CC=C9C	5,6,11,12-tetramethyl-N2,N8-bis(2-methylphenyl)-N2,N8-bis[2-methyl-5-(propan-2-yl)phenyl]dibenzo[b,h]biphenylene-2,8-diamine
+N.3 determinismo	O=C1C/C=C\c2cccc(c2)CCCC/C=C\c2cccc(c2)CN1	(6Z,17Z)-3-azatricyclo[17.3.1.1^{8,12}]tetracosa-1(22),6,8,10,12(24),17,19(23),20-octaen-4-one
+N.3 determinismo	O=C1c2ccc(cc2)/C=C/COC/C=C/CCCCc2ccc(cc2)/C=C\c2cccc1c2	(8Z,18E,23E)-21-oxatetracyclo[23.2.2.2^{10,13}.1^{3,7}]dotriaconta-1(27),3,5,7(32),8,10,12,18,23,25,28,30-dodecaen-2-one
+N.3 determinismo	C1=C/c2ccc(cc2)CCCc2cccc(c2)/C=C/c2ccc(cc2)CCC/1	(2E,16E)-tetracyclo[19.2.2.2^{12,15}.1^{4,8}]octacosa-1(23),2,4,6,8(28),12,14,16,21,24,26-undecaene
+N.3 determinismo	C1=C\NCc2cccc(c2)/C=C\c2ccc(cc2)NCCC/1	(2Z,11Z)-10,16-diazatricyclo[15.2.2.1^{4,8}]docosa-1(19),2,4,6,8(22),11,17,20-octaene
+N.3 determinismo	O=C1CCC/C=C/c2ccc(cc2)Oc2ccc(cc2)/C=C/CNCCCC/C=C\c2ccc(cc2)CN1	(7E,19Z,27E)-2-oxa-13,25-diazatetracyclo[27.2.2.2^{3,6}.2^{15,18}]heptatriaconta-1(31),3,5,7,15,17,19,27,29,32,34,36-dodecaen-12-one
+N.3 determinismo	CC([C@@H]1N(CC2=CC=C(/C=C/C(=O)NC[C@@H](N(CC3=CC=C(/C=C/C(=O)NC1)C=C3)CC4=CC=CC=C4)C(C)C)C=C2)CC5=CC=CC=C5)C	(4S,8E,16S,20E)-3,15-dibenzyl-4,16-di(propan-2-yl)-3,6,15,18-tetraazatricyclo[20.2.2.2^{10,13}]octacosa-1(24),8,10,12,20,22,25,27-octaene-7,19-dione
+N.3 determinismo	C1(=O)/C=C/c2ccc(cc2)CN(Cc2ccccc2)[C@@H](C(C)C)CNC(=O)/C=C/c2ccc(cc2)CN(Cc2ccccc2)[C@@H](C(C)C)CN1	(4S,8E,16S,20E)-3,15-dibenzyl-4,16-di(propan-2-yl)-3,6,15,18-tetraazatricyclo[20.2.2.2^{10,13}]octacosa-1(24),8,10,12,20,22,25,27-octaene-7,19-dione
+N.3 determinismo	CP1(C)=CC=CC=C1	1,1-dimethyl-1λ⁵-phosphinine
+N.3 determinismo	C1#CC=CC2=CC=CC=C12	1,2-didehydronaphthalene

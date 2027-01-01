@@ -13,8 +13,9 @@ use super::words::Label;
 /// Los de más de seis son nombres de fano (P-28.5): se dan, pero no son el preferido.
 const WORDS: [&str; 9] = ["bi", "ter", "quater", "quinque", "sexi", "septi", "octi", "novi", "deci"];
 
-/// Cuántas filas se miran como mucho.
-const ROWS: usize = 400;
+/// Cuántas filas se miran como mucho: las de un árbol de unos sesenta anillos sueltos. Con más no se
+/// nombra como conjunto, y se dice ([`super::build::Builder::cut`]): las primeras no son las mejores.
+const ROWS: usize = 2_000;
 
 /// Sistemas iguales en fila, y los enlaces que los unen: el átomo de uno y el del siguiente.
 #[derive(Clone, Debug)]
@@ -54,7 +55,7 @@ impl Builder<'_> {
         inside: &dyn Fn(usize, usize) -> bool,
     ) -> Vec<Row> {
         let joins = self.joins(inside);
-        let mut rows = longest(&joins, without, &|row| row.systems.contains(&system));
+        let mut rows = self.whole_rows(&joins, without, &|row| row.systems.contains(&system));
         let most = rows.iter().map(|row| row.systems.len()).max().unwrap_or(0);
         rows.retain(|row| row.systems.len() == most);
         rows
@@ -62,7 +63,14 @@ impl Builder<'_> {
 
     /// Todas las que van de punta a punta.
     pub fn all_rows(&self) -> Vec<Row> {
-        longest(&self.joins(&|_, _| true), None, &|_| true)
+        self.whole_rows(&self.joins(&|_, _| true), None, &|_| true)
+    }
+
+    fn whole_rows(&self, joins: &Joins, without: Option<usize>, wanted: &dyn Fn(&Row) -> bool) -> Vec<Row> {
+        longest(joins, without, wanted).unwrap_or_else(|| {
+            self.cut.set(true);
+            Vec::new()
+        })
     }
 
     /// El nombre de un sistema sin lo que no cuenta para ser el mismo: el hidrógeno, y los
@@ -336,8 +344,8 @@ fn lowest_in<'a>(frames: &'a [Frame], links: &[(usize, usize)], at: usize) -> Ve
     frames.iter().filter(|one| Some(key(one)) == best).collect()
 }
 
-/// Los caminos entre sistemas que no se pueden alargar por ninguna punta.
-fn longest(joins: &Joins, without: Option<usize>, wanted: &dyn Fn(&Row) -> bool) -> Vec<Row> {
+/// Los caminos entre sistemas que no se pueden alargar por ninguna punta. Nada si son demasiados.
+fn longest(joins: &Joins, without: Option<usize>, wanted: &dyn Fn(&Row) -> bool) -> Option<Vec<Row>> {
     let joins: Vec<_> = joins.iter().filter(|one| Some(one.0) != without && Some(one.1) != without).collect();
     let mut ends: Vec<usize> = joins.iter().map(|one| one.0).collect();
     ends.sort_unstable();
@@ -354,7 +362,7 @@ fn longest(joins: &Joins, without: Option<usize>, wanted: &dyn Fn(&Row) -> bool)
             if next.is_empty() && start < last && wanted(&row) {
                 out.push(row);
                 if out.len() > ROWS {
-                    return out;
+                    return None;
                 }
                 continue;
             }
@@ -366,5 +374,5 @@ fn longest(joins: &Joins, without: Option<usize>, wanted: &dyn Fn(&Row) -> bool)
             }
         }
     }
-    out
+    Some(out)
 }

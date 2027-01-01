@@ -706,9 +706,30 @@ void compute2D(ROMol &mol) {
   RDDepict::compute2DCoords(mol, nullptr, true, true, 0, 0, 0, false, false, false);
 }
 
+/// Cuántos dobles enlaces con configuración han quedado dibujados con la contraria. Pasa dentro de los
+/// macrociclos, donde la plantilla del anillo manda más que el enlace.
+unsigned misdrawnDoubleBonds(const ROMol &mol) {
+  const Conformer &at = mol.getConformer();
+  unsigned wrong = 0;
+  for (const Bond *bond : mol.bonds()) {
+    const auto stereo = bond->getStereo();
+    const auto &ends = bond->getStereoAtoms();
+    if (bond->getBondType() != Bond::DOUBLE || stereo <= Bond::STEREOANY || ends.size() != 2) continue;
+    if (stereo > Bond::STEREOTRANS) continue;
+    const auto a = at.getAtomPos(bond->getBeginAtomIdx()), b = at.getAtomPos(bond->getEndAtomIdx());
+    const auto side = [&](int atom) {
+      const auto p = at.getAtomPos(atom);
+      return (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x);
+    };
+    const bool together = side(ends[0]) * side(ends[1]) > 0;
+    wrong += together != (stereo == Bond::STEREOZ || stereo == Bond::STEREOCIS);
+  }
+  return wrong;
+}
+
 /// Coordenadas y cuñas que conservan la configuración. Usa CoordGen sólo si
-/// con el método habitual algún centro se pierde, o si se pide más sitio
-/// porque dejó átomos uno encima de otro.
+/// con el método habitual algún centro se pierde o algún doble enlace sale
+/// al revés, o si se pide más sitio porque dejó átomos uno encima de otro.
 void depictWithWedges(ROMol &mol, bool roomy = false) {
   try {
     assignCip(mol);
@@ -716,11 +737,13 @@ void depictWithWedges(ROMol &mol, bool roomy = false) {
     // Las letras no se pueden calcular en algunas moléculas muy grandes, y para dibujar no hacen falta.
   }
   compute2D(mol);
-  if (wedgeDrawing(mol) && !roomy) return;
+  const bool wedged = wedgeDrawing(mol);
+  const unsigned wrong = misdrawnDoubleBonds(mol);
+  if (wedged && wrong == 0 && !roomy) return;
   RWMol candidate(mol);
   try {
     CoordGen::addCoords(candidate);
-    if (!wedgeDrawing(candidate)) return;
+    if (!wedgeDrawing(candidate) || misdrawnDoubleBonds(candidate) > wrong) return;
   } catch (const std::exception &) {
     return;
   }

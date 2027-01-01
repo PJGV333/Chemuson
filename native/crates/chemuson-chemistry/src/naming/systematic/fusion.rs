@@ -551,7 +551,8 @@ impl<'a> Namer<'a> {
             let strict: Vec<Component> = all.iter().filter(|one| !alone(one)).cloned().collect();
             self.solve(&strict).or_else(|| self.solve(&all)).or(first)
         };
-        Some((found?.text, self.web.numbered(whole)?.ways))
+        let named = (found?.text, self.web.numbered(whole)?.ways);
+        self.web.spend(0).then_some(named)
     }
 
     fn link(&self, one: u32, two: u32) -> Link {
@@ -728,8 +729,16 @@ impl Namer<'_> {
                         }
                     }
                 }
+                // Con el reparto a medias, el mejor de los vistos no es el mejor.
+                if steps > SPLITS {
+                    self.web.exhaust();
+                    return None;
+                }
                 let Some((_, trees)) = best else { continue };
-                let named = trees.iter().take(64).map(|tree| (self.written(parts, tree), tree));
+                if !self.web.spend(trees.len() * parts.len()) {
+                    return None;
+                }
+                let named = trees.iter().map(|tree| (self.written(parts, tree), tree));
                 let ((_, text), tree) = named.min_by(|a, b| a.0.cmp(&b.0))?;
                 return Some(Found { text, loose: self.loose(parts, tree, &rank) });
             }

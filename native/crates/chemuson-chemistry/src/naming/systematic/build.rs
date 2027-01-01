@@ -236,6 +236,8 @@ pub struct Builder<'a> {
     /// Las uniones que se están nombrando como de un progenitor repetido.
     pub links: RefCell<BTreeSet<(usize, usize)>>,
     steps: Cell<usize>,
+    /// Si alguna búsqueda se dejó a medias sin que falte nada en el nombre: puede no ser el preferido.
+    pub cut: Cell<bool>,
     /// Si quien lo pidió ya no lo quiere.
     stop: &'a dyn Fn() -> bool,
 }
@@ -278,6 +280,7 @@ impl<'a> Builder<'a> {
             memo: RefCell::default(),
             links: RefCell::default(),
             steps: Cell::new(0),
+            cut: Cell::new(false),
             stop,
         }
     }

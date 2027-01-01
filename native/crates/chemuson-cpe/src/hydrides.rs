@@ -316,9 +316,14 @@ impl<'a> Chains<'a> {
             }
         }
         let mut out = arms.clone();
+        // Cuentan como los demás: si no caben, quien pregunta sabe que no se miraron todas.
+        self.steps += arms.len() * arms.len() / 2;
+        if self.steps >= PATHS {
+            return out;
+        }
         for (at, one) in arms.iter().enumerate() {
             for two in &arms[at + 1..] {
-                if one.len() > 1 && two.len() > 1 && one[1] != two[1] && out.len() < PATHS {
+                if one.len() > 1 && two.len() > 1 && one[1] != two[1] {
                     out.push(one.iter().rev().chain(&two[1..]).copied().collect());
                 }
             }

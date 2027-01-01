@@ -114,7 +114,7 @@ fn marked(graph: &MolGraph) -> MolGraph {
             out.put_bond(Bond { order: 1, is_aromatic: true, stereo_ez: None, ..bond.clone() });
             // Una marca no dice cuál de los nitrógenos lleva el hidrógeno: lo dice el átomo.
             for id in [bond.a1_id, bond.a2_id] {
-                let held = graph.implicit_hydrogens(id);
+                let held = graph.implicit_hydrogens(id) + graph.assigned_hydrogens(id);
                 if let Some(atom) = graph.atom(id) {
                     out.put_atom(Atom { explicit_h: Some(held), no_implicit: true, ..atom.clone() });
                 }

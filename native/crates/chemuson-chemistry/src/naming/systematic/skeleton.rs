@@ -601,8 +601,6 @@ const STEPS: usize = 200_000;
 #[derive(Default)]
 struct Work {
     steps: usize,
-    /// Si se dejó sin mirar algún reparto de puentes: el nombre vale, pero puede no ser el preferido.
-    cut: bool,
 }
 
 impl Work {
@@ -639,7 +637,7 @@ pub fn von_baeyer(web: &Web) -> Option<Vec<Frame>> {
         }
         let before = format!("{}{descriptor}", web.replaced(&order));
         let frame = web.frame(&order, Hydride::Endings { before, length: order.len() });
-        frames.push(Frame { alternative: fusible || work.cut, ..frame });
+        frames.push(Frame { alternative: fusible, ..frame });
     }
     Some(frames)
 }
@@ -892,8 +890,7 @@ fn shared_out(
         return;
     }
     let mut options = longest_bridges(web, placed, work);
-    if options.is_empty() || work.spent() || found.len() >= 64 {
-        work.cut |= found.len() >= 64;
+    if options.is_empty() || work.spent() {
         return;
     }
     let clash = |one: &Bridge, two: &Bridge| one.inner.iter().any(|atom| two.inner.contains(atom));
