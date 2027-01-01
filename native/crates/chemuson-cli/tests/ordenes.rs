@@ -175,7 +175,7 @@ fn the_catalogue_says_what_the_program_does_and_what_it_never_does() {
     assert_eq!(code, 0);
     assert_eq!(value["ok"], true);
     let result = &value["result"];
-    assert_eq!(result["api"], "1.2", "el contrato está versionado");
+    assert_eq!(result["api"], "1.3", "el contrato está versionado");
     let names: Vec<&str> =
         result["commands"].as_array().unwrap().iter().filter_map(|c| c["name"].as_str()).collect();
     for expected in ["capabilities", "draw", "analyze", "validate", "name", "clean2d", "export", "elemental"]
@@ -279,7 +279,7 @@ fn the_result_and_the_explanations_never_share_a_channel() {
     assert_eq!(code, 0);
     assert!(said.trim().is_empty(), "una orden que sale bien no escribe por el error estándar: {said}");
     assert_eq!(value["command"], "analyze");
-    assert_eq!(value["chemuson"]["api"], "1.2");
+    assert_eq!(value["chemuson"]["api"], "1.3");
     // Con --quiet, ni siquiera al fallar.
     let (value, said, code) = run(&["elemental", "--formula", "Xx2", "--quiet"]);
     assert_eq!(code, 3);

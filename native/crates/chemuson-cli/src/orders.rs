@@ -148,7 +148,7 @@ fn capabilities(args: &Args) -> Answer {
                          json!({"name": "--adduct",
                                 "summary": "las moléculas neutras que hay juntas forman un aducto",
                                 "required": false, "takes_value": false})]),
-                  json!(["name", "omits", "status", "why", "partial", "alternative"])),
+                  json!(["name", "omits", "status", "why", "partial", "alternative", "preference"])),
             order("clean2d", "Vuelve a dibujar las coordenadas; dice qué moléculas no pudo.",
                   json!([arg("--in", "documento", true), arg("--out", "destino", true),
                          arg("--aim", "clean o tidy", false)]),
@@ -636,7 +636,8 @@ fn name(args: &Args) -> Answer {
     // `partial`, con su lista, para que nadie que lea sólo `name` lo tome por bueno.
     Ok(match report.name {
         Some(name) => json!({"source": from, "name": name.text, "omits": name.omits, "status": status,
-                             "alternative": report.alternative}),
+                             "alternative": report.preference == naming::Preference::General,
+                             "preference": report.preference.name()}),
         None => json!({"source": from, "name": Value::Null, "status": status,
                        "why": format!("{}: {}.", naming::NO_NAME, report.why.unwrap_or_default()),
                        "partial": report.partial.map(|name| json!({"text": name.text, "omits": name.omits}))}),

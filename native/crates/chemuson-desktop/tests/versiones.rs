@@ -85,5 +85,6 @@ fn the_contracts_keep_their_own_versions() {
     );
     let cli = read("crates/chemuson-cli/src/salida.rs");
     // 1.2: `name` añade `status`, `alternative` y `partial` (campaña N.1, CLI.md).
-    assert!(cli.contains("pub const API: &str = \"1.2\""), "la versión del contrato de la CLI ha cambiado");
+    // 1.3: `name` añade `preference` y acepta `--adduct` (campaña N.2, CLI.md).
+    assert!(cli.contains("pub const API: &str = \"1.3\""), "la versión del contrato de la CLI ha cambiado");
 }

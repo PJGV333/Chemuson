@@ -27,7 +27,7 @@ Todo lo que se devuelve es un objeto JSON por la **salida estándar**, con la
 misma envoltura:
 
 ```json
-{"chemuson": {"api": "1.2", "version": "0.4.0-beta.1"},
+{"chemuson": {"api": "1.3", "version": "0.4.0-beta.1"},
  "command": "analyze", "ok": true, "result": { … }}
 ```
 
@@ -52,12 +52,21 @@ deja de estar o cambia de significado; la segunda, si se añade.
 | `name` | siempre | el nombre si dice **toda** la molécula; si no, `null` |
 | `status` | siempre | `complete`, `partial`, `unsupported`, `ambiguous`, `resource-limit` o `failed` |
 | `omits` | con nombre | siempre `[]`: se conserva para quien ya lo leía |
-| `alternative` | con nombre | `true` si es correcto pero la norma prefiere otro |
+| `alternative` | con nombre | `true` si es correcto pero se sabe que la norma prefiere otro |
+| `preference` | con nombre, desde `1.3` | `by-rules`, `pending` o `general` |
 | `why` | sin nombre | el motivo |
 | `partial` | sin nombre | `null`, o `{"text", "omits"}`: para diagnóstico, no es el nombre |
 
 Hasta `1.1`, `name` podía traer un nombre incompleto acompañado de `omits`. Quien leyera sólo `name` lo tomaba
 por bueno; ahora ese texto sólo está en `partial`.
+
+`status` y `preference` contestan preguntas distintas. `complete` es que el nombre, releído, da la misma
+estructura. `preference` es si además es el que la IUPAC prefiere: `by-rules`, que sale de sus reglas de
+preferencia —no es un certificado—; `pending`, que la norma no fija uno o aquí no se decide; `general`, que se sabe
+que prefiere otro.
+
+Con varias especies, unos iones cuyas cargas se compensan se nombran como sal, con lo neutro que los acompañe:
+`sodium acetate—water (1/3)`. Dos moléculas neutras no se juntan solas: `--adduct` declara que forman un aducto.
 
 ## Códigos de salida
 

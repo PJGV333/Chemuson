@@ -11,7 +11,7 @@ use std::collections::BTreeMap;
 use chemuson_cpe::Molecule;
 
 use super::systematic::words::{alphabetical, enclosed, number, times_complex};
-use super::{Coverage, Name, Part, Report, Status};
+use super::{Coverage, Name, Part, Preference, Report, Status};
 
 /// Qué son, unas con otras, las especies neutras del dibujo.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -273,7 +273,7 @@ pub fn together(all: Vec<Component>, how: Together) -> Report {
     let (mut locants, mut parts) = (BTreeMap::new(), Vec::new());
     for one in all {
         let report = one.report;
-        whole.alternative |= report.alternative;
+        whole.preference = whole.preference.max(report.preference);
         whole.principal.extend(report.principal);
         if let Some(seen) = report.coverage {
             coverage.atoms += seen.atoms;
@@ -285,7 +285,9 @@ pub fn together(all: Vec<Component>, how: Together) -> Report {
         parts.extend(report.parts);
     }
     whole.why = None;
-    whole.alternative |= mixed || tied;
+    if mixed || tied {
+        whole.preference = whole.preference.max(Preference::Pending);
+    }
     whole.coverage = Some(coverage);
     whole.parts = Some(Part { text: text.clone(), at: String::new(), atoms: Vec::new(), parts });
     whole.name = Some(Name { text, omits: Vec::new(), locants });

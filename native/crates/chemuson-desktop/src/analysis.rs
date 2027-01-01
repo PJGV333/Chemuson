@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use chemuson_chemistry::elemental::{self, Composition, Found, ELECTRON};
-use chemuson_chemistry::naming::{Report, NO_NAME};
+use chemuson_chemistry::naming::{Preference, Report, NO_NAME};
 use chemuson_chemistry::{formats, stereo, Cancel};
 use chemuson_document::{AtomId, Point, Rect, RichText, Selection};
 use egui::{Align, Layout, Sense, Ui, Vec2};
@@ -286,8 +286,15 @@ fn name_row(app: &mut App, ui: &mut Ui) {
             let small = |text: String| egui::RichText::new(text).size(11.5).color(p.faint);
             if let Some(name) = &report.name {
                 name_text(app, ui, &name.text);
-                if report.alternative {
-                    ui.label(small("Correcto, aunque la IUPAC prefiere otro para sus anillos.".into()));
+                let note = match report.preference {
+                    Preference::ByRules => None,
+                    Preference::Pending => {
+                        Some("Correcto. La IUPAC no fija todavía uno preferido para esto.")
+                    }
+                    Preference::General => Some("Correcto, aunque la IUPAC prefiere otro."),
+                };
+                if let Some(note) = note {
+                    ui.label(small(note.into()));
                 }
                 return;
             }
@@ -733,14 +740,14 @@ mod tests {
             "formula": "C24H12", "exact_mass": 300.0939, "charge": 0,
             "descriptors": {"molecular_weight": 300.355}, "peaks": [],
         });
-        use chemuson_chemistry::naming::{Name, Report, Status};
+        use chemuson_chemistry::naming::{Name, Preference, Report, Status};
         let name = |omits| Name { text: "coronene".to_owned(), omits, locants: Default::default() };
         let whole = Report {
             status: Status::Complete,
             name: Some(name(vec![])),
             partial: None,
             why: None,
-            alternative: false,
+            preference: Preference::ByRules,
             coverage: None,
             principal: vec![],
             parts: None,

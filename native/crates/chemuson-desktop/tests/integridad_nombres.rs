@@ -256,7 +256,11 @@ fn an_acid_said_as_something_else_is_marked_as_alternative() {
     for (smiles, alternative) in [("OC(=O)OO", true), ("CC(=O)S", false), ("CC(=O)O", false)] {
         let report =
             naming::describe(&service, &read(&service, smiles), &Cancel::default()).expect("responde");
-        assert_eq!((report.status, report.alternative), (naming::Status::Complete, alternative), "{smiles}");
+        assert_eq!(
+            (report.status, report.preference == naming::Preference::General),
+            (naming::Status::Complete, alternative),
+            "{smiles}"
+        );
     }
 }
 

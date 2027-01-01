@@ -601,7 +601,7 @@ pub fn von_baeyer(web: &Web) -> Vec<Frame> {
     if steps >= STEPS {
         return Vec::new();
     }
-    let bicycle = web.edges == web.len() + 1;
+    let fusible = fusible(web);
     let mut frames: Vec<Frame> = Vec::new();
     for (order, descriptor) in lowest(ways) {
         let plain = web.z.iter().all(|z| *z == 6);
@@ -616,9 +616,47 @@ pub fn von_baeyer(web: &Web) -> Vec<Frame> {
         }
         let before = format!("{}{descriptor}", web.replaced(&order));
         let frame = web.frame(&order, Hydride::Endings { before, length: order.len() });
-        frames.push(Frame { alternative: !bicycle, ..frame });
+        frames.push(Frame { alternative: fusible, ..frame });
     }
     frames
+}
+
+/// Si hay dos anillos de cinco o más unidos por **un** enlace: entonces la norma prefiere el nombre de
+/// fusión, con sus puentes si los hay, al de von Baeyer (P-52.2.4.3).
+fn fusible(web: &Web) -> bool {
+    // El camino más corto de un vecino a otro sin pasar por el enlace compartido.
+    let around = |from: usize, to: usize, without: &[usize]| -> Option<Vec<usize>> {
+        let mut before = vec![usize::MAX; web.len()];
+        let mut queue = std::collections::VecDeque::from([from]);
+        before[from] = from;
+        while let Some(at) = queue.pop_front() {
+            if at == to {
+                let mut path = vec![to];
+                while path[path.len() - 1] != from {
+                    path.push(before[path[path.len() - 1]]);
+                }
+                return Some(path);
+            }
+            for &next in &web.near[at] {
+                if before[next] == usize::MAX && !without.contains(&next) {
+                    before[next] = at;
+                    queue.push_back(next);
+                }
+            }
+        }
+        None
+    };
+    let others = |atom: usize, than: usize| web.near[atom].iter().copied().filter(move |o| *o != than);
+    (0..web.len()).flat_map(|a| web.near[a].iter().map(move |b| (a, *b))).filter(|(a, b)| a < b).any(
+        |(a, b)| {
+            let mut rings: Vec<Vec<usize>> = Vec::new();
+            for (x, y) in others(a, b).flat_map(|x| others(b, a).map(move |y| (x, y))) {
+                rings.extend(around(x, y, &[a, b]).filter(|path| path.len() >= 3));
+            }
+            let apart = |one: &Vec<usize>, two: &Vec<usize>| !one.iter().any(|atom| two.contains(atom));
+            rings.iter().enumerate().any(|(i, one)| rings[..i].iter().any(|two| apart(one, two)))
+        },
+    )
 }
 
 /// Los ciclos simples más largos, cada uno una vez: empiezan por su átomo menor.

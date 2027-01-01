@@ -187,6 +187,31 @@ pub struct Part {
     pub parts: Vec<Part>,
 }
 
+/// Qué se sabe de si el nombre es **el preferido** de la IUPAC. No dice nada de si describe la
+/// estructura: eso es [`Status::Complete`], que se comprueba átomo por átomo. Un nombre puede contar la
+/// molécula entera y no ser el que la norma prefiere.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Preference {
+    /// Sale de las reglas de preferencia, sin ningún atajo que se sepa. No es un certificado: con los
+    /// ejemplos del Libro Azul acierta el texto exacto unas seis de cada siete veces.
+    ByRules,
+    /// La norma no tiene todavía uno para esto, o aquí no se decide.
+    Pending,
+    /// Se sabe que la norma prefiere otro: es un nombre general correcto.
+    General,
+}
+
+impl Preference {
+    /// Cómo se escribe fuera, en la línea de órdenes.
+    pub fn name(self) -> &'static str {
+        match self {
+            Preference::ByRules => "by-rules",
+            Preference::Pending => "pending",
+            Preference::General => "general",
+        }
+    }
+}
+
 /// Cuánto de la molécula cuenta el nombre.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Coverage {
@@ -208,8 +233,8 @@ pub struct Report {
     pub partial: Option<Name>,
     /// Por qué no hay nombre completo.
     pub why: Option<String>,
-    /// Si es correcto y aun así la norma prefiere otro.
-    pub alternative: bool,
+    /// Si además es el preferido.
+    pub preference: Preference,
     pub coverage: Option<Coverage>,
     /// Los átomos del grupo característico principal.
     pub principal: Vec<AtomId>,
@@ -224,7 +249,7 @@ impl Report {
             name: None,
             partial: None,
             why: Some(why.into()),
-            alternative: false,
+            preference: Preference::ByRules,
             coverage: None,
             principal: Vec::new(),
             parts: None,
@@ -413,7 +438,11 @@ fn reported(m: &Molecule, built: systematic::Built) -> Report {
         name,
         partial,
         why,
-        alternative: built.alternative || built.unsaid_acid,
+        preference: if built.alternative || built.unsaid_acid {
+            Preference::General
+        } else {
+            Preference::ByRules
+        },
         coverage: Some(covered(&built.cover, wrong)),
         principal: built.decision.centers.iter().map(|atom| m.atom_id(*atom)).collect(),
         parts: Some(identified(m, &built.root)),
