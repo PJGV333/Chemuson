@@ -189,3 +189,4 @@ isótopos y cargas	CC[18O]CCO	2-(18O)ethoxyethan-1-ol
 isótopos y cargas	[15NH]1CCc2ccccc12	2,3-dihydro(1-15N)-1H-indole
 estereoquímica	[N+](=O)([O-])C1=CC=C(C=C1)[S@](=O)OCC	1-[(R)-ethoxysulfinyl]-4-nitrobenzene
 estereoquímica	C[C@@H](Cl)c1ccc(Oc2ccc([C@H](C)Cl)c([C@H](C)Cl)c2)cc1	1,2-bis[(1S)-1-chloroethyl]-4-{4-[(1R)-1-chloroethyl]phenoxy}benzene
+desempates	NC(=O)C#N	1-cyanomethanamide

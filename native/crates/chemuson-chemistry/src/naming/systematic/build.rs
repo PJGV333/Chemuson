@@ -784,7 +784,9 @@ impl<'a> Builder<'a> {
         // Los prefijos.
         let some_nitrogen = parts.iter().any(|(at, _)| at.is_nitrogen());
         let uniform = frame.uniform && (frame.is_benzene() || bonds_plain);
-        let implied = (mono && !some_nitrogen) || (uniform && alone && !some_nitrogen);
+        // «Cianometanamida» no diría si va en el C o en el N.
+        let either = tail.word.contains("amid");
+        let implied = (mono && !some_nitrogen && !either) || (uniform && alone && !some_nitrogen);
         let (prefix, cited, mut depth) = compose(&parts, |at| !implied || at.is_nitrogen());
         let mut text = joined(&prefix, &body);
         // La configuración de este trozo.
