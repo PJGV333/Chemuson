@@ -305,3 +305,38 @@ fn the_name_does_not_depend_on_the_order_of_the_atoms() {
         }
     }
 }
+
+/// Lo que encontró la reserva ciega de N.2: «phenyl» no tiene dónde decir una carga, «dicarbonate» es
+/// otro anión, y un elemento suelto es el elemento (y «Ac», el actinio, no un acetilo).
+#[test]
+fn what_the_blind_reserve_found_stays_found() {
+    let service = service();
+    for (smiles, name) in [
+        ("C1=CC=C([C-]=C1)N1C=CC=[C-]1", "1-(benzen-1-id-2-yl)-1H-pyrrol-2-ide"),
+        ("CC1=[C-]C=CC=C1C2=[C-]C=CS2", "2-(2-methylbenzen-1-id-3-yl)thiophen-3-ide"),
+        ("[Na+].[Na+].[Ca+2].[O-]C([O-])=O.[O-]C([O-])=O", "calcium disodium bis(carbonate)"),
+        ("[Sn]", "tin"),
+        ("[SnH4]", "stannane"),
+        ("[Ar]", "argon"),
+        ("[Ac]", "actinium"),
+        ("O=O", "dioxygen"),
+        ("N#N", "dinitrogen"),
+    ] {
+        let found = named(&service, &read(&service, smiles));
+        assert_eq!(found.as_deref(), Some(name), "{smiles}");
+    }
+}
+
+/// Un fulereno abierto tiene cientos de trozos de fusión: tardaba 48 s, y ahora el trabajo está contado.
+#[test]
+fn an_open_fullerene_does_not_hold_the_engine() {
+    let service = service();
+    let graph = read(
+        &service,
+        "CC(C(=O)OCC(=O)O)(C(=O)OCC(=O)O)C12CCC3=C4C1C5=C6C7=C2C=CC8=CC9=C1C2=C%10C(=C6C1=C87)C1=C6C7=C(C4=C51)C(=C3)C=C1C7=C3C6=C%10C45C2C(=C9)CC2C4(C3(C2)C=C1)C5(C(=O)OCC(=O)O)C(=O)OCC(=O)O",
+    );
+    let started = std::time::Instant::now();
+    let _ = named(&service, &graph);
+    // Sin optimizar va unas veinte veces más despacio que el ejecutable que se entrega.
+    assert!(started.elapsed().as_secs() < 60, "{:?}", started.elapsed());
+}

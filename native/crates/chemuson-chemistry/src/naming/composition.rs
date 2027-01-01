@@ -35,6 +35,7 @@ const SPECIES: &[Species] = &[
     ("water", 8, &[], 2, 0), ("ammonia", 7, &[], 3, 0), ("hydrogen sulfide", 16, &[], 2, 0),
     ("hydrogen fluoride", 9, &[], 1, 0), ("hydrogen chloride", 17, &[], 1, 0),
     ("hydrogen bromide", 35, &[], 1, 0), ("hydrogen iodide", 53, &[], 1, 0), ("hydrogen peroxide", 8, &[(8, 1)], 2, 0),
+    ("dinitrogen", 7, &[(7, 1)], 0, 0), ("dioxygen", 8, &[(8, 1)], 0, 0),
     ("carbon monoxide", 6, &[(8, 1)], 0, 0), ("carbon dioxide", 6, &[(8, 2)], 0, 0),
     ("carbon disulfide", 6, &[(16, 2)], 0, 0), ("sulfur dioxide", 16, &[(8, 2)], 0, 0),
     ("sulfur trioxide", 16, &[(8, 3)], 0, 0),
@@ -70,11 +71,22 @@ const METALS: &[(u8, &str)] = &[
     (68, "erbium"), (69, "thulium"), (70, "ytterbium"), (71, "lutetium"), (72, "hafnium"),
     (73, "tantalum"), (74, "tungsten"), (75, "rhenium"), (76, "osmium"), (77, "iridium"),
     (78, "platinum"), (79, "gold"), (80, "mercury"), (81, "thallium"), (82, "lead"), (83, "bismuth"),
-    (88, "radium"), (90, "thorium"), (92, "uranium"),
+    (88, "radium"), (89, "actinium"), (90, "thorium"), (91, "protactinium"), (92, "uranium"),
+    (93, "neptunium"), (94, "plutonium"), (95, "americium"), (96, "curium"),
 ];
 
-/// Los que sólo dan un catión, y no hace falta decir cuál.
-const FIXED: [u8; 13] = [3, 4, 11, 12, 13, 19, 20, 30, 37, 38, 55, 56, 88];
+/// Los gases nobles: con los metales, los elementos que se dibujan como un átomo suelto.
+const NOBLE: &[(u8, &str)] =
+    &[(2, "helium"), (10, "neon"), (18, "argon"), (36, "krypton"), (54, "xenon"), (86, "radon")];
+
+/// Los que dan un solo catión, y cuál: ése no hace falta decirlo.
+#[rustfmt::skip]
+const FIXED: [(u8, i32); 13] = [
+    (3, 1), (4, 2), (11, 1), (12, 2), (13, 3), (19, 1), (20, 2), (30, 2), (37, 1), (38, 2), (55, 1), (56, 2), (88, 2),
+];
+
+/// Los aniones que con «di» delante serían otro: el dicarbonato es uno solo, condensado (IR-5.4.2.3).
+const CONDENSED: [&str; 4] = ["carbonate", "sulfide", "selenide", "peroxide"];
 
 /// El agua y el amoniaco con isótopos: «(2H2)water». Lo que lleven va delante, sin más (P-82.2.1).
 fn labelled(m: &Molecule, heavy: &[usize]) -> Option<String> {
@@ -117,12 +129,20 @@ pub fn species(m: &Molecule) -> Option<String> {
         return None;
     }
     let charge: i32 = m.atoms().iter().map(|atom| atom.charge).sum();
+    // «Estaño»: el elemento, un átomo suelto sin carga ni hidrógenos.
+    if let ([atom], 0) = (&heavy[..], charge) {
+        let z = m.atom(*atom).z;
+        let named = METALS.iter().chain(NOBLE).find(|one| one.0 == z);
+        if let (Some((_, name)), 1) = (named, m.atom_count()) {
+            return (m.implicit_hydrogens(*atom) == 0).then(|| (*name).to_owned());
+        }
+    }
     let hydrogens: i32 = heavy.iter().map(|atom| m.implicit_hydrogens(*atom)).sum();
     if let [metal] = heavy[..] {
         let named = METALS.iter().find(|one| one.0 == m.atom(metal).z);
-        if let (Some((z, name)), true, 0) = (named, charge > 0, hydrogens) {
-            // «hierro(3+)»: cuál de los dos es, hasta saber si la proporción ya lo dice (IR-5.4.2.2).
-            return Some(if FIXED.contains(z) { (*name).into() } else { format!("{name}({charge}+)") });
+        if let (Some((_, name)), true, 0) = (named, charge > 0, hydrogens) {
+            // «Sodio(1+)», «hierro(3+)»: la carga se calla en la sal, si no hace falta (IR-5.4.2.2).
+            return Some(format!("{name}({charge}+)"));
         }
     }
     let near = |atom: usize| -> Vec<usize> {
@@ -210,7 +230,7 @@ fn repeated(text: &str, count: usize) -> String {
         "ethoxide",
         "phenoxide",
     ];
-    let known = SPECIES.iter().any(|one| one.0 == text && !text.contains(' '));
+    let known = SPECIES.iter().any(|one| one.0 == text && !text.contains(' ')) && !CONDENSED.contains(&text);
     if known
         || PLAIN.contains(&text)
         || METALS.iter().any(|one| one.1 == text.split('(').next().unwrap_or(text))
@@ -266,10 +286,16 @@ pub fn together(all: Vec<Component>, how: Together) -> Report {
     for one in cations.iter_mut().chain(&mut anions) {
         one.count /= units;
     }
-    // Con un solo catión la proporción ya dice su carga: «tetraacetato de germanio» (P-65.6.2.1).
-    if let [one] = &mut cations[..] {
-        if let Some(metal) = METALS.iter().find(|metal| one.text.starts_with(&format!("{}(", metal.1))) {
-            one.text = metal.1.to_owned();
+    // Con un solo catión la proporción ya dice su carga: «tetraacetato de germanio» (P-65.6.2.1). Los que
+    // sólo dan uno la callan siempre que sea la suya.
+    let alone = cations.len() == 1;
+    for one in &mut cations {
+        let metal = METALS.iter().find(|metal| one.text.starts_with(&format!("{}(", metal.1)));
+        let usual = |(z, name): &&(u8, &str)| {
+            FIXED.iter().any(|(own, charge)| own == z && one.text == format!("{name}({charge}+)"))
+        };
+        if let Some((_, name)) = metal.filter(|metal| alone || usual(metal)) {
+            one.text = (*name).to_owned();
         }
     }
     let said: Vec<String> = cations.iter().chain(&anions).map(|one| repeated(&one.text, one.count)).collect();
@@ -343,17 +369,18 @@ mod tests {
             |atoms: &[(&'static str, i32, i32)], bonds: &[(i64, i64, i32)]| species(&drawn(atoms, bonds));
         assert_eq!(named(&[("O", 2, 0)], &[]).as_deref(), Some("water"));
         assert_eq!(named(&[("Cl", 0, -1)], &[]).as_deref(), Some("chloride"));
-        assert_eq!(named(&[("Na", 0, 1)], &[]).as_deref(), Some("sodium"));
+        assert_eq!(named(&[("Na", 0, 1)], &[]).as_deref(), Some("sodium(1+)"));
         assert_eq!(named(&[("Fe", 0, 3)], &[]).as_deref(), Some("iron(3+)"));
         let nitrate = [("N", 0, 1), ("O", 0, 0), ("O", 0, -1), ("O", 0, -1)];
         let star = [(1, 2, 2), (1, 3, 1), (1, 4, 1)];
         assert_eq!(named(&nitrate, &star).as_deref(), Some("nitrate"));
-        // Los mismos átomos en otro orden, un metal sin carga, un oxígeno solo y un formiato.
+        // El elemento no es su catión.
+        assert_eq!(named(&[("Na", 0, 0)], &[]).as_deref(), Some("sodium"));
+        // Los mismos átomos en otro orden, un oxígeno solo y un formiato.
         assert_eq!(
             named(&[("N", 0, 0), ("O", 0, 0), ("O", 0, 0), ("O", 0, -1)], &[(1, 2, 2), (2, 3, 1), (3, 4, 1)]),
             None
         );
-        assert_eq!(named(&[("Na", 0, 0)], &[]), None);
         assert_eq!(named(&[("O", 0, 0)], &[]), None);
         assert_eq!(named(&[("C", 1, 0), ("O", 0, 0), ("O", 0, -1)], &[(1, 2, 2), (1, 3, 1)]), None);
     }
