@@ -58,6 +58,20 @@ fn words(function: Function) -> (&'static str, &'static str, Option<&'static str
     }
 }
 
+/// Los compuestos que conservan su nombre cuando no llevan nada puesto, y sólo entonces (P-22.1.3,
+/// P-31.1.2.4, P-63.2.4): con un sustituyente vuelven a ser «metilbenceno» o «metoxibenceno».
+fn kept_whole(text: &str) -> Option<&'static str> {
+    Some(match text {
+        "methylbenzene" => "toluene",
+        "1,2-dimethylbenzene" => "1,2-xylene",
+        "1,3-dimethylbenzene" => "1,3-xylene",
+        "1,4-dimethylbenzene" => "1,4-xylene",
+        "methoxybenzene" => "anisole",
+        "ethyne" => "acetylene",
+        _ => return None,
+    })
+}
+
 const LOST: Fail = Fail::Unsupported("un grupo principal que no se sabe colgar de su esqueleto");
 
 /// Los alcoholes de los ésteres, con la posición del carboxilo de cada uno.
@@ -126,7 +140,11 @@ impl Builder<'_> {
                 }
             }
         }
-        best.map(|(_, piece, decision)| (piece, decision)).ok_or(failed)
+        let (_, mut piece, decision) = best.ok_or(failed)?;
+        if let Some(kept) = kept_whole(&piece.text) {
+            piece.text = kept.into();
+        }
+        Ok((piece, decision))
     }
 
     /// Los anillos con más cationes en su esqueleto, si hay alguno que no compense un vecino.
@@ -210,13 +228,22 @@ impl Builder<'_> {
     fn with_groups(&self, frame: &Frame, groups: &[&Characteristic], outside: bool) -> Named<(Key, Piece)> {
         let Some(first) = groups.first() else { return self.best(vec![(frame.clone(), Tail::none())]) };
         let (tail, alkyls, halide) = self.ending(frame, groups, first.function, outside)?;
+        let places = tail.at.clone();
         let (mut key, mut piece) = self.best(vec![(frame.clone(), tail)])?;
         if let Some(halide) = halide {
             let count = super::words::times(groups.len());
             piece.text = format!("{} {count}{halide}", piece.text);
         }
         if !alkyls.is_empty() {
-            piece = self.with_alkyls(piece, alkyls);
+            // «Propanodioato de etilo y metilo»: cambiarlos de sitio da lo mismo.
+            let even = piece.parts.is_empty()
+                && groups.len() == 2
+                && (!frame.ring || self.same_kind(frame, &places));
+            piece = if even && first.function == Function::Ester {
+                self.spelled(piece, alkyls)
+            } else {
+                self.with_alkyls(piece, alkyls)
+            };
         }
         key.text.clone_from(&piece.text);
         Ok((key, piece))
@@ -232,10 +259,12 @@ impl Builder<'_> {
                 (1, _) => one.text.clone(),
                 (many, true) => {
                     let inside = super::words::enclosed(&one.text, one.depth);
-                    format!("{}{inside}", super::words::times_complex(many))
+                    let substituted = !one.parts.is_empty();
+                    let times = if substituted { super::words::times_complex } else { super::words::times };
+                    format!("{}{inside}", times(many))
                 }
                 (many, false) if super::words::misread(&one.text) => {
-                    format!("{}({})", super::words::times_complex(many), one.text)
+                    format!("{}({})", super::words::times(many), one.text)
                 }
                 (many, false) if one.text.starts_with("tert-") => {
                     format!("{}-{}", super::words::times(many), one.text)
@@ -538,7 +567,14 @@ impl Builder<'_> {
                     parts.push((Label::nitrogen(None, primes), self.branch(*n, far, false)?));
                 }
             }
-            let (cited, piece) = self.located(parts, word, claims);
+            // Un solo nitrógeno, un solo sustituyente en una urea, o todo ocupado por lo mismo: no hay
+            // otro isómero (P-14.3.4).
+            let same =
+                parts.windows(2).all(|pair: &[(Label, std::rc::Rc<Piece>)]| pair[0].1.text == pair[1].1.text);
+            let full = same && order.iter().all(|n| self.hydrogens(*n) == 0);
+            let one = parts.len() < 2 && group.function == Function::Urea;
+            let shown = !(order.len() == 1 || one || (full && parts.len() > 2));
+            let (cited, piece) = self.located(parts, word, claims, shown);
             let mut piece = self.with_letters(piece);
             if !alkyls.is_empty() {
                 piece = self.spelled(piece, alkyls.clone());

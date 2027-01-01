@@ -144,12 +144,12 @@ fn each_substituent_of_man_01_brings_its_own_numbering() {
 #[test]
 fn an_unfinished_name_stays_in_the_diagnosis() {
     let mut b = bench();
-    b.draw("C[15NH2]");
+    b.draw("CC(=[18O])O");
     b.run("panel.analysis");
     let shown = b.h.labels().join("\n");
     assert!(shown.contains("Diagnóstico"), "{shown}");
     assert!(!shown.contains("Copiar Nombre"), "no hay nombre que copiar: {shown}");
-    for kept in ["Copiar Fórmula: CH5N", "Copiar SMILES: C[15NH2]", "Copiar InChI: "] {
+    for kept in ["Copiar Fórmula: C2H4O2", "Copiar SMILES: CC(O)=[18O]", "Copiar InChI: "] {
         assert!(shown.contains(kept), "falta «{kept}»: {shown}");
     }
     assert!(b.h.press_button("Escribir en la hoja"));
@@ -162,7 +162,7 @@ fn an_unfinished_name_stays_in_the_diagnosis() {
             }
         }
     });
-    assert!(text.contains(naming::NO_NAME) && !text.contains("methanamine"), "{text}");
+    assert!(text.contains(naming::NO_NAME) && !text.contains("acetic"), "{text}");
 }
 
 /// Al volver a numerar una molécula que ya no tiene nombre, los números de antes no se quedan.

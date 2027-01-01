@@ -447,15 +447,15 @@ fn the_name_order_keeps_its_fields_and_says_how_it_went() {
     };
     let whole = ask("CCO");
     assert_eq!(whole["source"], "CCO");
-    assert_eq!(whole["name"], "ethan-1-ol");
+    assert_eq!(whole["name"], "ethanol");
     assert_eq!(whole["omits"], serde_json::json!([]));
     assert_eq!(whole["status"], "complete");
 
     // A medias: no hay nombre, y lo que se juntó va aparte con lo que le falta.
-    let partial = ask("C[15NH2]");
+    let partial = ask("CC(=[18O])O");
     assert!(partial["name"].is_null(), "{partial}");
     assert_eq!(partial["status"], "partial");
-    assert_eq!(partial["partial"]["text"], "methanamine");
+    assert_eq!(partial["partial"]["text"], "acetic acid");
     assert_eq!(partial["partial"]["omits"], serde_json::json!(["los isótopos"]));
     assert!(partial["why"].as_str().is_some_and(|why| why.starts_with("No se pudo generar")), "{partial}");
 

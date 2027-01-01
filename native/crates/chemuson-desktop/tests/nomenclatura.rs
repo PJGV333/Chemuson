@@ -26,15 +26,15 @@ fn as_python(service: &Service, smiles: &str) -> Option<String> {
 const UREAS: [(&str, &str); 11] = [
     ("NC(N)=O", "urea"),
     ("NC(N)=S", "thiourea"),
-    ("CNC(=O)N", "N-methylurea"),
+    ("CNC(=O)N", "methylurea"),
     ("CN(C)C(N)=O", "N,N-dimethylurea"),
     ("CNC(=O)NC", "N,N'-dimethylurea"),
     ("CCNC(=O)NCC", "N,N'-diethylurea"),
-    ("O=C(Nc1ccccc1)N", "N-phenylurea"),
+    ("O=C(Nc1ccccc1)N", "phenylurea"),
     ("O=C(Nc1ccccc1)Nc1ccccc1", "N,N'-diphenylurea"),
     ("S=C(Nc1ccccc1)Nc1ccccc1", "N,N'-diphenylthiourea"),
     ("CNC(=S)Nc1ccccc1", "N-methyl-N'-phenylthiourea"),
-    ("O=C(N)NCc1ccccc1", "N-benzylurea"),
+    ("O=C(N)NCc1ccccc1", "benzylurea"),
 ];
 
 #[test]
@@ -64,18 +64,18 @@ fn a_urea_is_named_the_same_however_it_is_drawn() {
 fn a_biuret_is_not_passed_off_as_a_urea() {
     // Dos núcleos de urea encadenados no son una urea con «algo» puesto: si se
     // nombra como urea, el nombre tiene que decir que lo que lleva es la otra
-    // mitad. Eso es «N-carbamoylurea», que OPSIN devuelve a esta estructura.
+    // mitad. Eso es «carbamoylurea», que OPSIN devuelve a esta estructura.
     let service = service();
     let graph = formats::from_smiles(&service, "NC(=O)NC(N)=O").expect("se pudo leer");
     let name = naming::name(&service, &graph, &Cancel::default()).expect("el motor contestó");
     let name = name.expect("tiene nombre");
-    assert_eq!((name.text.as_str(), name.omits.len()), ("N-carbamoylurea", 0));
+    assert_eq!((name.text.as_str(), name.omits.len()), ("carbamoylurea", 0));
 }
 
 /// Nombres que la versión en Python daba mal y ahora están bien.
 const CORRECTED: [(&str, &str, &str); 8] = [
     // (estructura, nombre corregido, lo que daba Python)
-    ("CC(=O)N", "ethanamide", "1-aminoethanamide"),
+    ("CC(=O)N", "acetamide", "1-aminoethanamide"),
     ("C[N+](=O)[O-]", "nitromethane", "1-nitromethane"),
     ("COC", "methoxymethane", "1-methoxymethane"),
     ("CO", "methanol", "methan-1-ol"),
@@ -119,9 +119,9 @@ fn the_old_mode_still_answers_like_python() {
 fn the_main_chain_does_not_depend_on_the_drawing() {
     let service = service();
     for (ways, name) in [
-        (["CCOC(C)=O", "O=C(C)OCC", "CC(=O)OCC"], "ethyl ethanoate"),
+        (["CCOC(C)=O", "O=C(C)OCC", "CC(=O)OCC"], "ethyl acetate"),
         (["CCCOC(=O)CC", "CCC(=O)OCCC", "O=C(CC)OCCC"], "propyl propanoate"),
-        (["CC(=O)OC", "COC(C)=O", "O=C(C)OC"], "methyl ethanoate"),
+        (["CC(=O)OC", "COC(C)=O", "O=C(C)OC"], "methyl acetate"),
     ] {
         for smiles in ways {
             assert_eq!(named(&service, smiles).as_deref(), Some(name), "{smiles}");
@@ -137,22 +137,20 @@ fn the_families_that_were_missing_have_a_name_now() {
     for (smiles, name) in [
         // Un solo carbono: la cadena no tiene vecinos dentro, y el sufijo se
         // quedaba sin poner.
-        ("C=O", "methanal"),
-        ("C(=O)O", "methanoic acid"),
-        ("NC=O", "methanamide"),
+        ("C=O", "formaldehyde"),
+        ("C(=O)O", "formic acid"),
+        ("NC=O", "formamide"),
         // La «e» del alcano sólo cae ante vocal.
         ("CS", "methanethiol"),
-        // En dos carbonos el motor escribe el localizador, como en
-        // «ethan-1-ol»: sobra, pero no es falso.
-        ("CCS", "ethane-1-thiol"),
+        ("CCS", "ethanethiol"),
         // Aminas secundarias y terciarias: el sufijo sólo se ponía con el
         // nitrógeno libre, así que la dimetilamina y la trietilamina se
         // quedaban sin nombre.
         ("CNC", "N-methylmethanamine"),
         ("CN(C)C", "N,N-dimethylmethanamine"),
-        ("CCNCC", "N-ethylethan-1-amine"),
-        ("CCN(CC)CC", "N,N-diethylethan-1-amine"),
-        ("CCN(C)C", "N,N-dimethylethan-1-amine"),
+        ("CCNCC", "N-ethylethanamine"),
+        ("CCN(CC)CC", "N,N-diethylethanamine"),
+        ("CCN(C)C", "N,N-dimethylethanamine"),
         // Y los nombres retenidos que ninguna regla deduce.
         ("C1COCCN1", "morpholine"),
         ("c1cc2ccc3ccc4ccc5ccc6ccc1c1c2c3c4c5c61", "coronene"),
@@ -178,12 +176,12 @@ fn what_was_already_right_stays_right() {
     // falta.
     let service = service();
     for (smiles, name) in [
-        ("CCCl", "1-chloroethane"),
+        ("CCCl", "chloroethane"),
         ("CC(F)(F)F", "1,1,1-trifluoroethane"),
-        ("CCO", "ethan-1-ol"),
+        ("CCO", "ethanol"),
         ("OCC(O)CO", "propane-1,2,3-triol"),
-        ("CC(=O)OC", "methyl ethanoate"),
-        ("CC(=O)N(C)C", "N,N-dimethylethanamide"),
+        ("CC(=O)OC", "methyl acetate"),
+        ("CC(=O)N(C)C", "N,N-dimethylacetamide"),
         ("NCCN", "ethane-1,2-diamine"),
         ("c1ccc(cc1)C(=O)O", "benzoic acid"),
         ("Nc1nc(N)nc(N)n1", "1,3,5-triazine-2,4,6-triamine"),

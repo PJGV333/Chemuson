@@ -150,7 +150,7 @@ impl Near<'_> {
     }
 
     fn links(&self, atom: usize) -> Vec<(usize, i32)> {
-        let drawn = |other: usize| self.m.is_drawn_hydrogen(other);
+        let drawn = |other: usize| self.m.is_drawn_hydrogen(other) || self.m.is_isotopic_hydrogen(other);
         let near = self.m.neighbors(atom).iter().filter(|n| !drawn(n.atom));
         near.map(|n| (n.atom, self.m.order(n.bond))).collect()
     }
@@ -170,7 +170,7 @@ impl Near<'_> {
     }
 
     fn hydrogens(&self, atom: usize) -> i32 {
-        self.m.implicit_hydrogens(atom)
+        self.m.implicit_hydrogens(atom) + self.m.isotopic_hydrogens(atom).len() as i32
     }
 
     /// Un nitrógeno que no es de un anillo y sólo lleva enlaces sencillos.

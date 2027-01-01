@@ -51,11 +51,20 @@ pub fn times(count: usize) -> String {
     }
 }
 
-/// Si `di`, `tri`… delante de este prefijo se leerían como otro número: «tridecilo» es un trece.
+/// Si `di`, `tri`… delante de este prefijo se leerían como otro número —«tridecilo» es un trece— y
+/// hay que encerrarlo: «tri(decilo)».
 pub fn misread(text: &str) -> bool {
-    // Y «diselanilo» son dos selenios seguidos, no dos veces uno.
-    let paired = ["sulfanyl", "selanyl", "phosphanyl", "boranyl", "silanyl", "germanyl", "stannanyl"];
-    text.starts_with("dec") || text.starts_with("icos") || paired.contains(&text)
+    ["dec", "undec", "dodec", "tridec", "tetradec", "pentadec", "hexadec", "heptadec", "octadec", "nonadec"]
+        .iter()
+        .any(|one| text.starts_with(one))
+        || text.starts_with("icos")
+}
+
+/// Los que con «di» serían un hidruro de dos átomos: «disulfanilo» son dos azufres seguidos, y dos
+/// veces uno es «bis(sulfanilo)».
+pub fn paired(text: &str) -> bool {
+    let whole = ["sulfanyl", "selanyl", "tellanyl", "phosphanyl", "boranyl", "silanyl", "germanyl"];
+    whole.contains(&text) || matches!(text, "stannanyl" | "arsanyl" | "diazenyl" | "azanyl")
 }
 
 /// `bis`, `tris`, `tetrakis`… para lo que ya lleva algo dentro (P-14.2.3).
@@ -104,6 +113,11 @@ impl Label {
         }
     }
 
+    /// Una letra de un grupo que no se numera: la O de un ácido.
+    pub fn lettered(letter: &str) -> Label {
+        Label { skeletal: true, letter: letter.to_owned(), ..Label::default() }
+    }
+
     pub fn primed(mut self) -> Label {
         self.primes += 1;
         self
@@ -120,6 +134,11 @@ impl Label {
 
     pub fn is_nitrogen(&self) -> bool {
         !self.skeletal
+    }
+
+    /// Si es de un heteroátomo de la terminación, y no de una posición numerada.
+    pub fn is_letter(&self) -> bool {
+        !self.skeletal || (self.number == 0 && !self.letter.is_empty())
     }
 
     /// Si detrás de éste va aquél, sin nada en medio.
@@ -192,6 +211,8 @@ pub fn suffixed(stem: &str, at: Option<&[Label]>, count: usize, word: &str) -> S
 pub fn alphabetical(text: &str) -> String {
     let mut symbol = false;
     let letters = text.replace("tert-", "");
+    // Los descriptores van en cursiva: la «r» de un centro pseudoasimétrico no ordena.
+    let letters = without_descriptors(&letters);
     let counts = letters.chars().filter(|c| {
         let kept = c.is_ascii_lowercase() && !symbol;
         symbol = c.is_ascii_uppercase();
@@ -200,22 +221,52 @@ pub fn alphabetical(text: &str) -> String {
     counts.collect()
 }
 
-/// Cuántos descriptores hay escritos: «(2R,4E)-…» son dos.
-pub fn descriptors(text: &str) -> usize {
-    let of = |inside: &str| {
+/// El texto sin sus «(2R,4E)-».
+fn without_descriptors(text: &str) -> String {
+    let (mut out, mut rest) = (String::new(), text);
+    while let Some(open) = rest.find('(') {
+        let Some(close) = rest[open..].find(")-").map(|at| open + at) else { break };
+        let inside = &rest[open + 1..close];
+        if !inside.contains('(') && !descriptors(&rest[open..close + 2]).is_empty() {
+            out.push_str(&rest[..open]);
+            rest = &rest[close + 2..];
+        } else {
+            out.push_str(&rest[..=open]);
+            rest = &rest[open + 1..];
+        }
+    }
+    out + rest
+}
+
+/// Los descriptores que hay escritos, sin su localizador y en orden: «(2R,4E)-…» son la E y la R.
+pub fn descriptors(text: &str) -> Vec<char> {
+    let of = |inside: &str| -> Vec<char> {
+        // El sitio es un número con su letra y sus primas, o nada: «3a'R», «S», «aR». Sin esto,
+        // «(metanosulfonil)-» pasaba por una configuración, y tapaba la que faltaba.
         let letter = |one: &str| {
-            let place = one.trim_end_matches(['R', 'S', 'E', 'Z', 'r', 's', 'M', 'P', 'a', 'p']);
-            one.contains(['R', 'S', 'E', 'Z', 'r', 's', 'M', 'P'])
-                && place.chars().all(|c| c.is_ascii_digit() || c.is_ascii_lowercase() || c == '\'')
+            // «(32P)» es el fósforo marcado.
+            if matches!(one, "32P" | "33P") {
+                return false;
+            }
+            let Some(place) = one.strip_suffix(['R', 'S', 'E', 'Z', 'r', 's', 'M', 'P']) else {
+                return false;
+            };
+            let after = place.trim_end_matches('\'').trim_start_matches(|c: char| c.is_ascii_digit());
+            let numbered = place.starts_with(|c: char| c.is_ascii_digit());
+            after.is_empty()
+                || (after.len() == 1 && after.starts_with(|c: char| c.is_ascii_lowercase()) && numbered)
         };
         let all: Vec<&str> = inside.split(',').collect();
         if all.iter().all(|one| letter(one)) {
-            all.len()
+            all.iter().filter_map(|one| one.chars().last()).collect()
         } else {
-            0
+            Vec::new()
         }
     };
-    text.split(")-").filter_map(|before| before.rsplit_once('(')).map(|(_, inside)| of(inside)).sum()
+    let blocks = text.split(")-").filter_map(|before| before.rsplit_once('('));
+    let mut all: Vec<char> = blocks.flat_map(|(_, inside)| of(inside)).collect();
+    all.sort_unstable();
+    all
 }
 
 #[cfg(test)]
@@ -259,10 +310,12 @@ mod tests {
     }
 
     #[test]
-    fn the_descriptors_written_are_counted() {
-        assert_eq!(descriptors("(2R,3S)-2-amino-3-(methylamino)-[(2E)-but-2-en-1-yl]"), 3);
-        assert_eq!(descriptors("[(S)-methanesulfinyl]benzene"), 1);
-        assert_eq!(descriptors("2-(propan-2-yl)-3-(4a)-furan-2(3H)-one"), 0);
+    fn the_descriptors_written_are_read() {
+        assert_eq!(descriptors("(2R,3S)-2-amino-3-(methylamino)-[(2E)-but-2-en-1-yl]"), ['E', 'R', 'S']);
+        assert_eq!(descriptors("[(S)-methanesulfinyl]benzene"), ['S']);
+        assert!(descriptors("2-(propan-2-yl)-3-(4a)-furan-2(3H)-one").is_empty());
+        // Un prefijo en minúsculas con una «s» no es una configuración.
+        assert_eq!(descriptors("(1R,3a'S)-1-(methanesulfonyl)-2-(phenyls)-x"), ['R', 'S']);
     }
 
     #[test]

@@ -72,7 +72,8 @@ fn a_retained_name_does_not_shadow_a_systematic_one() {
         ("c1ccc2ccccc2c1", "naphthalene"),
         ("Nc1nc(N)nc(N)n1", "1,3,5-triazine-2,4,6-triamine"),
         ("c1ccncc1", "pyridine"),
-        ("Cc1ccccc1", "methylbenzene"),
+        ("Cc1ccccc1", "toluene"),
+        ("Cc1ccccc1Cl", "1-chloro-2-methylbenzene"),
     ] {
         let graph = formats::from_smiles(&service, smiles).expect("se pudo leer");
         let got = naming::name(&service, &graph, &cancel).expect("el motor contestó");

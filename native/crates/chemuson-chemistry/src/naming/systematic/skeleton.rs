@@ -51,6 +51,17 @@ impl Frame {
         matches!(&self.hydride, Hydride::Mancude { name, .. } if name == "benzene")
     }
 
+    /// Si el nombre de su hidruro lleva localizadores: entonces hay que escribirlos todos (P-14.3.3).
+    pub fn numbered_name(&self) -> bool {
+        match &self.hydride {
+            Hydride::Mancude { name, .. } => name.contains(|c: char| c.is_ascii_digit()),
+            Hydride::Endings { before, .. } => {
+                before.contains(|c: char| c.is_ascii_digit()) && before.contains('-')
+            }
+            _ => false,
+        }
+    }
+
     /// Una cadena en el sentido en que viene.
     pub fn chain(path: &[usize]) -> Frame {
         Frame {

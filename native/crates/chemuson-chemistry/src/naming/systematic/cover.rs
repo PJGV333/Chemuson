@@ -20,6 +20,8 @@ pub struct Told {
     pub valence: i32,
     /// Si le toca un doble del sistema conjugado de su anillo.
     pub shared: bool,
+    /// Las masas de sus hidrógenos isotópicos, en orden: «(2,2-2H2)» son dos.
+    pub tagged: Vec<i32>,
 }
 
 impl Told {
@@ -35,7 +37,7 @@ impl Told {
             8 | 16 | 34 => 2 + charge,
             _ => 1 + charge,
         };
-        Told { z, charge, isotope: None, valence, shared: false }
+        Told { z, charge, isotope: None, valence, shared: false, tagged: Vec::new() }
     }
 
     pub fn valence(self, valence: i32) -> Told {
@@ -110,7 +112,7 @@ impl Cover {
 
 pub fn compare(m: &Molecule, claims: &[&Claims], declared: &BTreeSet<Site>) -> Cover {
     let mut out = Cover::default();
-    let real = |atom: usize| !m.is_drawn_hydrogen(atom);
+    let real = |atom: usize| !m.is_drawn_hydrogen(atom) && !m.is_isotopic_hydrogen(atom);
     let mut told: BTreeMap<usize, &Told> = BTreeMap::new();
     for (atom, what) in claims.iter().flat_map(|one| &one.atoms) {
         if told.insert(*atom, what).is_some() {
@@ -138,13 +140,20 @@ pub fn compare(m: &Molecule, claims: &[&Claims], declared: &BTreeSet<Site>) -> C
         }
     }
     for atom in (0..m.atom_count()).filter(|atom| real(*atom)) {
-        out.atoms += 1;
+        // Sus hidrógenos isotópicos se escriben con él, pero son átomos y enlaces de la molécula.
+        let tagged = m.isotopic_hydrogens(atom);
+        out.atoms += 1 + tagged.len();
+        out.bonds += tagged.len();
         let seen = m.atom(atom);
         let Some(what) = told.get(&atom) else {
             out.gaps.push(Gap::MissingAtom(atom));
             continue;
         };
         out.covered_atoms += 1;
+        if tagged == what.tagged {
+            out.covered_atoms += tagged.len();
+            out.covered_bonds += tagged.len();
+        }
         let mut used = i32::from(what.shared);
         let mut doubled = false;
         for near in m.neighbors(atom) {
@@ -157,15 +166,16 @@ pub fn compare(m: &Molecule, claims: &[&Claims], declared: &BTreeSet<Site>) -> C
                 None => {}
             }
         }
+        let hydrogens = m.implicit_hydrogens(atom) + tagged.len() as i32;
         let checks = [
             (seen.z == what.z, Gap::Element(atom)),
             (seen.charge == what.charge, Gap::Charge(atom)),
-            (seen.isotope.filter(|mass| *mass != 0) == what.isotope, Gap::Isotope(atom)),
-            (!seen.radical, Gap::Radical(atom)),
             (
-                doubled == what.shared && what.valence - used == m.implicit_hydrogens(atom),
-                Gap::Hydrogens(atom),
+                seen.isotope.filter(|mass| *mass != 0) == what.isotope && tagged == what.tagged,
+                Gap::Isotope(atom),
             ),
+            (!seen.radical, Gap::Radical(atom)),
+            (doubled == what.shared && what.valence - used == hydrogens, Gap::Hydrogens(atom)),
         ];
         out.gaps.extend(checks.into_iter().filter(|(good, _)| !good).map(|(_, gap)| gap));
     }

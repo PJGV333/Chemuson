@@ -3,7 +3,7 @@
 
 use std::rc::Rc;
 
-use super::build::{Builder, Fail, Named, Piece, AMIDO, OYL};
+use super::build::{nuclides, Builder, Fail, Named, Nuclide, Piece, AMIDO, OYL};
 use super::cover::{Claims, Order, Site, Told};
 use super::skeleton::Frame;
 use super::words::Label;
@@ -19,7 +19,6 @@ impl Builder<'_> {
             return self.rooted(p, s, framed);
         }
         match self.z(s) {
-            1 => self.hydrogen(p, s),
             6 => self.carbon(p, s, framed),
             7 => self.nitrogen(p, s, framed),
             8 => self.oxygen(p, s),
@@ -47,15 +46,16 @@ impl Builder<'_> {
         for (atom, told) in &mut claims.atoms {
             if *atom == s {
                 told.isotope = self.heavy(s);
+                told.tagged = self.m.isotopic_hydrogens(s);
             }
         }
     }
 
     fn marked(&self, s: usize, mut piece: Piece) -> Piece {
-        if let Some(mass) = self.heavy(s) {
-            piece.text = format!("({mass}{}){}", self.m.atom(s).element, piece.text);
+        let word = self.isotopic(s, &piece.text, &mut piece.claims);
+        if word != piece.text {
+            piece.text = word;
             piece.depth = piece.depth.max(1);
-            self.mark(s, &mut piece.claims);
         }
         piece
     }
@@ -63,21 +63,16 @@ impl Builder<'_> {
     /// La palabra de un puente, con el isótopo de su átomo pegado: «(15N)amino».
     fn isotopic(&self, s: usize, word: &str, claims: &mut Claims) -> String {
         self.mark(s, claims);
-        match self.heavy(s) {
-            Some(mass) => format!("({mass}{}){word}", self.m.atom(s).element),
-            None => word.to_owned(),
+        let seen = self.m.atom(s);
+        let many = self.hydrogens(s) > 1;
+        let tagged = self.m.isotopic_hydrogens(s);
+        let mut all: Vec<Nuclide> = tagged.iter().map(|mass| Nuclide::bare(1, "H", *mass, many)).collect();
+        let heavy = self.heavy(s);
+        all.extend(heavy.map(|mass| Nuclide::bare(seen.z, &seen.element, mass, false)));
+        if all.is_empty() {
+            return word.to_owned();
         }
-    }
-
-    fn hydrogen(&self, p: usize, s: usize) -> Named<Piece> {
-        let word = match self.m.atom(s).isotope {
-            Some(2) => "deuterio",
-            Some(3) => "tritio",
-            _ => return Err(UNKNOWN),
-        };
-        let mut claims = self.linked(p, s, Told::new(1));
-        self.mark(s, &mut claims);
-        Ok(self.plain(word, claims))
+        format!("({}){word}", nuclides(all))
     }
 
     fn halogen(&self, p: usize, s: usize) -> Named<Piece> {
@@ -407,7 +402,7 @@ impl Builder<'_> {
                     parts.push((Label::nitrogen(None, primes), self.branch(n, far, false)?));
                 }
             }
-            return Ok(self.with_letters(self.located(parts, "carbamimidoyl", claims).1));
+            return Ok(self.with_letters(self.located(parts, "carbamimidoyl", claims, true).1));
         }
         self.rooted(p, s, framed)
     }

@@ -59,7 +59,7 @@ impl Bench {
 fn the_panel_shows_the_name_of_the_structure() {
     let mut b = bench();
     let shown = b.analysed("CCO");
-    assert!(shown.contains("Nombre: ethan-1-ol"), "{shown}");
+    assert!(shown.contains("Nombre: ethanol"), "{shown}");
 
     // Y uno con sustituyentes, numerado.
     let mut b = bench();
@@ -88,7 +88,7 @@ fn the_engine_says_when_it_cannot_name_or_cannot_say_it_all() {
 
     // El ion lleva la carga en el nombre. Antes salía «ethan-1-amine» con un aviso al lado.
     let charged = named("CC[NH3+]").expect("tiene nombre");
-    assert_eq!((charged.text.as_str(), charged.omits.len()), ("ethan-1-aminium", 0));
+    assert_eq!((charged.text.as_str(), charged.omits.len()), ("ethanaminium", 0));
 
     // Y donde no se sabe decir, no hay nombre.
     assert!(named("CC[NH-]").is_none());

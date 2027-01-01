@@ -84,7 +84,7 @@ fn unsaid_acid(m: &Molecule, found: &[Characteristic]) -> bool {
 pub fn build(m: &Molecule, letters: BTreeMap<Site, String>) -> Result<Built, Refusal> {
     let declared: BTreeSet<Site> = letters.keys().copied().collect();
     let found = find(m);
-    let builder = Builder::new(m, &found, letters);
+    let builder = Builder::new(m, &found, letters.clone());
     let (piece, decision) = builder.whole(&found).map_err(|why| match why {
         Fail::Unsupported(what) => Refusal::Unsupported(what),
         Fail::Limit => Refusal::Limit,
@@ -93,7 +93,7 @@ pub fn build(m: &Molecule, letters: BTreeMap<Site, String>) -> Result<Built, Ref
     let mut claims = Vec::new();
     piece.told(&mut claims);
     let mut cover = cover::compare(m, &claims, &declared);
-    piece.unwritten(&mut cover.gaps);
+    piece.unwritten(&letters, &mut cover.gaps);
     Ok(Built {
         text: piece.text.clone(),
         cover,
@@ -103,4 +103,158 @@ pub fn build(m: &Molecule, letters: BTreeMap<Site, String>) -> Result<Built, Ref
         unsaid_acid: unsaid_acid(m, &found),
         steps: builder.steps(),
     })
+}
+
+#[cfg(test)]
+mod controls {
+    //! Controles negativos de la comprobación: un nombre al que se le quita o se le cambia **una** cosa
+    //! tiene que dejar de estar completo. Si alguno pasara, el motor podría enseñar otra molécula.
+
+    use super::cover::{Claims, Order, Told};
+    use super::*;
+    use chemuson_cpe::examples::drawn;
+
+    /// 5-{[(1R)-1-cloroetil]amino}-2-metilpent-3-enoato, con un carbono 13 y la configuración dicha.
+    fn sample() -> (Molecule, BTreeMap<Site, String>) {
+        let atoms = [
+            ("Cl", 0, 0),
+            ("C", 1, 0),
+            ("C", 3, 0),
+            ("N", 1, 0),
+            ("C", 2, 0),
+            ("C", 1, 0),
+            ("C", 1, 0),
+            ("C", 1, 0),
+            ("C", 3, 0),
+            ("C", 0, 0),
+            ("O", 0, 0),
+            ("O", 0, -1),
+        ];
+        let bonds = [
+            (1, 2, 1),
+            (2, 3, 1),
+            (2, 4, 1),
+            (4, 5, 1),
+            (5, 6, 1),
+            (6, 7, 2),
+            (7, 8, 1),
+            (8, 9, 1),
+            (8, 10, 1),
+            (10, 11, 2),
+            (10, 12, 1),
+        ];
+        let plain = drawn(&atoms, &bonds);
+        let mut atoms = plain.atoms().to_vec();
+        atoms[2].isotope = Some(13);
+        let m = Molecule::new(atoms, plain.bonds().to_vec(), plain.policy());
+        let letters = BTreeMap::from([(Site::Atom(1), "R".to_owned()), (Site::Bond(5), "E".to_owned())]);
+        (m, letters)
+    }
+
+    fn told(m: &Molecule, letters: &BTreeMap<Site, String>) -> Claims {
+        let builder = Builder::new(m, &find(m), letters.clone());
+        let (piece, _) = builder.whole(&find(m)).expect("tiene nombre");
+        let mut all = Vec::new();
+        piece.told(&mut all);
+        let mut one = Claims::default();
+        for claims in all {
+            one.atoms.extend(claims.atoms.iter().cloned());
+            one.bonds.extend(claims.bonds.iter().copied());
+            one.sites.extend(claims.sites.iter().copied());
+        }
+        one
+    }
+
+    #[test]
+    fn every_single_change_is_noticed() {
+        let (m, letters) = sample();
+        let built = build(&m, letters.clone()).expect("tiene nombre");
+        assert_eq!(built.text, "(3E)-5-{[(1R)-1-chloro(2-13C)ethyl]amino}-2-methylpent-3-enoate");
+        assert!(built.cover.complete(), "{:?}", built.cover.gaps);
+
+        let whole = told(&m, &letters);
+        let declared: BTreeSet<Site> = letters.keys().copied().collect();
+        let seen = |claims: &Claims| cover::compare(&m, &[claims], &declared).complete();
+        assert!(seen(&whole));
+        let mut tried = 0;
+        let mut fails = |what: String, change: &dyn Fn(&mut Claims)| {
+            let mut other = whole.clone();
+            change(&mut other);
+            assert!(!seen(&other), "no se nota: {what}");
+            tried += 1;
+        };
+        for at in 0..whole.atoms.len() {
+            fails(format!("sin el átomo {at}"), &|c| _ = c.atoms.remove(at));
+            // Un metilo olvidado del todo, con sus enlaces.
+            fails(format!("sin el átomo {at} ni sus enlaces"), &|c| {
+                let (gone, _) = c.atoms.remove(at);
+                c.bonds.retain(|(a, b, _)| *a != gone && *b != gone);
+            });
+            fails(format!("otro elemento en {at}"), &|c| {
+                let z = if c.atoms[at].1.z == 6 { 14 } else { 6 };
+                c.atoms[at].1 = Told { z, ..c.atoms[at].1.clone() };
+            });
+            fails(format!("otra carga en {at}"), &|c| c.atoms[at].1.charge += 1);
+            fails(format!("otro isótopo en {at}"), &|c| {
+                c.atoms[at].1.isotope = if c.atoms[at].1.isotope.is_some() { None } else { Some(99) };
+            });
+            fails(format!("un deuterio de más en {at}"), &|c| c.atoms[at].1.tagged.push(2));
+            fails(format!("un hidrógeno de más en {at}"), &|c| c.atoms[at].1.valence += 1);
+            fails(format!("el átomo {at} dos veces"), &|c| c.atoms.push(c.atoms[at].clone()));
+        }
+        for at in 0..whole.bonds.len() {
+            fails(format!("sin el enlace {at}"), &|c| _ = c.bonds.remove(at));
+            fails(format!("otro orden en {at}"), &|c| {
+                let order = if c.bonds[at].2 == Order::Of(1) { 2 } else { 1 };
+                c.bonds[at].2 = Order::Of(order);
+            });
+            // Un localizador cambiado o dos sustituyentes trocados: el enlace llega a otro átomo.
+            for other in 0..m.atom_count() {
+                let (a, b, _) = whole.bonds[at];
+                if other != a && other != b {
+                    fails(format!("el enlace {at} va a {other}"), &|c| c.bonds[at].1 = other);
+                }
+            }
+        }
+        for at in 0..whole.sites.len() {
+            fails(format!("sin la configuración {at}"), &|c| _ = c.sites.remove(at));
+        }
+        fails("una configuración inventada".into(), &|c| c.sites.push(Site::Atom(7)));
+        // Un heteroátomo y su vecino trocados, con sus constantes.
+        for (a, b, _) in whole.bonds.clone() {
+            if m.atom(a).z != m.atom(b).z {
+                fails(format!("{a} y {b} trocados"), &|c| {
+                    for (atom, _) in &mut c.atoms {
+                        *atom = if *atom == a {
+                            b
+                        } else if *atom == b {
+                            a
+                        } else {
+                            *atom
+                        };
+                    }
+                });
+            }
+        }
+        assert!(tried > 200, "{tried}");
+    }
+
+    /// La letra equivocada también: lo que se compara es el texto, no cuántas hay.
+    #[test]
+    fn a_changed_letter_is_noticed() {
+        let (m, letters) = sample();
+        let builder = Builder::new(&m, &find(&m), letters.clone());
+        let (piece, _) = builder.whole(&find(&m)).expect("tiene nombre");
+        let gaps = |letters: &BTreeMap<Site, String>| {
+            let mut gaps = Vec::new();
+            piece.unwritten(letters, &mut gaps);
+            gaps.len()
+        };
+        assert_eq!(gaps(&letters), 0);
+        for (site, other) in [(Site::Atom(1), "S"), (Site::Bond(5), "Z")] {
+            let mut turned = letters.clone();
+            turned.insert(site, other.into());
+            assert!(gaps(&turned) > 0, "{site:?}");
+        }
+    }
 }
