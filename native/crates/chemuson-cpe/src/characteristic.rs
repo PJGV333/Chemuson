@@ -505,7 +505,7 @@ impl Near<'_> {
         let joined = self.joined(y)?;
         if self.links(y).len() == 1 {
             return match self.m.atom(y).charge {
-                0 if !self.m.atom(y).radical => Some((Function::Acid, joined, vec![y])),
+                0 if self.hydrogens(y) == 1 => Some((Function::Acid, joined, vec![y])),
                 -1 => Some((Function::Carboxylate, joined, vec![y])),
                 _ => None,
             };

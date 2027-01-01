@@ -153,6 +153,10 @@ impl Builder<'_> {
     fn sulfur(&self, p: usize, s: usize) -> Named<Piece> {
         let (degree, charge, others) = (self.degree(p, s), self.charge(s), self.others(s, p));
         let z = self.z(s);
+        // «λ⁶-Sulfanilo», con sus cinco hidrógenos, y «metil-λ⁴-sulfanilo» (P-14.1).
+        if charge == 0 && self.hydrogens(s) > 0 && self.nonstandard(s).is_some() {
+            return self.rooted(p, s, false);
+        }
         let mut claims = self.linked(p, s, Told::charged(z, charge));
         // El elemento de la palabra, que es el que se ha apuntado: «sulfanilo», «selanilo», «telanilo».
         let word = |end: &str| match z {

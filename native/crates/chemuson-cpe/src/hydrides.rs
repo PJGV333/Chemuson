@@ -361,7 +361,9 @@ fn sulfane(m: &Molecule, atom: usize) -> bool {
     let doubles: Vec<usize> = near.iter().filter(|n| m.order(n.bond) == 2).map(|n| n.atom).collect();
     let singles = near.len() - doubles.len();
     let oxo = |x: &usize| matches!(m.atom(*x).z, 8 | 16 | 34 | 52) && m.neighbors(*x).len() == 1;
-    let many = singles + 2 * doubles.len() > 2;
+    // Con sus hidrógenos, pero sin contar dos veces los que están dibujados.
+    let hidden = m.atom(atom).hydrogens.max(0) as usize;
+    let many = singles + 2 * doubles.len() + hidden > 2;
     many && !(singles <= 2 && !doubles.is_empty() && doubles.iter().all(oxo))
 }
 

@@ -242,6 +242,8 @@ pub struct Bonds {
     pub added: Vec<Label>,
     pub unsaturated: Vec<Label>,
     pub doubles: Vec<Label>,
+    /// Los hidrógenos que le faltan al hidruro: «didehidro».
+    pub removed: Vec<Label>,
     /// Sus dobles y triples, si van en la terminación.
     pub multiple: Vec<(Label, Label, i32)>,
     /// Los átomos a los que les toca un doble compartido.
@@ -428,6 +430,7 @@ impl<'a> Builder<'a> {
                 }),
             );
             whole.indicated.extend(shift(one.indicated));
+            whole.removed.extend(shift(one.removed));
             whole.added.extend(shift(one.added));
             whole.unsaturated.extend(shift(one.unsaturated));
             whole.doubles.extend(shift(one.doubles));
@@ -501,7 +504,7 @@ impl<'a> Builder<'a> {
             list.sort();
         }
         hydro.sort();
-        stem = with_front(stem, &whole.indicated, &hydro, false);
+        stem = with_removed(with_front(stem, &whole.indicated, &hydro, false), &mut whole.removed);
         Ok(Bonds { stem, ..whole })
     }
 
@@ -741,11 +744,10 @@ impl<'a> Builder<'a> {
             let lost = out.iter().filter(|atom| !plain.contains(atom)).count();
             lost == 0 || (stripped.len() + lost) % 2 == 0 && !stripped.is_empty()
         });
-        let dehydro = |indicated: &[usize]| -> Vec<usize> {
+        let dehydro = |indicated: &[usize], twice: &[usize]| -> Vec<usize> {
             let lost = indicated.iter().copied().filter(|atom| !plain.contains(atom));
-            stripped.iter().copied().chain(lost).collect()
+            stripped.iter().copied().chain(lost).chain(twice.iter().copied()).collect()
         };
-        chosen.retain(|(out, _)| dehydro(out).len() % 2 == 0);
         // Un carbono de fusión con la terminación puesta tampoco tiene doble: «naftalen-4a(2H)-amina».
         let mut pulled: Vec<usize> =
             tail.at.iter().copied().filter(|atom| tail.pulls || label(*atom).is_fusion()).collect();
@@ -759,36 +761,59 @@ impl<'a> Builder<'a> {
         pulled.sort_unstable();
         pulled.dedup();
         let mut options = Vec::new();
-        for (indicated, _) in chosen {
-            let apart: Vec<usize> =
-                pulled.iter().copied().filter(|a| plain.contains(a) && !indicated.contains(a)).collect();
-            let left: Vec<usize> =
-                plain.iter().copied().filter(|a| !indicated.contains(a) && !apart.contains(a)).collect();
-            for size in (apart.len() % 2..=left.len().min(4)).step_by(2) {
-                let mut found = false;
-                for added in combinations(&left, size) {
-                    let out = [&indicated[..], &apart, &added].concat();
-                    if without(&out) {
-                        found = true;
-                        let at = |list: &[usize]| {
-                            let mut labels: Vec<Label> = list.iter().map(|atom| label(*atom)).collect();
-                            labels.sort();
-                            labels
-                        };
-                        let rest: Vec<usize> =
-                            left.iter().copied().filter(|atom| !added.contains(atom)).collect();
-                        options.push((size, at(&dehydro(&indicated)), at(&indicated), at(&added), at(&rest)));
-                    }
+        // Una posición puede ganar un hidrógeno y perder otro: «2,3-didehidro-1,2-dihidronaftaleno» es el
+        // aleno de ese anillo (P-31.2.1). Sólo si sin eso no hay manera.
+        let busy: Vec<usize> = shared.iter().copied().filter(|atom| !stripped.contains(atom)).collect();
+        let twices = (0..=if stripped.is_empty() { 0 } else { 2 }).map(|size| combinations(&busy, size));
+        let mut tried = None;
+        for (size, twice) in
+            twices.enumerate().flat_map(|(size, all)| all.into_iter().map(move |t| (size, t)))
+        {
+            if !options.is_empty() && tried != Some(size) {
+                break;
+            }
+            tried = Some(size);
+            self.spend(0)?;
+            for (indicated, _) in &chosen {
+                if dehydro(indicated, &twice).len() % 2 != 0
+                    || indicated.iter().any(|atom| twice.contains(atom))
+                {
+                    continue;
                 }
-                if found {
-                    break;
+                let apart: Vec<usize> =
+                    pulled.iter().copied().filter(|a| plain.contains(a) && !indicated.contains(a)).collect();
+                let left: Vec<usize> =
+                    plain.iter().copied().filter(|a| !indicated.contains(a) && !apart.contains(a)).collect();
+                for size in (apart.len() % 2..=left.len().min(4)).step_by(2) {
+                    let mut found = false;
+                    for added in combinations(&left, size) {
+                        let out = [&indicated[..], &apart, &added].concat();
+                        if without(&out) {
+                            found = true;
+                            let at = |list: &[usize]| {
+                                let mut labels: Vec<Label> = list.iter().map(|atom| label(*atom)).collect();
+                                labels.sort();
+                                labels
+                            };
+                            let rest = left.iter().filter(|atom| !added.contains(atom)).chain(&twice);
+                            let rest: Vec<usize> = rest.copied().collect();
+                            if !twice.is_empty() && rest.len() % 2 != 0 {
+                                continue;
+                            }
+                            let lost = at(&dehydro(indicated, &twice));
+                            options.push((size, lost, at(indicated), at(&added), at(&rest)));
+                        }
+                    }
+                    if found {
+                        break;
+                    }
                 }
             }
         }
         // Con un solo grupo, el indicado que no pida añadir ninguno: «3H-indol-3-ona». Con varios, el más
         // bajo del hidruro: «1H-isoindol-1,3(2H)-diona» (P-31.1.4.2.4, P-31.1.4.3.4).
         let several = pulled.len() > 1;
-        let (_, removed, indicated, added, hydro) = options
+        let (_, mut removed, indicated, added, hydro) = options
             .into_iter()
             .min_by(|a, b| if several { (&a.1, &a.2, a).cmp(&(&b.1, &b.2, b)) } else { a.cmp(b) })
             .ok_or(WHY)?;
@@ -797,18 +822,11 @@ impl<'a> Builder<'a> {
         } else {
             // Sin ningún doble que quede no hay nada que distinguir: «octahidro-1H-indol».
             let every = shared.is_empty() && stripped.is_empty();
-            let stem = with_front(named(name), &indicated, &hydro, every);
-            match removed.len() {
-                0 => stem,
-                count => joined(&format!("{}-{}dehydro", listed(&removed), times(count)), &stem),
-            }
+            with_removed(with_front(named(name), &indicated, &hydro, every), &mut removed)
         };
-        if !removed.is_empty() && apart {
-            return Err(WHY);
-        }
         shared.extend(stripped);
         shared.extend(&fixed.shared);
-        let mut unsaturated = [hydro.clone(), added.clone(), removed].concat();
+        let mut unsaturated = [hydro.clone(), added.clone(), removed.clone()].concat();
         unsaturated.sort();
         let located = !unsaturated.is_empty() || !indicated.is_empty();
         Ok((
@@ -818,6 +836,7 @@ impl<'a> Builder<'a> {
                 added,
                 unsaturated,
                 doubles: Vec::new(),
+                removed,
                 multiple: Vec::new(),
                 shared,
                 orders,
@@ -2128,6 +2147,15 @@ pub fn with_front(stem: String, indicated: &[Label], hydro: &[Label], every: boo
         stem = joined(&word, &stem);
     }
     stem
+}
+
+/// «Didehidro», que va delante de los «hidro» (P-31.2.1).
+pub fn with_removed(stem: String, removed: &mut [Label]) -> String {
+    removed.sort();
+    match removed.len() {
+        0 => stem,
+        count => joined(&format!("{}-{}dehydro", listed(removed), times(count)), &stem),
+    }
 }
 
 fn power(bound: i32) -> String {

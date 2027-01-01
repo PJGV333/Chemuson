@@ -4,7 +4,7 @@
 //! «1,1'-bi(ciclopentilideno)». Con tres o más, cada uno lleva su número y el del átomo va encima:
 //! «1^{1},2^{1}:2^{4},3^{1}-terfenilo».
 
-use super::build::{with_front, with_replaced, Bonds, Builder, Fail, Named, Tail};
+use super::build::{with_front, with_removed, with_replaced, Bonds, Builder, Fail, Named, Tail};
 use super::cover::Order;
 use super::skeleton::{benzene, endings_after, Fixed, Frame, Hydride};
 use super::spiro;
@@ -235,6 +235,7 @@ impl Builder<'_> {
                 one.multiple.iter().map(|(a, b, o)| (placed(a, place, count), placed(b, place, count), *o)),
             );
             whole.indicated.extend(shift(&one.indicated));
+            whole.removed.extend(shift(&one.removed));
             whole.added.extend(shift(&one.added));
             whole.unsaturated.extend(shift(&one.unsaturated));
             whole.doubles.extend(shift(&one.doubles));
@@ -285,7 +286,7 @@ impl Builder<'_> {
             list.sort();
         }
         hydro.sort();
-        stem = with_front(stem, &whole.indicated, &hydro, false);
+        stem = with_removed(with_front(stem, &whole.indicated, &hydro, false), &mut whole.removed);
         whole.located = true;
         Ok(Bonds { stem, ..whole })
     }
