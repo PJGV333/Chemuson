@@ -112,9 +112,38 @@ pub fn nodes(document: &Document, tags: &[(AtomId, String, Color)], size: f64, g
     Layout::new(document, &pen).numbered(tags, size, gap)
 }
 
+/// Un tramo de lo que está dibujado, y la mitad de su grueso.
+#[derive(Clone, Copy)]
+struct Stroke {
+    from: Point,
+    to: Point,
+    half: f64,
+}
+
+/// Los tramos de una figura, con las curvas hechas de rectas.
+fn strokes(prim: &Prim, out: &mut Vec<Stroke>) {
+    let (path, half) = match prim {
+        Prim::Stroke { path, width, .. } => (path, width / 2.0),
+        Prim::Fill { path, .. } => (path, 0.0),
+        Prim::Image { .. } => return,
+    };
+    let (mut start, mut last) = (Point::new(0.0, 0.0), Point::new(0.0, 0.0));
+    kurbo::flatten(path.iter(), 0.2, |element| match element {
+        kurbo::PathEl::MoveTo(to) => (start, last) = (Point::new(to.x, to.y), Point::new(to.x, to.y)),
+        kurbo::PathEl::LineTo(to) => {
+            let to = Point::new(to.x, to.y);
+            out.push(Stroke { from: last, to, half });
+            last = to;
+        }
+        kurbo::PathEl::ClosePath => out.push(Stroke { from: last, to: start, half }),
+        _ => {}
+    });
+}
+
 /// Cuánto estorba lo que ya hay a un número puesto ahí: cuenta lo que pisa.
-fn crowding(area: Rect, lines: &[(Point, Point)], boxes: &[Rect]) -> f64 {
-    let hit = lines.iter().filter(|(a, b)| segment_hits(area, *a, *b)).count() as f64;
+fn crowding(area: Rect, lines: &[Stroke], boxes: &[Rect]) -> f64 {
+    let over_line = |line: &&Stroke| segment_hits(area.inflate(line.half, line.half), line.from, line.to);
+    let hit = lines.iter().filter(over_line).count() as f64;
     let over = |other: &Rect| {
         let both = area.intersect(*other);
         // Un cruce sin área no es un cruce: `intersect` da un punto si no se tocan.
@@ -144,13 +173,11 @@ impl Layout<'_> {
         let graph = document.graph();
         let font = Font::resolve(&document.settings().font_family, size, false, false);
         let atoms: Vec<&Atom> = graph.atoms().collect();
-        let lines: Vec<(Point, Point)> = graph
-            .bonds()
-            .filter_map(|bond| {
-                let (a, b) = (graph.atom(bond.a1_id)?, graph.atom(bond.a2_id)?);
-                Some((Point::new(a.x, a.y), Point::new(b.x, b.y)))
-            })
-            .collect();
+        // Lo que se dibuja de verdad: las dos rayas de un doble, la cuña entera y no su eje.
+        let mut lines: Vec<Stroke> = Vec::new();
+        for node in graph.bonds().filter_map(|bond| self.bond_node(bond)).chain(self.ring_nodes()) {
+            node.prims.iter().for_each(|prim| strokes(prim, &mut lines));
+        }
         let inks: Vec<Rect> = labels.values().filter_map(|label| label.ink_box()).collect();
         let mut spots: Vec<Spot> = Vec::new();
         for (id, text, _) in tags {
@@ -163,31 +190,39 @@ impl Layout<'_> {
             // Sólo cuenta lo que puede llegar a tocarlo.
             let reach = (usual.center.distance(origin) + radius) * 2.5;
             let near = |p: Point, more: f64| p.distance(origin) < reach + more;
-            let around: Vec<(Point, Point)> = lines
-                .iter()
-                .filter(|(a, b)| near(Point::new((a.x + b.x) / 2.0, (a.y + b.y) / 2.0), a.distance(*b) / 2.0))
-                .copied()
-                .collect();
+            let close = |line: &&Stroke| {
+                let middle = Point::new((line.from.x + line.to.x) / 2.0, (line.from.y + line.to.y) / 2.0);
+                near(middle, line.from.distance(line.to) / 2.0 + line.half)
+            };
+            let around: Vec<Stroke> = lines.iter().filter(close).copied().collect();
             let boxed =
                 |r: &Rect| near(Point::new(r.center().x, r.center().y), r.width().hypot(r.height()) / 2.0);
             let mut boxes: Vec<Rect> = inks.iter().copied().filter(boxed).collect();
             boxes.extend(spots.iter().map(|spot| spot.area().inflate(0.6, 0.6)).filter(boxed));
-            let cost = |spot: &Spot| crowding(spot.area(), &around, &boxes);
+            // Más cerca de otro átomo que del suyo se lee como el número del otro.
+            let stolen = |center: Point| {
+                let own = center.distance(origin);
+                let taken = |other: &&Atom| {
+                    other.id != atom.id && Point::new(other.x, other.y).distance(center) < own
+                };
+                if atoms.iter().any(taken) {
+                    1.5
+                } else {
+                    0.0
+                }
+            };
+            let cost = |spot: &Spot| crowding(spot.area(), &around, &boxes) + stolen(spot.center);
             let mut best = (cost(&usual), usual);
             if best.0 > 1e-3 {
                 let first = usual.center.distance(origin).max(radius + style.stroke);
-                for ring in 0..4 {
-                    for step in 0..16 {
-                        let angle = f64::from(step) * std::f64::consts::TAU / 16.0;
-                        let far = first * (1.0 + 0.25 * f64::from(ring));
+                for (ring, times) in [1.0, 0.8, 1.25, 1.5, 1.75].into_iter().enumerate() {
+                    for step in 0..32 {
+                        let angle = f64::from(step) * std::f64::consts::TAU / 32.0;
+                        let far = first * times;
                         let center = Point::new(origin.x + far * angle.cos(), origin.y + far * angle.sin());
-                        // Más lejos es peor, y más cerca de otro átomo que del suyo, mucho peor.
-                        let own = center.distance(origin);
-                        let stolen = atoms.iter().any(|other| {
-                            other.id != atom.id && Point::new(other.x, other.y).distance(center) < own
-                        });
+                        // Más lejos es peor.
                         let spot = at(center);
-                        let total = cost(&spot) + 0.05 * f64::from(ring) + if stolen { 1.5 } else { 0.0 };
+                        let total = cost(&spot) + 0.05 * ring as f64;
                         if total + 1e-9 < best.0 {
                             best = (total, spot);
                         }

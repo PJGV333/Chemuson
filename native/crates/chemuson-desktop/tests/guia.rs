@@ -312,3 +312,60 @@ fn numbers_do_not_cover_each_other() {
         b.run("guide.levels");
     }
 }
+
+/// Los números de una hoja, puestos como los pone el lienzo.
+fn placed(document: &Document, numbers: &[(AtomId, String, usize)]) -> Vec<chemuson_render::Node> {
+    let ink = chemuson_render::Color::rgb(0, 0, 0);
+    let tags: Vec<_> = numbers.iter().map(|(id, text, _)| (*id, text.clone(), ink)).collect();
+    chemuson_render::numbering::nodes(document, &tags, 8.0, 0.0)
+}
+
+#[test]
+fn a_number_stays_off_the_second_line_of_a_double_bond_and_next_to_its_atom() {
+    // Un doble cruzado, un triple, unas cuñas y un azúcar: lo que antes se pisaba.
+    for smiles in [
+        "CC1=C(C=C(C=C1)S(=O)(=O)N(C)C)N=CC2=C(C=CC(=C2)[N+](=O)[O-])O",
+        "CN(CC#CCOC)OC",
+        "CC(C)[C@@H]1CC2=C(N1)C=C(C=C2)Br",
+        "C1=CC(=C(C=C1C(C#N)O)Cl)Cl",
+    ] {
+        let mut b = bench();
+        b.draw(smiles);
+        b.run("guide.levels");
+        let document = b.document();
+        let drawing = chemuson_render::build(document);
+        for number in placed(document, &b.seen()) {
+            let chemuson_render::ObjectRef::Number(own) = number.object else { panic!("no es un número") };
+            let area = number.bounds;
+            let center = chemuson_document::Point::new(area.x + area.w / 2.0, area.y + area.h / 2.0);
+            // El centro del número, a más de la cuarta parte de su alto de cualquier tinta.
+            for node in &drawing.nodes {
+                assert!(node.distance(center) > area.h / 4.0, "{smiles}: {own} pisa {:?}", node.object);
+            }
+            let far = |atom: &chemuson_document::Atom| {
+                chemuson_document::Point::new(atom.x, atom.y).distance(center)
+            };
+            let nearest = document.graph().atoms().min_by(|a, b| far(a).total_cmp(&far(b))).expect("átomos");
+            assert_eq!(nearest.id, own, "{smiles}: el número se lee como de otro");
+        }
+    }
+}
+
+#[test]
+fn numbers_keep_their_place_when_something_else_is_drawn() {
+    let mut b = bench();
+    b.draw("OCNC(C)c1ccc(cc1)CCCN");
+    b.run("guide.levels");
+    let numbers = b.seen();
+    let before = placed(b.document(), &numbers);
+    let mut document = b.document().clone();
+    let right = document.graph().atoms().map(|atom| atom.x).fold(f64::MIN, f64::max);
+    let mut other = document.graph().atoms().next().expect("átomos").clone();
+    other.x = right + 200.0;
+    document.add_atom(other);
+    let after = placed(&document, &numbers);
+    assert_eq!(before.len(), after.len());
+    for (one, other) in before.iter().zip(&after) {
+        assert_eq!(one.bounds, other.bounds, "{:?} se ha movido", one.object);
+    }
+}
