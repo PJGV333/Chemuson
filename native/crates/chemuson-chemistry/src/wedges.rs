@@ -16,6 +16,9 @@ use crate::redraw::set_wedge;
 /// `tShapeTol`, y tiene que ser el mismo para entender lo que él dibujó.
 const STRAIGHT: f64 = 0.00031;
 
+/// El seno de un grado: dos enlaces más juntos que eso se dibujan uno encima del otro.
+const STACKED: f64 = 0.0175;
+
 /// Los cambios de cuña que hacen falta en `graph`; ninguno si todas se leen.
 pub(crate) fn readable(graph: &MolGraph) -> BTreeMap<BondId, Option<(AtomId, BondStereo)>> {
     let mut out = BTreeMap::new();
@@ -44,6 +47,11 @@ pub(crate) fn readable(graph: &MolGraph) -> BTreeMap<BondId, Option<(AtomId, Bon
             continue;
         };
         let cross = |a: (f64, f64), b: (f64, f64)| a.0 * b.1 - a.1 * b.0;
+        // Uno encima del otro no son una «T»: RDKit tampoco sabe qué lado es cuál, y darle un sentido a esa
+        // cuña sería inventarlo.
+        if cross(one, two).abs() < STACKED && one.0 * two.0 + one.1 * two.1 > 0.0 {
+            continue;
+        }
         let onto = others
             .iter()
             .enumerate()
@@ -125,6 +133,22 @@ mod tests {
             assert!(readable(&graph).is_empty(), "ya no hace falta tocarla");
         }
         assert!(readable(&tee(20.0, BondStereo::Up)).is_empty(), "un centro corriente no se toca");
+    }
+
+    /// Con los otros dos uno encima del otro no hay giro que leer: ni se mueve ni se adivina.
+    #[test]
+    fn a_wedge_opposite_two_stacked_bonds_says_nothing() {
+        let mut graph = MolGraph::new();
+        let centre = graph.put_atom(Atom::new("C", 0.0, 0.0));
+        for (element, x, y) in [("F", 40.0, 0.0), ("Cl", 120.0, 0.0), ("Br", 0.0, 40.0)] {
+            let to = graph.put_atom(Atom::new(element, x, y));
+            let mut bond = Bond::new(centre, to);
+            if element == "Br" {
+                set_wedge(&mut bond, Some((centre, BondStereo::Up)));
+            }
+            graph.put_bond(bond);
+        }
+        assert!(readable(&graph).is_empty());
     }
 
     /// Los tres enlaces en media vuelta, y dos casi encima uno del otro: la marca del de fuera dice lo

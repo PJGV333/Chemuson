@@ -727,6 +727,48 @@ unsigned misdrawnDoubleBonds(const ROMol &mol) {
   return wrong;
 }
 
+/// Un sistema de puentes puede salir con un átomo encima de un enlace: dos enlaces del mismo centro en la
+/// misma dirección, y ninguna cuña dice nada. Se aparta uno de los dos lo justo para que se vean, y vale si
+/// al releer el dibujo están todos los centros.
+bool separateStacked(ROMol &mol) {
+  const auto stacked = [](const ROMol &m) {
+    const Conformer &at = m.getConformer();
+    std::vector<unsigned> out;
+    for (const Atom *atom : m.atoms()) {
+      if (!isTetrahedral(atom)) continue;
+      const auto here = at.getAtomPos(atom->getIdx());
+      std::vector<std::pair<unsigned, RDGeom::Point3D>> ways;
+      for (const Atom *near : m.atomNeighbors(atom)) {
+        auto way = at.getAtomPos(near->getIdx()) - here;
+        if (way.length() < 1e-3) continue;
+        way.normalize();
+        for (const auto &other : ways)
+          if (way.dotProduct(other.second) > 0.99) out.push_back(atom->getIdx());
+        ways.emplace_back(near->getIdx(), way);
+      }
+    }
+    return out;
+  };
+  for (const double size : {0.3, 0.5, 0.7}) {
+    for (int turn = 0; turn < 8; ++turn) {
+      RWMol trial(mol);
+      const double angle = turn * M_PI / 4 + 0.2;
+      for (const unsigned atom : stacked(mol)) {
+        auto place = trial.getConformer().getAtomPos(atom);
+        place.x += size * std::cos(angle);
+        place.y += size * std::sin(angle);
+        trial.getConformer().setAtomPos(atom, place);
+      }
+      if (!stacked(trial).empty() || misdrawnDoubleBonds(trial) > misdrawnDoubleBonds(mol)) continue;
+      if (!wedgeDrawing(trial)) continue;
+      for (const Atom *atom : mol.atoms())
+        mol.getConformer().setAtomPos(atom->getIdx(), trial.getConformer().getAtomPos(atom->getIdx()));
+      return wedgeDrawing(mol);
+    }
+  }
+  return false;
+}
+
 /// Coordenadas y cuñas que conservan la configuración. Usa CoordGen sólo si
 /// con el método habitual algún centro se pierde o algún doble enlace sale
 /// al revés, o si se pide más sitio porque dejó átomos uno encima de otro.
@@ -741,11 +783,15 @@ void depictWithWedges(ROMol &mol, bool roomy = false) {
   const unsigned wrong = misdrawnDoubleBonds(mol);
   if (wedged && wrong == 0 && !roomy) return;
   RWMol candidate(mol);
+  const auto keep = [&] {
+    if (!wedged && !separateStacked(mol)) wedgeDrawing(mol);
+  };
   try {
     CoordGen::addCoords(candidate);
-    if (!wedgeDrawing(candidate) || misdrawnDoubleBonds(candidate) > wrong) return;
+    if (!wedgeDrawing(candidate) && !separateStacked(candidate)) return keep();
+    if (misdrawnDoubleBonds(candidate) > wrong) return keep();
   } catch (const std::exception &) {
-    return;
+    return keep();
   }
   mol.clearConformers();
   mol.addConformer(new Conformer(candidate.getConformer()), true);
