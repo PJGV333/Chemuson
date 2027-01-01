@@ -254,10 +254,10 @@ impl Elemental {
             return;
         };
         let document = &tab.editor.document;
-        let graph = if selection {
-            crate::chemistry::chosen(document, &tab.editor.selection)
+        let (graph, relations) = if selection {
+            crate::chemistry::chosen_related(document, &tab.editor.selection)
         } else {
-            document.graph().clone()
+            (document.graph().clone(), document.relations().to_vec())
         };
         if graph.is_empty() {
             let problem = if selection {
@@ -266,6 +266,13 @@ impl Elemental {
                 "La hoja está vacía: escribe una fórmula a mano."
             };
             self.drawn = Some(Err(problem.into()));
+            return;
+        }
+        // De una mezcla declarada no hay una composición: no se sabe cuánto hay de cada cosa.
+        let parts = chemuson_document::relation::groups(&graph, &relations).0;
+        if parts.len() > 1 && parts.iter().any(|one| one.kind.is_some()) {
+            let problem = format!("Son {} partes separadas: selecciona una.", parts.len());
+            self.drawn = Some(Err(problem));
             return;
         }
         self.asking = Some(app.work(

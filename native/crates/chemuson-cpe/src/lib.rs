@@ -20,12 +20,15 @@
 pub mod characteristic;
 pub mod chemistry;
 pub mod cip;
+pub mod coordination;
 pub mod coverage;
 pub mod cycles;
 pub mod descriptors;
 pub mod examples;
 pub mod graph;
 pub mod groups;
+pub mod hydrides;
+pub mod ions;
 pub mod kekule;
 pub mod matrices;
 pub mod numbering;

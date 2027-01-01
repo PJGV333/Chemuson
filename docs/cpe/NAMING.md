@@ -1,7 +1,7 @@
 # El motor de nombres
 
-De dónde sale el nombre que ChemUSON enseña, qué garantiza y qué no. Es de la campaña N.1; los números están en
-[CAMPAIGN_N1.md](CAMPAIGN_N1.md).
+De dónde sale el nombre que ChemUSON enseña, qué garantiza y qué no. Empezó en [N.1](CAMPAIGN_N1.md) y se amplió en
+[N.2](CAMPAIGN_N2.md) y [N.3](CAMPAIGN_N3.md), donde están los números. Las reglas, una a una: [PIN_RULES.md](PIN_RULES.md).
 
 ## La regla
 
@@ -19,6 +19,7 @@ documento ── perception::structural ──► chemuson_cpe::Molecule
                                              │
    naming::systematic         numera (P-14.4), nombra lo que cuelga por recursión, escribe
    systematic::cover          suma lo dicho y lo compara con la molécula
+   systematic::reading        relee el texto ya escrito y lo vuelve a comparar
                                              │
    naming::describe ──► Report { status, name, partial, why, coverage, principal, parts }
         │            │              │               │
@@ -31,14 +32,16 @@ documento ── perception::structural ──► chemuson_cpe::Molecule
 | Percepción | `chemuson-cpe` | anillos, Kekulé, hidrógenos, grupos, configuración |
 | Decisión normativa | `chemuson-cpe::{characteristic, priorities}` | P-41, P-44, P-45 |
 | Numeración y texto | `chemuson-chemistry::naming::systematic` | localizadores, palabras, paréntesis |
-| Comprobación | `systematic::cover` | que el texto y la molécula digan lo mismo |
+| Comprobación | `systematic::{cover, reading}` | que lo apuntado, y luego el texto, digan la molécula |
 
 No hay otra ruta de producción. Dos piezas antiguas siguen, con un uso acotado:
 - `legacy_name` reproduce la versión en Python para compararse con ella. No la llama el programa.
 - El motor de cadenas (`linear`, `cyclic`) escribe el nombre **parcial** del diagnóstico cuando el sistemático no llega.
 
-Los nombres por identidad (coroneno, azúcares, complejos de coordinación) van aparte: reconocen la estructura
-entera por su InChIKey o la cuentan ligando a ligando. Ninguno se usa si se deja algo.
+Los azúcares se leen de su proyección y los complejos de coordinación se cuentan ligando a ligando. No queda ninguna tabla
+que reconozca una molécula entera por su InChIKey. Si el dibujo tiene varias especies, `composition` nombra cada una y
+las junta. Lo que son juntas lo declara quien dibuja (`relation.rs`, `component_relations` en el `.cmsn`): sal, hidrato, solvato, aducto,
+mezcla o independientes. Sin declararlo, dos moléculas neutras no tienen nombre conjunto.
 
 ## Por qué no puede volver a pasar lo de MAN-01
 
@@ -56,48 +59,51 @@ un nitrógeno, no se miró nunca; y del anillo sólo se dijo «phenyl». Ahora:
 Cada trozo apunta lo que **su palabra** quiere decir, con constantes, y no lo que hay en el dibujo: «ol» dice un
 oxígeno unido por enlace sencillo. Los hidrógenos no se apuntan: salen de la valencia de lo dicho. Así el
 comprobador no puede copiar el error que busca. Es una comprobación interna: no sustituye a leer el nombre con otro
-programa, que es como se validó (OPSIN).
+programa, que es como se validó ([NAMING_VALIDATION.md](NAMING_VALIDATION.md)). Tiene un límite conocido: mira lo que cada trozo **apunta**, y no lo que
+su texto dice. Por ahí se perdieron en N.2 la carga de un fenilo y un aluminio. Por eso hay una segunda capa, la relectura, que
+parte sólo del texto; qué ve y qué no, en [NAMING_VALIDATION.md](NAMING_VALIDATION.md).
 
 ## Estados
 
 | Estado | Hay `name` | Significa |
 |---|---|---|
 | `complete` | sí | el nombre dice toda la molécula |
-| `partial` | no | se juntó un nombre que se deja algo; sólo en el diagnóstico |
+| `partial` | no | se juntó un nombre que se deja algo, o cuyo texto no cuadra al releerlo; sólo en el diagnóstico |
 | `unsupported` | no | hay algo que el motor no sabe decir |
 | `ambiguous` | no | el dibujo no declara algo, o el CPE y RDKit leen configuraciones distintas |
-| `resource-limit` | no | más de 120 átomos pesados, o se acabaron los pasos |
+| `resource-limit` | no | más de 4000 átomos pesados, o se acabó el trabajo permitido |
 | `failed` | no | el nombre construido cuenta otra molécula: es un error del motor, y ni se enseña |
 
 Si lo que falla es el servicio químico, no hay informe: es un error, y la CLI sale con el código 4.
 
-`complete` no quiere decir «nombre preferido de 2013». El programa escribe «ethan-1-ol», «ethanoic acid» o
-«1-ethoxyethane», que son correctos y de su estilo. Cuando además la norma pide otro nombre para el anillo —un
-fusionado escrito como von Baeyer—, `alternative` lo dice.
+`complete` no quiere decir «nombre preferido». Eso lo dice `preference`, aparte:
+
+| Preferencia | Significa |
+|---|---|
+| `by-rules` | se han seguido las reglas del nombre preferido. **No es un certificado**: a ciegas, en N.3, la mitad de los nombres de la norma salió como ella los da |
+| `pending` | la norma no fija todavía el preferido (toda la química inorgánica), o hay un empate que no decide |
+| `general` | es un nombre válido y la norma prefiere otra forma, que el motor no escribe |
+
+`alternative` sigue en la CLI, por compatibilidad: es verdadero cuando la preferencia es `general`.
 
 ## Coste
 
 Lo que cuelga de un esqueleto lo hace por un puente, así que su nombre sólo depende de ese enlace: se calcula una vez y se
-guarda. La recursión no puede pasar de los 120 átomos, y hay un tope de 60 000 pasos.
+guarda. No hay tope por tamaño hasta 4000 átomos; lo que se cuenta es el trabajo, en cada búsqueda que puede crecer
+(anillo principal, reparto de la fusión, colocación de anillos, puentes) y en el conjunto. Por encima de 100 átomos, la
+recursión va en un hilo con su propia pila. Agotar un tope deja el sistema sin ese nombre o sin la marca de preferido. Se puede
+cancelar en todo momento menos en la relectura: lo más que tardó en parar fue 15 ms.
 
 ## Numeración
 
 Hay tres, y no son la misma cosa:
 
 1. **Del dibujo**: el orden en que se recorre lo dibujado. No sale del nombre.
-2. **Por el nombre**: los localizadores del progenitor. La escribe `number.chemical` y vive en el documento, así que
-   se guarda, se copia y se deshace. MAN-01 lleva un solo número, el 1 del metanol.
-3. **Jerárquica**: la de cada sustituyente dentro de sí mismo. `Report::parts` ya la tiene; la interfaz todavía no.
+2. **Por el nombre**: los localizadores del progenitor. MAN-01 lleva un solo número, el 1 del metanol.
+3. **Por niveles**: la de cada sustituyente dentro de sí mismo, con un color por nivel.
 
-La segunda sale del mismo cálculo que el texto. Si la molécula cambia mientras se numera, el resultado se descarta; si
-al volver a pedirla ya no tiene nombre, se quitan los números que llevaba; las otras moléculas de la hoja no se tocan.
+Todas se pueden **ver** sin escribir nada: son una capa sobre la hoja (`guide.rs`), que no entra en el documento, ni en su
+historia, ni en lo que se exporta. Señalar un trozo del nombre en el panel enseña sus átomos, y al revés. «Fijar en el
+dibujo» escribe la que se ve, con la huella de la molécula; si la molécula cambia, los números viejos se quitan.
 
-### La jerárquica en pantalla (propuesta para otra campaña)
-
-`Part { text, at, atoms, parts }` es un árbol. En MAN-01: metanol (1) → amino → 1-…etil (1, 2) → fenil (1–6) →
-3-aminopropil (1–3). Enseñarlos todos a la vez pondría cinco «1» en la hoja. Se propone:
-
-- Pasar por un trozo del nombre en el panel ilumina sus átomos y enseña **sólo su** numeración, sin escribir en el
-  documento.
-- Escribirla, si se pide, con primas por nivel (1, 1′, 1″), que es como la norma distingue conjuntos.
-- No guardar el árbol en el `.cmsn`: se recalcula, y guardado envejecería.
+Los números salen del mismo cálculo que el texto. Si la molécula cambia mientras se calculan, se descartan.

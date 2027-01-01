@@ -139,11 +139,17 @@ fn capabilities(args: &Args) -> Answer {
                                          "monoisotopic_missing", "smiles", "inchi",
                                          "inchikey", "atoms", "bonds", "rings", "composition",
                                          "charge", "electrons", "ion", "components",
-                                         "undefined_because", "coherence"])),
+                                         "undefined_because", "coherence", "relations"])),
             order("validate", "Comprueba valencias y aromáticos del documento.",
                   source.clone(), json!(["valid", "issues"])),
             order("name", "Nombre IUPAC de la estructura.",
-                  source.clone(), json!(["name", "omits", "status", "why", "partial", "alternative"])),
+                  json!([arg("--in", "documento .cmsn de partida", false),
+                         arg("--smiles", "estructura escrita como SMILES", false),
+                         json!({"name": "--adduct",
+                                "summary": "las moléculas neutras que hay juntas forman un aducto",
+                                "required": false, "takes_value": false})]),
+                  json!(["name", "omits", "status", "why", "partial", "alternative", "preference",
+                         "relations"])),
             order("clean2d", "Vuelve a dibujar las coordenadas; dice qué moléculas no pudo.",
                   json!([arg("--in", "documento", true), arg("--out", "destino", true),
                          arg("--aim", "clean o tidy", false)]),
@@ -163,7 +169,8 @@ fn capabilities(args: &Args) -> Answer {
                                 "required": false, "takes_value": false})]),
                   json!(["atoms", "bonds", "rings", "ring_systems", "ring_set_is_ambiguous",
                          "symmetry_classes", "atom_details", "functional_groups", "unsaturation",
-                         "possible_stereo", "stereo_not_covered", "unread_projections", "descriptors"])),
+                         "possible_stereo", "stereo_not_covered", "unread_projections", "descriptors",
+                         "coordination"])),
             order("elemental", "Análisis elemental de una fórmula.",
                   json!([arg("--formula", "por ejemplo C6H6", true),
                          arg("--found", "lo medido, «C:92.3,H:7.7»", false)]),
@@ -432,9 +439,42 @@ fn perceive(args: &Args) -> Answer {
             })
         })
         .collect();
+    // Las esferas se miran siempre con sus flechas: sin ellas, a un metal le faltarían ligandos.
+    let bound = chemuson_document::perception::structural(graph);
+    let ids = |atoms: &[usize]| atoms.iter().map(|atom| bound.atom_id(*atom)).collect::<Vec<_>>();
+    let coordination: Vec<Value> = chemuson_cpe::coordination::spheres(&bound)
+        .iter()
+        .map(|one| {
+            let ligands: Vec<Value> = one
+                .ligands
+                .iter()
+                .map(|ligand| {
+                    json!({
+                        "atoms": ids(&ligand.atoms),
+                        "donors": ligand.sites.iter().map(|site| ids(site)).collect::<Vec<_>>(),
+                        "denticity": ligand.denticity(),
+                        "hapticity": ligand.hapticity(),
+                        "charge": ligand.charge.ok(),
+                        "charge_undetermined_because": ligand.charge.err().map(|why| why.why()),
+                        "bridges_to": ids(&ligand.bridges),
+                    })
+                })
+                .collect();
+            json!({
+                "metal": bound.atom_id(one.metal),
+                "element": bound.atom(one.metal).element,
+                "sites": one.sites(),
+                "metal_bonds": ids(&one.metals),
+                "oxidation_state": one.oxidation.ok(),
+                "oxidation_undetermined_because": one.oxidation.err().map(|why| why.why()),
+                "ligands": ligands,
+            })
+        })
+        .collect();
     Ok(json!({
         "source": from,
         "policy": policy.name(),
+        "coordination": coordination,
         "possible_stereo": stereo,
         "stereo_not_covered": uncovered,
         "unread_projections": chemuson_document::fischer::unread(graph, None),
@@ -566,7 +606,19 @@ fn analyze(args: &Args) -> Answer {
         };
         parts.iter().map(tell).collect()
     });
-    Ok(json!({
+    // Con piezas declaradas, la fórmula de cada sustancia; de una mezcla no hay una del conjunto.
+    let related = (!document.relations().is_empty()).then(|| {
+        let (groups, stale) = elemental::related(&graph, document.relations(), &summary);
+        let tell = |one: &elemental::Substance| {
+            let sum = one.species.as_deref().map(Species::together);
+            json!({"relation": one.kind.map(|kind| kind.name()), "pieces": one.pieces,
+                   "formula": one.formula(), "charge": sum.as_ref().map(|sum| sum.charge),
+                   "weight": sum.as_ref().map(|sum| sum.composition.weight()),
+                   "monoisotopic": sum.as_ref().and_then(|sum| monoisotopic_of(&sum.composition).0)})
+        };
+        json!({"groups": groups.iter().map(tell).collect::<Vec<_>>(), "stale": stale})
+    });
+    let mut out = json!({
         "source": from,
         "atoms": graph.atoms().len(),
         "bonds": graph.bonds().len(),
@@ -588,7 +640,11 @@ fn analyze(args: &Args) -> Answer {
             c.percentages().into_iter().map(|(e, p)| json!({"element": e, "percent": p})).collect::<Vec<_>>()
         }),
         "summary": summary,
-    }))
+    });
+    if let Some(related) = related {
+        out["relations"] = related;
+    }
+    Ok(out)
 }
 
 fn validate(args: &Args) -> Answer {
@@ -620,20 +676,46 @@ fn problem_name(problem: chemuson_document::graph::ValenceProblem) -> &'static s
 }
 
 fn name(args: &Args) -> Answer {
-    only(args, &["--in", "--smiles"])?;
+    only(args, &["--in", "--smiles", "--adduct"])?;
     let service = service()?;
     let (document, from) = source(args, &service)?;
-    let report = chemistry(naming::describe(&service, document.graph(), &Cancel::new()))?;
+    // Que dos moléculas neutras formen un aducto lo dice quien pregunta, no el dibujo.
+    let how = if args.has("--adduct") { naming::Together::Adduct } else { naming::Together::AsDrawn };
+    let graph = document.graph();
+    let (groups, stale) = if args.has("--adduct") {
+        (Vec::new(), 0)
+    } else {
+        chemistry(naming::describe_related(&service, graph, document.relations(), &Cancel::new()))?
+    };
+    let report = match groups.is_empty() {
+        true => chemistry(naming::describe_as(&service, graph, how, &Cancel::new()))?,
+        false => naming::overall(&groups),
+    };
+    // Lo que el documento declara de sus piezas sueltas, si declara algo.
+    let parts: Vec<Value> = groups
+        .iter()
+        .filter(|_| !document.relations().is_empty())
+        .map(|one| {
+            json!({"relation": one.kind.map(|kind| kind.name()), "pieces": one.pieces,
+                   "name": one.report.name.as_ref().map(|name| &name.text), "note": one.note(graph)})
+        })
+        .collect();
+    let related = (!parts.is_empty()).then(|| json!({"groups": parts, "stale": stale}));
     let status = report.status.name();
     // `name` sólo lleva un nombre que diga la molécula entera. Lo que se quedó a medias va en
     // `partial`, con su lista, para que nadie que lea sólo `name` lo tome por bueno.
-    Ok(match report.name {
+    let mut out = match report.name {
         Some(name) => json!({"source": from, "name": name.text, "omits": name.omits, "status": status,
-                             "alternative": report.alternative}),
+                             "alternative": report.preference == naming::Preference::General,
+                             "preference": report.preference.name()}),
         None => json!({"source": from, "name": Value::Null, "status": status,
                        "why": format!("{}: {}.", naming::NO_NAME, report.why.unwrap_or_default()),
                        "partial": report.partial.map(|name| json!({"text": name.text, "omits": name.omits}))}),
-    })
+    };
+    if let Some(related) = related {
+        out["relations"] = related;
+    }
+    Ok(out)
 }
 
 fn clean2d(args: &Args) -> Answer {

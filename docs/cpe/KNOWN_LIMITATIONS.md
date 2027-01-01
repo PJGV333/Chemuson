@@ -128,9 +128,8 @@ medias: es lo que hoy no se puede decir con este motor.
 
 ## Progenitor y numeración
 
-- **Un sistema de anillos fusionado, puenteado o espiro no se numera**: su
-  numeración fija es la de la nomenclatura correspondiente (P-25 en los
-  fusionados) y no está. `numbering::ring` no contesta.
+- **`numbering::ring`, del CPE, no numera un sistema fusionado, puenteado o espiro.** Lo hace el motor de
+  nombres, que sí aplica P-23 a P-25; el CPE solo, no.
 - **La familia carbónica queda fuera de cobertura** al elegir progenitor
   (`Status::OutOfScope`): ureas, carbamatos y carbonatos tienen progenitor propio
   (P-65) y elegirles una cadena sería inventarlo.
@@ -155,26 +154,30 @@ incremental (CPE-13).
 
 ## Nombres
 
-Desde la campaña N.1 el nombre sale de la molécula entera con las prioridades del CPE ([NAMING.md](NAMING.md)).
-Lo que sigue sin saber decir, y calla:
+El motor está en [NAMING.md](NAMING.md) y lo medido en [CAMPAIGN_N3.md](CAMPAIGN_N3.md). Lo que no sabe decir, y calla:
 
-- radicales, carbenos, y átomos a los que les faltan enlaces;
-- cargas en un nitrógeno que va dentro de un sustituyente, y casi cualquier carga en carbono;
-- halógenos y azufres con valencias poco corrientes; alenos dentro de un anillo aromático;
-- sistemas fusionados que no están en la tabla (121) y no se dejan escribir como von Baeyer, y espiranos de más de
-  dos sistemas; los fullerenos;
-- isótopos del átomo que va en el sufijo, configuración axial, y mezclas o sales: se nombra una molécula;
-- más de 120 átomos pesados.
+- fulerenos; fusionados con un carbono común a cuatro enlaces de anillo; puentes «meteno», polivalentes o que salen de otro
+  puente; espiranos ramificados;
+- complejos de varios metales, enlaces metal–carbono salvo CO, CN, isocianuros y Cp, geometrías de coordinación (*cis*, SP-4) y configuración en el
+  metal; el estado de oxidación, cuando el dibujo no basta;
+- la configuración de un amonio cuaternario, la de un doble dentro de un fusionado y la E/Z sobre un azufre(IV), que tampoco pasa a SMILES: se avisa;
+- atropisomería, hélices y planos: no se deducen de un dibujo plano;
+- uno solo de los dos oxígenos de un ácido marcado con isótopo; ¹⁵N en el amonio o el guanidinio; rel y rac;
+- oxoácidos azínico, azónico, telúrico, diarsónico y distibónico, nitruros y cianuros de sulfonilo, hidruro suelto, diinos de silicio, talano;
+- dos moléculas neutras juntas, si nadie declara lo que son. La CLI no lo declara, pero respeta lo declarado en el documento;
+- lo que agota el trabajo permitido: dendrímeros y péptidos de varios cientos de átomos. Un archivo MOL V2000 no pasa de 999 átomos.
 
-Y lo que dice bien, pero no como la norma de 2013 prefiere: «ethan-1-ol», «ethanoic acid», «methylbenzene»,
-«1-ethoxyethane»; los fusionados fuera de la tabla, escritos como von Baeyer, y los tioácidos e imídicos, dichos como
-tiol u ol (los dos llevan `alternative`); las hidrazidas, como amidas con un amino en el nitrógeno; la ftalimida, como
-«2H-isoindole-1,3-dione» en vez de «1H-isoindole-1,3(2H)-dione» (P-66.2.1). No usa nomenclatura multiplicativa
-(P-15.3) ni cadenas de reemplazo «oxa» (P-15.4), y conserva el orden de las ramas donde la norma abre otro camino.
+Lo que dice bien, pero no como la norma prefiere: los fanos (P-52.2.5), porfirinas, ftalocianinas y ciclodextrinas (nombre sistemático, no el
+propio) y los sistemas que no cabe nombrar por fusión. Y **hay nombres `by-rules` que no son el preferido**: conjuntos de anillos neutros unidos por un
+puente, que no se multiplican; fosfanos con varios centros y grupo ácido; cadenas de reemplazo con grupos en los extremos; un acetato de
+dialquilborano, que sale como cetona; biurets y biguanidas. A ciegas, la mitad de los nombres de la norma salió como ella los da.
 
-Medido: de 2608 nombres que la norma marca como preferidos y OPSIN lee, 1087 salen idénticos, 1282 dicen la misma
-molécula de otra manera y 226 no salen. **Un nombre completo no es un nombre preferido**, y `alternative` no avisa de
-todos los casos: sólo del anillo y del ácido.
-
-Dos lecturas quedan sin zanjar: si un yodo sin masa va delante o detrás del ¹²⁵I (CPE y Blue Book no coinciden), y los
-repartos de dobles en anulenos fusionados, que la norma escribe sin decir cuál.
+- **Un nombre `complete` puede estar mal.** En las 19 975 estructuras ciegas de N.3, OPSIN leyó otra cosa en 15. Una era culpa nuestra (primas de las copias) y otra, del dibujo a
+  partir del SMILES; corregidas. Siete siguen sin zanjar: cuatro por la numeración del sistema fusionado, una octaamina, un
+  cumuleno en un anillo y un metanuro de estaño.
+- **Nombres sin confirmación externa**: los de coordinación todos, 41 de los 71 que dejó N.2, seis ftalocianinas y una trianglimina.
+- **La relectura no reconstruye la conectividad**, y puede callar un nombre bueno de una familia que no conozca.
+- **Un anillo marcado como aromático cuyos dobles no se dejan repartir** no tiene nombre: `ambiguous`.
+- **Un documento antiguo hecho a partir de un SMILES de ciclofano** puede conservar la E/Z dibujada al revés. La revisión de estereoquímica lo
+  enseña; no se corrige sola.
+- **Un nombre difícil tarda**: el peor de las muestras, unos 0,9 s.

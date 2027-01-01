@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use chemuson_chemistry::{cml, formats, molfile, Format, Service};
 use chemuson_document::stereo::legacy_reviews;
-use chemuson_document::{Document, Fragment, MolGraph, Point, Rect, Selection};
+use chemuson_document::{Document, Fragment, MolGraph, Point, Rect, Relation, Selection};
 
 use crate::app::App;
 use crate::shell::plural;
@@ -234,9 +234,15 @@ pub(crate) fn arrange(import: &Import, width: f64, bond_length: f64) -> Document
 
 /// Lo que se exporta o se analiza: la selección o todo lo dibujado.
 pub fn chosen(document: &Document, selection: &Selection) -> MolGraph {
+    chosen_related(document, selection).0
+}
+
+/// Lo mismo, con lo que se ha declarado de sus piezas sueltas.
+pub fn chosen_related(document: &Document, selection: &Selection) -> (MolGraph, Vec<Relation>) {
     let structure = Selection { annotations: Default::default(), ..selection.clone() };
     let part = if structure.is_empty() { None } else { Fragment::capture(document, &structure) };
-    part.map_or_else(|| document.graph().clone(), |part| part.document().graph().clone())
+    let of = |document: &Document| (document.graph().clone(), document.relations().to_vec());
+    part.map_or_else(|| of(document), |part| of(part.document()))
 }
 
 fn export_text(

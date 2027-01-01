@@ -23,5 +23,6 @@ pub mod stereo;
 mod wedges;
 pub mod worker;
 
+pub use chemuson_cpe::coordination;
 pub use client::{Cancel, Fault, Service};
 pub use formats::{Exported, Format};

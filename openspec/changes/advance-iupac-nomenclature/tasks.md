@@ -1,0 +1,13 @@
+# Tareas
+- [x] N.2-A Auditoría de N.1, controles negativos y línea base
+- [x] N.2-B Las 12 estructuras rechazadas
+- [x] N.2-C Las 13 discrepancias con la norma
+- [ ] N.2-D Perfil de nombres preferidos (parcial: 32 % idénticos a ciegas)
+- [x] N.2-E Nombres retenidos y localizadores
+- [x] N.2-F Multiplicativa y reemplazo
+- [x] N.2-G Sistemas de anillos
+- [x] N.2-H Sales, iones, solvatos y radicales
+- [x] N.2-I Estereoquímica e isótopos
+- [x] N.2-J Numeración en la interfaz
+- [x] N.2-K Macrociclos, supramolecular y presupuestos
+- [x] N.2-L Validación final

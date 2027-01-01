@@ -340,7 +340,8 @@ Configs perceivedDoubleBonds(const ROMol &mol) {
 /// RDKit guarda la geometría de un doble enlace dos veces: en él, y en la dirección de los
 /// sencillos de al lado. Una cuña usa ese mismo sitio, y al percibir de nuevo desde las direcciones
 /// la geometría se pierde, y con ella los centros que dependían de que una rama fuese Z y otra E.
-/// Sólo se repone donde hay una cuña que lo explique y RDKit no haya dicho otra cosa.
+/// Se repone donde hay una cuña que lo explique, y donde vuelve al revés: en un polieno conjugado las
+/// direcciones de un enlace sirven a dos dobles, y RDKit no siempre las reparte sin contradecirse.
 void keepingDoubleBonds(ROMol &mol, const std::function<void()> &work) {
   if (!mol.getRingInfo()->isInitialized()) return work();
   const Configs before = perceivedDoubleBonds(mol);
@@ -352,8 +353,14 @@ void keepingDoubleBonds(ROMol &mol, const std::function<void()> &work) {
   const Configs after = perceivedDoubleBonds(mol);
   bool restored = false;
   for (const auto &[index, config] : before) {
-    if (after.count(index)) continue;
     Bond *bond = mol.getBondWithIdx(index);
+    if (const auto now = after.find(index); now != after.end()) {
+      const bool same = (now->second.first == config.first) == (now->second.second == config.second);
+      if ((now->second.cis == config.cis) == same) continue;
+      setStereo(bond, config);
+      restored = true;
+      continue;
+    }
     bool hidden = false;
     for (const Atom *end : {bond->getBeginAtom(), bond->getEndAtom()})
       for (const Bond *near : mol.atomBonds(end)) hidden |= near != bond && isWedge(near);
@@ -375,8 +382,13 @@ std::set<unsigned> undefinedDoubleBonds(const ROMol &mol, const Configs &configs
     if (!configs.count(bond->getIdx()) && doubleBondEnds(mol, bond)) candidates[bond->getIdx()] = "Z";
   std::set<unsigned> found;
   if (candidates.empty()) return found;
-  for (const auto &[index, label] : configsForLabels(mol, candidates, configs).second)
-    if (candidates.count(index)) found.insert(index);
+  try {
+    for (const auto &[index, label] : configsForLabels(mol, candidates, configs).second)
+      if (candidates.count(index)) found.insert(index);
+  } catch (const std::exception &) {
+    // Sin letras (una molécula demasiado enredada) no se sabe cuáles admiten E/Z: ninguno está declarado.
+    for (const auto &[index, label] : candidates) found.insert(index);
+  }
   return found;
 }
 
@@ -694,18 +706,92 @@ void compute2D(ROMol &mol) {
   RDDepict::compute2DCoords(mol, nullptr, true, true, 0, 0, 0, false, false, false);
 }
 
+/// Cuántos dobles enlaces con configuración han quedado dibujados con la contraria. Pasa dentro de los
+/// macrociclos, donde la plantilla del anillo manda más que el enlace.
+unsigned misdrawnDoubleBonds(const ROMol &mol) {
+  const Conformer &at = mol.getConformer();
+  unsigned wrong = 0;
+  for (const Bond *bond : mol.bonds()) {
+    const auto stereo = bond->getStereo();
+    const auto &ends = bond->getStereoAtoms();
+    if (bond->getBondType() != Bond::DOUBLE || stereo <= Bond::STEREOANY || ends.size() != 2) continue;
+    if (stereo > Bond::STEREOTRANS) continue;
+    const auto a = at.getAtomPos(bond->getBeginAtomIdx()), b = at.getAtomPos(bond->getEndAtomIdx());
+    const auto side = [&](int atom) {
+      const auto p = at.getAtomPos(atom);
+      return (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x);
+    };
+    const bool together = side(ends[0]) * side(ends[1]) > 0;
+    wrong += together != (stereo == Bond::STEREOZ || stereo == Bond::STEREOCIS);
+  }
+  return wrong;
+}
+
+/// Un sistema de puentes puede salir con un átomo encima de un enlace: dos enlaces del mismo centro en la
+/// misma dirección, y ninguna cuña dice nada. Se aparta uno de los dos lo justo para que se vean, y vale si
+/// al releer el dibujo están todos los centros.
+bool separateStacked(ROMol &mol) {
+  const auto stacked = [](const ROMol &m) {
+    const Conformer &at = m.getConformer();
+    std::vector<unsigned> out;
+    for (const Atom *atom : m.atoms()) {
+      if (!isTetrahedral(atom)) continue;
+      const auto here = at.getAtomPos(atom->getIdx());
+      std::vector<std::pair<unsigned, RDGeom::Point3D>> ways;
+      for (const Atom *near : m.atomNeighbors(atom)) {
+        auto way = at.getAtomPos(near->getIdx()) - here;
+        if (way.length() < 1e-3) continue;
+        way.normalize();
+        for (const auto &other : ways)
+          if (way.dotProduct(other.second) > 0.99) out.push_back(atom->getIdx());
+        ways.emplace_back(near->getIdx(), way);
+      }
+    }
+    return out;
+  };
+  for (const double size : {0.3, 0.5, 0.7}) {
+    for (int turn = 0; turn < 8; ++turn) {
+      RWMol trial(mol);
+      const double angle = turn * M_PI / 4 + 0.2;
+      for (const unsigned atom : stacked(mol)) {
+        auto place = trial.getConformer().getAtomPos(atom);
+        place.x += size * std::cos(angle);
+        place.y += size * std::sin(angle);
+        trial.getConformer().setAtomPos(atom, place);
+      }
+      if (!stacked(trial).empty() || misdrawnDoubleBonds(trial) > misdrawnDoubleBonds(mol)) continue;
+      if (!wedgeDrawing(trial)) continue;
+      for (const Atom *atom : mol.atoms())
+        mol.getConformer().setAtomPos(atom->getIdx(), trial.getConformer().getAtomPos(atom->getIdx()));
+      return wedgeDrawing(mol);
+    }
+  }
+  return false;
+}
+
 /// Coordenadas y cuñas que conservan la configuración. Usa CoordGen sólo si
-/// con el método habitual algún centro se pierde.
-void depictWithWedges(ROMol &mol) {
-  assignCip(mol);
+/// con el método habitual algún centro se pierde o algún doble enlace sale
+/// al revés, o si se pide más sitio porque dejó átomos uno encima de otro.
+void depictWithWedges(ROMol &mol, bool roomy = false) {
+  try {
+    assignCip(mol);
+  } catch (const std::exception &) {
+    // Las letras no se pueden calcular en algunas moléculas muy grandes, y para dibujar no hacen falta.
+  }
   compute2D(mol);
-  if (wedgeDrawing(mol)) return;
+  const bool wedged = wedgeDrawing(mol);
+  const unsigned wrong = misdrawnDoubleBonds(mol);
+  if (wedged && wrong == 0 && !roomy) return;
   RWMol candidate(mol);
+  const auto keep = [&] {
+    if (!wedged && !separateStacked(mol)) wedgeDrawing(mol);
+  };
   try {
     CoordGen::addCoords(candidate);
-    if (!wedgeDrawing(candidate)) return;
+    if (!wedgeDrawing(candidate) && !separateStacked(candidate)) return keep();
+    if (misdrawnDoubleBonds(candidate) > wrong) return keep();
   } catch (const std::exception &) {
-    return;
+    return keep();
   }
   mol.clearConformers();
   mol.addConformer(new Conformer(candidate.getConformer()), true);
@@ -909,12 +995,17 @@ object toMolblock(const object &request) {
   try {
     if (format != "molblock") {
       drawLostHydrogens(*mol);
-      if (mol->getNumConformers() == 0) depictWithWedges(*mol);
+      if (mol->getNumConformers() == 0) depictWithWedges(*mol, flag(request, "roomy"));
       markUndefinedDoubleBonds(*mol);
     }
     const object metadata = visualMetadata(*mol);
     // V2000 no tiene enlaces dativos, y con uno RDKit pasa a V3000. Van como sencillos y se
     // dice aparte cuáles son y quién dona.
+    //
+    // Los dobles enlaces de un anillo aromático se reparten antes: con la flecha convertida en raya, al
+    // nitrógeno de una piridina unida le sobra un enlace y el reparto ya no sale.
+    const auto isDative = [](const Bond *bond) { return bond->getBondType() == Bond::DATIVE; };
+    if (std::any_of(mol->beginBonds(), mol->endBonds(), isDative)) MolOps::Kekulize(*mol);
     array dative, hydrogens;
     for (const Atom *atom : mol->atoms()) hydrogens.push_back(atom->getTotalNumHs());
     for (Bond *bond : mol->bonds()) {

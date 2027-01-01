@@ -326,6 +326,27 @@ impl Molecule {
         self.mancude.get_or_init(|| crate::cip::Mancude::new(self))
     }
 
+    /// Un deuterio o un tritio que cuelga de un átomo. Para un nombre no es un sustituyente: es una
+    /// modificación de ese átomo (P-82.2.1).
+    pub fn is_isotopic_hydrogen(&self, atom: usize) -> bool {
+        let seen = &self.atoms[atom];
+        let near = self.neighbors(atom);
+        seen.z == 1
+            && seen.charge == 0
+            && seen.isotope.is_some_and(|mass| mass > 1)
+            && near.len() == 1
+            && self.order(near[0].bond) == 1
+            && self.atoms[near[0].atom].z != 1
+    }
+
+    /// Las masas de los hidrógenos isotópicos de un átomo, de menor a mayor.
+    pub fn isotopic_hydrogens(&self, atom: usize) -> Vec<i32> {
+        let near = self.neighbors(atom).iter().filter(|near| self.is_isotopic_hydrogen(near.atom));
+        let mut masses: Vec<i32> = near.filter_map(|near| self.atoms[near.atom].isotope).collect();
+        masses.sort_unstable();
+        masses
+    }
+
     /// Si este átomo es un hidrógeno dibujado sin más: ni isótopo, ni carga, ni
     /// radical, y unido por un enlace sencillo a un solo átomo que no es otro
     /// hidrógeno. Dibujarlo o no es la misma molécula.

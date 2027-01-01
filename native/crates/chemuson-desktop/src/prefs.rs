@@ -233,6 +233,8 @@ pub struct Prefs {
     /// El perfil de dibujo y las medidas de «Personalizado».
     pub pen: Pen,
     pub drawing: Drawing,
+    /// El aspecto de la numeración a la vista.
+    pub numbers: crate::guide::Look,
     /// Lo último que se eligió para una entrada de cálculo cuántico.
     pub calculation: chemuson_chemistry::model3d::Calculation,
 }
@@ -296,6 +298,7 @@ impl Default for Prefs {
             shortcuts: BTreeMap::new(),
             pen: Pen::default(),
             drawing: Drawing::default(),
+            numbers: Default::default(),
             calculation: Default::default(),
         }
     }

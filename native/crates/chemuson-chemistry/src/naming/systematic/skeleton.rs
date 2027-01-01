@@ -7,9 +7,17 @@
 use std::collections::BTreeMap;
 use std::sync::OnceLock;
 
+use chemuson_cpe::hydrides::{kind, Kind};
 use chemuson_cpe::Molecule;
 
-use super::words::{listed, number, root, times, Label};
+use super::bridged;
+use super::build::lonely;
+use super::cover::Order;
+use super::fusion::Namer;
+use super::layout::{Fused, Numbering};
+use super::longest;
+use super::spiro;
+use super::words::{listed, number, root, times, without_e, Label};
 
 /// Cómo se nombra lo que no lleva sustituyentes.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -22,8 +30,12 @@ pub enum Hydride {
     Mancude { name: String, saturated: Option<String> },
     /// Un hidruro sin dobles ni esqueleto de carbono: silano, hidracina.
     Whole { name: &'static str },
-    /// Dos sistemas por un átomo, cada uno con su nombre (P-24.5): el segundo lleva primas.
-    Spiro { parts: Box<[Frame; 2]>, atom: usize },
+    /// Varios sistemas en fila, cada uno con su nombre y unido al siguiente por un átomo (P-24.3 a
+    /// P-24.6): el segundo lleva primas, el tercero, dos.
+    Spiro { parts: Vec<Frame>, atoms: Vec<usize> },
+    /// Varios sistemas iguales en fila, unidos por enlaces (P-28): el segundo lleva primas; con tres o
+    /// más, cada uno su número.
+    Assembly { parts: Vec<Frame>, links: Vec<(usize, usize)> },
 }
 
 /// Un esqueleto numerado.
@@ -36,6 +48,18 @@ pub struct Frame {
     pub uniform: bool,
     /// Si el nombre del esqueleto es correcto pero la norma prefiere otro.
     pub alternative: bool,
+    /// Los átomos de sus puentes, que dicen ellos mismos qué enlaces tienen.
+    pub fixed: Fixed,
+}
+
+/// Lo que cuentan los puentes de un sistema fusionado: no entran en el reparto de dobles del resto.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Fixed {
+    pub atoms: Vec<usize>,
+    /// Los enlaces que no son sencillos.
+    pub orders: Vec<(usize, usize, Order)>,
+    /// Los que llevan un doble de un benceno.
+    pub shared: Vec<usize>,
 }
 
 impl Frame {
@@ -51,6 +75,18 @@ impl Frame {
         matches!(&self.hydride, Hydride::Mancude { name, .. } if name == "benzene")
     }
 
+    /// Si el nombre de su hidruro lleva localizadores: entonces hay que escribirlos todos (P-14.3.3).
+    pub fn numbered_name(&self) -> bool {
+        match &self.hydride {
+            Hydride::Mancude { name, .. } => name.contains(|c: char| c.is_ascii_digit()),
+            Hydride::Endings { before, .. } => {
+                before.contains(|c: char| c.is_ascii_digit()) && before.contains('-')
+            }
+            Hydride::Assembly { .. } => true,
+            _ => false,
+        }
+    }
+
     /// Una cadena en el sentido en que viene.
     pub fn chain(path: &[usize]) -> Frame {
         Frame {
@@ -59,24 +95,122 @@ impl Frame {
             ring: false,
             uniform: path.len() == 1,
             alternative: false,
+            fixed: Fixed::default(),
         }
     }
 
     pub fn whole(path: &[usize], name: &'static str) -> Frame {
-        Frame { hydride: Hydride::Whole { name }, ..Frame::chain(path) }
+        let mut frame = Frame { hydride: Hydride::Whole { name }, ..Frame::chain(path) };
+        // Un solo átomo que no es carbono se cita con su letra: «S,S-dietil-N-fenil-λ⁴-sulfanimina».
+        let letter = match name {
+            "phosphane" => "P",
+            "arsane" => "As",
+            "stibane" => "Sb",
+            "bismuthane" => "Bi",
+            "sulfane" => "S",
+            "selane" => "Se",
+            "tellane" => "Te",
+            _ => "",
+        };
+        if let ([one], false) = (&mut frame.atoms[..], letter.is_empty()) {
+            one.1 = Label::lettered(letter);
+        }
+        frame
+    }
+
+    /// Una cadena de reemplazo: «2,5,8,11-tetraoxadodecano».
+    pub fn is_replaced(&self) -> bool {
+        !self.ring && self.numbered_name()
+    }
+
+    /// Una cadena de carbonos.
+    pub fn is_carbon_chain(&self) -> bool {
+        !self.ring && matches!(&self.hydride, Hydride::Endings { before, .. } if before.is_empty())
+    }
+}
+
+/// Las numeraciones de una cadena cualquiera: de carbono, de un heteroátomo, de dos que se alternan
+/// (P-21.2.2, P-21.2.3.1) o de reemplazo, que trae la suya fijada (P-15.4.3.2).
+pub fn chain_frames(m: &Molecule, atoms: &[usize]) -> Vec<Frame> {
+    let back: Vec<usize> = atoms.iter().rev().copied().collect();
+    let both = |before: String, length: usize| {
+        let hydride = Hydride::Endings { before, length };
+        let one = Frame { hydride: hydride.clone(), ..Frame::chain(atoms) };
+        vec![one, Frame { hydride, ..Frame::chain(&back) }]
+    };
+    let term = |z: u8| REPLACEMENT.iter().find(|(one, _)| *one == z).map_or("", |(_, word)| *word);
+    match kind(m, atoms) {
+        Kind::Carbon => both(String::new(), atoms.len()),
+        Kind::Same(z) if atoms.len() == 1 => {
+            lonely(z).map(|name| vec![Frame::whole(atoms, name)]).unwrap_or_default()
+        }
+        Kind::Same(7) if atoms.len() == 2 => {
+            let double = m.bond_between(atoms[0], atoms[1]).is_some_and(|bond| m.order(bond) == 2);
+            let name = if double { "diazene" } else { "hydrazine" };
+            vec![Frame::whole(atoms, name), Frame::whole(&back, name)]
+        }
+        Kind::Same(z) => {
+            let stem = match z {
+                7 => "az",
+                8 => "oxid",
+                14 => "sil",
+                15 => "phosph",
+                16 => "sulf",
+                32 => "germ",
+                33 => "ars",
+                34 => "sel",
+                50 => "stann",
+                51 => "stib",
+                52 => "tell",
+                82 => "plumb",
+                83 => "bismuth",
+                _ => return Vec::new(),
+            };
+            both(format!("{}{stem}", times(atoms.len())), 0)
+        }
+        Kind::Alternating(outer, middle) => {
+            let (outer, middle) = (term(outer), term(middle).trim_end_matches('a'));
+            let outer = if middle.starts_with('o') { outer.trim_end_matches('a') } else { outer };
+            both(format!("{}{outer}{middle}", times(atoms.len().div_ceil(2))), 0)
+        }
+        Kind::Replaced => {
+            let web = Web::new(m, atoms, &|| false);
+            let order: Vec<usize> = (0..atoms.len()).collect();
+            let back: Vec<usize> = order.iter().rev().copied().collect();
+            let ways = lowest(vec![(web.hetero(&order), order), (web.hetero(&back), back)]);
+            let named = ways.iter().map(|order| {
+                let hydride = Hydride::Endings { before: web.replaced(order), length: order.len() };
+                Frame { ring: false, ..web.frame(order, hydride) }
+            });
+            named.collect()
+        }
     }
 }
 
 /// El prefijo de sustitución de cada elemento, en el orden de P-22.2.2.1.1.
-const REPLACEMENT: [(u8, &str); 8] = [
+pub const REPLACEMENT: [(u8, &str); 22] = [
+    (9, "fluora"),
+    (17, "chlora"),
+    (35, "broma"),
+    (53, "ioda"),
     (8, "oxa"),
     (16, "thia"),
     (34, "selena"),
+    (52, "tellura"),
     (7, "aza"),
     (15, "phospha"),
+    (33, "arsa"),
+    (51, "stiba"),
+    (83, "bisma"),
     (14, "sila"),
     (32, "germa"),
+    (50, "stanna"),
+    (82, "plumba"),
     (5, "bora"),
+    (13, "aluma"),
+    (31, "galla"),
+    (49, "indiga"),
+    (81, "thalla"),
 ];
 
 fn rank(z: u8) -> Option<usize> {
@@ -84,44 +218,55 @@ fn rank(z: u8) -> Option<usize> {
 }
 
 /// Las numeraciones de un sistema de anillos entero, o nada si no se sabe nombrar.
-pub fn ring_frames(m: &Molecule, atoms: &[usize]) -> Vec<Frame> {
+///
+/// `None` si se acabó el trabajo: entonces no se sabe si tiene nombre, que no es lo mismo que no tenerlo.
+pub fn ring_frames(m: &Molecule, atoms: &[usize], stop: Stop) -> Option<Vec<Frame>> {
     if atoms.iter().any(|a| m.atom(*a).z != 6 && rank(m.atom(*a).z).is_none()) {
-        return Vec::new();
+        return Some(Vec::new());
     }
-    let near = Web::new(m, atoms);
+    let near = Web::new(m, atoms, stop);
     let rings = near.edges + 1 - atoms.len();
     match rings {
-        1 => monocycle(&near),
+        1 => Some(monocycle(&near)),
         _ => {
-            let known = fused(&near);
+            let known = fused(m, &near);
             if !known.is_empty() {
-                return known;
-            }
-            let spiro = spiro(&near);
-            if !spiro.is_empty() {
-                return spiro;
+                return Some(known);
             }
             if near.near.iter().any(|n| n.len() == 4) {
-                let joined = spiro_fused(m, &near);
+                let joined = spiro::frames(m, &near);
                 if !joined.is_empty() {
-                    return joined;
+                    return Some(joined);
                 }
+            }
+            let order = |a: usize, b: usize| {
+                m.bond_between(near.atoms[a], near.atoms[b]).map_or(0, |bond| m.order(bond))
+            };
+            let rings = own_rings(m, &near);
+            let bridged = bridged::frames(&near, &bridged::Bonds { order: &order, rings: &rings });
+            if !bridged.is_empty() {
+                return Some(bridged);
             }
             von_baeyer(&near)
         }
     }
 }
 
+/// Si quien pidió el nombre ya no lo quiere. Un sistema grande tarda lo bastante para que se note: lo mira
+/// cada búsqueda, y no sólo quien las llama.
+pub type Stop<'a> = &'a dyn Fn() -> bool;
+
 /// El sistema con índices propios: lo que se recorre muchas veces.
-struct Web {
-    atoms: Vec<usize>,
-    z: Vec<u8>,
-    near: Vec<Vec<usize>>,
-    edges: usize,
+pub struct Web<'a> {
+    pub atoms: Vec<usize>,
+    pub z: Vec<u8>,
+    pub near: Vec<Vec<usize>>,
+    pub edges: usize,
+    pub stop: Stop<'a>,
 }
 
-impl Web {
-    fn new(m: &Molecule, atoms: &[usize]) -> Web {
+impl<'a> Web<'a> {
+    pub fn new(m: &Molecule, atoms: &[usize], stop: Stop<'a>) -> Web<'a> {
         let place: BTreeMap<usize, usize> = atoms.iter().enumerate().map(|(at, atom)| (*atom, at)).collect();
         let near: Vec<Vec<usize>> = atoms
             .iter()
@@ -132,15 +277,16 @@ impl Web {
             edges: near.iter().map(Vec::len).sum::<usize>() / 2,
             atoms: atoms.to_vec(),
             near,
+            stop,
         }
     }
 
-    fn len(&self) -> usize {
+    pub fn len(&self) -> usize {
         self.atoms.len()
     }
 
     /// Los localizadores de los heteroátomos en este orden: todos juntos, y luego por antigüedad.
-    fn hetero(&self, order: &[usize]) -> (Vec<usize>, Vec<Vec<usize>>) {
+    pub fn hetero(&self, order: &[usize]) -> (Vec<usize>, Vec<Vec<usize>>) {
         let at = |z: u8| -> Vec<usize> {
             order.iter().enumerate().filter(|(_, a)| self.z[**a] == z).map(|(at, _)| at + 1).collect()
         };
@@ -150,7 +296,7 @@ impl Web {
     }
 
     /// `3-oxa-1-aza`, para poner delante de «biciclo».
-    fn replaced(&self, order: &[usize]) -> String {
+    pub fn replaced(&self, order: &[usize]) -> String {
         let (_, each) = self.hetero(order);
         let parts = REPLACEMENT.iter().zip(each).filter(|(_, at)| !at.is_empty());
         let texts: Vec<String> = parts
@@ -162,13 +308,13 @@ impl Web {
         texts.join("-")
     }
 
-    fn frame(&self, order: &[usize], hydride: Hydride) -> Frame {
+    pub fn frame(&self, order: &[usize], hydride: Hydride) -> Frame {
         let atoms = order.iter().enumerate().map(|(at, a)| (self.atoms[*a], Label::new(at + 1))).collect();
-        Frame { atoms, hydride, ring: true, uniform: false, alternative: false }
+        Frame { atoms, hydride, ring: true, uniform: false, alternative: false, fixed: Fixed::default() }
     }
 }
 
-fn lowest<K: Ord, T>(items: Vec<(K, T)>) -> Vec<T> {
+pub fn lowest<K: Ord, T>(items: Vec<(K, T)>) -> Vec<T> {
     let mut best: Option<K> = None;
     let mut out = Vec::new();
     for (key, item) in items {
@@ -185,7 +331,7 @@ fn lowest<K: Ord, T>(items: Vec<(K, T)>) -> Vec<T> {
     out
 }
 
-fn monocycle(web: &Web) -> Vec<Frame> {
+pub fn monocycle(web: &Web) -> Vec<Frame> {
     let size = web.len();
     let mut round = vec![0];
     while round.len() < size {
@@ -259,6 +405,9 @@ fn hantzsch_widman(web: &Web, order: &[usize]) -> Option<Hydride> {
         (6, [(7, 2)], [1, 4]) => return mancude("pyrazine", "piperazine"),
         (6, [(8, 1)], _) => return mancude("pyran", "oxane"),
         (6, [(16, 1)], _) => return mancude("thiopyran", "thiane"),
+        (6, [(34, 1)], _) => return mancude("selenopyran", "selenane"),
+        (6, [(52, 1)], _) => return mancude("telluropyran", "tellurane"),
+        (5, [(52, 1)], _) => return mancude("tellurophene", "tellurolane"),
         (6, [(8, 1), (7, 1)], [1, 4]) => return mancude("1,4-oxazine", "morpholine"),
         (6, [(16, 1), (7, 1)], [1, 4]) => return mancude("1,4-thiazine", "thiomorpholine"),
         _ => {}
@@ -284,8 +433,8 @@ fn hantzsch_widman(web: &Web, order: &[usize]) -> Option<Hydride> {
         (5, true) => ("ole", "olidine"),
         (5, _) => ("ole", "olane"),
         (6, _) => match last {
-            8 | 16 | 34 => ("ine", "ane"),
-            7 | 14 | 32 => ("ine", "inane"),
+            8 | 16 | 34 | 52 | 83 => ("ine", "ane"),
+            7 | 14 | 32 | 50 | 82 => ("ine", "inane"),
             _ => ("inine", "inane"),
         },
         (7, _) => ("epine", "epane"),
@@ -295,8 +444,11 @@ fn hantzsch_widman(web: &Web, order: &[usize]) -> Option<Hydride> {
         _ => return None,
     };
     stem.pop();
-    // Con un solo heteroátomo no hay nada que decir, ni con cuatro de cinco iguales.
-    let implied = all.len() == 1 || (size == 5 && all.len() == 4 && elements.len() == 1);
+    // Con un solo heteroátomo no hay nada que decir, ni con cuatro de cinco iguales, ni si lo son todos
+    // («pentazolidina», P-22.2.2.1.5).
+    let implied = all.len() == 1
+        || (all.len() == size && elements.len() == 1)
+        || (size == 5 && all.len() == 4 && elements.len() == 1);
     // Los localizadores se citan en el orden de los prefijos.
     let labels: Vec<Label> = each.iter().flatten().map(|at| Label::new(*at)).collect();
     let locants = if implied { String::new() } else { format!("{}-", listed(&labels)) };
@@ -307,35 +459,45 @@ fn hantzsch_widman(web: &Web, order: &[usize]) -> Option<Hydride> {
 }
 
 /// Un sistema de la tabla: sus localizadores, elementos y uniones.
-struct Template {
-    name: &'static str,
-    labels: Vec<Label>,
-    z: Vec<u8>,
-    near: Vec<Vec<usize>>,
+pub struct Template {
+    pub name: &'static str,
+    /// Si su numeración es la tradicional y no la de las reglas.
+    pub special: bool,
+    pub labels: Vec<Label>,
+    pub z: Vec<u8>,
+    pub near: Vec<Vec<usize>>,
     edges: usize,
 }
 
-fn templates() -> &'static [Template] {
+pub fn templates() -> &'static [Template] {
     static ALL: OnceLock<Vec<Template>> = OnceLock::new();
     ALL.get_or_init(|| {
         include_str!("rings.txt").lines().filter(|line| !line.starts_with('#')).filter_map(read).collect()
     })
 }
 
-fn read(line: &'static str) -> Option<Template> {
+pub fn read(line: &'static str) -> Option<Template> {
     let (name, walks) = line.split_once('|')?;
-    let mut out =
-        Template { name: name.trim(), labels: Vec::new(), z: Vec::new(), near: Vec::new(), edges: 0 };
+    let mut out = Template {
+        name: name.trim().trim_start_matches(['!', '~']),
+        special: name.starts_with('!'),
+        labels: Vec::new(),
+        z: Vec::new(),
+        near: Vec::new(),
+        edges: 0,
+    };
     for walk in walks.split(';') {
         let mut before: Option<usize> = None;
         for token in walk.split_whitespace() {
-            let digits = token.trim_start_matches(|c: char| c.is_ascii_uppercase());
+            let digits = token.trim_start_matches(|c: char| c.is_ascii_alphabetic());
             let label = Label::read(digits);
             let at = out.labels.iter().position(|one| *one == label).unwrap_or_else(|| {
                 out.z.push(match &token[..token.len() - digits.len()] {
                     "N" => 7,
                     "O" => 8,
                     "S" => 16,
+                    "Se" => 34,
+                    "Te" => 52,
                     _ => 6,
                 });
                 out.labels.push(label);
@@ -352,35 +514,72 @@ fn read(line: &'static str) -> Option<Template> {
     Some(out)
 }
 
-fn fused(web: &Web) -> Vec<Frame> {
-    let count = |z: &[u8]| {
-        let mut sorted = z.to_vec();
-        sorted.sort_unstable();
-        sorted
-    };
-    let own = count(&web.z);
-    for template in templates() {
-        if template.labels.len() != web.len() || template.edges != web.edges || count(&template.z) != own {
-            continue;
-        }
-        let mut found = Vec::new();
-        place(template, web, &mut Vec::new(), &mut found);
-        if !found.is_empty() {
-            let hydride = Hydride::Mancude { name: template.name.into(), saturated: None };
-            let frames = found.into_iter().map(|order| {
-                let labels = template.labels.iter().cloned();
-                let atoms = order.iter().map(|at| web.atoms[*at]).zip(labels).collect();
-                Frame { atoms, hydride: hydride.clone(), ring: true, uniform: false, alternative: false }
-            });
-            return frames.collect();
-        }
+impl Template {
+    /// Si puede ser este sistema: los mismos átomos y enlaces, contados.
+    pub fn may_be(&self, web: &Web) -> bool {
+        let count = |z: &[u8]| {
+            let mut sorted = z.to_vec();
+            sorted.sort_unstable();
+            sorted
+        };
+        self.labels.len() == web.len() && self.edges == web.edges && count(&self.z) == count(&web.z)
     }
-    Vec::new()
+}
+
+/// Los anillos de la molécula que son de este sistema.
+fn own_rings(m: &Molecule, web: &Web) -> Vec<Vec<usize>> {
+    let place = |atom: &usize| web.atoms.iter().position(|one| one == atom);
+    m.rings().rings.iter().filter_map(|ring| ring.atoms.iter().map(place).collect()).collect()
+}
+
+/// Un sistema fusionado con sus numeraciones (P-25). Hacen falta dos anillos de cinco o más
+/// (P-52.2.4.1); los heteroátomos que no dejan nombrarlo se dicen por reemplazo (P-52.2.4.4.2).
+fn fused(m: &Molecule, web: &Web) -> Vec<Frame> {
+    let rings = own_rings(m, web);
+    if rings.len() != web.edges + 1 - web.len() || rings.iter().filter(|ring| ring.len() > 4).count() < 2 {
+        return Vec::new();
+    }
+    let named = |z: Vec<u8>| {
+        let system = Fused::new(z, web.near.clone(), rings.clone(), web.stop)?;
+        Namer::new(&system).name()
+    };
+    let (name, ways) = match named(web.z.clone()) {
+        Some(found) => found,
+        None if web.z.iter().all(|z| *z == 6) => return Vec::new(),
+        None => {
+            let Some((name, ways)) = named(vec![6; web.len()]) else { return Vec::new() };
+            let of = |way: &Numbering, z: u8| way.of((0..web.len()).filter(|a| web.z[*a] == z));
+            let key = |way: &Numbering| {
+                let each: Vec<Vec<Label>> = REPLACEMENT.iter().map(|(z, _)| of(way, *z)).collect();
+                (way.of((0..web.len()).filter(|a| web.z[*a] != 6)), each)
+            };
+            let ways = lowest(ways.into_iter().map(|way| (key(&way), way)).collect());
+            let Some(first) = ways.first() else { return Vec::new() };
+            let words = REPLACEMENT.iter().map(|(z, word)| (of(first, *z), word));
+            let words = words.filter(|(at, _)| !at.is_empty());
+            let words: Vec<String> =
+                words.map(|(at, word)| format!("{}-{}{word}", listed(&at), times(at.len()))).collect();
+            (format!("{}{name}", words.join("-")), ways)
+        }
+    };
+    let hydride = Hydride::Mancude { name, saturated: None };
+    let frames = ways.into_iter().map(|way| {
+        let atoms = way.labels.into_iter().map(|(at, label)| (web.atoms[at], label)).collect();
+        Frame {
+            atoms,
+            hydride: hydride.clone(),
+            ring: true,
+            uniform: false,
+            alternative: false,
+            fixed: Fixed::default(),
+        }
+    });
+    frames.collect()
 }
 
 /// Todas las maneras de poner la plantilla encima. Los átomos de la plantilla se siguen por su
 /// recorrido, así que cada uno tiene ya un vecino puesto y hay muy poco donde elegir.
-fn place(template: &Template, web: &Web, placed: &mut Vec<usize>, found: &mut Vec<Vec<usize>>) {
+pub fn place(template: &Template, web: &Web, placed: &mut Vec<usize>, found: &mut Vec<Vec<usize>>) {
     let at = placed.len();
     if at == template.labels.len() {
         found.push(placed.clone());
@@ -405,105 +604,43 @@ fn place(template: &Template, web: &Web, placed: &mut Vec<usize>, found: &mut Ve
     }
 }
 
-/// Dos monociclos por un átomo: `spiro[4.5]decano`, numerado desde el lado del pequeño (P-24.2.1).
-fn spiro(web: &Web) -> Vec<Frame> {
-    let shared: Vec<usize> = (0..web.len()).filter(|a| web.near[*a].len() == 4).collect();
-    let [center] = shared[..] else { return Vec::new() };
-    if web.edges != web.len() + 1 || web.near.iter().any(|n| n.len() != 2 && n.len() != 4) {
-        return Vec::new();
-    }
-    let arm = |first: usize| {
-        let mut path = vec![center, first];
-        while let Some(next) = web.near[path[path.len() - 1]]
-            .iter()
-            .find(|n| **n != path[path.len() - 2] && **n != center)
-            .copied()
-        {
-            path.push(next);
-        }
-        path.remove(0);
-        path
-    };
-    let arms: Vec<Vec<usize>> = web.near[center].iter().map(|first| arm(*first)).collect();
-    let mut ways = Vec::new();
-    for one in &arms {
-        for two in arms.iter().filter(|two| !one.contains(&two[0]) && one.len() <= two.len()) {
-            let order = [&one[..], &[center], &two[..]].concat();
-            ways.push((web.hetero(&order), (order, one.len(), two.len())));
-        }
-    }
-    let named = |(order, small, big): &(Vec<usize>, usize, usize)| {
-        let before = format!("{}spiro[{small}.{big}]", web.replaced(order));
-        web.frame(order, Hydride::Endings { before, length: order.len() })
-    };
-    lowest(ways).iter().map(named).collect()
-}
-
-/// Dos sistemas, uno al menos con más de un anillo, unidos por un átomo espiránico.
-fn spiro_fused(m: &Molecule, web: &Web) -> Vec<Frame> {
-    for center in (0..web.len()).filter(|a| web.near[*a].len() == 4) {
-        let mut side = vec![0; web.len()];
-        let mut stack = vec![web.near[center][0]];
-        while let Some(at) = stack.pop() {
-            if side[at] == 0 && at != center {
-                side[at] = 1;
-                stack.extend(&web.near[at]);
-            }
-        }
-        let of = |which: usize| -> Vec<usize> {
-            let some = (0..web.len()).filter(|a| *a == center || side[*a] == which);
-            some.map(|a| web.atoms[a]).collect()
-        };
-        let (one, two) = (of(1), of(0));
-        if two.len() < 3 || web.near[center].iter().filter(|a| side[**a] == 1).count() != 2 {
-            continue;
-        }
-        let atom = web.atoms[center];
-        let named = |atoms: &[usize]| -> Vec<Frame> {
-            ring_frames(m, atoms)
-                .into_iter()
-                .filter(|f| !matches!(f.hydride, Hydride::Spiro { .. }))
-                .collect()
-        };
-        let mut frames = Vec::new();
-        for left in named(&one) {
-            for right in named(&two) {
-                for (first, second) in [(&left, &right), (&right, &left)] {
-                    let primed = second.atoms.iter().filter(|(a, _)| *a != atom);
-                    let primed = primed.map(|(a, label)| (*a, label.clone().primed()));
-                    frames.push(Frame {
-                        atoms: first.atoms.iter().cloned().chain(primed).collect(),
-                        hydride: Hydride::Spiro { parts: Box::new([first.clone(), second.clone()]), atom },
-                        ring: true,
-                        uniform: false,
-                        alternative: left.alternative || right.alternative,
-                    });
-                }
-            }
-        }
-        return frames;
-    }
-    Vec::new()
-}
-
-/// Cuántos pasos se dan como mucho buscando el anillo principal y repartiendo puentes.
+/// Cuántos estados se guardan como mucho buscando el anillo principal, y cuántos pasos se dan repartiendo
+/// puentes.
 const STEPS: usize = 200_000;
 
+/// Lo que lleva gastado la búsqueda de von Baeyer.
+struct Work<'a> {
+    steps: usize,
+    stop: Stop<'a>,
+}
+
+impl Work<'_> {
+    fn spent(&mut self) -> bool {
+        self.steps += 1;
+        self.steps >= STEPS || (self.stop)()
+    }
+}
+
 /// La nomenclatura de von Baeyer (P-23.2): anillo principal, puente principal y puentes secundarios.
-fn von_baeyer(web: &Web) -> Vec<Frame> {
-    let mut best = Vec::new();
-    let mut steps = 0;
-    for start in 0..web.len() {
-        cycles(web, &mut vec![start], &mut best, &mut steps);
+/// `None` si se acabó el trabajo.
+pub fn von_baeyer(web: &Web) -> Option<Vec<Frame>> {
+    let mut work = Work { steps: 0, stop: web.stop };
+    // De cada anillo, sus puentes principales. Siguen los más largos y, de ésos, los que lo parten más por
+    // la mitad: es lo primero que se mira (P-23.2.4 y P-23.2.6.2.1), y lo demás no los puede remontar.
+    let mut starts = Vec::new();
+    for ring in main_rings(web)? {
+        for main in main_bridges(web, &ring, &mut work) {
+            starts.push(((std::cmp::Reverse(main.inner.len()), uneven(&ring, &main)), (ring.clone(), main)));
+        }
     }
     let mut ways = Vec::new();
-    for ring in &best {
-        bridged(web, ring, &mut ways, &mut steps);
+    for (ring, main) in lowest(starts) {
+        bridged(web, &ring, &main, &mut ways, &mut work);
     }
-    if steps >= STEPS {
-        return Vec::new();
+    if work.steps >= STEPS {
+        return None;
     }
-    let bicycle = web.edges == web.len() + 1;
+    let fusible = fusible(web);
     let mut frames: Vec<Frame> = Vec::new();
     for (order, descriptor) in lowest(ways) {
         let plain = web.z.iter().all(|z| *z == 6);
@@ -512,35 +649,111 @@ fn von_baeyer(web: &Web) -> Vec<Frame> {
             frames.push(web.frame(&order, Hydride::Endings { before: "adamant".into(), length: 0 }));
             continue;
         }
+        if plain && order.len() == 8 && descriptor == "pentacyclo[4.2.0.0^{2,5}.0^{3,8}.0^{4,7}]" {
+            frames.push(web.frame(&order, Hydride::Endings { before: "cub".into(), length: 0 }));
+            continue;
+        }
         let before = format!("{}{descriptor}", web.replaced(&order));
         let frame = web.frame(&order, Hydride::Endings { before, length: order.len() });
-        frames.push(Frame { alternative: !bicycle, ..frame });
+        frames.push(Frame { alternative: fusible, ..frame });
     }
-    frames
+    Some(frames)
 }
 
-/// Los ciclos simples más largos, cada uno una vez: empiezan por su átomo menor.
-fn cycles(web: &Web, path: &mut Vec<usize>, best: &mut Vec<Vec<usize>>, steps: &mut usize) {
-    *steps += 1;
-    if *steps >= STEPS {
-        return;
-    }
-    let (first, last) = (path[0], path[path.len() - 1]);
-    for next in &web.near[last] {
-        if *next == first && path.len() > 2 && path[1] < last {
-            let longest = best.first().map_or(0, Vec::len);
-            if path.len() > longest {
-                best.clear();
+/// Si hay dos anillos de cinco o más unidos por **un** enlace: entonces la norma prefiere el nombre de
+/// fusión, con sus puentes si los hay, al de von Baeyer (P-52.2.4.3).
+fn fusible(web: &Web) -> bool {
+    // El camino más corto de un vecino a otro sin pasar por el enlace compartido.
+    let around = |from: usize, to: usize, without: &[usize]| -> Option<Vec<usize>> {
+        let mut before = vec![usize::MAX; web.len()];
+        let mut queue = std::collections::VecDeque::from([from]);
+        before[from] = from;
+        while let Some(at) = queue.pop_front() {
+            if at == to {
+                let mut path = vec![to];
+                while path[path.len() - 1] != from {
+                    path.push(before[path[path.len() - 1]]);
+                }
+                return Some(path);
             }
-            if path.len() >= longest {
-                best.push(path.clone());
+            for &next in &web.near[at] {
+                if before[next] == usize::MAX && !without.contains(&next) {
+                    before[next] = at;
+                    queue.push_back(next);
+                }
             }
-        } else if *next > first && !path.contains(next) {
-            path.push(*next);
-            cycles(web, path, best, steps);
-            path.pop();
+        }
+        None
+    };
+    let others = |atom: usize, than: usize| web.near[atom].iter().copied().filter(move |o| *o != than);
+    (0..web.len()).flat_map(|a| web.near[a].iter().map(move |b| (a, *b))).filter(|(a, b)| a < b).any(
+        |(a, b)| {
+            let mut rings: Vec<Vec<usize>> = Vec::new();
+            for (x, y) in others(a, b).flat_map(|x| others(b, a).map(move |y| (x, y))) {
+                rings.extend(around(x, y, &[a, b]).filter(|path| path.len() >= 3));
+            }
+            let apart = |one: &Vec<usize>, two: &Vec<usize>| !one.iter().any(|atom| two.contains(atom));
+            rings.iter().enumerate().any(|(i, one)| rings[..i].iter().any(|two| apart(one, two)))
+        },
+    )
+}
+
+/// Un tramo entre dos átomos con más de dos vecinos.
+struct Span {
+    ends: [usize; 2],
+    inner: Vec<usize>,
+}
+
+/// Los ciclos simples más largos, cada uno una vez (P-23.2.1).
+///
+/// Se buscan en el grafo de los átomos ramificados, con cada tramo de átomos de paso como un solo
+/// enlace: una ciclodextrina son doce cruces, aunque tenga cuarenta y ocho átomos de anillo.
+/// `None` si se acabó el trabajo.
+fn main_rings(web: &Web) -> Option<Vec<Vec<usize>>> {
+    let branched = |atom: usize| web.near[atom].len() > 2;
+    let mut spans: Vec<Span> = Vec::new();
+    for head in (0..web.len()).filter(|atom| branched(*atom)) {
+        for first in &web.near[head] {
+            let (mut before, mut at, mut inner) = (head, *first, Vec::new());
+            while !branched(at) {
+                inner.push(at);
+                let Some(next) = web.near[at].iter().find(|next| **next != before) else { break };
+                (before, at) = (at, *next);
+            }
+            // Cada tramo se recorre dos veces, una por cabeza: vale la primera.
+            let twin = spans.iter().any(|one| {
+                let ends = one.ends == [at, head];
+                ends && one.inner.len() == inner.len() && one.inner.iter().eq(inner.iter().rev())
+            });
+            if !twin {
+                spans.push(Span { ends: [head, at], inner });
+            }
         }
     }
+    let edges: Vec<longest::Edge> =
+        spans.iter().map(|one| longest::Edge { ends: one.ends, length: one.inner.len() + 1 }).collect();
+    let (_, found) = longest::cycles(web.len(), &edges, STEPS, web.stop)?;
+    // Los tramos de un ciclo, puestos en fila.
+    let atoms = |mut path: Vec<usize>| {
+        path.sort_unstable();
+        let mut at = spans[path[0]].ends[0];
+        let mut out = Vec::new();
+        while let Some(place) = path.iter().position(|one| spans[*one].ends.contains(&at)) {
+            let span = &spans[path.remove(place)];
+            out.push(at);
+            if span.ends[0] == at {
+                out.extend(&span.inner);
+                at = span.ends[1];
+            } else {
+                out.extend(span.inner.iter().rev());
+                at = span.ends[0];
+            }
+        }
+        out
+    };
+    let mut rings: Vec<Vec<usize>> = found.into_iter().map(atoms).collect();
+    rings.sort_unstable();
+    Some(rings)
 }
 
 type Baeyer = (Vec<usize>, String);
@@ -555,14 +768,13 @@ struct Bridge {
 }
 
 /// Los caminos más largos por átomos sin poner que unen dos ya puestos.
-fn longest_bridges(web: &Web, placed: &[bool], steps: &mut usize) -> Vec<Bridge> {
+fn longest_bridges(web: &Web, placed: &[bool], work: &mut Work) -> Vec<Bridge> {
     let mut best: Vec<Bridge> = Vec::new();
     for head in (0..web.len()).filter(|a| placed[*a]) {
         for first in web.near[head].iter().filter(|a| !placed[**a]) {
             let mut open = vec![vec![*first]];
             while let Some(path) = open.pop() {
-                *steps += 1;
-                if *steps >= STEPS {
+                if work.spent() {
                     return Vec::new();
                 }
                 for next in &web.near[path[path.len() - 1]] {
@@ -592,54 +804,73 @@ fn shared_out(
     placed: &mut Vec<bool>,
     bridges: &mut Vec<Bridge>,
     found: &mut Vec<Vec<Bridge>>,
-    steps: &mut usize,
+    work: &mut Work,
 ) {
     if placed.iter().all(|one| *one) {
         found.push(bridges.clone());
         return;
     }
-    let options = longest_bridges(web, placed, steps);
-    // Dos puentes que no se tocan se pueden poner en cualquier orden: basta con uno.
-    for option in options.into_iter().take(12) {
-        *steps += 1;
-        if *steps >= STEPS || found.len() >= 64 {
-            return;
+    let mut options = longest_bridges(web, placed, work);
+    if options.is_empty() || work.spent() {
+        return;
+    }
+    let clash = |one: &Bridge, two: &Bridge| one.inner.iter().any(|atom| two.inner.contains(atom));
+    // Uno que no comparte átomos con ningún otro tiene que estar, y da igual cuándo: se ponen todos
+    // juntos. Si no hay ninguno, o está el primero o está uno de los que lo impiden.
+    let free: Vec<Bridge> = (0..options.len())
+        .filter(|at| (0..options.len()).all(|other| other == *at || !clash(&options[*at], &options[other])))
+        .map(|at| options[at].clone())
+        .collect();
+    let choices: Vec<Vec<Bridge>> = if free.is_empty() {
+        let first = options[0].clone();
+        options.retain(|one| clash(one, &first));
+        options.into_iter().map(|one| vec![one]).collect()
+    } else {
+        vec![free]
+    };
+    for choice in choices {
+        let count = choice.len();
+        choice.iter().flat_map(|one| &one.inner).for_each(|atom| placed[*atom] = true);
+        bridges.extend(choice);
+        shared_out(web, placed, bridges, found, work);
+        for one in bridges.drain(bridges.len() - count..) {
+            one.inner.iter().for_each(|atom| placed[*atom] = false);
         }
-        option.inner.iter().for_each(|atom| placed[*atom] = true);
-        bridges.push(option);
-        shared_out(web, placed, bridges, found, steps);
-        let option = bridges.pop();
-        option.iter().flat_map(|one| &one.inner).for_each(|atom| placed[*atom] = false);
     }
 }
 
-fn bridged(web: &Web, ring: &[usize], out: &mut Vec<(BaeyerKey, Baeyer)>, steps: &mut usize) {
+/// Los puentes que pueden ser el principal: los más largos, o los enlaces que cruzan el anillo.
+fn main_bridges(web: &Web, ring: &[usize], work: &mut Work) -> Vec<Bridge> {
     let mut placed = vec![false; web.len()];
     ring.iter().for_each(|atom| placed[*atom] = true);
-    let mut mains = longest_bridges(web, &placed, steps);
-    let next_in_ring = |a: usize, b: usize| {
-        let at = |atom: usize| ring.iter().position(|one| *one == atom).unwrap_or(0);
-        let (one, two) = (at(a).min(at(b)), at(a).max(at(b)));
-        two - one == 1 || (one == 0 && two == ring.len() - 1)
-    };
+    let mut mains = longest_bridges(web, &placed, work);
     if mains.is_empty() {
-        for a in ring {
-            for b in web.near[*a].iter().filter(|b| *b > a && placed[**b] && !next_in_ring(*a, **b)) {
+        for (at, a) in ring.iter().enumerate() {
+            let beside = [ring[(at + 1) % ring.len()], ring[(at + ring.len() - 1) % ring.len()]];
+            for b in web.near[*a].iter().filter(|b| *b > a && placed[**b] && !beside.contains(b)) {
                 mains.push(Bridge { inner: Vec::new(), ends: [*a, *b] });
             }
         }
     }
-    for main in &mains {
-        main.inner.iter().for_each(|atom| placed[*atom] = true);
-        let mut plans = Vec::new();
-        shared_out(web, &mut placed, &mut Vec::new(), &mut plans, steps);
-        main.inner.iter().for_each(|atom| placed[*atom] = false);
-        for plan in plans {
-            numbered(web, ring, main, &plan, out);
-            *steps += 4;
-            if *steps >= STEPS {
-                return;
-            }
+    mains
+}
+
+/// En cuánto se diferencian las dos mitades en que un puente parte el anillo.
+fn uneven(ring: &[usize], main: &Bridge) -> usize {
+    let [a, b] = main.ends.map(|end| ring.iter().position(|one| *one == end).unwrap_or(0));
+    ring.len().abs_diff(2 * a.abs_diff(b))
+}
+
+fn bridged(web: &Web, ring: &[usize], main: &Bridge, out: &mut Vec<(BaeyerKey, Baeyer)>, work: &mut Work) {
+    let mut placed = vec![false; web.len()];
+    ring.iter().chain(&main.inner).for_each(|atom| placed[*atom] = true);
+    let mut plans = Vec::new();
+    shared_out(web, &mut placed, &mut Vec::new(), &mut plans, work);
+    for plan in plans {
+        numbered(web, ring, main, &plan, out);
+        work.steps += 4;
+        if work.steps >= STEPS {
+            return;
         }
     }
 }
@@ -680,14 +911,17 @@ fn numbered(web: &Web, ring: &[usize], main: &Bridge, plan: &[Bridge], out: &mut
             }
             order.extend(inner);
             let core = order.len();
+            // En qué sitio va cada átomo ya puesto; el cero es que aún no lo está.
+            let mut spots = vec![0; web.len()];
+            order.iter().enumerate().for_each(|(at, atom)| spots[*atom] = at + 1);
             // Primero los independientes, desde la cabeza de número más alto; luego, los que salen
             // de otro puente secundario.
             let mut waiting: Vec<&Bridge> = plan.iter().collect();
             let mut cited: Vec<(bool, usize, [usize; 2])> = Vec::new();
             while !waiting.is_empty() {
-                let ready = |one: &&Bridge| one.ends.iter().all(|end| order.contains(end));
+                let ready = |one: &&Bridge| one.ends.iter().all(|end| spots[*end] > 0);
                 let at = |one: &Bridge| {
-                    let mut at = one.ends.map(|end| spot(&order, end));
+                    let mut at = one.ends.map(|end| spots[end]);
                     at.sort_unstable();
                     at
                 };
@@ -699,18 +933,14 @@ fn numbered(web: &Web, ring: &[usize], main: &Bridge, plan: &[Bridge], out: &mut
                 waiting.remove(index);
                 let heads = at(one);
                 let mut inner = one.inner.clone();
-                if spot(&order, one.ends[0]) != heads[1] {
+                if spots[one.ends[0]] != heads[1] {
                     inner.reverse();
                 }
+                inner.iter().enumerate().for_each(|(at, atom)| spots[*atom] = order.len() + at + 1);
                 order.extend(inner);
                 cited.push((heads[1] > core, one.inner.len(), heads));
             }
             cited.sort_by_key(|(dependent, length, at)| (*dependent, std::cmp::Reverse(*length), *at));
-            let secondary: String =
-                cited.iter().map(|(_, length, at)| format!(".{length}^{{{},{}}}", at[0], at[1])).collect();
-            let rings = web.edges + 1 - web.len();
-            let word = if rings == 2 { "bi".into() } else { number(rings) };
-            let descriptor = format!("{word}cyclo[{long}.{short}.{}{secondary}]", main.inner.len());
             let mut supers: Vec<usize> = cited.iter().flat_map(|(_, _, at)| *at).collect();
             supers.sort_unstable();
             let (all, each) = web.hetero(&order);
@@ -723,46 +953,46 @@ fn numbered(web: &Web, ring: &[usize], main: &Bridge, plan: &[Bridge], out: &mut
                 all,
                 each,
             );
+            // Sólo queda la mejor, y sus empates: de un fulereno abierto salen decenas de miles.
+            match out.first().map(|(best, _)| key.cmp(best)) {
+                Some(std::cmp::Ordering::Greater) => continue,
+                Some(std::cmp::Ordering::Less) => out.clear(),
+                _ => {}
+            }
+            let secondary: String =
+                cited.iter().map(|(_, length, at)| format!(".{length}^{{{},{}}}", at[0], at[1])).collect();
+            let rings = web.edges + 1 - web.len();
+            let word = if rings == 2 { "bi".into() } else { number(rings) };
+            let descriptor = format!("{word}cyclo[{long}.{short}.{}{secondary}]", main.inner.len());
             out.push((key, (order, descriptor)));
         }
     }
 }
 
-/// Dos anillos iguales por un enlace: `1,1'-bifenilo`, `2,2'-bipiridina` (P-28.2).
-pub fn assembly(one: &[Frame], two: &[Frame], link: (usize, usize)) -> Vec<Frame> {
-    let mut ways = Vec::new();
-    for (first, second, (a, b)) in [(one, two, link), (two, one, (link.1, link.0))] {
-        for left in first {
-            for right in second {
-                let (Some(at), Some(to)) = (left.label(a), right.label(b)) else { continue };
-                let (Hydride::Mancude { name, .. }, true) = (&left.hydride, left.hydride == right.hydride)
-                else {
-                    continue;
-                };
-                let to = to.clone().primed();
-                let word = if name == "benzene" { "phenyl" } else { name };
-                let located =
-                    word.starts_with(|c: char| c.is_ascii_digit() || c == '[') || word.starts_with("di");
-                let word = if located { format!("({word})") } else { word.to_owned() };
-                let hydride = Hydride::Mancude { name: format!("{at},{to}-bi{word}"), saturated: None };
-                let more = right.atoms.iter().map(|(atom, label)| (*atom, label.clone().primed()));
-                let atoms = left.atoms.iter().cloned().chain(more).collect();
-                let mut key = [at.clone(), to];
-                key.sort();
-                ways.push((key, Frame { atoms, hydride, ring: true, uniform: false, alternative: false }));
-            }
-        }
-    }
-    lowest(ways)
-}
-
 /// La raíz con sus terminaciones: `hex-2-eno`, `hexa-1,3-dieno`, `pent-1-en-3-ino`.
 pub fn endings(before: &str, length: usize, bonds: &[(Label, Label, i32)], locate: bool) -> String {
     let stem = format!("{before}{}", root(length));
+    let round = before.ends_with("cyclo").then_some(length);
+    ended(&stem, bonds, locate, round).unwrap_or_else(|| format!("{stem}ane"))
+}
+
+/// Las de un espirano, detrás del corchete: «espiro[fluoreno-9,1'-ciclohexan]-2'-eno» (P-31.1.5.2).
+pub fn endings_after(stem: &str, bonds: &[(Label, Label, i32)]) -> String {
+    let one = bonds.iter().filter(|(_, _, order)| *order == 2).count() == 1;
+    let only = bonds.len() == 1;
+    let cut = if one || only { without_e(stem) } else { stem.to_owned() };
+    match ended(&cut, bonds, true, None) {
+        // «…nonano]-6,6'-dieno»: aquí no hay «a» de enlace.
+        Some(text) => text.replacen(&format!("{cut}a-"), &format!("{cut}-"), 1),
+        None => stem.to_owned(),
+    }
+}
+
+fn ended(stem: &str, bonds: &[(Label, Label, i32)], locate: bool, round: Option<usize>) -> Option<String> {
     let of = |order: i32| -> Vec<String> {
         let some = bonds.iter().filter(|(_, _, o)| *o == order);
         some.map(|(low, high, _)| {
-            let round = low.is_one() && *high == Label::new(length) && before.ends_with("cyclo");
+            let round = round.is_some_and(|length| low.is_one() && *high == Label::new(length));
             if low.next_is(high) || round {
                 low.to_string()
             } else {
@@ -773,7 +1003,7 @@ pub fn endings(before: &str, length: usize, bonds: &[(Label, Label, i32)], locat
     };
     let (doubles, triples) = (of(2), of(3));
     if doubles.is_empty() && triples.is_empty() {
-        return format!("{stem}ane");
+        return None;
     }
     let part = |at: &[String], word: &str| {
         let locants = if locate { format!("-{}-", at.join(",")) } else { String::new() };
@@ -781,7 +1011,7 @@ pub fn endings(before: &str, length: usize, bonds: &[(Label, Label, i32)], locat
     };
     let several = doubles.len() > 1 || (doubles.is_empty() && triples.len() > 1);
     let link = if several { "a" } else { "" };
-    match (doubles.is_empty(), triples.is_empty()) {
+    Some(match (doubles.is_empty(), triples.is_empty()) {
         (false, true) => format!("{stem}{link}{}", part(&doubles, "ene")),
         (true, false) => format!("{stem}{link}{}", part(&triples, "yne")),
         // La «e» sólo cae si lo que sigue empieza por vocal: «-en-4-ino», «-eno-5,11-diino».
@@ -789,7 +1019,7 @@ pub fn endings(before: &str, length: usize, bonds: &[(Label, Label, i32)], locat
             let double = if triples.len() == 1 { "en" } else { "ene" };
             format!("{stem}{link}{}{}", part(&doubles, double), part(&triples, "yne"))
         }
-    }
+    })
 }
 
 #[cfg(test)]
@@ -799,7 +1029,10 @@ mod tests {
     #[test]
     fn the_table_is_read_whole_and_every_skeleton_is_a_ring_system() {
         let all = templates();
-        assert!(all.len() > 110, "{}", all.len());
+        // Los que se deducen ya no están aquí: los comprueba `fusion` contra `fused_check.txt`.
+        let rows =
+            include_str!("rings.txt").lines().filter(|line| line.contains('|') && !line.starts_with('#'));
+        assert_eq!(all.len(), rows.count());
         for one in all {
             assert!(one.edges > one.labels.len(), "{}", one.name);
             assert!(one.near.iter().all(|near| (2..=3).contains(&near.len())), "{}", one.name);
@@ -823,6 +1056,7 @@ mod tests {
                 z: one.z.clone(),
                 near: one.near.clone(),
                 edges: one.edges,
+                stop: &|| false,
             };
             for other in &templates()[at + 1..] {
                 if (other.labels.len(), other.edges) == (one.labels.len(), one.edges) {

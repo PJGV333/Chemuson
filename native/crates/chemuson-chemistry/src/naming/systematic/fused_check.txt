@@ -1,0 +1,123 @@
+# Sistemas fusionados con su nombre y su numeración, escritos a mano en la campaña N.1 (P-25, tablas 2.7 y 2.8).
+# Aquí sólo sirven de contraste: el programa los deduce y las pruebas comparan. Formato, el de rings.txt.
+naphthalene | 1 2 3 4 4a 5 6 7 8 8a 1; 4a 8a
+anthracene | 1 2 3 4 4a 10 10a 5 6 7 8 8a 9 9a 1; 4a 9a; 8a 10a
+phenanthrene | 1 2 3 4 4a 4b 5 6 7 8 8a 9 10 10a 1; 4a 10a; 4b 8a
+azulene | 1 2 3 3a 4 5 6 7 8 8a 1; 3a 8a
+indene | 1 2 3 3a 4 5 6 7 7a 1; 3a 7a
+fluorene | 1 2 3 4 4a 4b 5 6 7 8 8a 9 9a 1; 4a 9a; 4b 8a
+acenaphthylene | 1 2 2a 3 4 5 5a 6 7 8 8a 1; 2a 8b 5a; 8b 8a
+phenalene | 1 2 3 3a 4 5 6 6a 7 8 9 9a 1; 3a 9b 6a; 9b 9a
+pyrene | 1 2 3 3a 4 5 5a 6 7 8 8a 9 10 10a 1; 3a 10b 10a; 5a 10c 8a; 10b 10c
+fluoranthene | 1 2 3 3a 4 5 6 6a 6b 7 8 9 10 10a 10b 1; 3a 10c 6a; 10c 10b; 6b 10a
+chrysene | 1 2 3 4 4a 4b 5 6 6a 7 8 9 10 10a 10b 11 12 12a 1; 4a 12a; 4b 10b; 6a 10a
+triphenylene | 1 2 3 4 4a 4b 5 6 7 8 8a 8b 9 10 11 12 12a 12b 1; 4a 12b; 4b 8a; 8b 12a
+perylene | 1 2 3 3a 4 5 6 6a 6b 7 8 9 9a 10 11 12 12a 12b 1; 3a 12d 6a; 12d 12b; 6b 12c 9a; 12c 12a
+tetracene | 1 2 3 4 4a 5 5a 6 6a 7 8 9 10 10a 11 11a 12 12a 1; 4a 12a; 5a 11a; 6a 10a
+cyclopenta[a]phenanthrene | 1 2 3 4 5 6 7 8 9 10 1; 5 10; 9 11 12 13 14 8; 13 17 16 15 14
+quinoline | N1 2 3 4 4a 5 6 7 8 8a 1; 4a 8a
+isoquinoline | 1 N2 3 4 4a 5 6 7 8 8a 1; 4a 8a
+cinnoline | N1 N2 3 4 4a 5 6 7 8 8a 1; 4a 8a
+quinazoline | N1 2 N3 4 4a 5 6 7 8 8a 1; 4a 8a
+quinoxaline | N1 2 3 N4 4a 5 6 7 8 8a 1; 4a 8a
+phthalazine | 1 N2 N3 4 4a 5 6 7 8 8a 1; 4a 8a
+1,5-naphthyridine | N1 2 3 4 4a N5 6 7 8 8a 1; 4a 8a
+1,6-naphthyridine | N1 2 3 4 4a 5 N6 7 8 8a 1; 4a 8a
+1,7-naphthyridine | N1 2 3 4 4a 5 6 N7 8 8a 1; 4a 8a
+1,8-naphthyridine | N1 2 3 4 4a 5 6 7 N8 8a 1; 4a 8a
+2,6-naphthyridine | 1 N2 3 4 4a 5 N6 7 8 8a 1; 4a 8a
+2,7-naphthyridine | 1 N2 3 4 4a 5 6 N7 8 8a 1; 4a 8a
+pteridine | N1 2 N3 4 4a N5 6 7 N8 8a 1; 4a 8a
+quinolizine | 1 2 3 4 N5 6 7 8 9 9a 1; 5 9a
+indole | N1 2 3 3a 4 5 6 7 7a 1; 3a 7a
+isoindole | 1 N2 3 3a 4 5 6 7 7a 1; 3a 7a
+indolizine | 1 2 3 N4 5 6 7 8 8a 1; 4 8a
+indazole | N1 N2 3 3a 4 5 6 7 7a 1; 3a 7a
+1,3-benzimidazole | N1 2 N3 3a 4 5 6 7 7a 1; 3a 7a
+1,2,3-benzotriazole | N1 N2 N3 3a 4 5 6 7 7a 1; 3a 7a
+purine | N1 2 N3 4 5 6 1; 5 N7 8 N9 4
+1-benzofuran | O1 2 3 3a 4 5 6 7 7a 1; 3a 7a
+2-benzofuran | 1 O2 3 3a 4 5 6 7 7a 1; 3a 7a
+1-benzothiophene | S1 2 3 3a 4 5 6 7 7a 1; 3a 7a
+2-benzothiophene | 1 S2 3 3a 4 5 6 7 7a 1; 3a 7a
+1,3-benzoxazole | O1 2 N3 3a 4 5 6 7 7a 1; 3a 7a
+1,2-benzoxazole | O1 N2 3 3a 4 5 6 7 7a 1; 3a 7a
+2,1-benzoxazole | N1 O2 3 3a 4 5 6 7 7a 1; 3a 7a
+1,3-benzothiazole | S1 2 N3 3a 4 5 6 7 7a 1; 3a 7a
+1,2-benzothiazole | S1 N2 3 3a 4 5 6 7 7a 1; 3a 7a
+2,1,3-benzothiadiazole | N1 S2 N3 3a 4 5 6 7 7a 1; 3a 7a
+2,1,3-benzoxadiazole | N1 O2 N3 3a 4 5 6 7 7a 1; 3a 7a
+1,2,3-benzothiadiazole | S1 N2 N3 3a 4 5 6 7 7a 1; 3a 7a
+1,3-benzodioxole | O1 2 O3 3a 4 5 6 7 7a 1; 3a 7a
+1,3-benzoxathiole | O1 2 S3 3a 4 5 6 7 7a 1; 3a 7a
+1,3-benzodithiole | S1 2 S3 3a 4 5 6 7 7a 1; 3a 7a
+1-benzopyran | O1 2 3 4 4a 5 6 7 8 8a 1; 4a 8a
+2-benzopyran | 1 O2 3 4 4a 5 6 7 8 8a 1; 4a 8a
+1-benzothiopyran | S1 2 3 4 4a 5 6 7 8 8a 1; 4a 8a
+2-benzothiopyran | 1 S2 3 4 4a 5 6 7 8 8a 1; 4a 8a
+1,4-benzodioxine | O1 2 3 O4 4a 5 6 7 8 8a 1; 4a 8a
+1,3-benzodioxine | O1 2 O3 4 4a 5 6 7 8 8a 1; 4a 8a
+1,4-benzoxazine | O1 2 3 N4 4a 5 6 7 8 8a 1; 4a 8a
+1,3-benzoxazine | O1 2 N3 4 4a 5 6 7 8 8a 1; 4a 8a
+3,1-benzoxazine | N1 2 O3 4 4a 5 6 7 8 8a 1; 4a 8a
+1,4-benzothiazine | S1 2 3 N4 4a 5 6 7 8 8a 1; 4a 8a
+1,3-benzothiazine | S1 2 N3 4 4a 5 6 7 8 8a 1; 4a 8a
+1,2,4-benzotriazine | N1 N2 3 N4 4a 5 6 7 8 8a 1; 4a 8a
+1,2,3-benzotriazine | N1 N2 N3 4 4a 5 6 7 8 8a 1; 4a 8a
+1,2,4-benzothiadiazine | S1 N2 3 N4 4a 5 6 7 8 8a 1; 4a 8a
+1-benzazepine | N1 2 3 4 5 5a 6 7 8 9 9a 1; 5a 9a
+2-benzazepine | 1 N2 3 4 5 5a 6 7 8 9 9a 1; 5a 9a
+3-benzazepine | 1 2 N3 4 5 5a 6 7 8 9 9a 1; 5a 9a
+1,4-benzodiazepine | N1 2 3 N4 5 5a 6 7 8 9 9a 1; 5a 9a
+1,5-benzodiazepine | N1 2 3 4 N5 5a 6 7 8 9 9a 1; 5a 9a
+1,5-benzothiazepine | S1 2 3 4 N5 5a 6 7 8 9 9a 1; 5a 9a
+1,4-benzoxazepine | O1 2 3 N4 5 5a 6 7 8 9 9a 1; 5a 9a
+carbazole | 1 2 3 4 4a 4b 5 6 7 8 8a N9 9a 1; 4a 9a; 4b 8a
+acridine | 1 2 3 4 4a N10 10a 5 6 7 8 8a 9 9a 1; 4a 9a; 8a 10a
+phenazine | 1 2 3 4 4a N5 5a 6 7 8 9 9a N10 10a 1; 4a 10a; 5a 9a
+phenanthridine | 1 2 3 4 4a N5 6 6a 7 8 9 10 10a 10b 1; 4a 10b; 6a 10a
+1,10-phenanthroline | N1 2 3 4 4a 5 6 6a 7 8 9 N10 10a 10b 1; 4a 10b; 6a 10a
+phenothiazine | 1 2 3 4 4a S5 5a 6 7 8 9 9a N10 10a 1; 4a 10a; 5a 9a
+phenoxazine | 1 2 3 4 4a O5 5a 6 7 8 9 9a N10 10a 1; 4a 10a; 5a 9a
+xanthene | 1 2 3 4 4a O10 10a 5 6 7 8 8a 9 9a 1; 4a 9a; 8a 10a
+thioxanthene | 1 2 3 4 4a S10 10a 5 6 7 8 8a 9 9a 1; 4a 9a; 8a 10a
+dibenzo[b,d]furan | 1 2 3 4 4a O5 5a 6 7 8 9 9a 9b 1; 4a 9b; 5a 9a
+dibenzo[b,d]thiophene | 1 2 3 4 4a S5 5a 6 7 8 9 9a 9b 1; 4a 9b; 5a 9a
+thianthrene | 1 2 3 4 4a S5 5a 6 7 8 9 9a S10 10a 1; 4a 10a; 5a 9a
+oxanthrene | 1 2 3 4 4a O5 5a 6 7 8 9 9a O10 10a 1; 4a 10a; 5a 9a
+pyrido[3,4-b]indole | 1 N2 3 4 4a 4b 5 6 7 8 8a N9 9a 1; 4a 9a; 4b 8a
+pyrido[4,3-b]indole | 1 N2 3 4 4a N5 5a 6 7 8 9 9a 9b 1; 4a 9b; 5a 9a
+imidazo[1,2-a]pyridine | N1 2 3 N4 5 6 7 8 8a 1; 4 8a
+imidazo[1,5-a]pyridine | 1 N2 3 N4 5 6 7 8 8a 1; 4 8a
+imidazo[1,2-a]pyrimidine | N1 2 3 N4 5 6 7 N8 8a 1; 4 8a
+imidazo[1,2-a]pyrazine | N1 2 3 N4 5 6 N7 8 8a 1; 4 8a
+imidazo[1,2-b]pyridazine | N1 2 3 N4 N5 6 7 8 8a 1; 4 8a
+[1,2,4]triazolo[4,3-a]pyridine | N1 N2 3 N4 5 6 7 8 8a 1; 4 8a
+[1,2,4]triazolo[1,5-a]pyridine | N1 2 N3 N4 5 6 7 8 8a 1; 4 8a
+[1,2,4]triazolo[1,5-a]pyrimidine | N1 2 N3 3a N4 5 6 7 N8 1; 8 3a
+pyrazolo[1,5-a]pyridine | N1 2 3 3a 4 5 6 7 N8 1; 3a 8
+pyrazolo[1,5-a]pyrimidine | N1 2 3 3a N4 5 6 7 N8 1; 3a 8
+pyrazolo[3,4-d]pyrimidine | N1 N2 3 3a 4 N5 6 N7 7a 1; 3a 7a
+pyrazolo[3,4-b]pyridine | N1 N2 3 3a 4 5 6 N7 7a 1; 3a 7a
+pyrrolo[2,3-b]pyridine | N1 2 3 3a 4 5 6 N7 7a 1; 3a 7a
+pyrrolo[2,3-c]pyridine | N1 2 3 3a 4 5 N6 7 7a 1; 3a 7a
+pyrrolo[3,2-c]pyridine | N1 2 3 3a 4 N5 6 7 7a 1; 3a 7a
+pyrrolo[3,2-b]pyridine | N1 2 3 3a N4 5 6 7 7a 1; 3a 7a
+pyrrolo[2,3-d]pyrimidine | N1 2 N3 4 4a 5 6 N7 7a 1; 4a 7a
+imidazo[4,5-b]pyridine | N1 2 N3 3a N4 5 6 7 7a 1; 3a 7a
+imidazo[4,5-c]pyridine | N1 2 N3 3a 4 N5 6 7 7a 1; 3a 7a
+furo[3,2-b]pyridine | O1 2 3 3a N4 5 6 7 7a 1; 3a 7a
+furo[2,3-b]pyridine | O1 2 3 3a 4 5 6 N7 7a 1; 3a 7a
+thieno[2,3-b]pyridine | S1 2 3 3a 4 5 6 N7 7a 1; 3a 7a
+thieno[3,2-b]pyridine | S1 2 3 3a N4 5 6 7 7a 1; 3a 7a
+thieno[3,2-c]pyridine | S1 2 3 3a 4 N5 6 7 7a 1; 3a 7a
+thieno[2,3-c]pyridine | S1 2 3 3a 4 5 N6 7 7a 1; 3a 7a
+thieno[2,3-d]pyrimidine | N1 2 N3 4 4a 5 6 S7 7a 1; 4a 7a
+thieno[3,2-d]pyrimidine | N1 2 N3 4 4a S5 6 7 7a 1; 4a 7a
+[1,3]thiazolo[5,4-b]pyridine | N1 2 S3 3a N4 5 6 7 7a 1; 3a 7a
+[1,3]thiazolo[4,5-b]pyridine | S1 2 N3 3a N4 5 6 7 7a 1; 3a 7a
+pyrido[2,3-d]pyrimidine | N1 2 N3 4 4a 5 6 7 N8 8a 1; 4a 8a
+pyrido[3,2-d]pyrimidine | N1 2 N3 4 4a N5 6 7 8 8a 1; 4a 8a
+pyrido[1,2-a]pyrimidine | N1 2 3 4 N5 6 7 8 9 9a 1; 5 9a
+thieno[2,3-b]thiophene | S1 2 3 3a 4 5 S6 6a 1; 3a 6a
+thieno[3,2-b]thiophene | S1 2 3 3a S4 5 6 6a 1; 3a 6a

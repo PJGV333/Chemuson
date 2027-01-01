@@ -153,6 +153,32 @@ fn what_nobody_declared_is_not_invented() {
     }
 }
 
+/// Un doble enlace declarado que el dibujo no deja leer no se calla.
+#[test]
+fn a_declared_double_bond_that_cannot_be_drawn_is_told() {
+    let service = service();
+    for (text, told) in [
+        (r"CCC1=CC(=CN2C1=NC(=C2)C)/C/3=C/C(=O)N\4C=C(C=C/C4=C\C=C3)C5CCNCC5", true),
+        (r"C/C=C/C", false),
+        (r"C/C=N\O", false),
+    ] {
+        let (_, warning) = formats::from_smiles_telling(&service, text).unwrap();
+        assert_eq!(warning.is_some(), told, "{text}: {warning:?}");
+    }
+}
+
+/// Un sistema de puentes que RDKit dibuja con un átomo encima de un enlace: los siete centros, los mismos.
+#[test]
+fn a_bridged_system_drawn_over_itself_keeps_its_centres() {
+    let service = service();
+    let text = "C1[C@@H]2[C@H]3C=C([C@@H]2[C@@H]4[C@@H]1[C@@H]3[C@@H](C4=O)Br)Br";
+    let (graph, warning) = formats::from_smiles_telling(&service, text).unwrap();
+    assert_eq!(warning, None);
+    let again = formats::export(&service, &graph, Format::Inchi).unwrap();
+    // La capa de RDKit para ese texto, calculada aparte.
+    assert!(again.text.contains("/t3-,4-,5+,7-,8-,9+,10+/m1/s1"), "{}", again.text);
+}
+
 #[test]
 fn a_declared_chain_goes_everywhere_and_back() {
     let service = service();

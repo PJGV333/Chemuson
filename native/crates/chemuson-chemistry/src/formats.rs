@@ -5,7 +5,7 @@
 use std::time::Duration;
 
 use chemuson_document::stereo::is_directional;
-use chemuson_document::{Atom, Bond, BondStyle, MolGraph};
+use chemuson_document::{perception, Atom, Bond, BondStyle, MolGraph};
 use serde_json::{json, Value};
 
 use crate::client::{Cancel, Service};
@@ -215,7 +215,54 @@ pub fn from_inchi_telling(service: &Service, inchi: &str) -> Result<(MolGraph, O
 
 /// Dibuja el texto, y dice cuántas cadenas declaradas en él no se han podido dibujar.
 fn depict(service: &Service, text: &str, format: &str) -> Result<(MolGraph, usize)> {
-    let answer = ask(service, &json!({"mode": "to_molblock", "value": text.trim(), "format": format}))?;
+    // Átomos uno encima de otro se leerían como uno solo, y un doble enlace con los dos sustituyentes
+    // hacia el mismo lado no se lee: entonces se prueba con otra colocación, y vale la mejor.
+    let faults = |graph: &MolGraph| (crate::prepare::stacks(graph), illegible(graph));
+    let mut graph = crate::prepare::unstacked(depicted(service, text, format, false)?);
+    let worst = faults(&graph);
+    if worst != (false, 0) {
+        let other = crate::prepare::unstacked(depicted(service, text, format, true)?);
+        if faults(&other) < worst {
+            graph = other;
+        }
+    }
+    let lost = line::declare(&mut graph, if format == "smiles" { text } else { "" });
+    move_wedges(&mut graph);
+    let lost = lost + line::origins(&mut graph, if format == "smiles" { text } else { "" });
+    Ok((scale_to(&graph, BOND_LENGTH), lost))
+}
+
+/// Pone en otro enlace las cuñas que donde están no se leen.
+fn move_wedges(graph: &mut MolGraph) {
+    for (id, wedge) in crate::wedges::readable(graph) {
+        if let Some(mut bond) = graph.bond(id).cloned() {
+            crate::redraw::set_wedge(&mut bond, wedge);
+            graph.put_bond(bond);
+        }
+    }
+}
+
+/// Cuántos dobles enlaces y centros declarados no se pueden leer en el dibujo.
+fn illegible(graph: &MolGraph) -> usize {
+    let mut graph = graph.clone();
+    move_wedges(&mut graph);
+    let graph = &graph;
+    let m = perception::structural(graph);
+    let layout = perception::layout(graph, &m);
+    let declared = |bond: usize| graph.bond(m.bond_id(bond)).is_some_and(|bond| bond.stereo_ez.is_some());
+    let wedged = |atom: usize| {
+        let mut bonds = graph.bonds_of(m.atom_id(atom));
+        bonds.any(|bond| is_directional(bond) && bond.a1_id == m.atom_id(atom))
+    };
+    let bonds = (0..m.bond_count()).filter(|bond| layout.bonds[*bond].is_err() && declared(*bond));
+    let centres = (0..m.atom_count()).filter(|atom| layout.centres[*atom].is_err() && wedged(*atom));
+    bonds.count() + centres.count()
+}
+
+/// Lo que RDKit dibuja, con lo que el bloque no dice. Con `roomy`, por el método que deja más sitio.
+fn depicted(service: &Service, text: &str, format: &str, roomy: bool) -> Result<MolGraph> {
+    let request = json!({"mode": "to_molblock", "value": text.trim(), "format": format, "roomy": roomy});
+    let answer = ask(service, &request)?;
     let mut graph = molfile::read(&text_of(&answer, "molblock")?)?;
     // Un SMILES o un InChI dicen todos los hidrógenos, también los que no escriben: el P de
     // «CP(=O)C» lleva uno. El documento no lo deduciría, y un MOL no lo cuenta.
@@ -225,16 +272,7 @@ fn depict(service: &Service, text: &str, format: &str) -> Result<(MolGraph, usiz
     }
     apply_metadata(&mut graph, &answer["metadata"]);
     apply_dative(&mut graph, &answer["dative"]);
-    let mut graph = crate::prepare::unstacked(graph);
-    let lost = line::declare(&mut graph, if format == "smiles" { text } else { "" });
-    for (id, wedge) in crate::wedges::readable(&graph) {
-        if let Some(mut bond) = graph.bond(id).cloned() {
-            crate::redraw::set_wedge(&mut bond, wedge);
-            graph.put_bond(bond);
-        }
-    }
-    let lost = lost + line::origins(&mut graph, if format == "smiles" { text } else { "" });
-    Ok((scale_to(&graph, BOND_LENGTH), lost))
+    Ok(graph)
 }
 
 /// Los enlaces que el bloque trae como sencillos y son de coordinación: donante, metal y los

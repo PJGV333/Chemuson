@@ -66,6 +66,14 @@ fn find(label: &str) -> Option<&'static Group> {
     (exact || !chemuson_document::elements::is_element(label)).then_some(found)
 }
 
+/// La abreviatura que es este átomo. «Ac» es también el actinio: suelto, con más de un enlace o con una
+/// carga que un acetilo no tiene, es el elemento.
+fn group_of(graph: &MolGraph, atom: &Atom) -> Option<&'static Group> {
+    let element = chemuson_document::elements::is_element(atom.element.trim());
+    let metal = element && (graph.degree(atom.id) != 1 || atom.charge.abs() > 1);
+    find(&atom.element).filter(|_| !metal)
+}
+
 pub fn is_known(label: &str) -> bool {
     find(label).is_some()
 }
@@ -86,7 +94,7 @@ fn atoms_of(group: &Group) -> impl Iterator<Item = (&'static str, i32)> {
 /// Copia del grafo con las abreviaturas conocidas convertidas en átomos reales,
 /// apilados en el punto del grupo. Sólo sirve para calcular y exportar.
 pub fn expand(graph: &MolGraph) -> MolGraph {
-    if !graph.atoms().any(|atom| is_known(&atom.element)) {
+    if !graph.atoms().any(|atom| group_of(graph, atom).is_some()) {
         return graph.clone();
     }
     let mut result = MolGraph::new();
@@ -99,7 +107,7 @@ pub fn expand(graph: &MolGraph) -> MolGraph {
     };
     let mut pending = Vec::new();
     for atom in graph.atoms() {
-        match find(&atom.element) {
+        match group_of(graph, atom) {
             None => {
                 result.put_atom(atom.clone());
             }
@@ -138,4 +146,21 @@ pub fn expand(graph: &MolGraph) -> MolGraph {
         }
     }
     result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_lone_ac_is_actinium() {
+        let mut graph = MolGraph::new();
+        let metal = graph.put_atom(Atom::new("Ac", 0.0, 0.0));
+        assert_eq!(expand(&graph).atoms().len(), 1);
+        let oxygen = graph.put_atom(Atom::new("O", 40.0, 0.0));
+        graph.put_bond(Bond::new(metal, oxygen));
+        assert_eq!(expand(&graph).atoms().len(), 4, "unido a algo es un acetilo");
+        graph.put_atom(Atom { charge: 3, ..graph.atom(metal).unwrap().clone() });
+        assert_eq!(expand(&graph).atoms().len(), 2, "con carga 3+ no lo es");
+    }
 }

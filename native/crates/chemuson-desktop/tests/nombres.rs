@@ -59,7 +59,7 @@ impl Bench {
 fn the_panel_shows_the_name_of_the_structure() {
     let mut b = bench();
     let shown = b.analysed("CCO");
-    assert!(shown.contains("Nombre: ethan-1-ol"), "{shown}");
+    assert!(shown.contains("Nombre: ethanol"), "{shown}");
 
     // Y uno con sustituyentes, numerado.
     let mut b = bench();
@@ -79,19 +79,19 @@ fn the_engine_says_when_it_cannot_name_or_cannot_say_it_all() {
         chemuson_chemistry::naming::name(&service, &graph, &cancel).expect("se pudo buscar")
     };
 
-    // Una cadena de doscientos carbonos está fuera del alcance del motor.
-    let long = format!("C{}O", "C".repeat(200));
-    assert!(named(&long).is_none(), "dio un nombre a algo que no sabe nombrar");
+    // Lo largo no es difícil: se nombra, y entero. Hasta N.1 se paraba en ciento veinte átomos.
+    let long = named(&format!("C{}O", "C".repeat(200))).expect("tiene nombre");
+    assert_eq!((long.text.as_str(), long.omits.len()), ("hendictan-1-ol", 0));
 
     // Dos moléculas sueltas tampoco tienen un nombre conjunto.
     assert!(named("CCO.CCO").is_none());
 
     // El ion lleva la carga en el nombre. Antes salía «ethan-1-amine» con un aviso al lado.
     let charged = named("CC[NH3+]").expect("tiene nombre");
-    assert_eq!((charged.text.as_str(), charged.omits.len()), ("ethan-1-aminium", 0));
+    assert_eq!((charged.text.as_str(), charged.omits.len()), ("ethanaminium", 0));
 
     // Y donde no se sabe decir, no hay nombre.
-    assert!(named("CC[NH-]").is_none());
+    assert!(named("CC[Mg]Br").is_none());
 }
 
 /// D3: el panel nombra lo que el propietario dibuja, y lo que escribe en la

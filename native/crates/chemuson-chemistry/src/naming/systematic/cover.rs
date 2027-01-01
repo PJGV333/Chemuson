@@ -18,8 +18,12 @@ pub struct Told {
     pub isotope: Option<i32>,
     /// Cuántos enlaces le tocan: los que no se cuentan son hidrógenos.
     pub valence: i32,
-    /// Si le toca un doble del sistema conjugado de su anillo.
-    pub shared: bool,
+    /// Cuántos enlaces de más le tocan en el sistema conjugado de su anillo: uno, o dos si es «didehidro».
+    pub shared: i32,
+    /// Si su palabra admite electrones desapareados: los dice «-ilo», y «-ilio» no los niega en un N⁺.
+    pub open: bool,
+    /// Las masas de sus hidrógenos isotópicos, en orden: «(2,2-2H2)» son dos.
+    pub tagged: Vec<i32>,
 }
 
 impl Told {
@@ -29,13 +33,13 @@ impl Told {
 
     pub fn charged(z: u8, charge: i32) -> Told {
         let valence = match z {
-            6 | 14 | 32 | 50 => 4 - charge.abs(),
-            5 => 3 - charge,
-            7 | 15 => 3 + charge,
-            8 | 16 | 34 => 2 + charge,
+            6 | 14 | 32 | 50 | 82 => 4 - charge.abs(),
+            5 | 13 | 31 | 49 | 81 => 3 - charge,
+            7 | 15 | 33 | 51 | 83 => 3 + charge,
+            8 | 16 | 34 | 52 => 2 + charge,
             _ => 1 + charge,
         };
-        Told { z, charge, isotope: None, valence, shared: false }
+        Told { z, charge, isotope: None, valence, shared: 0, open: false, tagged: Vec::new() }
     }
 
     pub fn valence(self, valence: i32) -> Told {
@@ -110,7 +114,7 @@ impl Cover {
 
 pub fn compare(m: &Molecule, claims: &[&Claims], declared: &BTreeSet<Site>) -> Cover {
     let mut out = Cover::default();
-    let real = |atom: usize| !m.is_drawn_hydrogen(atom);
+    let real = |atom: usize| !m.is_drawn_hydrogen(atom) && !m.is_isotopic_hydrogen(atom);
     let mut told: BTreeMap<usize, &Told> = BTreeMap::new();
     for (atom, what) in claims.iter().flat_map(|one| &one.atoms) {
         if told.insert(*atom, what).is_some() {
@@ -133,39 +137,47 @@ pub fn compare(m: &Molecule, claims: &[&Claims], declared: &BTreeSet<Site>) -> C
         match orders.get(&bond) {
             None => out.gaps.push(Gap::MissingBond(bond)),
             Some(Order::Of(order)) if *order != m.order(bond) => out.gaps.push(Gap::BondOrder(bond)),
-            Some(Order::Conjugated) if !matches!(m.order(bond), 1 | 2) => out.gaps.push(Gap::BondOrder(bond)),
+            Some(Order::Conjugated) if !matches!(m.order(bond), 1..=3) => out.gaps.push(Gap::BondOrder(bond)),
             Some(_) => out.covered_bonds += 1,
         }
     }
     for atom in (0..m.atom_count()).filter(|atom| real(*atom)) {
-        out.atoms += 1;
+        // Sus hidrógenos isotópicos se escriben con él, pero son átomos y enlaces de la molécula.
+        let tagged = m.isotopic_hydrogens(atom);
+        out.atoms += 1 + tagged.len();
+        out.bonds += tagged.len();
         let seen = m.atom(atom);
         let Some(what) = told.get(&atom) else {
             out.gaps.push(Gap::MissingAtom(atom));
             continue;
         };
         out.covered_atoms += 1;
-        let mut used = i32::from(what.shared);
-        let mut doubled = false;
+        if tagged == what.tagged {
+            out.covered_atoms += tagged.len();
+            out.covered_bonds += tagged.len();
+        }
+        let mut used = what.shared;
+        let mut doubled = 0;
         for near in m.neighbors(atom) {
             match orders.get(&near.bond) {
                 Some(Order::Of(order)) => used += order,
                 Some(Order::Conjugated) => {
                     used += 1;
-                    doubled |= m.order(near.bond) == 2;
+                    doubled += m.order(near.bond) - 1;
                 }
                 None => {}
             }
         }
+        let hydrogens = m.implicit_hydrogens(atom) + tagged.len() as i32;
         let checks = [
             (seen.z == what.z, Gap::Element(atom)),
             (seen.charge == what.charge, Gap::Charge(atom)),
-            (seen.isotope.filter(|mass| *mass != 0) == what.isotope, Gap::Isotope(atom)),
-            (!seen.radical, Gap::Radical(atom)),
             (
-                doubled == what.shared && what.valence - used == m.implicit_hydrogens(atom),
-                Gap::Hydrogens(atom),
+                seen.isotope.filter(|mass| *mass != 0) == what.isotope && tagged == what.tagged,
+                Gap::Isotope(atom),
             ),
+            (!seen.radical || what.open, Gap::Radical(atom)),
+            (doubled == what.shared && what.valence - used == hydrogens, Gap::Hydrogens(atom)),
         ];
         out.gaps.extend(checks.into_iter().filter(|(good, _)| !good).map(|(_, gap)| gap));
     }

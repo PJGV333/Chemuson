@@ -1,6 +1,6 @@
 //! Copia independiente de una parte del documento.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::annotation::{AnnotationKind, Point, Rect};
 use crate::document::{Document, Selection};
@@ -210,11 +210,27 @@ fn copy_into(source: &Document, selection: &Selection, target: &mut Document, dx
     }
     // Lo copiado se lleva su número escrito, como ya se llevaba el suyo
     // calculado.
-    for (id, number) in source.atom_numbers() {
-        if let Some(new) = atoms.get(id) {
-            target.set_atom_number(*new, Some(number.clone()));
-        }
-    }
+    let moved = |id: &AtomId| atoms.get(id).copied();
+    let numbers = source.atom_numbers().iter().filter_map(|(id, text)| Some((moved(id)?, text.clone())));
+    let marks = source.number_marks().iter().filter_map(|(id, mark)| Some((moved(id)?, *mark)));
+    let mut all = (target.atom_numbers().clone(), target.number_marks().clone());
+    all.0.extend(numbers);
+    all.1.extend(marks);
+    target.put_numbers(all.0, all.1);
+    // Lo declarado de unas piezas va con ellas si se copian todas enteras; de la mitad no dice nada.
+    let whole = |members: &Vec<BTreeSet<AtomId>>| -> Option<Vec<BTreeSet<AtomId>>> {
+        let piece = |one: &BTreeSet<AtomId>| -> Option<BTreeSet<AtomId>> {
+            let all: BTreeSet<AtomId> = one.iter().map(moved).collect::<Option<_>>()?;
+            (!all.is_empty()).then_some(all)
+        };
+        members.iter().map(piece).collect()
+    };
+    let copied = source
+        .relations()
+        .iter()
+        .filter_map(|one| Some(crate::Relation { kind: one.kind, members: whole(&one.members)? }));
+    let relations = target.relations().iter().cloned().chain(copied).collect();
+    target.put_relations(relations);
     let (reviews, contradictions) = stereo::pending_for_copy(graph, target.graph(), source.stereo(), &atoms);
     let undecided = |id: &BondId| {
         source.stereo().pending_ez.contains(id)

@@ -22,7 +22,7 @@ use chemuson_document::{AtomId, MolGraph, Selection};
 use crate::app::App;
 
 /// Cada molécula de la hoja, por separado y con sus identificadores.
-fn molecules(graph: &MolGraph, selection: &Selection) -> Vec<MolGraph> {
+pub(crate) fn molecules(graph: &MolGraph, selection: &Selection) -> Vec<MolGraph> {
     let chosen = selection.covered_atoms(graph);
     let wanted = |id: AtomId| chosen.is_empty() || chosen.contains(&id);
     let everyone = graph.atoms().map(|atom| atom.id);
@@ -104,6 +104,8 @@ impl App {
         let mut numbers = old.clone();
         numbers.retain(|atom, _| !done.looked.contains(atom));
         let stale = numbers.len() < old.len();
+        // Son los del progenitor: el nivel cero. Así dejan de verse si la molécula deja de ser ésa.
+        let levels: BTreeMap<AtomId, u8> = done.numbers.keys().map(|atom| (*atom, 0)).collect();
         numbers.extend(done.numbers);
         if count == 0 {
             // Sin nombre no hay localizadores, y los de antes serían de otra estructura.
@@ -121,7 +123,7 @@ impl App {
         let mode = if with_structures { Numbering::Both } else { Numbering::Atoms };
         self.change(move |document, _| {
             document.begin("Numerar por el nombre");
-            document.set_atom_numbers(numbers.clone());
+            document.set_name_numbers(numbers.clone(), &levels);
             document.edit_settings(|settings| settings.numbering = mode);
             document.commit();
         });

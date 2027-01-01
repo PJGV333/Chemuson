@@ -39,10 +39,22 @@ fn valence(atom: &Atom) -> Option<i32> {
     Some(base + atom.charge)
 }
 
+/// La valencia que sigue a la habitual cuando los enlaces escritos ya la pasan: el P de una λ⁵-fosfinina,
+/// el S o el I de un anillo λ⁴ o λ³. De dos en dos, que es como cambian.
+fn raised(atom: &Atom, bonded: i32) -> Option<i32> {
+    let (usual, most) = match atom.z {
+        15 | 33 | 51 => (3, 5),
+        16 | 34 | 52 => (2, 6),
+        17 | 35 | 53 => (1, 7),
+        _ => return None,
+    };
+    let (usual, most) = (usual + atom.charge, most + atom.charge);
+    (usual + 2..=most).step_by(2).find(|valence| bonded <= *valence)
+}
+
 /// Cuántos enlaces le faltan a un átomo con los órdenes escritos.
 fn room(m: &Molecule, atom: usize) -> i32 {
     let seen = m.atom(atom);
-    let Some(valence) = valence(seen) else { return 0 };
     let bonded: i32 = m
         .neighbors(atom)
         .iter()
@@ -50,7 +62,12 @@ fn room(m: &Molecule, atom: usize) -> i32 {
         .filter(|bond| bond.kind == Link::Covalent)
         .map(|bond| bond.order.max(1))
         .sum();
-    valence - bonded - seen.hydrogens.max(0) - i32::from(seen.radical)
+    let bonded = bonded + seen.hydrogens.max(0) + i32::from(seen.radical);
+    let usual = valence(seen);
+    if usual.is_some_and(|usual| bonded <= usual) {
+        return usual.map_or(0, |usual| usual - bonded);
+    }
+    raised(seen, bonded).or(usual).map_or(0, |valence| valence - bonded)
 }
 
 /// Interpreta las marcas aromáticas de una foto.
@@ -69,9 +86,18 @@ pub fn read(m: &Molecule) -> Kekule {
         return out;
     }
     let in_ring = crate::topology::ring_bonds(m);
-    let open: Vec<bool> = (0..m.atom_count())
-        .map(|atom| m.neighbors(atom).iter().any(|n| marked(n.bond)) && room(m, atom) > 0)
+    let free: Vec<i32> = (0..m.atom_count())
+        .map(|atom| if m.neighbors(atom).iter().any(|n| marked(n.bond)) { room(m, atom) } else { 0 })
         .collect();
+    let within = |atoms: &[usize]| -> Vec<Vec<usize>> {
+        let place: std::collections::HashMap<usize, usize> =
+            atoms.iter().enumerate().map(|(index, atom)| (*atom, index)).collect();
+        let near = |atom: &usize| {
+            let bonds = m.neighbors(*atom).iter().filter(|n| marked(n.bond) && in_ring[n.bond]);
+            bonds.filter_map(|n| place.get(&n.atom).copied()).collect()
+        };
+        atoms.iter().map(near).collect()
+    };
     let mut seen = vec![false; m.atom_count()];
     for start in 0..m.atom_count() {
         if seen[start] || !m.neighbors(start).iter().any(|n| marked(n.bond)) {
@@ -90,26 +116,28 @@ pub fn read(m: &Molecule) -> Kekule {
             }
             head += 1;
         }
-        let needy: Vec<usize> = system.iter().copied().filter(|atom| open[*atom]).collect();
+        let needy: Vec<usize> = system.iter().copied().filter(|atom| free[*atom] > 0).collect();
         if needy.is_empty() {
             continue; // Las valencias ya están completas: no hay nada que repartir.
         }
-        let mut place = std::collections::HashMap::new();
-        for (index, atom) in needy.iter().enumerate() {
-            place.insert(*atom, index);
+        // A quien le faltan dos y tiene al lado a otro igual, un triple: el de un arino.
+        let short: Vec<usize> = needy.iter().copied().filter(|atom| free[*atom] == 2).collect();
+        let triple = matching(&within(&short));
+        let mut extra = std::collections::HashMap::new();
+        if !short.is_empty() && triple.iter().all(Option::is_some) {
+            extra.extend(short.iter().zip(&triple).filter_map(|(a, b)| Some((*a, short[(*b)?]))));
         }
-        let links: Vec<Vec<usize>> = needy
-            .iter()
-            .map(|atom| {
-                m.neighbors(*atom)
-                    .iter()
-                    .filter(|n| marked(n.bond) && in_ring[n.bond])
-                    .filter_map(|n| place.get(&n.atom).copied())
-                    .collect()
-            })
-            .collect();
-        let mate = matching(&links);
-        let solved = mate.iter().all(Option::is_some);
+        let shared = |extra: &std::collections::HashMap<usize, usize>| {
+            let rest: Vec<usize> = needy.iter().copied().filter(|atom| !extra.contains_key(atom)).collect();
+            let mate = matching(&within(&rest));
+            let pairs = rest.iter().zip(&mate).filter_map(|(a, b)| Some((*a, rest[(*b)?]))).collect();
+            (mate.iter().all(Option::is_some), pairs)
+        };
+        let (mut solved, mut mates): (bool, std::collections::HashMap<usize, usize>) = shared(&extra);
+        if !solved && !extra.is_empty() {
+            extra.clear();
+            (solved, mates) = shared(&extra);
+        }
         for atom in &system {
             for n in m.neighbors(*atom) {
                 if !marked(n.bond) {
@@ -120,10 +148,10 @@ pub fn read(m: &Molecule) -> Kekule {
                     continue;
                 }
                 out.derived[n.bond] = true;
-                if let (Some(a), Some(b)) = (place.get(atom), place.get(&n.atom)) {
-                    if mate[*a] == Some(*b) {
-                        out.orders[n.bond] = 2;
-                    }
+                if mates.get(atom) == Some(&n.atom) {
+                    out.orders[n.bond] = 2;
+                } else if extra.get(atom) == Some(&n.atom) {
+                    out.orders[n.bond] = 3;
                 }
             }
         }
@@ -307,6 +335,26 @@ mod tests {
         // Un pirrol al que no le han puesto el H: cinco átomos que piden doble.
         let odd = marked(&[("N", 0, 0), ("C", 1, 0), ("C", 1, 0), ("C", 1, 0), ("C", 1, 0)], &[]);
         assert!(read(&odd).unresolved.iter().all(|yes| *yes));
+    }
+
+    #[test]
+    fn a_higher_valence_and_an_aryne_are_read_from_the_mark() {
+        // 1λ⁵-Fosfinina con dos H en el P: cinco carbonos no se pueden emparejar entre ellos.
+        let mut ring = [("C", 1, 0); 6];
+        ring[0] = ("P", 2, 0);
+        assert_eq!(doubles(&marked(&ring, &[])), 3);
+        ring[0] = ("P", 0, 0);
+        assert_eq!(doubles(&marked(&ring, &[])), 3);
+        // Bencino: dos carbonos seguidos sin hidrógeno.
+        let mut aryne = [("C", 1, 0); 6];
+        (aryne[1].1, aryne[2].1) = (0, 0);
+        let orders = read(&marked(&aryne, &[])).orders;
+        assert_eq!(orders[1], 3);
+        assert_eq!(orders.iter().sum::<i32>(), 10);
+        // Separados no hacen un triple: se reparten los dobles y la falta se queda a la vista.
+        let mut apart = [("C", 1, 0); 6];
+        (apart[1].1, apart[4].1) = (0, 0);
+        assert!(read(&marked(&apart, &[])).orders.iter().all(|order| *order < 3));
     }
 
     /// Contra fuerza bruta, en grafos pequeños al azar con semilla fija.
