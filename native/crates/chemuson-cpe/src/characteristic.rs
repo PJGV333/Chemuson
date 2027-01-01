@@ -393,6 +393,26 @@ impl Near<'_> {
             && self.links(atom).iter().all(|(_, order)| *order == 1)
     }
 
+    /// El nitrógeno de una amida: con todo sencillo, o con un ilideno —«N-(propan-2-ilideno)acetamida»,
+    /// «N-(difenil-λ⁴-sulfanilideno)bencenosulfonamida»— (P-66.1.1.3.1.1).
+    fn amide_nitrogen(&self, atom: usize, from: usize) -> bool {
+        if self.plain_nitrogen(atom) {
+            return true;
+        }
+        let links = self.links(atom);
+        let other = links.iter().find(|(o, _)| *o != from);
+        let ylidene = |(o, order): &(usize, i32)| {
+            *order == 2 && self.charged(*o, 0) && matches!(self.z(*o), 6 | 14 | 15 | 16 | 32 | 33 | 34)
+        };
+        self.z(atom) == 7
+            && !self.ring(atom)
+            && self.charged(atom, 0)
+            && links.len() == 2
+            && links.iter().any(|(o, order)| *o == from && *order == 1)
+            && other.is_some_and(ylidene)
+            && !self.pseudohalogen(atom, from)
+    }
+
     fn halogen(&self, atom: usize) -> bool {
         matches!(self.z(atom), 9 | 17 | 35 | 53) && self.end(atom)
     }
@@ -680,7 +700,7 @@ impl Near<'_> {
         if self.ring(y) {
             return None;
         }
-        if self.plain_nitrogen(y) {
+        if self.amide_nitrogen(y, from) {
             return Some(match self.hydrazine(y, from) {
                 Some(far) => (Function::Hydrazide, Joined::Oxygen, vec![y, far]),
                 None => (Function::Amide, Joined::Oxygen, vec![y]),
@@ -1098,7 +1118,7 @@ fn carbon(near: &Near, c: usize) -> Vec<Characteristic> {
         return make(function, single, atoms);
     }
     let ([one, two], true) = (&hets[..], rest.is_empty()) else { return Vec::new() };
-    let nitrogens = hets.iter().filter(|n| near.plain_nitrogen(**n)).count();
+    let nitrogens = hets.iter().filter(|n| near.amide_nitrogen(**n, c)).count();
     let halogens = hets.iter().filter(|one| near.halogen(**one) || near.pseudohalogen(**one, c)).count();
     let closings: Vec<(Function, Joined, Vec<usize>)> = [*one, *two]
         .iter()

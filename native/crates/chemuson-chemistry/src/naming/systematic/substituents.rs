@@ -293,7 +293,7 @@ impl Builder<'_> {
             claims.bonds.extend(more.bonds);
             return Ok(self.with_letters(self.plain(word, claims)));
         }
-        if swap.family == Family::Sulfonic && plain && self.is_plain_nitrogen(r) {
+        if swap.family == Family::Sulfonic && plain && self.is_amide_nitrogen(r) {
             let more = self.linked(s, r, Told::new(7));
             claims.atoms.extend(more.atoms);
             claims.bonds.extend(more.bonds);
@@ -316,6 +316,14 @@ impl Builder<'_> {
         };
         let nitrogens = others.iter().filter(|(n, order)| *order == 1 && twin(*n)).count();
         self.z(c) == 6 && !self.ring(c) && oxo && others.len() == 2 && nitrogens == 1
+    }
+
+    /// Con todo sencillo o con un ilideno: «(propan-2-ilideno)carbamoílo».
+    fn is_amide_nitrogen(&self, n: usize) -> bool {
+        let links = self.links(n);
+        let ylidene = |(o, order): &(usize, i32)| *order == 2 && !matches!(self.z(*o), 7 | 8);
+        let one = self.z(n) == 7 && !self.ring(n) && self.charge(n) == 0 && links.len() == 2;
+        self.is_plain_nitrogen(n) || (one && links.iter().filter(|link| ylidene(link)).count() == 1)
     }
 
     fn is_plain_nitrogen(&self, n: usize) -> bool {
@@ -574,7 +582,7 @@ impl Builder<'_> {
                 false => affixes::open(stem, &affixes::close(&body, end)),
             }
         };
-        if self.is_plain_nitrogen(r) {
+        if self.is_amide_nitrogen(r) && !is_halide(self.m, r, s) {
             claims.atoms.push((r, Told::new(7)));
             claims.bonds.push((s, r, Order::Of(1)));
             let own = self.others(r, s);

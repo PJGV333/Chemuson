@@ -1115,3 +1115,21 @@ N.3 hidrógeno indicado	O=C1CSc2cc3C(=O)CCOc3cc2C1	2,3-dihydrothiopyrano[2,3-g][
 N.3 hidrógeno indicado	O=C1CCc2cc3OCCc3cc2O1	2,3,7,8-tetrahydro-6H-furo[2,3-g][1]benzopyran-6-one
 N.3 hidrógeno indicado	CC(C)=NNNc1ccc(cc1)C(O)=O	4-[3-(propan-2-ylidene)triazan-1-yl]benzoic acid
 N.3 hidrógeno indicado	CCOC(=O)CNNNN	ethyl (tetraazan-1-yl)acetate
+N.3 ilidenos	CC(C)=NC(C)=O	N-(propan-2-ylidene)acetamide
+N.3 ilidenos	CC(C)=NC(N)=O	(propan-2-ylidene)urea
+N.3 ilidenos	CC(C)=NS(=O)(=O)C	N-(propan-2-ylidene)methanesulfonamide
+N.3 ilidenos	CS(C)=NC(C)=O	N-(dimethyl-λ⁴-sulfanylidene)acetamide
+N.3 ilidenos	CP(C)(C)=NC(C)=O	N-(trimethyl-λ⁵-phosphanylidene)acetamide
+N.3 ilidenos	c1ccccc1P(c1ccccc1)(c1ccccc1)=NC(=O)c1ccccc1	N-(triphenyl-λ⁵-phosphanylidene)benzamide
+N.3 ilidenos	CS(C)(=O)=NS(=O)(=O)c1ccccc1	N-[dimethyl(oxo)-λ⁶-sulfanylidene]benzenesulfonamide
+N.3 ilidenos	CC(=O)N=C(N)N	N-(diaminomethylidene)acetamide
+N.3 ilidenos	CC(=O)N=C(C)N	N-(1-aminoethylidene)acetamide
+N.3 ilidenos	CN=C=NC(C)=O	N-[(methylimino)methylidene]acetamide
+N.3 ilidenos	CC(C)=NC(=O)OCC	ethyl (propan-2-ylidene)carbamate
+N.3 ilidenos	CC(C)=NC(=O)c1ccc(C(O)=O)cc1	4-[(propan-2-ylidene)carbamoyl]benzoic acid
+N.3 ilidenos	CC(C)=NS(=O)(=O)c1ccc(C(O)=O)cc1	4-[(propan-2-ylidene)sulfamoyl]benzoic acid
+N.3 ilidenos	CC(=O)/N=C/c1ccccc1	N-[(E)-phenylmethylidene]acetamide
+N.3 ilidenos	O=C=NC(C)=O	acetyl isocyanate
+N.3 ilidenos	CC(C)=NC(=N)N	N-(propan-2-ylidene)guanidine
+N.3 ilidenos	C/C(=N/C(=O)C)c1ccccc1	N-[(1Z)-1-phenylethylidene]acetamide
+N.3 ilidenos	CC(=O)N=c1cccc[nH]1	N-(pyridin-2(1H)-ylidene)acetamide
