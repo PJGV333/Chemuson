@@ -72,22 +72,29 @@ Un nombre pasa por dos comprobaciones dentro del programa, y fuera de él por un
 La relectura no es un intérprete de la IUPAC: no reconstruye la conectividad. Dos isómeros con las mismas palabras y los
 mismos localizadores en trozos que no sabe situar le parecen iguales.
 
-`nombres_texto.rs` estropea los 1080 nombres del corpus de una sola cosa cada vez y cuenta lo que se nota:
+`nombres_texto.rs` estropea los 1100 nombres del corpus de una sola cosa cada vez y cuenta lo que se nota:
 
 | Cambio | Se nota |
 |---|---|
-| sin una configuración · R por S · E por Z · R por r | 198 de 198 |
+| sin una configuración · R por S · E por Z · R por r | 215 de 215 |
 | sin un isótopo · otro isótopo | 32 de 32 |
-| un sustituyente menos | 219 de 222 |
-| otro grupo | 143 de 145 |
-| otro multiplicador | 211 de 216 |
-| otro localizador de sufijo | 81 de 85 |
-| otro localizador de prefijo | 182 de 192 |
-| otra carga | 85 de 91 |
+| un sustituyente menos | 227 de 232 |
+| otro grupo | 147 de 150 |
+| otro multiplicador | 224 de 231 |
+| otro localizador de sufijo | 86 de 90 |
+| otro localizador de prefijo | 193 de 204 |
+| otra carga | 89 de 95 |
 
 Lo que se escapa: los localizadores de la mitad repetida de un nombre multiplicativo y de los ácidos de un anhídrido, los
-anillos con nombre λ que la tabla no sabe contar, y los cationes de nombre conservado («pirilio»). En unos 21 000 nombres
-sin estropear no da ninguna falsa alarma: avisa en seis, que ya eran parciales porque no escriben un isótopo.
+anillos con nombre λ que la tabla no sabe contar, y los cationes de nombre conservado («pirilio»). En unos 33 900 nombres
+sin estropear no da ninguna falsa alarma: avisa en siete, que ya eran parciales por otra razón. De un 1,3 a un 6 %, según el
+conjunto, no sabe leerlos y lo dice.
+
+## Las reescrituras del medidor
+
+OPSIN no conoce parte de la notación de 2013. El medidor le da entonces la misma frase en otra notación y lo cuenta aparte,
+«misma, reescrita». Cada reescritura tiene que conservar todos los localizadores; se vigila estropeando el nombre antes de
+reescribirlo. En N.3 ese control descubrió que una de ellas ignoraba los del alcohol en los ésteres de un poliol.
 
 ## Rehacerlo
 `examples/nombrar`, `metamorfosis`, `idayvuelta` y `etapas` de `chemuson-desktop`; los guiones, en

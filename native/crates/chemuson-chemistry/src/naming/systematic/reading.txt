@@ -342,6 +342,7 @@ fluorene | ~C13 H10
 indene | ~C9 H8
 azulene | ~C10 H8
 pentalene | ~C8 H6
+heptalene | ~C12 H10
 phenalene | ~C13 H10
 acenaphthylene | ~C12 H8
 biphenylene | ~C12 H8
@@ -582,3 +583,68 @@ fluorane | F H
 chlorane | Cl H
 bromane | Br H
 iodane | I H
+ovalene | ~C32 H14
+pyranthrene | ~C30 H16
+rubicene | ~C26 H14
+pleiadene | ~C18 H12
+indacene | ~C12 H8
+acridophosphine | ~C13 H9 P
+acridarsine | ~C13 H9 As
+phosphindole | ~C8 H7 P
+arsindole | ~C8 H7 As
+phosphindolizine | ~C8 H7 P
+arsindolizine | ~C8 H7 As
+isophosphindole | ~C8 H7 P
+isoarsindole | ~C8 H7 As
+isophosphinoline | ~C9 H7 P
+isoarsinoline | ~C9 H7 As
+phosphanthridine | ~C13 H9 P
+arsanthridine | ~C13 H9 As
+phosphinoline | ~C9 H7 P
+arsinoline | ~C9 H7 As
+phosphinolizine | ~C9 H9 P
+arsinolizine | ~C9 H9 As
+pentaphene | ~C22 H14
+hexacene | ~C26 H16
+hexaphene | ~C26 H16
+hexahelicene | ~C26 H16
+heptacene | ~C30 H18
+heptaphene | ~C30 H18
+heptahelicene | ~C30 H18
+octacene | ~C34 H20
+octaphene | ~C34 H20
+octahelicene | ~C34 H20
+nonacene | ~C38 H22
+nonaphene | ~C38 H22
+nonahelicene | ~C38 H22
+decacene | ~C42 H24
+decaphene | ~C42 H24
+decahelicene | ~C42 H24
+undecacene | ~C46 H26
+undecaphene | ~C46 H26
+undecahelicene | ~C46 H26
+tetraphenylene | ~C24 H16
+pentaphenylene | ~C30 H20
+hexaphenylene | ~C36 H24
+heptaphenylene | ~C42 H28
+octaphenylene | ~C48 H32
+tetranaphthylene | ~C40 H24
+selenoxanthene | ~C13 H10 Se
+telluroxanthene | ~C13 H10 Te
+phenoxaselenine | ~C12 H8 O Se
+phenoxatellurine | ~C12 H8 O Te
+phenoxaphosphinine | ~C12 H9 O P
+phenoxarsinine | ~C12 H9 O As
+phenoxastibinine | ~C12 H9 O Sb
+phenothiaphosphinine | ~C12 H9 S P
+phenothiarsinine | ~C12 H9 S As
+phenoselenazine | ~C12 H9 N Se
+phenotellurazine | ~C12 H9 N Te
+phenazaphosphinine | ~C12 H8 N P
+phenazarsinine | ~C12 H8 N As
+selenanthrene | ~C12 H8 Se2
+telluranthrene | ~C12 H8 Te2
+phosphanthrene | ~C12 H8 P2
+arsanthrene | ~C12 H8 As2
+silanthrene | ~C12 H8 Si2
+boranthrene | ~C12 H8 B2

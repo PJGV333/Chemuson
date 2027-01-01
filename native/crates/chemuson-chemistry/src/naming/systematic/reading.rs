@@ -195,6 +195,7 @@ enum Item {
 type Unread = String;
 
 struct Reader {
+    present: u32,
     /// Los localizadores que no casan con su multiplicador.
     uneven: Vec<String>,
 }
@@ -253,7 +254,9 @@ impl Reader {
                     self.agree(count, word, text[end..].chars().next(), text);
                 }
                 // «Di-terc-butil»: lo que se repite es lo de detrás.
-                if word != "tert" {
+                // «4-Metil-s-indaceno»: dice cuál es, no qué lleva.
+                let which = matches!(word, "s" | "as") && text[end..].starts_with("-indacen");
+                if word != "tert" && !which {
                     items.push(Item::Word(word.to_owned()));
                 }
                 at = end;
@@ -376,7 +379,7 @@ impl Reader {
             }
         }
         let items = self.items(inside)?;
-        Ok(Some(Item::Group(read(&items)?)))
+        Ok(Some(Item::Group(read(Pieces { list: &items, present: self.present })?)))
     }
 }
 
@@ -445,8 +448,15 @@ fn isotopes(inside: &str) -> Option<Sums> {
     Some(out)
 }
 
+/// Los trozos de un texto, y los elementos que tiene la molécula: un átomo compartido es de uno de ellos.
+#[derive(Clone, Copy)]
+struct Pieces<'a> {
+    list: &'a [Item],
+    present: u32,
+}
+
 /// Todas las sumas de una lista de trozos.
-fn read(items: &[Item]) -> Result<Sums, Unread> {
+fn read(items: Pieces) -> Result<Sums, Unread> {
     let mut seen = HashMap::new();
     let mut stuck = String::new();
     let sums = from(items, 0, 0, &mut seen, &mut stuck)?;
@@ -466,13 +476,13 @@ fn fewer(sums: Sums) -> Result<Sums, Unread> {
 }
 
 /// Lo que puede venir en `(at, offset)`: dónde acaba y cuánto suma.
-fn entries(items: &[Item], at: usize, offset: usize) -> Vec<(usize, usize, Sum, bool)> {
+fn entries(items: Pieces, at: usize, offset: usize) -> Vec<(usize, usize, Sum, bool)> {
     let mut out = Vec::new();
-    match &items[at] {
+    match &items.list[at] {
         Item::Group(sums) => out.extend(sums.iter().map(|sum| (at + 1, 0, sum.clone(), false))),
         Item::Rings => out.push((at + 1, 0, Sum::default(), false)),
         Item::Shared(least, most) | Item::Doubtful(least, most) => {
-            if matches!(items[at], Item::Doubtful(..)) {
+            if matches!(items.list[at], Item::Doubtful(..)) {
                 out.push((at + 1, 0, Sum::default(), false));
             }
             for count in *least..=*most {
@@ -481,10 +491,13 @@ fn entries(items: &[Item], at: usize, offset: usize) -> Vec<(usize, usize, Sum, 
                     (sum.atoms[1], sum.atoms[2]) = (nitrogens - count, -nitrogens);
                     out.push((at + 1, 0, sum, false));
                 }
-                // «[1,2]Ditiolo[1,5-b][1,2]ditiol»: el azufre, o el boro, de la unión.
-                for z in [8, 19] {
+                // «[1,2]Ditiolo[1,5-b][1,2]ditiol»: el azufre, o el boro, de la unión; o un enlace B–N.
+                for (z, nitrogens) in [(8, 0), (19, 0), (11, 0), (12, 0), (15, 0), (19, 1), (11, 1), (15, 1)]
+                    .into_iter()
+                    .filter(|(z, _)| items.present >> z & 1 == 1)
+                {
                     let mut sum = Sum { loose: true, ..Sum::default() };
-                    (sum.atoms[1], sum.atoms[z]) = (1 - count, -1);
+                    (sum.atoms[1], sum.atoms[z], sum.atoms[2]) = (1 + nitrogens - count, -1, -nitrogens);
                     out.push((at + 1, 0, sum, false));
                 }
             }
@@ -492,9 +505,10 @@ fn entries(items: &[Item], at: usize, offset: usize) -> Vec<(usize, usize, Sum, 
         Item::Word(word) => {
             let rest = &word[offset..];
             let to = |end: usize| if offset + end == word.len() { (at + 1, 0) } else { (at, offset + end) };
-            for (end, sum) in
-                monocycles(rest, matches!(items.get(at + 1), Some(Item::Shared(..) | Item::Doubtful(..))))
-            {
+            for (end, sum) in monocycles(
+                rest,
+                matches!(items.list.get(at + 1), Some(Item::Shared(..) | Item::Doubtful(..))),
+            ) {
                 let (item, next) = to(end);
                 out.push((item, next, sum, false));
             }
@@ -536,11 +550,11 @@ fn entries(items: &[Item], at: usize, offset: usize) -> Vec<(usize, usize, Sum, 
                     let mut sum = Sum::default();
                     sum.atoms[0] = -2 * rings;
                     // «Espiro[4.5]decano» cuenta sus átomos; «espiro[indeno-1,2'-oxolano]», uno de más.
-                    if here.ends_with("spiro") && !matches!(items.get(item), Some(Item::Rings)) {
+                    if here.ends_with("spiro") && !matches!(items.list.get(item), Some(Item::Rings)) {
                         sum.atoms[1] = 1 - rings;
                         sum.atoms[0] = -4 * (rings - 1);
                         sum.asks = true;
-                        for one in centred(sum, rings - 1) {
+                        for one in centred(items.present, sum, rings - 1) {
                             out.push((item, next, one, false));
                         }
                         continue;
@@ -653,25 +667,30 @@ fn monocycles(text: &str, last: bool) -> Vec<(usize, Sum)> {
 }
 
 /// El átomo que comparten dos anillos unidos por él, que no siempre es un carbono.
-fn centred(sum: Sum, shared: i16) -> Vec<Sum> {
-    let mut all = vec![sum.clone()];
-    for z in [2, 8, 9, 10, 11, 15, 16, 17, 19].into_iter().filter(|_| shared == 1) {
-        let mut other = Sum { loose: true, ..sum.clone() };
-        other.atoms[1] += 1;
-        other.atoms[z] -= 1;
-        all.push(other);
+fn centred(present: u32, sum: Sum, shared: i16) -> Vec<Sum> {
+    let mut all = Sums::from([sum]);
+    // «Diespiro[…aziridina-1',9''-purina]»: de dos átomos, uno, o los dos, pueden no ser carbonos.
+    for _ in 0..shared.clamp(0, 2) {
+        for sum in all.clone() {
+            for z in [2, 8, 9, 10, 11, 12, 15, 16, 17, 19].into_iter().filter(|z| present >> z & 1 == 1) {
+                let mut other = Sum { loose: true, ..sum.clone() };
+                other.atoms[1] += 1;
+                other.atoms[z] -= 1;
+                all.insert(other);
+            }
+        }
     }
-    all
+    all.into_iter().collect()
 }
 
 fn from(
-    items: &[Item],
+    items: Pieces,
     at: usize,
     offset: usize,
     seen: &mut Seen,
     stuck: &mut String,
 ) -> Result<Sums, Unread> {
-    if at == items.len() {
+    if at == items.list.len() {
         return Ok(Sums::from([Sum::default()]));
     }
     if let Some(known) = seen.get(&(at, offset)) {
@@ -683,11 +702,11 @@ fn from(
             out.insert(more.plus(&sum, 1));
         }
     }
-    if let Item::Word(word) = &items[at] {
+    if let Item::Word(word) = &items.list[at] {
         let rest = &word[offset..];
         for end in 1..=rest.len() {
             let to = if offset + end == word.len() { (at + 1, 0) } else { (at, offset + end) };
-            if to.0 == items.len() {
+            if to.0 == items.list.len() {
                 continue;
             }
             // «Bipiridina», «terfenilo»: unidos por enlaces; «espirobi», por un átomo.
@@ -705,11 +724,15 @@ fn from(
                 (less.atoms[1], less.atoms[0]) = (carbons, hydrogens);
                 for (item, next, sum, _) in segments(items, to) {
                     for more in from(items, item, next, seen, stuck)? {
-                        out.extend(centred(more.plus(&sum, times).plus(&less, 1), -carbons));
+                        out.extend(centred(items.present, more.plus(&sum, times).plus(&less, 1), -carbons));
                     }
                 }
                 for more in from(items, to.0, to.1, seen, stuck)? {
-                    out.extend(centred(Sum::default().plus(&more, times).plus(&less, 1), -carbons));
+                    out.extend(centred(
+                        items.present,
+                        Sum::default().plus(&more, times).plus(&less, 1),
+                        -carbons,
+                    ));
                 }
             }
             let Some(times) = multipliers().get(&rest[..end]).copied() else { continue };
@@ -739,14 +762,14 @@ fn from(
 
 /// Lo que puede repetir un multiplicador: de una a cuatro palabras seguidas —«ciclo-hex-il»—, o un
 /// paréntesis.
-fn segments(items: &[Item], start: (usize, usize)) -> Vec<(usize, usize, Sum, bool)> {
+fn segments(items: Pieces, start: (usize, usize)) -> Vec<(usize, usize, Sum, bool)> {
     let mut all = Vec::new();
     let mut open = vec![(start.0, start.1, Sum::default(), false)];
     for step in 0..4 {
         let mut next = Vec::new();
         for (item, offset, sum, _) in &open {
             // Detrás del primero, sólo lo que sigue en la misma palabra.
-            if *item == items.len() || (step > 0 && *offset == 0) {
+            if *item == items.list.len() || (step > 0 && *offset == 0) {
                 continue;
             }
             for (to, more, one, chained) in entries(items, *item, *offset) {
@@ -773,12 +796,13 @@ pub enum Reading {
 /// Lee `text` y lo compara. `declared` son las configuraciones que hay que decir.
 pub fn read_back(m: &Molecule, text: &str, declared: &BTreeMap<Site, String>) -> Reading {
     let plain = flat(text);
-    let mut reader = Reader { uneven: Vec::new() };
     let wanted = match expected(m, declared) {
         Some(wanted) => wanted,
         None => return Reading::Unread("un elemento fuera de la tabla".into()),
     };
-    let sums = reader.items(&plain).and_then(|items| read(&items));
+    let present = (0..ELEMENTS.len()).filter(|z| wanted.atoms[*z] != 0).fold(0u32, |all, z| all | 1 << z);
+    let mut reader = Reader { uneven: Vec::new(), present };
+    let sums = reader.items(&plain).and_then(|items| read(Pieces { list: &items, present }));
     if let Some(list) = reader.uneven.first() {
         return Reading::Differs(format!("los localizadores no casan con su multiplicador en «{list}»"));
     }
@@ -1052,8 +1076,16 @@ fn endings(m: &Molecule, part: &Part, places: &BTreeMap<&str, usize>) -> Vec<Str
             continue;
         }
         for label in &labels {
-            let told = own.find(&format!("{label}λ")).map(|at| &own[at + label.len() + 'λ'.len_utf8()..]);
-            let told = told.and_then(|rest| "⁰¹²³⁴⁵⁶⁷⁸⁹".chars().position(|c| rest.starts_with(c)));
+            // «Espiro[…-1,6'-[5λ⁵]isoquinolino…]-5'-ilio»: dentro del corchete va sin prima.
+            let bound = |text: &str, sign: String| {
+                let (_, rest) = text.split_once(&sign)?;
+                "⁰¹²³⁴⁵⁶⁷⁸⁹".chars().position(|c| rest.starts_with(c))
+            };
+            let told = bound(&own, format!("{label}λ"));
+            // Ese corchete puede ser de un sustituyente: entonces no se dice nada.
+            if told.is_none() && part.text.contains(&format!("[{}λ", label.trim_end_matches('\''))) {
+                continue;
+            }
             // «-1,1-diuro»: las dos en el mismo átomo.
             let times = labels.iter().filter(|one| *one == label).count() as i32;
             wrong.extend(charged(m, places[label], word, told.map(|bound| bound as i32), times));

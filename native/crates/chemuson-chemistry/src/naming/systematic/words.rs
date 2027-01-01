@@ -262,7 +262,10 @@ pub fn joined(left: &str, right: &str) -> String {
         || right.starts_with("N'")
         || right.starts_with("N,")
         || (right.starts_with('N') && right[1..].starts_with(|c: char| c.is_ascii_digit()))
-        || right.starts_with('λ');
+        || right.starts_with('λ')
+        // «4-Metil-s-indaceno».
+        || right.starts_with("s-")
+        || right.starts_with("as-");
     let dash = !left.is_empty() && !right.is_empty() && located && !left.ends_with('-');
     format!("{left}{}{right}", if dash { "-" } else { "" })
 }
