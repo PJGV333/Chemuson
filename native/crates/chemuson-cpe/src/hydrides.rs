@@ -9,10 +9,10 @@ use crate::characteristic::{chain_carbons, Characteristic, Function};
 use crate::graph::Molecule;
 
 /// P-41 y P-44.1.2: qué átomo hace más antiguo a su hidruro. El carbono, el último.
-const SENIOR: [u8; 15] = [7, 15, 33, 51, 83, 14, 32, 50, 82, 5, 8, 16, 34, 52, 6];
+const SENIOR: [u8; 19] = [7, 15, 33, 51, 83, 14, 32, 50, 82, 5, 13, 31, 49, 81, 8, 16, 34, 52, 6];
 
 /// P-44.3 (c) y P-15.4.1.2: entre cadenas, y para numerarlas.
-pub const REPLACING: [u8; 14] = [8, 16, 34, 52, 7, 15, 33, 51, 83, 14, 32, 50, 82, 5];
+pub const REPLACING: [u8; 18] = [8, 16, 34, 52, 7, 15, 33, 51, 83, 14, 32, 50, 82, 5, 13, 31, 49, 81];
 
 /// Cuántas heterounidades hacen falta para el nombre de reemplazo (P-51.4.1.1).
 const UNITS: usize = 4;

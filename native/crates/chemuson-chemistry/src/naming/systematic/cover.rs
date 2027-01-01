@@ -34,7 +34,7 @@ impl Told {
     pub fn charged(z: u8, charge: i32) -> Told {
         let valence = match z {
             6 | 14 | 32 | 50 | 82 => 4 - charge.abs(),
-            5 => 3 - charge,
+            5 | 13 | 31 | 49 | 81 => 3 - charge,
             7 | 15 | 33 | 51 | 83 => 3 + charge,
             8 | 16 | 34 | 52 => 2 + charge,
             _ => 1 + charge,

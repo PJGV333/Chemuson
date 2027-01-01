@@ -17,6 +17,8 @@ use super::words::{root, times, Label};
 /// Cuántos puentes se quitan como mucho, y cuántos sistemas se prueban.
 const MOST: usize = 4;
 const TRIES: usize = 600;
+/// El trabajo de colocar y repartir anillos que vale por un intento más.
+const EACH: usize = 2_000;
 
 /// Un trozo que se puede quitar: sus átomos de dentro, seguidos, y las cabezas de las que sale.
 #[derive(Clone)]
@@ -122,7 +124,7 @@ fn choose(
         if *tries > TRIES {
             return false;
         }
-        if let Some((kept, name, ways, row)) = left(web, chosen) {
+        if let Some((kept, name, ways, row)) = left(web, chosen, tries) {
             found(chosen, &kept, &name, &ways, row);
         }
         return true;
@@ -151,7 +153,7 @@ type Left = (Vec<usize>, String, Vec<Numbering>, usize);
 
 /// Lo que queda sin los puentes, si es un sistema fusionado con nombre: sus átomos, y lo demás con los
 /// índices de esa lista.
-fn left(web: &Web, chosen: &[Bridge]) -> Option<Left> {
+fn left(web: &Web, chosen: &[Bridge], tries: &mut usize) -> Option<Left> {
     let gone: BTreeSet<usize> = chosen.iter().flat_map(|one| one.inner.iter().copied()).collect();
     let kept: Vec<usize> = (0..web.near.len()).filter(|a| !gone.contains(a)).collect();
     let place: BTreeMap<usize, usize> = kept.iter().enumerate().map(|(at, a)| (*a, at)).collect();
@@ -168,7 +170,10 @@ fn left(web: &Web, chosen: &[Bridge]) -> Option<Left> {
     }
     let z: Vec<u8> = kept.iter().map(|a| web.z[*a]).collect();
     let system = Fused::new(z, near, rings)?;
-    let (name, ways) = Namer::new(&system).name()?;
+    let named = Namer::new(&system).name();
+    // Un sistema grande cuesta por muchos pequeños.
+    *tries += system.worked() / EACH;
+    let (name, ways) = named?;
     let row = system.numbered(system.whole()).map_or(0, |one| one.row);
     Some((kept, name, ways, row))
 }

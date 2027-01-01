@@ -551,6 +551,11 @@ impl Fused {
         !self.spent()
     }
 
+    /// Lo que lleva gastado este sistema.
+    pub fn worked(&self) -> usize {
+        self.work.get()
+    }
+
     /// Si se acabó el trabajo de este sistema: lo que salga después no es de fiar.
     fn spent(&self) -> bool {
         self.work.get() > WORK

@@ -39,7 +39,7 @@ struct Component {
 }
 
 /// El orden de P-25.3.2.4 (a), que no es el de los prefijos: el nitrógeno va el primero.
-const FIRST: [u8; 14] = [7, 8, 16, 34, 52, 15, 33, 51, 83, 14, 32, 50, 82, 5];
+const FIRST: [u8; 18] = [7, 8, 16, 34, 52, 15, 33, 51, 83, 14, 32, 50, 82, 5, 13, 31, 49, 81];
 
 /// Las raíces que se acortan delante (P-25.3.2.2.3).
 const SHORT: [(&str, &str); 8] = [

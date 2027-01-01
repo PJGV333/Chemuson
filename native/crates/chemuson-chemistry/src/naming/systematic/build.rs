@@ -2097,6 +2097,9 @@ pub fn lonely(z: u8) -> Option<&'static str> {
     Some(match z {
         5 => "borane",
         13 => "alumane",
+        31 => "gallane",
+        49 => "indigane",
+        81 => "thallane",
         7 => "azane",
         8 => "oxidane",
         9 => "fluorane",

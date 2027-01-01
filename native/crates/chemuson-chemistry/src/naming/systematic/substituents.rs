@@ -30,7 +30,7 @@ impl Builder<'_> {
             9 | 17 | 35 | 53 => self.halogen(p, s),
             5 => self.boron(p, s, framed),
             15 | 33 | 51 => self.phosphorus(p, s, framed),
-            14 | 32 | 50 | 82 | 83 => self.rooted(p, s, framed),
+            13 | 14 | 31 | 32 | 49 | 50 | 81 | 82 | 83 => self.rooted(p, s, framed),
             _ => Err(UNKNOWN),
         }
     }

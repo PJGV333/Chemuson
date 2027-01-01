@@ -512,7 +512,8 @@ impl Near<'_> {
         }
         let far = self.beyond(y, from)?;
         let holds = |far: usize| {
-            matches!(self.z(far), 6 | 14 | 32 | 50 | 82) || (self.ring(far) && matches!(self.z(far), 5 | 15))
+            matches!(self.z(far), 6 | 13 | 14 | 31 | 32 | 49 | 50 | 81 | 82)
+                || (self.ring(far) && matches!(self.z(far), 5 | 15))
         };
         if joined == Joined::Oxygen && self.z(far) == 8 && !self.ring(far) {
             if self.links(far).len() == 1 {
@@ -660,7 +661,7 @@ fn ionic(near: &Near, atom: usize) -> Option<Characteristic> {
             // acilo o un heteroátomo es «acetilazanuro» (P-72.2.2.2.4).
             let holds = |c: usize| match near.z(c) {
                 6 => !near.links(c).iter().any(|(x, order)| *x != atom && *order > 1 && near.z(*x) != 6),
-                5 | 14 | 32 | 50 | 82 => true,
+                5 | 13 | 14 | 31 | 32 | 49 | 50 | 81 | 82 => true,
                 z => z == 15 && found.times == 1,
             };
             let amine = found.times == 1 && !links.is_empty() && links.iter().all(|(c, _)| holds(*c));
@@ -1100,7 +1101,8 @@ fn lone(near: &Near, atom: usize) -> Option<Characteristic> {
     // De un carbono, o de cualquier átomo neutro de un anillo: «piperidin-1-ol», «-1-amina».
     // O de un hidruro de los grupos 13 y 14: «trimetilsilanol», «silanamina» (P-68.2.5).
     let holds = |other: usize| {
-        matches!(near.z(other), 5 | 6 | 14 | 32 | 50 | 82) || (near.ring(other) && near.charged(other, 0))
+        matches!(near.z(other), 5 | 6 | 13 | 14 | 31 | 32 | 49 | 50 | 81 | 82)
+            || (near.ring(other) && near.charged(other, 0))
     };
     let mut atoms = vec![atom];
     let joined = near.joined(atom);

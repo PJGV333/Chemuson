@@ -187,7 +187,7 @@ pub fn chain_frames(m: &Molecule, atoms: &[usize]) -> Vec<Frame> {
 }
 
 /// El prefijo de sustitución de cada elemento, en el orden de P-22.2.2.1.1.
-pub const REPLACEMENT: [(u8, &str); 14] = [
+pub const REPLACEMENT: [(u8, &str); 18] = [
     (8, "oxa"),
     (16, "thia"),
     (34, "selena"),
@@ -202,6 +202,10 @@ pub const REPLACEMENT: [(u8, &str); 14] = [
     (50, "stanna"),
     (82, "plumba"),
     (5, "bora"),
+    (13, "aluma"),
+    (31, "galla"),
+    (49, "indiga"),
+    (81, "thalla"),
 ];
 
 fn rank(z: u8) -> Option<usize> {

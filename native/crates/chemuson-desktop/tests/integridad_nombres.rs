@@ -321,6 +321,14 @@ fn what_the_blind_reserve_found_stays_found() {
         ("[Ac]", "actinium"),
         ("O=O", "dioxygen"),
         ("N#N", "dinitrogen"),
+        // El aluminio de una cadena de reemplazo se callaba; los del grupo 13 van como el boro.
+        (
+            "C[Si](C)(O)O[Al+]O[Si](C)(C)O",
+            "2,6-dihydroxy-2,6-dimethyl-3,5-dioxa-2,6-disila-4-alumaheptan-4-ylium",
+        ),
+        ("C[Al](C)C", "trimethylalumane"),
+        ("C[Ga](C)CCCO", "3-(dimethylgallanyl)propan-1-ol"),
+        ("C1CCC[AlH]1", "alumolane"),
     ] {
         let found = named(&service, &read(&service, smiles));
         assert_eq!(found.as_deref(), Some(name), "{smiles}");
