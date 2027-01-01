@@ -867,7 +867,9 @@ impl<'a> Builder<'a> {
     /// Los átomos del esqueleto con más enlaces de los suyos: «1λ⁶».
     fn lambda(&self, frame: &Frame) -> Vec<(Label, i32)> {
         let all = frame.atoms.iter().filter_map(|(atom, at)| Some((at.clone(), self.nonstandard(*atom)?)));
-        all.collect()
+        let mut all: Vec<(Label, i32)> = all.collect();
+        all.sort();
+        all
     }
 
     /// El número de enlaces de un átomo, si no es el normal (P-14.1).

@@ -273,3 +273,35 @@ fn a_cancelled_job_gives_no_name() {
     let answer = naming::describe(&service, &graph, &cancel);
     assert!(matches!(answer, Err(chemuson_chemistry::client::Fault::Cancelled)), "{answer:?}");
 }
+
+/// El nombre no depende de cómo se escriba o se dibuje la molécula.
+#[test]
+fn the_name_does_not_depend_on_the_order_of_the_atoms() {
+    let service = service();
+    for (name, all) in [
+        (
+            "1,2,8,9-tetrahydro-2a,4-diazabenzo[cd]azulene",
+            ["C1=NC=C2C=CCCC3=C2N1CC3", "N1=CN2C3=C(CCC=CC3=C1)CC2"],
+        ),
+        (
+            "7-chloro-6-methyl-3,4-dihydro[1,4]diazepino[6,7,1-hi]indol-1(2H)-one",
+            ["O=C1NCCn2c(C)c(Cl)c3cccc1c23", "CC1=C(Cl)C2=CC=CC3=C2N1CCNC3=O"],
+        ),
+        ("N1,2-dimethylheptane-1,1-diamine", ["CCCCCC(C)C(N)NC", "C(CC)CCC(C(NC)N)C"]),
+        ("N1-ethyl-N'1-methylpropane-1,1,3-triamine", ["CNC(NCC)CCN", "C(CN)C(NCC)NC"]),
+        (
+            "1,4-phenylene 1-(3-chloropropanoate) 4-(4-methylcyclohexane-1-carboxylate)",
+            ["ClCCC(=O)Oc1ccc(cc1)OC(=O)C1CCC(C)CC1", "CC1CCC(CC1)C(=O)Oc1ccc(cc1)OC(=O)CCCl"],
+        ),
+        (
+            "1-amino-10-(propan-2-yl)-5λ⁴,10λ⁵-phenothiaphosphinine-5,10-dione",
+            ["CC(C)P1(=O)C2=CC=CC=C2S(=O)C3=CC=CC(=C13)N", "S1(=O)c2ccccc2P(=O)(C(C)C)c2c(N)cccc12"],
+        ),
+    ] {
+        for smiles in all {
+            let graph = formats::from_smiles(&service, smiles).expect("SMILES");
+            let found = naming::name(&service, &graph, &Cancel::default()).expect("contestó");
+            assert_eq!(found.map(|found| found.text).as_deref(), Some(name), "{smiles}");
+        }
+    }
+}

@@ -222,11 +222,10 @@ fn apart(a: u8, b: u8) -> usize {
     gap.min(8 - gap) as usize
 }
 
-/// Un anillo ya puesto: hacia dónde mira cada lado, y dónde está.
-#[derive(Clone)]
-struct Placed {
-    sides: Vec<u8>,
-    at: (i32, i32),
+/// Dónde está cada anillo, en partes de `one`: lo que mide la mitad de un paso entre vecinos.
+struct Spots {
+    at: BTreeMap<usize, (i128, i128)>,
+    one: i128,
 }
 
 /// Tope de colocaciones que se miran.
@@ -238,7 +237,8 @@ struct Search<'a> {
     back: bool,
     order: Vec<usize>,
     options: BTreeMap<usize, Vec<Vec<u8>>>,
-    placed: BTreeMap<usize, Placed>,
+    /// Hacia dónde mira cada lado de los anillos ya puestos.
+    placed: BTreeMap<usize, Vec<u8>>,
     nodes: usize,
     limit: usize,
     found: bool,
@@ -268,42 +268,106 @@ impl Search<'_> {
             return;
         }
         let Some(ring) = self.order.get(step).copied() else {
-            self.found = true;
-            self.judge();
+            self.judge(cost);
             return;
         };
         let sides = self.sides_of(ring);
         for option in self.options[&ring].clone() {
             let mut bill = cost;
-            let mut at = None;
             for (own, other, its) in &sides {
                 let Some(placed) = self.placed.get(other) else { continue };
-                let from = placed.sides[*its];
-                let gap = apart(option[*own], (from + 4) % 8);
+                let gap = apart(option[*own], (placed[*its] + 4) % 8);
                 // Los grandes no tienen forma fijada: un octavo de más no los deforma.
-                let big = option.len().max(placed.sides.len()) > 7;
+                let big = option.len().max(placed.len()) > 7;
                 bill += if big && gap == 1 { 0 } else { gap };
-                let (dx, dy) = STEP[from as usize];
-                at.get_or_insert((placed.at.0 + dx, placed.at.1 + dy));
             }
-            let at = at.unwrap_or((0, 0));
-            bill += usize::from(self.placed.values().any(|one| one.at == at));
             if bill > self.limit {
                 continue;
             }
-            self.placed.insert(ring, Placed { sides: option, at });
+            self.placed.insert(ring, option);
             self.put(step + 1, bill);
             self.placed.remove(&ring);
         }
     }
 
-    /// Las filas de esta colocación: anillos seguidos por sus lados verticales.
+    /// El sitio de cada anillo: el que mejor cumple todos los contactos a la vez. Un sistema con
+    /// pentágonos o heptágonos no cierra sobre la cuadrícula, y ponerlos uno detrás de otro haría
+    /// depender el dibujo del orden en que se recorren. Se resuelve en enteros, sin redondeos.
+    fn spots(&self) -> Option<Spots> {
+        let rings = &self.order;
+        let size = rings.len();
+        let of = |ring: usize| rings.iter().position(|one| *one == ring);
+        // El primero se clava en el origen; de los demás, la suma de lo que dicen sus vecinos.
+        let mut rows = vec![vec![0i128; size + 2]; size];
+        rows[0][0] = 1;
+        for (row, ring) in rings.iter().enumerate().skip(1) {
+            for (own, other, its) in self.sides_of(*ring) {
+                let col = of(other)?;
+                let (mine, theirs) =
+                    (STEP[self.placed[ring][own] as usize], STEP[self.placed[&other][its] as usize]);
+                rows[row][row] += 2;
+                rows[row][col] -= 2;
+                rows[row][size] += i128::from(theirs.0 - mine.0);
+                rows[row][size + 1] += i128::from(theirs.1 - mine.1);
+            }
+        }
+        // Eliminación de Bareiss: todas las divisiones son exactas y el determinante queda de denominador.
+        let mut last = 1i128;
+        for pivot in 0..size {
+            let swap = (pivot..size).find(|row| rows[*row][pivot] != 0)?;
+            if swap != pivot {
+                rows.swap(swap, pivot);
+                rows[pivot].iter_mut().for_each(|one| *one = -*one);
+            }
+            let top = rows[pivot].clone();
+            for (at, row) in rows.iter_mut().enumerate() {
+                if at == pivot {
+                    continue;
+                }
+                let head = row[pivot];
+                for (one, above) in row.iter_mut().zip(&top) {
+                    let product = one.checked_mul(top[pivot])?.checked_sub(head.checked_mul(*above)?)?;
+                    *one = product / last;
+                }
+            }
+            last = top[pivot];
+        }
+        let sign = last.signum();
+        let at = rings
+            .iter()
+            .enumerate()
+            .map(|(at, ring)| (*ring, (sign * rows[at][size], sign * rows[at][size + 1])));
+        Some(Spots { at: at.collect(), one: last.abs() })
+    }
+
+    /// Cuánto falta para que los anillos cierren: la menor deformación posible (P-25.3.2.3.2) también es ésta.
+    fn gaps(&self, spots: &Spots) -> usize {
+        let mut out = 0;
+        for ring in &self.order {
+            for (own, other, its) in self.sides_of(*ring) {
+                let (mine, theirs) =
+                    (STEP[self.placed[ring][own] as usize], STEP[self.placed[&other][its] as usize]);
+                let (here, there) = (spots.at[ring], spots.at[&other]);
+                out += (2 * (here.0 - there.0) - i128::from(theirs.0 - mine.0) * spots.one).abs();
+                out += (2 * (here.1 - there.1) - i128::from(theirs.1 - mine.1) * spots.one).abs();
+            }
+        }
+        // Cada contacto se ha contado desde sus dos anillos, y el sitio va al doble.
+        ((out + 4 * spots.one - 1) / (4 * spots.one)).try_into().unwrap_or(usize::MAX)
+    }
+
+    /// Las filas de esta colocación: anillos seguidos por sus lados verticales. Un anillo con dos vecinos
+    /// al mismo lado no está en fila con ninguno: el eje no puede pasar por los dos.
     fn rows(&self) -> Vec<Vec<usize>> {
+        let beside = |ring: usize, way: u8| {
+            let sides = self.sides_of(ring).into_iter();
+            let mut all = sides.filter(|(own, _, _)| self.placed[&ring][*own] == way);
+            let one = all.next();
+            one.filter(|_| all.next().is_none())
+        };
         let east = |ring: usize| {
-            self.sides_of(ring).into_iter().find_map(|(own, other, its)| {
-                (self.placed[&ring].sides[own] == EAST && self.placed[&other].sides[its] == WEST)
-                    .then_some(other)
-            })
+            let (_, other, _) = beside(ring, EAST)?;
+            beside(other, WEST).filter(|(_, back, _)| *back == ring).map(|_| other)
         };
         let next: BTreeMap<usize, usize> =
             self.order.iter().filter_map(|ring| Some((*ring, east(*ring)?))).collect();
@@ -321,16 +385,25 @@ impl Search<'_> {
         starts.map(row).collect()
     }
 
-    fn judge(&mut self) {
+    fn judge(&mut self, cost: usize) {
+        let Some(spots) = self.spots() else { return };
+        let near = |a: &(i128, i128), b: &(i128, i128)| (a.0 - b.0).abs() + (a.1 - b.1).abs() < spots.one;
+        let all: Vec<&(i128, i128)> = spots.at.values().collect();
+        let clashes = (0..all.len()).filter(|at| all[..*at].iter().any(|one| near(one, all[*at]))).count();
+        if cost + clashes + self.gaps(&spots) > self.limit {
+            return;
+        }
+        self.found = true;
         let rows = self.rows();
         let most = rows.iter().map(Vec::len).max().unwrap_or(1);
         for row in rows.iter().filter(|row| row.len() == most) {
-            let (first, last) = (self.placed[&row[0]].at, self.placed[&row[most - 1]].at);
-            let side = |twice: i32| 1 + twice.signum();
+            let (first, last) = (spots.at[&row[0]], spots.at[&row[most - 1]]);
+            // Lo que se sale del eje menos de medio paso lo corta el eje.
+            let side = |twice: i128| 1 + if twice.abs() < spots.one { 0 } else { twice.signum() as i32 };
             let (mut right, mut left, mut above) = (0, 0, 0);
-            for placed in self.placed.values() {
-                let over = side(placed.at.1 - first.1);
-                let east = side(2 * placed.at.0 - first.0 - last.0);
+            for (ring, at) in &spots.at {
+                let over = if row.contains(ring) { 1 } else { side(2 * at.1 - first.1 - last.1) };
+                let east = side(2 * at.0 - first.0 - last.0);
                 right += over * east;
                 left += (2 - over) * (2 - east);
                 above += over;
@@ -339,32 +412,36 @@ impl Search<'_> {
             if self.best.as_ref().is_some_and(|(best, _)| *best < key) {
                 continue;
             }
-            let Some(one) = self.numbered() else { continue };
-            match &mut self.best {
-                Some((best, ways)) if *best == key => {
-                    if !ways.contains(&one) {
-                        ways.push(one);
+            for one in self.numbered(&spots) {
+                match &mut self.best {
+                    Some((best, ways)) if *best == key => {
+                        if !ways.contains(&one) {
+                            ways.push(one);
+                        }
                     }
+                    _ => self.best = Some((key, vec![one])),
                 }
-                _ => self.best = Some((key, vec![one])),
             }
         }
     }
 
     /// Por dónde se empieza (P-25.3.3.1.1): el anillo de más arriba, y de ésos el de más a la derecha;
     /// en él, el primer átomo sin fusionar contra el reloj. Si no tiene, el que venga después.
-    fn first(&self, outline: &[usize]) -> Option<usize> {
-        let (ring, placed) = self.placed.iter().max_by_key(|(_, one)| (one.at.1, one.at.0))?;
-        let sides = self.sides_of(*ring);
-        let (own, _, _) =
-            sides.iter().min_by_key(|(own, _, _)| (placed.sides[*own] + 8 - NORTH) % 8).copied()?;
-        let mut atoms = self.web.rings[*ring].clone();
+    fn first(&self, ring: usize, outline: &[usize]) -> Option<usize> {
+        let sides = self.sides_of(ring);
+        let placed = &self.placed[&ring];
+        let size = placed.len();
+        // De dos lados que miran igual, el que va después siguiendo el reloj es el más cercano al norte.
+        let after =
+            |own: usize| (1..size).take_while(|step| placed[(own + step) % size] == placed[own]).count();
+        let turn = |own: usize| ((placed[own] + 8 - NORTH) % 8, after(own));
+        let (own, _, _) = sides.iter().min_by_key(|(own, _, _)| turn(*own)).copied()?;
+        let mut atoms = self.web.rings[ring].clone();
         if self.back {
             atoms.reverse();
         }
         let alone = |atom: usize| self.web.shared(self.mask, atom) == 1;
         // El lado «own» une, en el sentido en que se recorre, sus dos átomos: se sigue desde el segundo.
-        let size = atoms.len();
         let round = (1..=size).map(|step| atoms[(own + step) % size]);
         if let Some(atom) = round.clone().find(|atom| alone(*atom)) {
             return Some(atom);
@@ -373,12 +450,18 @@ impl Search<'_> {
         (0..outline.len()).map(|step| outline[(from + step) % outline.len()]).find(|atom| alone(*atom))
     }
 
-    fn numbered(&self) -> Option<Numbering> {
-        let mut outline = self.web.outline(self.mask, self.back);
-        let first = self.first(&outline)?;
-        let at = outline.iter().position(|atom| *atom == first)?;
-        outline.rotate_left(at);
-        Some(self.web.labelled(self.mask, outline))
+    /// Una por cada anillo que esté arriba a la derecha; sólo son varios si se pisan.
+    fn numbered(&self, spots: &Spots) -> Vec<Numbering> {
+        let Some(top) = spots.at.values().map(|at| (at.1, at.0)).max() else { return Vec::new() };
+        let rings = spots.at.iter().filter(|(_, at)| (at.1, at.0) == top);
+        let way = |ring: usize| {
+            let mut outline = self.web.outline(self.mask, self.back);
+            let first = self.first(ring, &outline)?;
+            let at = outline.iter().position(|atom| *atom == first)?;
+            outline.rotate_left(at);
+            Some(self.web.labelled(self.mask, outline))
+        };
+        rings.filter_map(|(ring, _)| way(*ring)).collect()
     }
 }
 

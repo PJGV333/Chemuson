@@ -348,9 +348,18 @@ impl Builder<'_> {
             }
         }
         // Hidracinas y diacenos: los dos nitrógenos son el esqueleto (P-68.3.1.2).
-        let twin = others.iter().find(|(r, order)| {
-            z(*r) == 7 && !self.ring(*r) && self.charge(*r) == 0 && (*order == 1 || degree == 1)
-        });
+        let mut twins: Vec<&(usize, i32)> = others
+            .iter()
+            .filter(|(r, order)| {
+                z(*r) == 7 && !self.ring(*r) && self.charge(*r) == 0 && (*order == 1 || degree == 1)
+            })
+            .collect();
+        // Una azida es un prefijo entero: si hay otro nitrógeno, el esqueleto va por él.
+        let azide = |r: usize| self.others(r, s).iter().any(|(x, k)| *k == 2 && self.charge(*x) == 1);
+        if twins.iter().any(|(r, _)| !azide(*r)) {
+            twins.retain(|(r, _)| !azide(*r));
+        }
+        let twin = twins.first().copied();
         if let Some((r, 1)) = twin.filter(|_| degree == 1) {
             // «Acetohidrazido»: la N es la del carbonilo, y la N', ésta (P-66.3.2.3).
             let far = self.others(*r, s);
@@ -360,9 +369,12 @@ impl Builder<'_> {
                 return self.acyl(p, *c, Ending::Hydrazido, &[*r, s]);
             }
         }
-        if let Some((r, order)) = twin {
+        if let Some((_, order)) = twin {
             let name = if *order == 1 { "hydrazine" } else { "diazene" };
-            return self.free_valence(p, s, vec![Frame::whole(&[s, *r], name)], framed);
+            // Con dos donde elegir, decide el nombre y no el orden en que están apuntados.
+            let same = twins.iter().filter(|(_, k)| k == order);
+            let frames = same.map(|(r, _)| Frame::whole(&[s, *r], name)).collect();
+            return self.free_valence(p, s, frames, framed);
         }
         if degree == 2 {
             let cited = self.m.bond_between(p, s).map(Site::Bond);

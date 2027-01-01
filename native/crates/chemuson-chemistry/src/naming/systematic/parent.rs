@@ -286,8 +286,10 @@ impl Builder<'_> {
             all
         };
         let fixed = linker.parts.iter().all(|(at, _)| turned(at).as_ref() == Some(at));
-        let back = back.filter(|back| carbon && fixed && sorted(back) == sorted(labels));
         let benzene = linker.text.ends_with("phenylene") && linker.parts.is_empty();
+        // En un fenileno sin nada más, el 1 es cualquiera de los dos.
+        let other = || Some(labels.iter().rev().cloned().collect()).filter(|_| benzene && labels.len() == 2);
+        let back = back.filter(|back| carbon && fixed && sorted(back) == sorted(labels)).or_else(other);
         // «Metileno acetato formiato»: sin localizadores, lo que empiece por una cifra no se sabría leer.
         let simple = anions.iter().all(|one| one.text.chars().all(|c| c.is_ascii_lowercase()));
         if count == 1 && !simple {
@@ -463,17 +465,23 @@ impl Builder<'_> {
     /// nitrógenos, y no el orden en que se dibujaron (P-66.1.1.3.1.2).
     fn with_groups(&self, frame: &Frame, groups: &[&Characteristic], outside: bool) -> Named<(Key, Piece)> {
         let mut orders = vec![groups.to_vec()];
+        // Dos en el mismo átomo del esqueleto: cuál es el N y cuál el N' se decide probando.
+        let place = |one: &Characteristic| one.hangs.iter().copied().find(|atom| frame.has(*atom));
         let twins = |one: &Characteristic, two: &Characteristic| {
-            one.hangs == two.hangs && (one.atoms.len() > 1 || self.z(one.center) == 7)
+            place(one).is_some()
+                && place(one) == place(two)
+                && (one.atoms.len() > 1 || self.z(one.center) == 7)
         };
         for index in 1..groups.len() {
-            if twins(groups[index - 1], groups[index]) && orders.len() < 16 {
-                let swapped = orders.iter().map(|order| {
-                    let mut order = order.clone();
-                    order.swap(index - 1, index);
-                    order
-                });
-                orders.extend(swapped.collect::<Vec<_>>());
+            for other in 0..index {
+                if twins(groups[other], groups[index]) && orders.len() < 64 {
+                    let swapped = orders.iter().map(|order| {
+                        let mut order = order.clone();
+                        order.swap(other, index);
+                        order
+                    });
+                    orders.extend(swapped.collect::<Vec<_>>());
+                }
             }
         }
         let named = orders.iter().map(|order| self.with_order(frame, order, outside));
