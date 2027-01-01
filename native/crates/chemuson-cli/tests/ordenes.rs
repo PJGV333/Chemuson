@@ -464,3 +464,41 @@ fn the_name_order_keeps_its_fields_and_says_how_it_went() {
     assert_eq!(none["status"], "unsupported");
     assert!(none["why"].is_string(), "{none}");
 }
+
+/// Lo que las piezas son juntas sale del documento, no se supone.
+#[test]
+fn the_declared_relations_of_a_document_reach_the_name_and_the_analysis() {
+    let folder = std::env::temp_dir().join(format!("chemuson-cli-relaciones-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let path = folder.join("hidrato.cmsn");
+    let (answer, _, code) = run(&["draw", "--smiles", "CCO.O", "--out", &text(&path)]);
+    assert_eq!(code, 0, "{answer}");
+    let (plain, _, _) = run(&["name", "--in", &text(&path)]);
+    assert!(plain["result"].get("relations").is_none(), "{plain}");
+
+    let mut saved: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    let atoms = &saved["model"]["atoms"];
+    let list = atoms.as_array().expect("los átomos");
+    let ids: Vec<i64> = list.iter().map(|atom| atom["id"].as_i64().unwrap()).collect();
+    saved["component_relations"] = serde_json::json!([{"kind": "hydrate", "members": [[ids[0]], [ids[3]]]}]);
+    std::fs::write(&path, saved.to_string()).unwrap();
+    let (named, _, code) = run(&["name", "--in", &text(&path)]);
+    assert_eq!(code, 0, "{named}");
+    assert_eq!(named["result"]["name"], "ethanol—water (1/1)", "{named}");
+    let (weighed, _, _) = run(&["analyze", "--in", &text(&path)]);
+    assert_eq!(weighed["result"]["relations"]["groups"][0]["formula"], "C2H6O·H2O", "{weighed}");
+    std::fs::remove_dir_all(&folder).unwrap();
+}
+
+#[test]
+fn perceive_tells_the_ligands_of_a_metal_and_why_it_does_not_know_its_state() {
+    let ask = |smiles: &str| run(&["perceive", "--smiles", smiles]).0["result"]["coordination"][0].clone();
+    let one = ask("N1CCN->[Pt]<-1(Cl)Cl");
+    assert_eq!(
+        (&one["element"], &one["oxidation_state"], &one["sites"]),
+        (&"Pt".into(), &2.into(), &4.into())
+    );
+    assert!(one["ligands"].as_array().unwrap().iter().any(|ligand| ligand["denticity"] == 2));
+    let other = ask("O=[N][Fe](=C=O)(=C=O)=C=O");
+    assert!(other["oxidation_state"].is_null() && other["oxidation_undetermined_because"].is_string());
+}

@@ -649,6 +649,15 @@ impl MolGraph {
         result
     }
 
+    /// Estos átomos con los enlaces que hay entre ellos, y los mismos identificadores.
+    pub fn only(&self, atoms: &BTreeSet<AtomId>) -> MolGraph {
+        let mut one = MolGraph::new();
+        self.atoms().filter(|a| atoms.contains(&a.id)).for_each(|a| _ = one.put_atom(a.clone()));
+        let inside = |b: &&Bond| atoms.contains(&b.a1_id) && atoms.contains(&b.a2_id);
+        self.bonds().filter(inside).for_each(|b| _ = one.put_bond(b.clone()));
+        one
+    }
+
     /// Enlaces estructurales que forman parte de algún anillo.
     ///
     /// Lo contesta el motor de percepción, que lo resuelve de una pasada:

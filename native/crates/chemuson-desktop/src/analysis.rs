@@ -2,10 +2,12 @@
 
 use std::collections::BTreeMap;
 
-use chemuson_chemistry::elemental::{self, Composition, Found, ELECTRON};
-use chemuson_chemistry::naming::{Preference, Report, NO_NAME};
+use chemuson_chemistry::coordination::{spheres, Sphere};
+use chemuson_chemistry::elemental::{self, Composition, Found, Species, Substance, ELECTRON};
+use chemuson_chemistry::naming::{self, Grouped, Preference, Report, NO_NAME};
 use chemuson_chemistry::{formats, stereo, Cancel};
-use chemuson_document::{AtomId, Point, Rect, RichText, Selection};
+use chemuson_document::relation::{self, Kind};
+use chemuson_document::{AtomId, MolGraph, Point, Rect, Relation, RichText, Selection};
 use egui::{Align, Layout, Sense, Ui, Vec2};
 use serde_json::Value;
 
@@ -14,9 +16,9 @@ use crate::inspector::title;
 use crate::theme::semibold;
 use crate::widgets::{row, section, tip};
 
-/// Documento, dibujo y átomos a los que corresponde un resultado. El dibujo entero: mover un
+/// Documento, dibujo, átomos y declaraciones a los que corresponde un resultado. El dibujo entero: mover un
 /// átomo al otro lado de un doble enlace o de una cuña da otro SMILES y otro nombre.
-type Key = (u64, (u64, u64, u64), Vec<AtomId>);
+type Key = (u64, (u64, u64, u64), Vec<AtomId>, Vec<Relation>);
 
 #[derive(Default)]
 pub struct Analysis {
@@ -28,18 +30,105 @@ pub struct Analysis {
     shown: Option<Key>,
     /// Si algo de lo dibujado parece una proyección de Fischer y no se está leyendo como tal.
     unread_projection: bool,
+    /// Los metales dibujados: cómo se leen sus ligandos.
+    spheres: Vec<Centre>,
     /// El nombre se busca aparte: tarda más que todo lo demás junto y no
     /// debe retrasar la fórmula ni las masas.
     name_key: Option<Key>,
     name_job: Option<Cancel>,
     name: Option<Result<Report, String>>,
     molecules: usize,
+    /// Las partes que se pesan juntas, según lo declarado, y cuántas declaraciones ya no valen.
+    substances: Vec<Substance>,
+    stale: usize,
+    /// El nombre de cada una, y lo que conviene saber de ella.
+    groups: Vec<(Grouped, Option<&'static str>)>,
     pub(crate) found: BTreeMap<String, String>,
+}
+
+/// Un metal con sus ligandos, ya en palabras.
+struct Centre {
+    element: String,
+    ligands: String,
+    oxidation: Result<String, &'static str>,
+}
+
+fn centres(graph: &MolGraph) -> Vec<Centre> {
+    let m = chemuson_document::perception::structural(graph);
+    let told = |one: Sphere| {
+        let mut counts: BTreeMap<(usize, usize), usize> = BTreeMap::new();
+        for ligand in &one.ligands {
+            *counts.entry((ligand.denticity(), ligand.hapticity().unwrap_or(1))).or_default() += 1;
+        }
+        let kind = |((sites, atoms), count): ((usize, usize), usize)| {
+            let name = match (sites, atoms) {
+                (1, 1) => "monodentado".to_owned(),
+                (1, atoms) => format!("η{}", superscript(atoms)),
+                (2, _) => "bidentado".to_owned(),
+                (3, _) => "tridentado".to_owned(),
+                (4, _) => "tetradentado".to_owned(),
+                (sites, _) => format!("unido por {sites} sitios"),
+            };
+            let plural = if count > 1 && name.ends_with("dentado") { "s" } else { "" };
+            format!("{count} {name}{plural}")
+        };
+        let mut all: Vec<String> = counts.into_iter().map(kind).collect();
+        let bridges = one.ligands.iter().filter(|ligand| !ligand.bridges.is_empty()).count();
+        if bridges > 0 {
+            all.push(format!("{bridges} en puente"));
+        }
+        if !one.metals.is_empty() {
+            all.push(format!("{} metal", one.metals.len()));
+        }
+        Centre {
+            element: m.atom(one.metal).element.clone(),
+            ligands: all.join(", "),
+            oxidation: one.oxidation.map(naming::roman).map_err(|why| why.why()),
+        }
+    };
+    spheres(&m).into_iter().map(told).collect()
+}
+
+fn superscript(value: usize) -> String {
+    value.to_string().chars().filter_map(|c| "⁰¹²³⁴⁵⁶⁷⁸⁹".chars().nth(c.to_digit(10)? as usize)).collect()
+}
+
+fn coordination_section(app: &mut App, ui: &mut Ui) {
+    let p = app.palette;
+    if app.analysis.spheres.is_empty() {
+        return;
+    }
+    section(ui, &p, "COORDINACIÓN");
+    let centres = std::mem::take(&mut app.analysis.spheres);
+    for one in &centres {
+        value_row(app, ui, &format!("{}: ligandos", one.element), &one.ligands);
+        let name = format!("{}: oxidación", one.element);
+        match &one.oxidation {
+            Ok(state) => value_row(app, ui, &name, state),
+            Err(why) => {
+                row(ui, &p, &name, |ui| _ = ui.label("Sin determinar"));
+                ui.label(egui::RichText::new(format!("No se determina: {why}.")).size(11.5).color(p.faint));
+            }
+        }
+    }
+    app.analysis.spheres = centres;
+    let note = "La geometría no se deduce del dibujo, y el nombre no la afirma.";
+    ui.label(egui::RichText::new(note).size(11.5).color(p.faint));
 }
 
 impl Analysis {
     pub fn result(&self) -> Option<&Result<Value, String>> {
         self.result.as_ref()
+    }
+
+    /// Las partes en que lo declarado divide el dibujo, con su fórmula y su masa.
+    pub fn substances(&self) -> &[Substance] {
+        &self.substances
+    }
+
+    /// El nombre buscado, si ya está.
+    pub fn name(&self) -> Option<&Result<Report, String>> {
+        self.name.as_ref()
     }
 }
 
@@ -62,7 +151,8 @@ impl App {
             return Freshness::Empty;
         };
         let now = (tab.id, tab.editor.document.revisions().drawing());
-        if (shown.0, shown.1) == now && self.analysis.key.as_ref() == Some(shown) {
+        let related = shown.3 == tab.editor.document.relations();
+        if (shown.0, shown.1) == now && related && self.analysis.key.as_ref() == Some(shown) {
             Freshness::Current
         } else {
             Freshness::Previous
@@ -88,17 +178,18 @@ impl App {
         }
         let drawing = document.revisions().drawing();
         let atoms = selection.covered_atoms(document.graph()).into_iter().collect();
-        let key = (tab.id, drawing, atoms);
+        let key = (tab.id, drawing, atoms, tab.editor.document.relations().to_vec());
         if self.analysis.key.as_ref() == Some(&key) {
             return;
         }
-        let graph = crate::chemistry::chosen(document, selection);
+        let (graph, relations) = crate::chemistry::chosen_related(document, selection);
         let projection = !chemuson_document::fischer::unread(&graph, None).is_empty();
         // Lo de otro documento no se queda ni un momento.
         if self.analysis.shown.as_ref().is_some_and(|shown| shown.0 != key.0) {
             self.analysis.result = None;
         }
         self.analysis.unread_projection = projection;
+        self.analysis.spheres = centres(&graph);
         self.analysis.molecules = stereo::molecules_of(&graph, graph.atoms().map(|a| a.id)).len();
         self.analysis.key = Some(key.clone());
         if let Some(job) = self.analysis.job.take() {
@@ -110,10 +201,18 @@ impl App {
         }
         let job = self.work(
             "Calculando",
-            move |service, cancel| formats::summary(service, &graph, cancel),
+            move |service, cancel| {
+                let value = formats::summary(service, &graph, cancel)?;
+                let (substances, stale) = elemental::related(&graph, &relations, &value);
+                Ok::<_, String>((value, substances, stale))
+            },
             move |app, result| {
                 if app.analysis.key.as_ref() == Some(&key) {
                     app.analysis.job = None;
+                    let result = result.map(|(value, substances, stale)| {
+                        (app.analysis.substances, app.analysis.stale) = (substances, stale);
+                        value
+                    });
                     app.analysis.result = Some(result);
                     app.analysis.shown = Some(key);
                 }
@@ -130,13 +229,15 @@ impl App {
         }
         let drawing = tab.editor.document.revisions().drawing();
         let atoms = tab.editor.selection.covered_atoms(tab.editor.document.graph()).into_iter().collect();
-        let key = (tab.id, drawing, atoms);
+        let key = (tab.id, drawing, atoms, tab.editor.document.relations().to_vec());
         if self.analysis.name_key.as_ref() == Some(&key) {
             return;
         }
-        let graph = crate::chemistry::chosen(&tab.editor.document, &tab.editor.selection);
+        let (graph, relations) =
+            crate::chemistry::chosen_related(&tab.editor.document, &tab.editor.selection);
         self.analysis.name_key = Some(key.clone());
         self.analysis.name = None;
+        self.analysis.groups.clear();
         if let Some(job) = self.analysis.name_job.take() {
             job.cancel();
         }
@@ -146,12 +247,19 @@ impl App {
         let job = self.work(
             "Buscando el nombre",
             move |service, cancel| {
-                chemuson_chemistry::naming::describe(service, &graph, cancel).map_err(|e| e.to_string())
+                let (groups, _) = naming::describe_related(service, &graph, &relations, cancel)
+                    .map_err(|e| e.to_string())?;
+                let report = naming::overall(&groups);
+                let noted: Vec<_> = groups.into_iter().map(|one| (one.clone(), one.note(&graph))).collect();
+                Ok::<_, String>((report, noted))
             },
             move |app, result| {
                 if app.analysis.name_key.as_ref() == Some(&key) {
                     app.analysis.name_job = None;
-                    app.analysis.name = Some(result);
+                    app.analysis.name = Some(result.map(|(report, groups)| {
+                        app.analysis.groups = groups;
+                        report
+                    }));
                 }
             },
         );
@@ -182,6 +290,7 @@ impl App {
 /// no llevan unidad son adimensionales y están declaradas en `WITHOUT_UNIT`:
 /// un recuento, un cociente o un logaritmo no la tienen; una masa sí.
 pub(crate) mod rows {
+    pub const CHARGE: &str = "Carga total";
     pub const MOLAR_MASS: &str = "Masa molar (g/mol)";
     pub const MONOISOTOPIC: &str = "Masa monoisotópica (Da)";
     pub const LOGP: &str = "logP";
@@ -196,18 +305,23 @@ pub(crate) mod rows {
     /// El censo de filas y la lista de las adimensionales: es lo que
     /// comprueba la prueba de unidades.
     #[cfg(test)]
-    pub const ALL: [&str; 10] =
-        [MOLAR_MASS, MONOISOTOPIC, LOGP, TPSA, DONORS, ACCEPTORS, ROTATABLE, RINGS, CSP3, LIPINSKI];
+    pub const ALL: [&str; 11] =
+        [CHARGE, MOLAR_MASS, MONOISOTOPIC, LOGP, TPSA, DONORS, ACCEPTORS, ROTATABLE, RINGS, CSP3, LIPINSKI];
     #[cfg(test)]
-    pub const WITHOUT_UNIT: [&str; 7] = [LOGP, DONORS, ACCEPTORS, ROTATABLE, RINGS, CSP3, LIPINSKI];
+    pub const WITHOUT_UNIT: [&str; 8] = [CHARGE, LOGP, DONORS, ACCEPTORS, ROTATABLE, RINGS, CSP3, LIPINSKI];
 }
 
 /// Lo que copia «Copiar todo» y escribe «Escribir en la hoja». Un nombre que no dice la molécula
 /// entera no entra: fuera del panel perdería el aviso de que le falta algo.
-fn summary_text(value: &Value, composition: &Composition, report: Option<&Report>) -> String {
+fn summary_text(
+    value: &Value,
+    composition: &Composition,
+    report: Option<&Report>,
+    formula: Option<&str>,
+) -> String {
     // La fórmula va la primera: `write_analysis` le da formato de fórmula a
     // esa línea y deja el resto en texto llano.
-    let mut lines = vec![format!("Fórmula: {}", value["formula"].as_str().unwrap_or_default())];
+    let mut lines = vec![format!("Fórmula: {}", formula.or(value["formula"].as_str()).unwrap_or_default())];
     if let Some(report) = report {
         lines.push(match &report.name {
             Some(name) => format!("Nombre: {}", name.text),
@@ -427,12 +541,30 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         ui.colored_label(p.danger, format!("No se puede calcular: {reason}"));
         return;
     }
-    let formula = value["formula"].as_str().unwrap_or_default().to_owned();
+    related_section(app, ui);
+    if app.analysis.substances.len() > 1 && app.analysis.substances.iter().any(|one| one.kind.is_some()) {
+        return separate_sections(app, ui, &value, current);
+    }
+    // La de una sustancia declarada conserva sus piezas: «C2H3NaO2·3H2O».
+    let declared = match &app.analysis.substances[..] {
+        [one] if one.kind.is_some() => one.formula(),
+        _ => None,
+    };
+    let formula = declared.clone().or(value["formula"].as_str().map(str::to_owned)).unwrap_or_default();
     section(ui, &p, "NOMBRE");
     name_row(app, ui);
+    if let [(_, Some(note))] = app.analysis.groups[..] {
+        ui.label(egui::RichText::new(note).size(11.5).color(p.faint));
+    }
     crate::guide::show(app, ui);
+    coordination_section(app, ui);
     section(ui, &p, "FÓRMULA Y MASA");
     value_row_as(app, ui, "Fórmula", &formula, true);
+    if app.analysis.molecules > 1 {
+        let charge = value["charge"].as_i64().unwrap_or(0);
+        let shown = if charge == 0 { "0".to_owned() } else { format!("{charge:+}") };
+        value_row(app, ui, rows::CHARGE, &shown);
+    }
     // La masa molar lleva unidad y la monoisotópica es otra cosa: la del
     // ion o la molécula con el isótopo más abundante de cada elemento. La
     // unidad va en el nombre para que al pulsar se copie sólo el número.
@@ -453,7 +585,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         Some(Ok(report)) => Some(report),
         _ => None,
     };
-    let text = summary_text(&value, &composition, named.as_ref());
+    let text = summary_text(&value, &composition, named.as_ref(), declared.as_deref());
     ui.add_space(6.0);
     ui.horizontal(|ui| {
         if !current {
@@ -471,13 +603,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         elemental_section(app, ui, &formula, &composition);
     }
     variables(app, ui);
-    section(ui, &p, "IDENTIFICADORES");
-    for (name, key) in [("SMILES", "smiles"), ("InChI", "inchi"), ("InChIKey", "inchikey")] {
-        match value[key].as_str().filter(|text| !text.is_empty()) {
-            Some(text) => value_row(app, ui, name, text),
-            None => row(ui, &p, name, |ui| _ = ui.label("No disponible")),
-        }
-    }
+    identifiers(app, ui, &value);
     if app.analysis.unread_projection && current {
         ui.add_space(4.0);
         ui.label(
@@ -516,6 +642,155 @@ pub fn show(app: &mut App, ui: &mut Ui) {
     ] {
         value_row(app, ui, name, &text);
     }
+}
+
+fn identifiers(app: &mut App, ui: &mut Ui, value: &Value) {
+    let p = app.palette;
+    section(ui, &p, "IDENTIFICADORES");
+    for (name, key) in [("SMILES", "smiles"), ("InChI", "inchi"), ("InChIKey", "inchikey")] {
+        match value[key].as_str().filter(|text| !text.is_empty()) {
+            Some(text) => value_row(app, ui, name, text),
+            None => row(ui, &p, name, |ui| _ = ui.label("No disponible")),
+        }
+    }
+}
+
+/// Cómo se dice en el panel lo que puede ser un grupo de piezas.
+fn told(kind: Kind) -> &'static str {
+    match kind {
+        Kind::Salt => "Sal",
+        Kind::Hydrate => "Hidrato",
+        Kind::Solvate => "Solvato",
+        Kind::Adduct => "Aducto",
+        Kind::Mixture => "Mezcla",
+        Kind::Independent => "Independientes",
+    }
+}
+
+/// Lo declarado de todas las piezas elegidas, si es una sola cosa.
+fn declared(graph: &MolGraph, relations: &[Relation]) -> Option<Kind> {
+    let pieces = graph.components();
+    let all = |one: &&Relation| one.live(&pieces).is_some_and(|live| live.len() == pieces.len());
+    let usable = relation::groups(graph, relations).1 == 0;
+    relations.iter().rfind(all).filter(|_| usable).map(|one| one.kind)
+}
+
+/// Qué son juntas las piezas sueltas: no se deduce, lo dice quien dibuja.
+fn related_section(app: &mut App, ui: &mut Ui) {
+    let p = app.palette;
+    if app.analysis.molecules < 2 {
+        return;
+    }
+    let Some(tab) = app.tab() else { return };
+    let (document, selection) = (&tab.editor.document, &tab.editor.selection);
+    let (graph, relations) = crate::chemistry::chosen_related(document, selection);
+    let some = !relations.is_empty();
+    let now = declared(&graph, &relations);
+    section(ui, &p, "PIEZAS SUELTAS");
+    let shown = match now {
+        Some(kind) => told(kind),
+        None if some => "Varias declaraciones",
+        None => "Sin declarar",
+    };
+    let mut wanted = None;
+    row(ui, &p, "Juntas son", |ui| {
+        let width = ui.available_width();
+        egui::ComboBox::from_id_salt("relación").selected_text(shown).width(width).show_ui(ui, |ui| {
+            if ui.selectable_label(!some, "Sin declarar").clicked() {
+                wanted = Some(None);
+            }
+            for kind in Kind::ALL {
+                if ui.selectable_label(now == Some(kind), told(kind)).clicked() {
+                    wanted = Some(Some(kind));
+                }
+            }
+        });
+    });
+    if let Some(kind) = wanted {
+        app.relate(kind);
+    }
+    if app.analysis.stale > 0 {
+        ui.label(
+            egui::RichText::new(
+                "Una declaración ya no describe el dibujo: alguna pieza ha cambiado, falta o se ha unido a otra. \
+                 No se está usando.",
+            )
+            .size(12.0)
+            .color(p.soft),
+        );
+        if ui.button("Retirarla").clicked() {
+            app.editor(|editor| {
+                editor.edit(|document, _| document.drop_stale_relations());
+            });
+        }
+    }
+}
+
+impl App {
+    /// Declara qué son juntas las piezas seleccionadas, o todas si no hay selección.
+    pub fn relate(&mut self, kind: Option<Kind>) {
+        let mut refused = None;
+        self.change(|document, selection| {
+            let mut atoms = selection.covered_atoms(document.graph());
+            if atoms.is_empty() {
+                atoms = document.graph().atoms().map(|atom| atom.id).collect();
+            }
+            refused = document.relate(&atoms, kind).err();
+        });
+        if let Some(why) = refused {
+            self.say(why.to_string());
+        }
+    }
+}
+
+/// Varias sustancias: cada una con lo suyo. De todas juntas no hay fórmula ni masa que dar.
+fn separate_sections(app: &mut App, ui: &mut Ui, value: &Value, current: bool) {
+    let p = app.palette;
+    let small = |text: &str| egui::RichText::new(text.to_owned()).size(11.5).color(p.faint);
+    let substances = app.analysis.substances.clone();
+    let groups = app.analysis.groups.clone();
+    let mut lines = Vec::new();
+    for (at, one) in substances.iter().enumerate() {
+        let kind =
+            one.kind.filter(|kind| kind.is_one()).map(|kind| format!(" · {}", told(kind).to_uppercase()));
+        section(ui, &p, &format!("PARTE {}{}", at + 1, kind.unwrap_or_default()));
+        match groups.get(at).map(|(group, _)| &group.report) {
+            Some(report) => match &report.name {
+                Some(name) => {
+                    name_text(app, ui, &name.text);
+                    lines.push(format!("Nombre: {}", name.text));
+                }
+                None => _ = ui.label(small(&format!("{NO_NAME}: {}.", report.why.as_deref().unwrap_or("")))),
+            },
+            None => _ = ui.label(small("Buscándolo…")),
+        }
+        if let Some(formula) = one.formula() {
+            value_row_as(app, ui, "Fórmula", &formula, true);
+            lines.push(format!("Fórmula: {formula}"));
+        }
+        let sum = one.species.as_deref().map(Species::together);
+        match sum.map(|sum| sum.composition.weight()) {
+            Some(mass) => {
+                value_row(app, ui, rows::MOLAR_MASS, &format!("{mass:.2}"));
+                lines.push(format!("Masa molar: {mass:.2} g/mol"));
+            }
+            None => row(ui, &p, rows::MOLAR_MASS, |ui| _ = ui.label("Sin definir")),
+        }
+        if let Some((_, Some(note))) =
+            groups.get(at).filter(|(group, _)| group.kind.is_some_and(Kind::is_one))
+        {
+            ui.label(small(note));
+        }
+    }
+    ui.add_space(6.0);
+    ui.label(small(
+        "Son partes separadas: juntas no tienen una fórmula ni una masa. Selecciona una para ver su análisis entero.",
+    ));
+    if ui.add_enabled(current, egui::Button::new("Copiar todo")).clicked() {
+        app.copy_text(lines.join("\n"));
+        app.say("Análisis copiado");
+    }
+    identifiers(app, ui, value);
 }
 
 fn peaks(ui: &mut Ui, app: &mut App, value: &Value) {
@@ -722,7 +997,7 @@ mod tests {
             "descriptors": {"molecular_weight": 180.156},
             "peaks": [{"mz": 180.0634, "percent": 100.0}],
         });
-        let text = super::summary_text(&neutral, &super::Composition::default(), None);
+        let text = super::summary_text(&neutral, &super::Composition::default(), None, None);
         assert!(text.contains("Masa molar: 180.16 g/mol"), "{text}");
         assert!(text.contains("Masa monoisotópica: 180.0634 Da"), "{text}");
         assert!(text.contains("Patrón isotópico (Da)"), "{text}");
@@ -731,7 +1006,7 @@ mod tests {
             "descriptors": {"molecular_weight": 181.164},
             "peaks": [{"mz": 181.0707, "percent": 100.0}],
         });
-        let text = super::summary_text(&ion, &super::Composition::default(), None);
+        let text = super::summary_text(&ion, &super::Composition::default(), None, None);
         assert!(text.contains("Patrón isotópico (m/z)"), "{text}");
     }
 
@@ -756,14 +1031,14 @@ mod tests {
             parts: None,
             reading: None,
         };
-        let text = super::summary_text(&value, &super::Composition::default(), Some(&whole));
+        let text = super::summary_text(&value, &super::Composition::default(), Some(&whole), None);
         let lines: Vec<&str> = text.lines().collect();
         assert_eq!(lines[0], "Fórmula: C24H12");
         assert_eq!(lines[1], "Nombre: coronene");
         // Uno que se deja algo no sale del panel, ni con su aviso.
         let partial = Some(name(vec!["la carga"]));
         let short = Report { status: Status::Partial, name: None, partial, ..whole };
-        let text = super::summary_text(&value, &super::Composition::default(), Some(&short));
+        let text = super::summary_text(&value, &super::Composition::default(), Some(&short), None);
         assert!(!text.contains("coronene"), "{text}");
         assert!(text.contains(chemuson_chemistry::naming::NO_NAME), "{text}");
     }

@@ -20,6 +20,7 @@
 pub mod characteristic;
 pub mod chemistry;
 pub mod cip;
+pub mod coordination;
 pub mod coverage;
 pub mod cycles;
 pub mod descriptors;

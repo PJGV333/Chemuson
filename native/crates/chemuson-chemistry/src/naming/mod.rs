@@ -30,7 +30,7 @@ use chemuson_cpe::graph::Bond as Link;
 use chemuson_cpe::stereo::{Assignment, Verdict};
 use chemuson_cpe::Molecule;
 use chemuson_document::perception::{layout, structural};
-use chemuson_document::{AtomId, MolGraph};
+use chemuson_document::{relation, AtomId, MolGraph, Relation};
 use serde_json::json;
 
 use crate::client::{Cancel, Fault, Service};
@@ -38,6 +38,7 @@ use crate::prepare::payload;
 use crate::{abbreviations, stereo};
 use composition::Component;
 pub use composition::Together;
+pub use coordination::roman;
 pub use spans::Span;
 pub use systematic::reading::Reading;
 use systematic::{Gap, Site};
@@ -343,6 +344,74 @@ pub fn describe_as(
 }
 
 /// Todo el dibujo: una molécula, o varias especies.
+/// Una parte del dibujo que se nombra sola, según lo que su autor ha declarado de las piezas.
+#[derive(Clone, Debug)]
+pub struct Grouped {
+    pub kind: Option<relation::Kind>,
+    pub atoms: BTreeSet<AtomId>,
+    /// Cuántas piezas sueltas tiene.
+    pub pieces: usize,
+    pub report: Report,
+}
+
+impl Grouped {
+    /// Lo que conviene saber de lo declarado y no dice el nombre.
+    pub fn note(&self, graph: &MolGraph) -> Option<&'static str> {
+        let neutral = || self.atoms.iter().filter_map(|id| graph.atom(*id)).all(|atom| atom.charge == 0);
+        match self.kind? {
+            relation::Kind::Salt if neutral() => Some(
+                "Declarada como sal y dibujada sin cargas: el nombre cuenta lo dibujado, sin mover protones.",
+            ),
+            relation::Kind::Mixture => {
+                Some("En una mezcla no se sabe la proporción: cada pieza va por separado.")
+            }
+            _ => None,
+        }
+    }
+}
+
+/// El nombre de cada parte del dibujo, con lo declarado. Sin declarar nada hay una sola parte, y su nombre
+/// es el de [`describe`]. Lo segundo es cuántas declaraciones ya no describen el dibujo y no se han usado.
+pub fn describe_related(
+    service: &Service,
+    graph: &MolGraph,
+    relations: &[Relation],
+    cancel: &Cancel,
+) -> Result<(Vec<Grouped>, usize), Fault> {
+    let (groups, stale) = relation::groups(graph, relations);
+    let mut out = Vec::new();
+    for group in groups {
+        let atoms = group.atoms();
+        let part = graph.only(&atoms);
+        // Una sal dibujada con sus iones ya dice lo que es; neutra, sólo puede decirse lo que hay.
+        let ionic = part.atoms().any(|atom| atom.charge != 0);
+        let how = match group.kind {
+            Some(relation::Kind::Salt) if ionic => Together::AsDrawn,
+            Some(kind) if kind.is_one() => Together::Adduct,
+            _ => Together::AsDrawn,
+        };
+        let report = describe_as(service, &part, how, cancel)?;
+        out.push(Grouped { kind: group.kind, atoms, pieces: group.pieces.len(), report });
+    }
+    Ok((out, stale))
+}
+
+/// Lo que se puede decir del dibujo entero: el nombre si es una sola cosa, y si no, que son varias.
+pub fn overall(groups: &[Grouped]) -> Report {
+    if let [one] = groups {
+        return one.report.clone();
+    }
+    let text = |one: &Grouped| match &one.report.name {
+        Some(name) => format!("«{}»", name.text),
+        None => "una sin nombre".to_owned(),
+    };
+    let all: Vec<String> = groups.iter().map(text).collect();
+    Report::without(
+        Status::Unsupported,
+        format!("son {} partes, cada una con el suyo: {}", all.len(), all.join("; ")),
+    )
+}
+
 fn whole(service: &Service, graph: &MolGraph, how: Together, cancel: &Cancel) -> Result<Report, Fault> {
     let components = graph.components();
     if components.len() == 1 {
@@ -353,7 +422,7 @@ fn whole(service: &Service, graph: &MolGraph, how: Together, cancel: &Cancel) ->
         if cancel.is_cancelled() {
             return Err(Fault::Cancelled);
         }
-        let one = single(service, &alone(graph, &atoms), cancel)?;
+        let one = single(service, &graph.only(&atoms), cancel)?;
         if one.report.name.is_none() {
             // Lo que se sabe de una no es el nombre de todas: sólo se cuenta por qué falta.
             let why = one.report.why.unwrap_or_default();
@@ -362,14 +431,6 @@ fn whole(service: &Service, graph: &MolGraph, how: Together, cancel: &Cancel) ->
         all.push(one);
     }
     Ok(composition::together(all, how))
-}
-
-/// Una de las moléculas del dibujo, con sus identificadores.
-fn alone(graph: &MolGraph, atoms: &std::collections::BTreeSet<AtomId>) -> MolGraph {
-    let mut one = MolGraph::new();
-    graph.atoms().filter(|a| atoms.contains(&a.id)).for_each(|a| _ = one.put_atom(a.clone()));
-    graph.bonds().filter(|b| atoms.contains(&b.a1_id)).for_each(|b| _ = one.put_bond(b.clone()));
-    one
 }
 
 /// La molécula con los dobles de un anillo marcado como aromático ya repartidos. Un documento antiguo, o
@@ -426,12 +487,8 @@ fn single(service: &Service, graph: &MolGraph, cancel: &Cancel) -> Result<Compon
 
 /// El nombre de una sola molécula.
 fn molecule(service: &Service, graph: &MolGraph, m: &Molecule, cancel: &Cancel) -> Result<Report, Fault> {
-    let view = View::new(graph, false);
-    if let Some(name) = coordination::name(&view) {
-        let omits = omitted(&view, &name, &stereo::derive(service, graph, cancel)?);
-        if omits.is_empty() {
-            return Ok(Report::retained(&name));
-        }
+    if let Some(report) = coordination::report(service, graph, m, cancel)? {
+        return Ok(report);
     }
     let letters = match configurations(service, graph, m, cancel)? {
         Ok(letters) => letters,

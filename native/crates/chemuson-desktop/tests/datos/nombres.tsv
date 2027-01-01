@@ -1186,3 +1186,15 @@ N.3 determinismo	CC([C@@H]1N(CC2=CC=C(/C=C/C(=O)NC[C@@H](N(CC3=CC=C(/C=C/C(=O)NC
 N.3 determinismo	C1(=O)/C=C/c2ccc(cc2)CN(Cc2ccccc2)[C@@H](C(C)C)CNC(=O)/C=C/c2ccc(cc2)CN(Cc2ccccc2)[C@@H](C(C)C)CN1	(4S,8E,16S,20E)-3,15-dibenzyl-4,16-di(propan-2-yl)-3,6,15,18-tetraazatricyclo[20.2.2.2^{10,13}]octacosa-1(24),8,10,12,20,22,25,27-octaene-7,19-dione
 N.3 determinismo	CP1(C)=CC=CC=C1	1,1-dimethyl-1λ⁵-phosphinine
 N.3 determinismo	C1#CC=CC2=CC=CC=C12	1,2-didehydronaphthalene
+N.3 coordinación	N->[Pt](<-N)(Cl)Cl	diamminedichloridoplatinum(II)
+N.3 coordinación	[NH3+][Pt-2]([NH3+])(Cl)Cl	diamminedichloridoplatinum(II)
+N.3 coordinación	[K+].[K+].[K+].[K+].N#C[Fe-4](C#N)(C#N)(C#N)(C#N)C#N	tetrapotassium hexacyanidoferrate(II)
+N.3 coordinación	O=C=[Fe](=C=O)(=C=O)(=C=O)=C=O	pentacarbonyliron(0)
+N.3 coordinación	N1CCN->[Pt]<-1(Cl)Cl	dichlorido(ethane-1,2-diamine)platinum(II)
+N.3 coordinación	CC#N->[Pt](Cl)(Cl)<-n1ccccc1	(acetonitrile)dichlorido(pyridine)platinum(II)
+N.3 coordinación	S=C=N[Co-2](N=C=S)(N=C=S)N=C=S	tetrakis(thiocyanato-κN)cobaltate(II)
+N.3 coordinación	[O-][N+](=O)[Co+2](<-N)(<-N)(<-N)(<-N)<-N	pentaammine(nitrito-κN)cobalt(III)
+N.3 coordinación	CC1=O->[Zn](Cl)O1	(acetato-κ^{2}O,O')chloridozinc(II)
+N.3 coordinación	c1ccn(->[Ru+2])c(c1)-c1ccccn1	(2,2'-bipyridine-κN)ruthenium(II)
+N.3 coordinación	[CH]12[CH]3[CH]4[CH]5[CH]1[Fe]23451678[CH]2[CH]1[CH]6[CH]7[CH]28	bis(η^{5}-cyclopentadienyl)iron(II)
+N.3 coordinación	NC(N)=O->[Cu](<-O=C(N)N)(Cl)Cl	dichloridobis(urea-κO)copper(II)

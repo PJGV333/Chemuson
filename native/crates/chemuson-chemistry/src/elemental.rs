@@ -4,7 +4,7 @@
 use std::cmp::Ordering;
 use std::collections::BTreeMap;
 
-use chemuson_document::MolGraph;
+use chemuson_document::{relation, MolGraph, Relation};
 
 pub const TOLERANCE: f64 = 0.40;
 const TINY: f64 = 1e-10;
@@ -251,6 +251,48 @@ impl Species {
         out
     }
 
+    /// La fórmula de una sustancia de varias piezas: los iones juntos, y detrás cada molécula neutra con
+    /// cuántas hay, el agua la última: `C2H3NaO2·3H2O`. Es la del dibujo reducida a la menor proporción.
+    pub fn adduct_formula(all: &[Species]) -> String {
+        fn gcd(a: usize, b: usize) -> usize {
+            if b == 0 {
+                a
+            } else {
+                gcd(b, a % b)
+            }
+        }
+        let mut counts: Vec<(String, usize)> = Vec::new();
+        for one in all {
+            let text = one.formula();
+            match counts.iter_mut().find(|(known, _)| *known == text) {
+                Some((_, count)) => *count += 1,
+                None => counts.push((text, 1)),
+            }
+        }
+        let ions: Vec<&Species> = all.iter().filter(|one| one.charge != 0).collect();
+        let ionic = |text: &str| ions.iter().any(|one| one.formula() == text);
+        let units = counts.iter().filter(|(text, _)| ionic(text)).fold(0, |all, (_, n)| gcd(*n, all));
+        let mut parts: Vec<(String, usize)> = Vec::new();
+        if units > 0 {
+            let mut salt = Species { composition: Composition::default(), charge: 0 };
+            for one in &ions {
+                salt.composition.add_all(&one.composition, 1.0 / units as f64);
+                salt.charge += one.charge;
+            }
+            salt.charge /= units as i32;
+            parts.push((salt.formula(), units));
+        }
+        let mut guests: Vec<(String, usize)> = counts.into_iter().filter(|(text, _)| !ionic(text)).collect();
+        guests.sort_by_key(|(text, _)| (text == "H2O", !text.starts_with('C'), text.clone()));
+        parts.extend(guests);
+        let common = parts.iter().fold(0, |all, (_, n)| gcd(*n, all)).max(1);
+        let told = |(text, count): &(String, usize)| match count / common {
+            1 => text.clone(),
+            many => format!("{many}{text}"),
+        };
+        parts.iter().map(told).collect::<Vec<_>>().join("·")
+    }
+
     /// La fórmula de Hill con la carga detrás: `C2H3O2-`, `Ca+2`.
     pub fn formula(&self) -> String {
         let sign = if self.charge > 0 { "+" } else { "-" };
@@ -282,6 +324,38 @@ impl Species {
         }
         self.composition.is_discrete().then_some(total)
     }
+}
+
+/// Una parte del dibujo que se pesa junta, según lo que su autor ha declarado.
+#[derive(Clone, Debug)]
+pub struct Substance {
+    pub kind: Option<relation::Kind>,
+    pub pieces: usize,
+    /// Cada pieza. `None` si alguna tiene partes sin definir.
+    pub species: Option<Vec<Species>>,
+}
+
+impl Substance {
+    /// La de un aducto lleva puntos; sin declarar que es uno, sólo se suman los átomos.
+    pub fn formula(&self) -> Option<String> {
+        let all = self.species.as_deref()?;
+        let one = self.kind.is_some_and(relation::Kind::is_one);
+        Some(if one { Species::adduct_formula(all) } else { Species::together(all).formula() })
+    }
+}
+
+/// Las partes del dibujo según lo declarado, y cuántas declaraciones ya no valen. `value` es el resumen.
+pub fn related(
+    graph: &MolGraph,
+    relations: &[Relation],
+    value: &serde_json::Value,
+) -> (Vec<Substance>, usize) {
+    let (groups, stale) = relation::groups(graph, relations);
+    let weigh = |group: relation::Group| {
+        let species = Species::of_drawing(&graph.only(&group.atoms()), value);
+        Substance { kind: group.kind, pieces: group.pieces.len(), species }
+    };
+    (groups.into_iter().map(weigh).collect(), stale)
 }
 
 fn hill(a: &str, b: &str) -> Ordering {
@@ -974,6 +1048,25 @@ mod tests {
             assert!((d - 1.0).abs() < 1e-9, "tolerancia {tolerance}: {d}");
             assert!(out.candidates[0].passes, "justo en el borde, pasa");
         }
+    }
+
+    #[test]
+    fn the_formula_of_an_adduct_keeps_its_pieces() {
+        let one = |formula: &str, charge: i32| Species { composition: parse(formula).unwrap(), charge };
+        let acetate = [one("Na", 1), one("C2H3O2", -1), one("H2O", 0), one("H2O", 0), one("H2O", 0)];
+        assert_eq!(Species::adduct_formula(&acetate), "C2H3NaO2·3H2O");
+        // Dos sales y diez aguas son la misma sustancia que una y cinco.
+        let blue = [one("Cu", 2), one("O4S", -2)];
+        let twice: Vec<Species> =
+            blue.iter().chain(&blue).cloned().chain((0..10).map(|_| one("H2O", 0))).collect();
+        assert_eq!(Species::adduct_formula(&twice), "CuO4S·5H2O");
+        let pair = [one("HCl", 0), one("CH5N", 0)];
+        assert_eq!(Species::adduct_formula(&pair), "CH5N·HCl");
+        let hemi = [one("C6H6", 0), one("H2O", 0), one("C6H6", 0)];
+        assert_eq!(Species::adduct_formula(&hemi), "2C6H6·H2O");
+        // Y se vuelve a leer con la misma masa.
+        let read = parse("C2H3NaO2·3H2O").unwrap();
+        assert!((read.weight() - Species::together(&acetate).composition.weight()).abs() < 1e-9);
     }
 
     #[test]

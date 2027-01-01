@@ -8,6 +8,7 @@ use serde_json::{Map, Value};
 use crate::annotation::{Annotation, AnnotationId, AnnotationKind, Point};
 use crate::graph::{Atom, AtomId, Bond, BondId, MolGraph};
 use crate::numbering::{imprint, Mark, Numbers};
+use crate::relation::{self, Refused, Relation};
 use crate::settings::Settings;
 
 /// Conjunto de objetos de un documento, por ejemplo una selección.
@@ -155,7 +156,8 @@ fn shared_touches(before: Option<&Shared>, after: Option<&Shared>) -> Touches {
         appearance: a.settings != b.settings
             || a.label_anchors != b.label_anchors
             || a.numbers != b.numbers
-            || a.marks != b.marks,
+            || a.marks != b.marks
+            || a.relations != b.relations,
     }
 }
 
@@ -255,6 +257,8 @@ struct Shared {
     numbers: BTreeMap<AtomId, String>,
     /// De esos, los que salieron del nombre, y de qué molécula.
     marks: BTreeMap<AtomId, Mark>,
+    /// Lo que se ha declarado de las piezas sueltas: sal, hidrato, mezcla…
+    relations: Vec<Relation>,
     stereo: StereoState,
     geometry3d: Option<Value>,
 }
@@ -402,6 +406,7 @@ impl Document {
                 label_anchors: BTreeMap::new(),
                 numbers: BTreeMap::new(),
                 marks: BTreeMap::new(),
+                relations: Vec::new(),
                 stereo: StereoState::default(),
                 geometry3d: None,
             },
@@ -464,6 +469,10 @@ impl Document {
         let now = imprint(&self.graph);
         let marks = self.shared.marks.iter();
         marks.filter(|(atom, mark)| now.get(atom) != Some(&mark.of)).map(|(atom, _)| *atom).collect()
+    }
+    /// Lo declarado de las piezas sueltas del dibujo.
+    pub fn relations(&self) -> &[Relation] {
+        &self.shared.relations
     }
     pub fn stereo(&self) -> &StereoState {
         &self.shared.stereo
@@ -960,6 +969,12 @@ impl Document {
             if doc.shared.label_anchors.contains_key(&id) {
                 doc.set_label_anchor(id, None);
             }
+            // Otro átomo puede llevar luego ese número, y no era de la pieza declarada.
+            if doc.shared.relations.iter().any(|one| one.members.iter().any(|piece| piece.contains(&id))) {
+                let mut all = doc.shared.relations.clone();
+                all.iter_mut().flat_map(|one| &mut one.members).for_each(|piece| _ = piece.remove(&id));
+                doc.put_relations(all);
+            }
             doc.remember_atom(id);
             doc.graph.take_atom(id);
             doc.revisions.topology += 1;
@@ -1025,6 +1040,37 @@ impl Document {
     pub fn edit_stereo(&mut self, change: impl FnOnce(&mut StereoState)) {
         self.edit_shared("Revisar estereoquímica", |shared| change(&mut shared.stereo));
         self.revisions.stereo += 1;
+    }
+
+    /// Declara qué son, unas con otras, las piezas a las que pertenecen estos átomos, o retira lo que se
+    /// hubiera declarado de ellas. Una pieza está como mucho en una sustancia y en una mezcla.
+    pub fn relate(&mut self, atoms: &BTreeSet<AtomId>, kind: Option<relation::Kind>) -> Result<(), Refused> {
+        let components = self.graph.components();
+        let pieces: relation::Pieces =
+            components.into_iter().filter(|piece| !piece.is_disjoint(atoms)).collect();
+        let new = kind.map(|kind| Relation::new(&self.graph, pieces.clone(), kind)).transpose()?;
+        let mut all = self.shared.relations.clone();
+        all.retain(|old| {
+            let apart = old.members.iter().all(|one| pieces.iter().all(|piece| piece.is_disjoint(one)));
+            apart || kind.is_some_and(|kind| kind.is_one() != old.kind.is_one())
+        });
+        all.extend(new);
+        self.put_relations(all);
+        Ok(())
+    }
+
+    /// Retira las declaraciones que ya no describen el dibujo.
+    pub fn drop_stale_relations(&mut self) {
+        let mut all = self.shared.relations.clone();
+        all.retain(|one| relation::groups(&self.graph, std::slice::from_ref(one)).1 == 0);
+        self.put_relations(all);
+    }
+
+    pub(crate) fn put_relations(&mut self, relations: Vec<Relation>) {
+        if self.shared.relations != relations {
+            self.edit_shared("Declarar qué son las piezas", |shared| shared.relations = relations);
+            self.revisions.appearance += 1;
+        }
     }
 
     pub fn set_geometry3d(&mut self, geometry: Option<Value>) {
@@ -1107,10 +1153,11 @@ impl Document {
         settings: Settings,
         label_anchors: BTreeMap<AtomId, String>,
         (numbers, marks): (BTreeMap<AtomId, String>, BTreeMap<AtomId, Mark>),
+        relations: Vec<Relation>,
         stereo: StereoState,
         geometry3d: Option<Value>,
     ) {
-        self.shared = Shared { settings, label_anchors, numbers, marks, stereo, geometry3d };
+        self.shared = Shared { settings, label_anchors, numbers, marks, relations, stereo, geometry3d };
     }
 
     // --- Operaciones sobre conjuntos -----------------------------------

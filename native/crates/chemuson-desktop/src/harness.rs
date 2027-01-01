@@ -203,7 +203,7 @@ impl Harness {
         self.ctx.enable_accesskit();
         self.frame();
         let Some(update) = self.accessible.take() else { return Vec::new() };
-        update.nodes.iter().filter_map(|(_, node)| Some(node.label()?.to_owned())).collect()
+        update.nodes.iter().filter_map(|(_, node)| Some(node.label().or(node.value())?.to_owned())).collect()
     }
 
     pub fn png(&self) -> Vec<u8> {

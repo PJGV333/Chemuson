@@ -215,7 +215,7 @@ fn gcd(a: usize, b: usize) -> usize {
 
 /// «Disodio», «diacetato», pero «bis(metanaminio)», «bis(cloroacetato)» y «bis(hidrogenosulfato)»: lo
 /// que ya es compuesto, o lleva dentro algo que un «di» cambiaría, va entre paréntesis (P-14.2.3).
-fn repeated(text: &str, count: usize) -> String {
+pub(super) fn repeated(text: &str, count: usize) -> String {
     if count < 2 {
         return text.to_owned();
     }
@@ -240,11 +240,27 @@ fn repeated(text: &str, count: usize) -> String {
     format!("{}{}", times_complex(count), enclosed(text, depth(text)))
 }
 
+/// «(piridina)», «bis(etano-1,2-diamina)».
+pub(super) fn enclosing(text: &str, count: usize) -> String {
+    let times = if count > 1 { times_complex(count) } else { String::new() };
+    format!("{times}{}", enclosed(text, depth(text)))
+}
+
+/// El nombre de un metal.
+pub(super) fn metal(z: u8) -> Option<&'static str> {
+    METALS.iter().find(|one| one.0 == z).map(|one| one.1)
+}
+
 /// Con qué paréntesis toca encerrarlo: uno más que los que lleva (P-16.5.4).
 fn depth(text: &str) -> usize {
     let (mut open, mut deepest) = (0usize, 0);
+    let mut before = ' ';
     for c in text.chars() {
+        let raised = before == '^' || (c == '}' && open == 0);
+        before = c;
         match c {
+            // La marca de un superíndice, «κ^{2}N», no es un paréntesis.
+            '{' | '}' if raised => {}
             '(' | '[' | '{' => open += 1,
             ')' | ']' | '}' => open = open.saturating_sub(1),
             _ => {}

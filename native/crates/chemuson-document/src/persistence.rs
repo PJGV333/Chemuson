@@ -1,6 +1,6 @@
 //! Formato `.cmsn`, compatible con la aplicación histórica en los dos sentidos.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -14,6 +14,7 @@ use crate::annotation::*;
 use crate::document::{Document, StereoState};
 use crate::graph::{Atom, AtomId, Bond, BondStereo, BondStyle, MolGraph};
 use crate::numbering::Mark;
+use crate::relation::Relation;
 use crate::richtext::{apply_qfont, normalize_color, qfont_string, RichText, TextStyle};
 use crate::settings::Settings;
 use crate::stereo::legacy_reviews;
@@ -233,6 +234,14 @@ pub fn to_value(document: &Document) -> Value {
     }
 
     let mut root = document.extra_root.clone();
+    let relations: Vec<Value> = document
+        .relations()
+        .iter()
+        .map(|one| serde_json::json!({"kind": one.kind.name(), "members": one.members}))
+        .collect();
+    if !relations.is_empty() {
+        root.insert("component_relations".into(), relations.into());
+    }
     root.insert("application".into(), "Chemuson".into());
     root.insert("version".into(), VERSION.into());
     root.insert("model".into(), model.into());
@@ -577,6 +586,18 @@ pub fn from_value(value: Value) -> Result<Document, LoadError> {
         .filter(|(id, _)| numbers.contains_key(id))
         .collect();
     let geometry3d = canvas.remove("geometry3d").filter(Value::is_object);
+    let mut relations = Vec::new();
+    let mut unreadable = Vec::new();
+    for value in take_array(&mut root, "component_relations") {
+        match read_relation(&value, document.graph()) {
+            Some(one) => relations.push(one),
+            None => unreadable.push(value),
+        }
+    }
+    if !unreadable.is_empty() {
+        // De una versión posterior, quizá: se conservan sin usarlas.
+        root.insert("component_relations_ilegibles".into(), unreadable.into());
+    }
 
     let convention = root.remove("stereo_convention");
     let current = convention.as_ref().and_then(Value::as_str) == Some(STEREO_CONVENTION);
@@ -600,12 +621,22 @@ pub fn from_value(value: Value) -> Result<Document, LoadError> {
         pending_ez,
         needs_ez_scan: !ez_current,
     };
-    document.load_shared(settings, anchors, (numbers, marks), stereo, geometry3d);
+    document.load_shared(settings, anchors, (numbers, marks), relations, stereo, geometry3d);
     document.extra_root = root;
     document.extra_model = model;
     document.extra_canvas = canvas;
     document.extra_annotations = annotations;
     Ok(document)
+}
+
+fn read_relation(value: &Value, graph: &MolGraph) -> Option<Relation> {
+    let kind = crate::relation::Kind::from_name(value.get("kind")?.as_str()?)?;
+    let member = |one: &Value| -> Option<BTreeSet<AtomId>> {
+        let atoms: BTreeSet<AtomId> = one.as_array()?.iter().map(Value::as_i64).collect::<Option<_>>()?;
+        atoms.iter().all(|id| graph.atom(*id).is_some()).then_some(atoms)
+    };
+    let members: Vec<_> = value.get("members")?.as_array()?.iter().map(member).collect::<Option<_>>()?;
+    (members.len() > 1).then_some(Relation { kind, members })
 }
 
 /// Doble enlace liso del que no se sabe si su geometría es intencionada.

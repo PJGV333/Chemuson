@@ -955,6 +955,11 @@ object toMolblock(const object &request) {
     const object metadata = visualMetadata(*mol);
     // V2000 no tiene enlaces dativos, y con uno RDKit pasa a V3000. Van como sencillos y se
     // dice aparte cuáles son y quién dona.
+    //
+    // Los dobles enlaces de un anillo aromático se reparten antes: con la flecha convertida en raya, al
+    // nitrógeno de una piridina unida le sobra un enlace y el reparto ya no sale.
+    const auto isDative = [](const Bond *bond) { return bond->getBondType() == Bond::DATIVE; };
+    if (std::any_of(mol->beginBonds(), mol->endBonds(), isDative)) MolOps::Kekulize(*mol);
     array dative, hydrogens;
     for (const Atom *atom : mol->atoms()) hydrogens.push_back(atom->getTotalNumHs());
     for (Bond *bond : mol->bonds()) {
