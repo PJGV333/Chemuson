@@ -2,7 +2,7 @@
 
 use std::fmt;
 
-/// Los términos numéricos de P-14.2, hasta donde llega el tope de átomos.
+/// Los términos numéricos de P-14.2, hasta 9999.
 pub fn number(count: usize) -> String {
     const UNITS: [&str; 10] = ["", "hen", "do", "tri", "tetra", "penta", "hexa", "hepta", "octa", "nona"];
     const TENS: [&str; 10] = [
@@ -27,7 +27,22 @@ pub fn number(count: usize) -> String {
         // Detrás de una vocal, «icosa» pierde la i: docosa, tricosa.
         22..=29 => format!("{}cosa", UNITS[count - 20]),
         10..=99 => format!("{}{}", UNITS[count % 10], TENS[count / 10]),
-        _ => format!("{}hecta", number(count - 100)),
+        // De las unidades a los millares: «henhecta», «dicta», «docosatricta», «kilia» (P-14.2.1.2).
+        _ => {
+            const HUNDREDS: [&str; 10] = [
+                "", "hecta", "dicta", "tricta", "tetracta", "pentacta", "hexacta", "heptacta", "octacta",
+                "nonacta",
+            ];
+            const THOUSANDS: [&str; 10] = [
+                "", "kilia", "dilia", "trilia", "tetralia", "pentalia", "hexalia", "heptalia", "octalia",
+                "nonalia",
+            ];
+            let low = match count % 100 {
+                one @ 1..=2 => UNITS[one].to_owned(),
+                rest => number(rest),
+            };
+            format!("{low}{}{}", HUNDREDS[count / 100 % 10], THOUSANDS[(count / 1000).min(9)])
+        }
     }
 }
 
@@ -367,6 +382,18 @@ mod tests {
 
     #[test]
     fn the_numbers_are_those_of_the_rule() {
+        for (count, word) in [
+            (101, "henhecta"),
+            (102, "dohecta"),
+            (111, "undecahecta"),
+            (122, "docosahecta"),
+            (200, "dicta"),
+            (363, "trihexacontatricta"),
+            (486, "hexaoctacontatetracta"),
+            (1000, "kilia"),
+        ] {
+            assert_eq!(number(count), word);
+        }
         let written: Vec<String> = [5, 10, 11, 12, 13, 19, 20, 21, 22, 23, 30, 31, 32, 44, 100, 112]
             .into_iter()
             .map(|n| format!("{}ane", root(n)))

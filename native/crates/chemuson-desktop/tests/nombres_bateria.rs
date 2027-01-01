@@ -248,3 +248,44 @@ fn several_species_are_named_only_as_what_they_are_said_to_be() {
         assert_eq!(text(report(smiles, AsDrawn)).as_deref(), Some("sodium acetate—water (1/3)"));
     }
 }
+
+/// Lo que frena a una molécula es el trabajo que da, no cuántos átomos tiene: una cadena de novecientos
+/// se nombra, y en un hilo de los corrientes, sin que la pila se acabe.
+#[test]
+fn size_alone_does_not_stop_a_name() {
+    let service = service();
+    let ask = |smiles: &str| {
+        let graph = formats::from_smiles(&service, smiles).expect("SMILES");
+        naming::describe(&service, &graph, &Cancel::default()).expect("contestó")
+    };
+    let text = |smiles: &str| ask(smiles).name.map(|name| name.text);
+    assert_eq!(text(&"C".repeat(121)).as_deref(), Some("henicosahectane"));
+    assert_eq!(text(&"C".repeat(900)).as_deref(), Some("nonactane"));
+    let polyester = format!("O{}C", "CCOC(=O)".repeat(150));
+    let report = ask(&polyester);
+    assert_eq!(report.status, naming::Status::Complete, "{:?}", report.why);
+    // Y cuando el trabajo se acaba se dice eso, y no que la estructura no se sepa nombrar.
+    let mut tree = "C".to_owned();
+    for _ in 0..7 {
+        tree = format!("N(CC{tree})CC{tree}");
+    }
+    let report = ask(&format!("C{tree}"));
+    assert_eq!((report.status, report.name), (naming::Status::ResourceLimit, None));
+}
+
+/// Quien cancela no espera a que se acabe de nombrar.
+#[test]
+fn a_cancelled_name_is_not_an_answer() {
+    let service = service();
+    let graph = formats::from_smiles(&service, &format!("O{}C", "CCOC(=O)".repeat(150))).expect("SMILES");
+    let cancel = Cancel::default();
+    std::thread::scope(|scope| {
+        let job = scope.spawn(|| naming::describe(&service, &graph, &cancel));
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        cancel.cancel();
+        let start = std::time::Instant::now();
+        let answer = job.join().expect("sin pánicos");
+        assert!(matches!(answer, Err(chemuson_chemistry::client::Fault::Cancelled)), "{answer:?}");
+        assert!(start.elapsed() < std::time::Duration::from_secs(2), "{:?}", start.elapsed());
+    });
+}

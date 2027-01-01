@@ -39,8 +39,12 @@ pub use composition::Together;
 use systematic::{Gap, Site};
 use view::{Named, Rings, Set, View};
 
-/// Más allá, los nombres dejan de ser útiles y la búsqueda es cara.
-pub const LIMIT: usize = 120;
+/// Lo que se mira como mucho. No es lo que frena a una molécula difícil —eso es el trabajo contado de
+/// [`systematic`]—, sino el punto en que un dibujo ya no es una molécula que nadie vaya a nombrar.
+pub const REACH: usize = 4000;
+/// A partir de aquí se nombra en un hilo con su propia pila: las cadenas y las ramas se recorren
+/// bajando, y un polímero de mil átomos no cabe en la de un hilo corriente.
+const DEEP: usize = 100;
 const LIMIT_TIME: Duration = Duration::from_secs(8);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -295,20 +299,35 @@ pub fn describe_as(
     if heavy == 0 {
         return Ok(Report::without(Status::Unsupported, "no hay ningún átomo que dé nombre"));
     }
-    if heavy > LIMIT {
-        let why = format!("tiene {heavy} átomos y el motor llega a {LIMIT}");
+    if heavy > REACH {
+        let why = format!("tiene {heavy} átomos y el motor mira hasta {REACH}");
         return Ok(Report::without(Status::ResourceLimit, why));
     }
+    if heavy <= DEEP {
+        return whole(service, &graph, how, cancel);
+    }
+    std::thread::scope(|scope| {
+        let stack = (8 << 20) + heavy * (64 << 10);
+        let run = || whole(service, &graph, how, cancel);
+        match std::thread::Builder::new().stack_size(stack).spawn_scoped(scope, run) {
+            Ok(thread) => thread.join().unwrap_or_else(|panic| std::panic::resume_unwind(panic)),
+            Err(_) => Ok(Report::without(Status::ResourceLimit, "el sistema no da memoria para nombrarla")),
+        }
+    })
+}
+
+/// Todo el dibujo: una molécula, o varias especies.
+fn whole(service: &Service, graph: &MolGraph, how: Together, cancel: &Cancel) -> Result<Report, Fault> {
     let components = graph.components();
     if components.len() == 1 {
-        return Ok(single(service, &graph, cancel)?.report);
+        return Ok(single(service, graph, cancel)?.report);
     }
     let mut all = Vec::new();
     for atoms in components {
         if cancel.is_cancelled() {
             return Err(Fault::Cancelled);
         }
-        let one = single(service, &alone(&graph, &atoms), cancel)?;
+        let one = single(service, &alone(graph, &atoms), cancel)?;
         if one.report.name.is_none() {
             // Lo que se sabe de una no es el nombre de todas: sólo se cuenta por qué falta.
             let why = one.report.why.unwrap_or_default();
@@ -383,9 +402,10 @@ fn molecule(service: &Service, graph: &MolGraph, m: &Molecule, cancel: &Cancel) 
             ..Report::without(Status::Complete, "")
         });
     }
-    let built = systematic::build(m, letters);
+    let built = systematic::build(m, letters, &|| cancel.is_cancelled());
     let built = match built {
         Ok(built) => built,
+        Err(systematic::Refusal::Limit) if cancel.is_cancelled() => return Err(Fault::Cancelled),
         Err(systematic::Refusal::Limit) => {
             return Ok(Report::without(Status::ResourceLimit, "se acabó el trabajo permitido"));
         }

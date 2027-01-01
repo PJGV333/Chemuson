@@ -217,10 +217,10 @@ fn deep_nesting_ends_and_says_everything() {
 #[test]
 fn what_is_out_of_reach_is_not_named_by_halves() {
     let service = service();
-    // Más átomos de los que se intentan nombrar, dos moléculas, y un fullereno sin esqueleto conocido.
-    let long = format!("C{}O", "C".repeat(150));
+    // Un dendrímero con más cadenas de las que se pueden comparar, y dos moléculas.
+    let tree = (0..7).fold("C".to_owned(), |tree, _| format!("N(CC{tree})CC{tree}"));
     for (smiles, status) in
-        [(long.as_str(), naming::Status::ResourceLimit), ("CCO.CCO", naming::Status::Unsupported)]
+        [(tree.as_str(), naming::Status::ResourceLimit), ("CCO.CCO", naming::Status::Unsupported)]
     {
         let graph = read(&service, smiles);
         let report = naming::describe(&service, &graph, &Cancel::default()).expect("contestó");

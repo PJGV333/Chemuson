@@ -15,6 +15,7 @@ mod layout;
 mod multiplied;
 mod oxoacids;
 mod parent;
+mod phane;
 mod skeleton;
 mod spiro;
 mod substituents;
@@ -89,11 +90,17 @@ fn unsaid_acid(m: &Molecule, found: &[Characteristic]) -> bool {
 }
 
 /// Nombra una molécula de un solo componente. `letters` son los descriptores que tiene declarados.
-pub fn build(m: &Molecule, letters: BTreeMap<Site, String>) -> Result<Built, Refusal> {
+/// `stop` se mira a cada paso: quien ya no quiera el nombre no tiene que esperarlo.
+pub fn build(
+    m: &Molecule,
+    letters: BTreeMap<Site, String>,
+    stop: &dyn Fn() -> bool,
+) -> Result<Built, Refusal> {
     let declared: BTreeSet<Site> = letters.keys().copied().collect();
     let found = find(m);
-    let builder = Builder::new(m, &found, letters.clone());
+    let builder = Builder::new(m, &found, letters.clone(), stop);
     let (piece, decision) = builder.whole(&found).map_err(|why| match why {
+        Fail::Unsupported(_) if builder.spent() => Refusal::Limit,
         Fail::Unsupported(what) => Refusal::Unsupported(what),
         Fail::Limit => Refusal::Limit,
     })?;
@@ -104,10 +111,10 @@ pub fn build(m: &Molecule, letters: BTreeMap<Site, String>) -> Result<Built, Ref
     piece.unwritten(&letters, &mut cover.gaps);
     Ok(Built {
         text: piece.text.clone(),
+        alternative: piece.is_alternative() || phane::preferred(m, &decision.centers),
         cover,
         decision,
         root: part(&piece, String::new()),
-        alternative: piece.is_alternative(),
         unsaid_acid: unsaid_acid(m, &found),
         steps: builder.steps(),
     })
@@ -160,7 +167,7 @@ mod controls {
     }
 
     fn told(m: &Molecule, letters: &BTreeMap<Site, String>) -> Claims {
-        let builder = Builder::new(m, &find(m), letters.clone());
+        let builder = Builder::new(m, &find(m), letters.clone(), &|| false);
         let (piece, _) = builder.whole(&find(m)).expect("tiene nombre");
         let mut all = Vec::new();
         piece.told(&mut all);
@@ -176,7 +183,7 @@ mod controls {
     #[test]
     fn every_single_change_is_noticed() {
         let (m, letters) = sample();
-        let built = build(&m, letters.clone()).expect("tiene nombre");
+        let built = build(&m, letters.clone(), &|| false).expect("tiene nombre");
         assert_eq!(built.text, "(3E)-5-{[(1R)-1-chloro(2-13C)ethyl]amino}-2-methylpent-3-enoate");
         assert!(built.cover.complete(), "{:?}", built.cover.gaps);
 
@@ -251,7 +258,7 @@ mod controls {
     #[test]
     fn a_changed_letter_is_noticed() {
         let (m, letters) = sample();
-        let builder = Builder::new(&m, &find(&m), letters.clone());
+        let builder = Builder::new(&m, &find(&m), letters.clone(), &|| false);
         let (piece, _) = builder.whole(&find(&m)).expect("tiene nombre");
         let gaps = |letters: &BTreeMap<Site, String>| {
             let mut gaps = Vec::new();

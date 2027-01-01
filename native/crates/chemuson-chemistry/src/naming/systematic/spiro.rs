@@ -198,7 +198,7 @@ fn in_a_row(m: &Molecule, web: &Web, tree: &Tree) -> Vec<Frame> {
     // En una punta sólo cuentan las numeraciones que dan al átomo que une el número más bajo.
     let low = |part: &Vec<usize>| -> Vec<Frame> {
         let atoms: Vec<usize> = part.iter().map(|at| web.atoms[*at]).collect();
-        let found = numbered(m, &atoms, ring_frames(m, &atoms));
+        let found = numbered(m, &atoms, ring_frames(m, &atoms).unwrap_or_default());
         let [center] = inside(part)[..] else { return found };
         let place = |one: &Frame| one.label(web.atoms[center]).cloned();
         let best: Vec<(Hydride, Option<Label>)> =
@@ -303,7 +303,7 @@ pub fn numbered(m: &Molecule, atoms: &[usize], found: Vec<Frame>) -> Vec<Frame> 
     let order = |a: usize, b: usize| m.bond_between(atoms[a], atoms[b]).map_or(0, |bond| m.order(bond));
     let found = bridged::frames(&bare, &bridged::Bonds { order: &order, rings: &[] });
     if found.is_empty() {
-        von_baeyer(&bare)
+        von_baeyer(&bare).unwrap_or_default()
     } else {
         found
     }

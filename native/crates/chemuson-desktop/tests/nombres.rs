@@ -79,9 +79,9 @@ fn the_engine_says_when_it_cannot_name_or_cannot_say_it_all() {
         chemuson_chemistry::naming::name(&service, &graph, &cancel).expect("se pudo buscar")
     };
 
-    // Una cadena de doscientos carbonos está fuera del alcance del motor.
-    let long = format!("C{}O", "C".repeat(200));
-    assert!(named(&long).is_none(), "dio un nombre a algo que no sabe nombrar");
+    // Lo largo no es difícil: se nombra, y entero. Hasta N.1 se paraba en ciento veinte átomos.
+    let long = named(&format!("C{}O", "C".repeat(200))).expect("tiene nombre");
+    assert_eq!((long.text.as_str(), long.omits.len()), ("hendictan-1-ol", 0));
 
     // Dos moléculas sueltas tampoco tienen un nombre conjunto.
     assert!(named("CCO.CCO").is_none());

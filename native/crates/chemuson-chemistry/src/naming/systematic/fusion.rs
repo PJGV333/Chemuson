@@ -1184,7 +1184,7 @@ mod tests {
                     bonds.extend(after.map(|to| (put(at) as i64 + 1, put(*to) as i64 + 1, 1)));
                 }
                 let m = drawn(&atoms, &bonds);
-                let frames = ring_frames(&m, &(0..count).collect::<Vec<_>>());
+                let frames = ring_frames(&m, &(0..count).collect::<Vec<_>>()).expect("cabe");
                 assert!(!frames.is_empty(), "{} se queda sin nombre", wanted.name);
                 for frame in &frames {
                     let Hydride::Mancude { name, .. } = &frame.hydride else {

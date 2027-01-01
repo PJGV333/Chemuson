@@ -208,8 +208,9 @@ impl Tail {
     }
 }
 
-/// Cuántos esqueletos se construyen como mucho.
-const STEPS: usize = 60_000;
+/// El trabajo que se permite. Cada esqueleto cuesta por su tamaño, así que mide tiempo de verdad y da lo
+/// mismo en cualquier máquina: agotarlo nunca cambia un nombre, sólo deja de haberlo.
+const STEPS: usize = 3_000_000;
 
 /// Los localizadores que toma cada átomo de un sistema en todas las numeraciones de su hidruro: los que
 /// toman los mismos son la misma posición.
@@ -232,6 +233,8 @@ pub struct Builder<'a> {
     /// Las uniones que se están nombrando como de un progenitor repetido.
     pub links: RefCell<BTreeSet<(usize, usize)>>,
     steps: Cell<usize>,
+    /// Si quien lo pidió ya no lo quiere.
+    stop: &'a dyn Fn() -> bool,
 }
 
 /// Lo que se dice de los dobles de un esqueleto.
@@ -255,7 +258,12 @@ pub struct Bonds {
 }
 
 impl<'a> Builder<'a> {
-    pub fn new(m: &'a Molecule, found: &[Characteristic], letters: BTreeMap<Site, String>) -> Builder<'a> {
+    pub fn new(
+        m: &'a Molecule,
+        found: &[Characteristic],
+        letters: BTreeMap<Site, String>,
+        stop: &'a dyn Fn() -> bool,
+    ) -> Builder<'a> {
         Builder {
             m,
             letters,
@@ -267,16 +275,22 @@ impl<'a> Builder<'a> {
             memo: RefCell::default(),
             links: RefCell::default(),
             steps: Cell::new(0),
+            stop,
         }
     }
 
     fn spend(&self, steps: usize) -> Named<()> {
         self.steps.set(self.steps.get() + steps);
-        if self.steps.get() > STEPS {
+        if self.steps.get() > STEPS || (self.stop)() {
             Err(Fail::Limit)
         } else {
             Ok(())
         }
+    }
+
+    /// Si se acabó el trabajo, o si ya nadie lo espera.
+    pub fn spent(&self) -> bool {
+        self.spend(0).is_err()
     }
 
     pub fn steps(&self) -> usize {
@@ -344,7 +358,11 @@ impl<'a> Builder<'a> {
             return known.clone();
         }
         let atoms = &self.systems[system];
-        let mut frames = ring_frames(self.m, atoms);
+        let mut frames = ring_frames(self.m, atoms).unwrap_or_else(|| {
+            // No se sabe cómo se llama: que no parezca que no tiene nombre.
+            self.steps.set(STEPS + 1);
+            Vec::new()
+        });
         let carbocycle = atoms.len() == 6 && atoms.iter().all(|atom| self.z(*atom) == 6);
         if carbocycle && atoms.iter().all(|atom| self.sets_double(*atom, atoms)) {
             let six = frames.iter().all(|frame| frame.uniform);
@@ -883,7 +901,7 @@ impl<'a> Builder<'a> {
     }
 
     fn frame(&self, frame: &Frame, tail: &Tail) -> Named<(Key, Piece)> {
-        self.spend(1)?;
+        self.spend(frame.atoms.len())?;
         let label = |atom: usize| frame.label(atom).cloned().unwrap_or_default();
         let mono = frame.atoms.len() == 1;
         // Lo que cuelga.
