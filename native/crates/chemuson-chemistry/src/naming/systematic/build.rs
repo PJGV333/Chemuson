@@ -18,7 +18,7 @@ use chemuson_cpe::characteristic::{doubled_by, Doubled, Family, Joined, Swap};
 
 use super::affixes::{words, Ending};
 use super::cover::{Claims, Gap, Order, Site, Told};
-use super::skeleton::{assembly, benzene, chain_frames, endings, endings_after, ring_frames, Frame, Hydride};
+use super::skeleton::{benzene, chain_frames, endings, endings_after, ring_frames, Frame, Hydride};
 use super::words::{
     alphabetical, descriptors, enclosed, joined, listed, misread, paired, suffixed, times, times_complex,
     Label,
@@ -223,20 +223,20 @@ pub struct Builder<'a> {
 
 /// Lo que se dice de los dobles de un esqueleto.
 #[derive(Default)]
-struct Bonds {
-    stem: String,
-    indicated: Vec<Label>,
-    added: Vec<Label>,
-    unsaturated: Vec<Label>,
-    doubles: Vec<Label>,
+pub struct Bonds {
+    pub stem: String,
+    pub indicated: Vec<Label>,
+    pub added: Vec<Label>,
+    pub unsaturated: Vec<Label>,
+    pub doubles: Vec<Label>,
     /// Sus dobles y triples, si van en la terminación.
-    multiple: Vec<(Label, Label, i32)>,
+    pub multiple: Vec<(Label, Label, i32)>,
     /// Los átomos a los que les toca un doble compartido.
-    shared: Vec<usize>,
+    pub shared: Vec<usize>,
     /// Si el nombre dice dónde están sus dobles.
-    located: bool,
+    pub located: bool,
     /// Los enlaces con orden dicho; los demás del esqueleto son sencillos.
-    orders: Vec<(usize, usize, Order)>,
+    pub orders: Vec<(usize, usize, Order)>,
 }
 
 impl<'a> Builder<'a> {
@@ -299,7 +299,7 @@ impl<'a> Builder<'a> {
         self.links(atom).into_iter().filter(|(other, _)| *other != from).collect()
     }
 
-    fn order(&self, a: usize, b: usize) -> i32 {
+    pub fn order(&self, a: usize, b: usize) -> i32 {
         self.m.bond_between(a, b).map_or(0, |bond| self.m.order(bond))
     }
 
@@ -319,7 +319,7 @@ impl<'a> Builder<'a> {
         self.systems.iter().position(|system| system.contains(&atom))
     }
 
-    fn sets_double(&self, atom: usize, inside: &[usize]) -> bool {
+    pub fn sets_double(&self, atom: usize, inside: &[usize]) -> bool {
         self.links(atom).iter().any(|(other, order)| *order == 2 && inside.contains(other))
     }
 
@@ -361,34 +361,6 @@ impl<'a> Builder<'a> {
         places.windows(2).all(|pair| kinds.get(&pair[0]) == kinds.get(&pair[1]))
     }
 
-    /// Las parejas de anillos iguales unidas por un enlace sencillo.
-    pub fn assemblies(&self) -> Vec<(usize, usize, (usize, usize))> {
-        let mut out = Vec::new();
-        for bond in 0..self.m.bond_count() {
-            let (a, b) = self.m.ends(bond);
-            if self.m.order(bond) != 1 || self.m.rings().bond_in_ring[bond] {
-                continue;
-            }
-            let (Some(one), Some(two)) = (self.system_of(a), self.system_of(b)) else { continue };
-            if one != two && self.systems[one].len() == self.systems[two].len() {
-                out.push((one, two, (a, b)));
-            }
-        }
-        out
-    }
-
-    pub fn assembly_frames(&self, one: usize, two: usize, link: (usize, usize)) -> Vec<Frame> {
-        // Sólo con los dobles completos: con hidrógenos indicados el nombre es otro.
-        let whole = |system: usize| {
-            let atoms = &self.systems[system];
-            atoms.iter().all(|atom| self.sets_double(*atom, atoms) || !matches!(self.z(*atom), 6 | 7))
-        };
-        if !whole(one) || !whole(two) {
-            return Vec::new();
-        }
-        assembly(&self.system_frames(one), &self.system_frames(two), link)
-    }
-
     pub fn system_atoms(&self, system: usize) -> &[usize] {
         &self.systems[system]
     }
@@ -399,9 +371,10 @@ impl<'a> Builder<'a> {
         match &frame.hydride {
             Hydride::Endings { before, length } => self.with_endings(frame, before, *length, alone),
             Hydride::Mancude { name, saturated } => {
-                self.with_hydro(frame, tail, name, saturated.as_deref(), &[]).map(|(bonds, _)| bonds)
+                self.with_hydro(frame, tail, name, saturated.as_deref(), None).map(|(bonds, _)| bonds)
             }
             Hydride::Spiro { parts, atoms } => self.with_spiro(tail, parts, atoms),
+            Hydride::Assembly { parts, links } => self.with_assembly(tail, parts, links),
             Hydride::Whole { name } => Ok(Bonds { stem: (*name).to_owned(), ..self.bare(frame) }),
         }
     }
@@ -419,7 +392,7 @@ impl<'a> Builder<'a> {
             };
             let (one, added) = match &part.hydride {
                 Hydride::Mancude { name, saturated } => {
-                    let found = self.with_hydro(part, &own, name, saturated.as_deref(), atoms)?;
+                    let found = self.with_hydro(part, &own, name, saturated.as_deref(), Some(atoms))?;
                     names.push(found.0.stem.clone());
                     found
                 }
@@ -510,25 +483,7 @@ impl<'a> Builder<'a> {
         multiple.sort();
         stem = endings_after(&stem, &multiple);
         // «3-tiaespiro[…]», «7-oxa-2,3':7',7''-dispiroter[…]».
-        let mut words: Vec<String> = Vec::new();
-        for (z, word) in super::skeleton::REPLACEMENT {
-            let mut here: Vec<(Label, Option<i32>)> = Vec::new();
-            for (_, label, bound) in replaced.iter().filter(|(one, _, _)| *one == z) {
-                here.push((label.clone(), *bound));
-            }
-            here.sort();
-            if !here.is_empty() {
-                let list: Vec<String> = here
-                    .iter()
-                    .map(|(at, bound)| bound.map_or(at.to_string(), |bound| lambda_at(at, bound)))
-                    .collect();
-                words.push(format!("{}-{}{word}", list.join(","), times(here.len())));
-            }
-        }
-        if !words.is_empty() {
-            let dash = if stem.starts_with(|c: char| c.is_ascii_digit()) { "-" } else { "" };
-            stem = format!("{}{dash}{stem}", words.join("-"));
-        }
+        stem = with_replaced(stem, &replaced);
         for list in [&mut whole.indicated, &mut whole.added, &mut whole.unsaturated, &mut whole.doubles] {
             list.sort();
         }
@@ -548,7 +503,7 @@ impl<'a> Builder<'a> {
 
     /// `alone` si el esqueleto no lleva nada puesto: entonces «propeno» y «ciclohexeno» no dicen dónde
     /// está su único doble (P-14.3.4.2 d).
-    fn with_endings(&self, frame: &Frame, before: &str, length: usize, alone: bool) -> Named<Bonds> {
+    pub fn with_endings(&self, frame: &Frame, before: &str, length: usize, alone: bool) -> Named<Bonds> {
         let mut multiple: Vec<(usize, usize, i32)> = Vec::new();
         for (at, (a, _)) in frame.atoms.iter().enumerate() {
             for (b, order) in self.links(*a) {
@@ -673,7 +628,7 @@ impl<'a> Builder<'a> {
     }
 
     /// Si los une un enlace de anillo.
-    fn together(&self, a: usize, b: usize) -> bool {
+    pub fn together(&self, a: usize, b: usize) -> bool {
         self.m.bond_between(a, b).is_some_and(|bond| self.m.rings().bond_in_ring[bond])
     }
 
@@ -707,14 +662,15 @@ impl<'a> Builder<'a> {
     ///
     /// `spiro` es el átomo que comparte con otro sistema: no lleva doble ni hidrógeno, y no se dice.
     /// Entonces el hidrógeno indicado y los «hidro» no van en la raíz, y se devuelven aparte.
-    fn with_hydro(
+    pub fn with_hydro(
         &self,
         frame: &Frame,
         tail: &Tail,
         name: &str,
         saturated: Option<&str>,
-        spiro: &[usize],
+        spiro: Option<&[usize]>,
     ) -> Named<(Bonds, Vec<Label>)> {
+        let (apart, spiro) = (spiro.is_some(), spiro.unwrap_or_default());
         const WHY: Fail =
             Fail::Unsupported("un sistema de anillos con dobles que este motor no sabe repartir");
         let fixed = &frame.fixed;
@@ -804,7 +760,7 @@ impl<'a> Builder<'a> {
             }
         }
         let (_, removed, indicated, added, hydro) = options.into_iter().min().ok_or(WHY)?;
-        let stem = if !spiro.is_empty() {
+        let stem = if apart {
             named(name)
         } else {
             let every = hydro.len() == capable.len();
@@ -814,7 +770,7 @@ impl<'a> Builder<'a> {
                 count => joined(&format!("{}-{}dehydro", listed(&removed), times(count)), &stem),
             }
         };
-        if !removed.is_empty() && !spiro.is_empty() {
+        if !removed.is_empty() && apart {
             return Err(WHY);
         }
         shared.extend(stripped);
@@ -845,7 +801,7 @@ impl<'a> Builder<'a> {
     }
 
     /// El número de enlaces de un átomo, si no es el normal (P-14.1).
-    fn nonstandard(&self, atom: usize) -> Option<i32> {
+    pub fn nonstandard(&self, atom: usize) -> Option<i32> {
         let z = self.z(atom);
         if !matches!(z, 15..=17 | 33..=35 | 51..=53 | 83) || self.charge(atom) != 0 {
             return None;
@@ -1180,10 +1136,7 @@ impl<'a> Builder<'a> {
                 };
             }
         }
-        // «[1,1'-bifenil]-4-ol»: el nombre con localizadores propios se encierra.
-        let stem =
-            if stem.contains("'-bi") && locants.is_some() { format!("[{stem}]") } else { stem.to_owned() };
-        suffixed(&stem, locants, at.len(), word)
+        suffixed(stem, locants, at.len(), word)
     }
 
     /// Los descriptores que le toca escribir a este trozo: los de sus átomos, los de sus dobles y los
@@ -1481,17 +1434,10 @@ impl<'a> Builder<'a> {
     /// por él (P-46.1).
     fn around(&self, p: usize, s: usize) -> Named<Vec<Frame>> {
         if let Some(system) = self.system_of(s) {
-            let mut frames = self.system_frames(system).to_vec();
-            for (one, two, link) in self.assemblies() {
-                if (one == system || two == system) && link.0 != p && link.1 != p {
-                    let both = self.assembly_frames(one, two, link);
-                    if !both.is_empty() {
-                        frames = both;
-                        break;
-                    }
-                }
-            }
-            return Ok(frames);
+            // Entre los más largos que lo contienen, sin volver por donde se viene.
+            let rows = self.rows(system, self.system_of(p), &|_, _| true);
+            let frames: Vec<Frame> = rows.iter().flat_map(|row| self.assembly_frames(row)).collect();
+            return Ok(if frames.is_empty() { self.system_frames(system).to_vec() } else { frames });
         }
         // «Disilanilo», «disiloxan-1-ilo», y las de reemplazo: la que mande entre las que pasan por él.
         let mut chains = self.pool.hetero(self.m, p, s);
@@ -1923,7 +1869,29 @@ pub fn compose(
 
 /// El hidrógeno indicado y los «hidro», delante de la raíz: «2,3-dihidro-1H-». Si se hidrogenan
 /// todas las posiciones no hace falta decir cuáles.
-fn with_front(stem: String, indicated: &[Label], hydro: &[Label], every: bool) -> String {
+/// Pone delante los heteroátomos que entran por reemplazo, con su número de enlaces si no es el suyo.
+pub fn with_replaced(stem: String, replaced: &[(u8, Label, Option<i32>)]) -> String {
+    let mut words: Vec<String> = Vec::new();
+    for (z, word) in super::skeleton::REPLACEMENT {
+        let mut here: Vec<(&Label, Option<i32>)> =
+            replaced.iter().filter(|(one, _, _)| *one == z).map(|(_, at, bound)| (at, *bound)).collect();
+        here.sort();
+        if !here.is_empty() {
+            let list: Vec<String> = here
+                .iter()
+                .map(|(at, bound)| bound.map_or(at.to_string(), |bound| lambda_at(at, bound)))
+                .collect();
+            words.push(format!("{}-{}{word}", list.join(","), times(here.len())));
+        }
+    }
+    if words.is_empty() {
+        return stem;
+    }
+    let dash = if stem.starts_with(|c: char| c.is_ascii_digit()) { "-" } else { "" };
+    format!("{}{dash}{stem}", words.join("-"))
+}
+
+pub fn with_front(stem: String, indicated: &[Label], hydro: &[Label], every: bool) -> String {
     let mut stem = stem;
     if !indicated.is_empty() {
         let at = indicated.iter().map(Label::to_string).collect::<Vec<_>>();

@@ -16,7 +16,7 @@ use super::cover::Order;
 use super::fusion::Namer;
 use super::layout::{Fused, Numbering};
 use super::spiro;
-use super::words::{listed, number, root, times, Label};
+use super::words::{listed, number, root, times, without_e, Label};
 
 /// Cómo se nombra lo que no lleva sustituyentes.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -32,6 +32,9 @@ pub enum Hydride {
     /// Varios sistemas en fila, cada uno con su nombre y unido al siguiente por un átomo (P-24.3 a
     /// P-24.6): el segundo lleva primas, el tercero, dos.
     Spiro { parts: Vec<Frame>, atoms: Vec<usize> },
+    /// Varios sistemas iguales en fila, unidos por enlaces (P-28): el segundo lleva primas; con tres o
+    /// más, cada uno su número.
+    Assembly { parts: Vec<Frame>, links: Vec<(usize, usize)> },
 }
 
 /// Un esqueleto numerado.
@@ -78,6 +81,7 @@ impl Frame {
             Hydride::Endings { before, .. } => {
                 before.contains(|c: char| c.is_ascii_digit()) && before.contains('-')
             }
+            Hydride::Assembly { .. } => true,
             _ => false,
         }
     }
@@ -807,44 +811,6 @@ fn numbered(web: &Web, ring: &[usize], main: &Bridge, plan: &[Bridge], out: &mut
     }
 }
 
-/// Dos anillos iguales por un enlace: `1,1'-bifenilo`, `2,2'-bipiridina` (P-28.2).
-pub fn assembly(one: &[Frame], two: &[Frame], link: (usize, usize)) -> Vec<Frame> {
-    let mut ways = Vec::new();
-    for (first, second, (a, b)) in [(one, two, link), (two, one, (link.1, link.0))] {
-        for left in first {
-            for right in second {
-                let (Some(at), Some(to)) = (left.label(a), right.label(b)) else { continue };
-                let (Hydride::Mancude { name, .. }, true) = (&left.hydride, left.hydride == right.hydride)
-                else {
-                    continue;
-                };
-                let to = to.clone().primed();
-                let word = if name == "benzene" { "phenyl" } else { name };
-                let located =
-                    word.starts_with(|c: char| c.is_ascii_digit() || c == '[') || word.starts_with("di");
-                let word = if located { format!("({word})") } else { word.to_owned() };
-                let hydride = Hydride::Mancude { name: format!("{at},{to}-bi{word}"), saturated: None };
-                let more = right.atoms.iter().map(|(atom, label)| (*atom, label.clone().primed()));
-                let atoms = left.atoms.iter().cloned().chain(more).collect();
-                let mut key = [at.clone(), to];
-                key.sort();
-                ways.push((
-                    key,
-                    Frame {
-                        atoms,
-                        hydride,
-                        ring: true,
-                        uniform: false,
-                        alternative: false,
-                        fixed: Fixed::default(),
-                    },
-                ));
-            }
-        }
-    }
-    lowest(ways)
-}
-
 /// La raíz con sus terminaciones: `hex-2-eno`, `hexa-1,3-dieno`, `pent-1-en-3-ino`.
 pub fn endings(before: &str, length: usize, bonds: &[(Label, Label, i32)], locate: bool) -> String {
     let stem = format!("{before}{}", root(length));
@@ -856,8 +822,7 @@ pub fn endings(before: &str, length: usize, bonds: &[(Label, Label, i32)], locat
 pub fn endings_after(stem: &str, bonds: &[(Label, Label, i32)]) -> String {
     let one = bonds.iter().filter(|(_, _, order)| *order == 2).count() == 1;
     let only = bonds.len() == 1;
-    let cut = if one || only { stem.strip_suffix("e]").map(|stem| format!("{stem}]")) } else { None };
-    let cut = cut.unwrap_or_else(|| stem.to_owned());
+    let cut = if one || only { without_e(stem) } else { stem.to_owned() };
     match ended(&cut, bonds, true, None) {
         // «…nonano]-6,6'-dieno»: aquí no hay «a» de enlace.
         Some(text) => text.replacen(&format!("{cut}a-"), &format!("{cut}-"), 1),

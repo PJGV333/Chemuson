@@ -141,7 +141,7 @@ sustituyentes anidados	OCc1ccc(OCc2ccc(OCc3ccccc3)cc2)cc1	(4-{[4-(benzyloxy)phen
 varios anillos unidos	c1ccc(-c2ccccc2)cc1	1,1'-biphenyl
 varios anillos unidos	OC(=O)c1ccc(-c2ccc(C(=O)O)cc2)cc1	[1,1'-biphenyl]-4,4'-dicarboxylic acid
 varios anillos unidos	c1ccc(Cc2ccccc2)cc1	1,1'-methylenedibenzene
-varios anillos unidos	C1CCCCC1C1CCCCC1	cyclohexylcyclohexane
+varios anillos unidos	C1CCCCC1C1CCCCC1	1,1'-bi(cyclohexane)
 varios anillos unidos	c1ccnc(-c2ccccn2)c1	2,2'-bipyridine
 varios anillos unidos	O=C(c1ccccc1)c1ccccc1	diphenylmethanone
 varios anillos unidos	c1ccc(C2CCNCC2)cc1	4-phenylpiperidine
@@ -547,3 +547,46 @@ espiranos	O1C2=C(C3(C1)CSC=1OC=CC13)SC=C2	2'H,5H-spiro[thieno[2,3-b]furan-4,3'-t
 espiranos	S1C2(SC3=C1C=CC=C3)SSC3=C2C=CC=C3	spiro[[1,2]benzodithiole-3,2'-[1,3]benzodithiole]
 espiranos	C=1ON=CC=2C1C=CC1(C2)C=C2C(=COC=N2)C=C1	spiro[[3,1]benzoxazine-7,6'-[2,3]benzoxazine]
 espiranos	C12CC3(CC(CC1)C2)C2CCC(C3)CC2	spiro[bicyclo[2.2.2]octane-2,3'-bicyclo[3.2.1]octane]
+conjuntos de anillos	C1(CCCC1)=C1CCCC1	1,1'-bi(cyclopentylidene)
+conjuntos de anillos	C12C(CC(CC1)C2)=C2C1CCC(C2)C1	2,2'-bi(bicyclo[2.2.1]heptanylidene)
+conjuntos de anillos	O1C(=CC=CC1)C=1OCC=CC1	6H,6'H-2,2'-bipyran
+conjuntos de anillos	N1(C=CC=C1)N1C=CC=C1	1,1'-bipyrrole
+conjuntos de anillos	C1(C=CC2=CC=CC=C12)C1C=CC2=CC=CC=C12	1H,1'H-1,1'-biindene
+conjuntos de anillos	N1(C=CC2=CC=CC=C12)C1N=C2C=CC=CC2=C1	2'H-1,2'-biindole
+conjuntos de anillos	N1C=CC(=CC=C1)C=1CC=NC=CC1	1H,3'H-4,4'-biazepine
+conjuntos de anillos	C=1(NC=C2C=CC=CC12)N1C=C2C=CC=CC2=C1	2H-1,2'-biisoindole
+conjuntos de anillos	N1(CC=CC=C1)C1=NC=CC=C1	2H-1,2'-bipyridine
+conjuntos de anillos	O1C(CC=C1)=C1COC=C1	2'H,3H-2,3'-bifuranylidene
+conjuntos de anillos	C1(COCCCCCCCCCCC1)C1COCCCCCCCCCCC1	3,3'-dioxa-1,1'-bi(cyclotetradecane)
+conjuntos de anillos	C12C(CC(NC1)CC2)C2C1NCC(C2)CC1	5,6'-diaza-2,2'-bi(bicyclo[2.2.2]octane)
+conjuntos de anillos	C1(SCCCCCCCCCC1)=C1SCCCCCCCCCC1	2,2'-dithia-1,1'-bi(cyclododecylidene)
+conjuntos de anillos	C1(SCCCCCCCCCCCC1)C1COCCCCCCCCCCC1	3'-oxa-2-thia-1,1'-bi(cyclotetradecane)
+conjuntos de anillos	C12C(CC(NC1)CC2)C2C1CPC(C2)CC1	5-aza-5'-phospha-2,2'-bi(bicyclo[2.2.2]octane)
+conjuntos de anillos	C1(=CC=CC2=CC=CC=C12)C1CC2=CC=CC=C2CC1	1',2',3',4'-tetrahydro-1,2'-binaphthalene
+conjuntos de anillos	C=1(CCC=CC1)C1=CC=CC=C1	2,3-dihydro-1,1'-biphenyl
+conjuntos de anillos	C1C(=CCC2=CC=CC=C12)C1C=C2C=CC=CC2=CC1	1,2',3',4-tetrahydro-2,2'-binaphthalene
+conjuntos de anillos	P1=C(C=CC=C1)C1=PC=CC=C1	2,2'-biphosphinine
+conjuntos de anillos	O1C(C=CC=C1)C1OC=CC=C1	2H,2'H-2,2'-bipyran
+conjuntos de anillos	S1C(C=CC=C1)C1SC=CC=C1	2H,2'H-2,2'-bithiopyran
+conjuntos de anillos	N1=C(C=CC2=CC=CC=C12)C1=NC2=CC=CC=C2C=C1	2,2'-biquinoline
+conjuntos de anillos	N1C(=CC=CC=C1)C=1NC=CC=CC1	1H,1'H-2,2'-biazepine
+conjuntos de anillos	N1=C(C=CC=C1)C1=CC=NC=C1	2,4'-bipyridine
+conjuntos de anillos	N1=NC(=CC=C1)C=1N=NC=CC1	3,3'-bipyridazine
+conjuntos de anillos	N1=C(C=CC=C1)C=1C=NC=CC1	2,3'-bipyridine
+conjuntos de anillos	C1(=CC=C(C=C1)N)C1=CC=C(C=C1)N	[1,1'-biphenyl]-4,4'-diamine
+conjuntos de anillos	C=1(C(=CC=C2C=CC=CC12)C=1C(=C2C=CC=CC2=CC1)O)O	[2,2'-binaphthalene]-1,1'-diol
+conjuntos de anillos	COC1=CC=C(C=C1)C1=CC=CC=C1	4-methoxy-1,1'-biphenyl
+conjuntos de anillos	O1C(C=CC1=O)=C1C(OC=C1)=O	2'H,5H-[2,3'-bifuranylidene]-2',5-dione
+conjuntos de anillos	O1C(C=CC(C1)=O)=C1C(OC=CC1)=O	2'H,4'H-[2,3'-bipyranylidene]-2',5(6H)-dione
+conjuntos de anillos	O1C(C=CCC1=O)=C1COC=CC1=O	2'H,4'H-[2,3'-bipyranylidene]-4',6(5H)-dione
+conjuntos de anillos	C=1(C(=CC=C2C=CC=CC12)S(=O)(=O)O)C1=CC2=CC=CC=C2C=C1	[1,2'-binaphthalene]-2-sulfonic acid
+conjuntos de anillos	C(CCC)BNBNBCCCC	N,N'-bis(butylboranyl)boranediamine
+conjuntos de anillos	[Sb]1(CCCCC1)[Sb]1CCCCC1	1,1'-bistibinane
+conjuntos de anillos	c1ccc(cc1)-c1ccc(cc1)-c1ccccc1	1^{1},2^{1}:2^{4},3^{1}-terphenyl
+conjuntos de anillos	c1ccc(nc1)-c1cccc(n1)-c1ccccn1	1^{2},2^{2}:2^{6},3^{2}-terpyridine
+conjuntos de anillos	C1CC1C1CC1C1CC1	1^{1},2^{1}:2^{2},3^{1}-tercyclopropane
+conjuntos de anillos	c1ccc(cc1)-c1cc(-c2ccccc2)cc(-c2ccccc2)c1	2^{5}-phenyl-1^{1},2^{1}:2^{3},3^{1}-terphenyl
+conjuntos de anillos	c1ccc(cc1)-c1c(O)cc(cc1)-c1ccccc1	[1^{1},2^{1}:2^{4},3^{1}-terphenyl]-2^{2}-ol
+conjuntos de anillos	C1CCCCC1c1ccccc1	cyclohexylbenzene
+conjuntos de anillos	OC1CCCCC1C1CCCCC1	[1,1'-bi(cyclohexan)]-2-ol
+conjuntos de anillos	C1CCNC1C1CCCN1	2,2'-bipyrrolidine

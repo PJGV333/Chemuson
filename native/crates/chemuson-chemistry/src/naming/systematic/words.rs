@@ -83,6 +83,8 @@ pub fn times_complex(count: usize) -> String {
 pub struct Label {
     /// 0 si es de un nitrógeno del sufijo.
     skeletal: bool,
+    /// El número del anillo en un conjunto de tres o más, que va delante: «2^{4}» (P-28.3.1).
+    ring: usize,
     number: usize,
     letter: String,
     /// Los enlaces que separan a un átomo interior del que le da el número: «3a^1» (P-25.3.3.3).
@@ -146,6 +148,11 @@ impl Label {
         out
     }
 
+    /// El mismo en el anillo número `ring` de un conjunto.
+    pub fn in_ring(self, ring: usize) -> Label {
+        Label { ring, ..self }
+    }
+
     pub fn primed(self) -> Label {
         self.prime(1)
     }
@@ -165,7 +172,7 @@ impl Label {
         if self.skeletal {
             self.clone()
         } else {
-            Label { number: 0, letter: String::new(), primes: 0, ..self.clone() }
+            Label { ring: 0, number: 0, letter: String::new(), primes: 0, ..self.clone() }
         }
     }
 
@@ -183,6 +190,7 @@ impl Label {
         self.letter.is_empty()
             && other.letter.is_empty()
             && self.inner + other.inner == 0
+            && (self.ring, self.primes) == (other.ring, other.primes)
             && self.number + 1 == other.number
     }
 
@@ -206,6 +214,10 @@ impl fmt::Display for Label {
         if !self.skeletal {
             // La primera prima es de la N, y el número el de su posición: «N'1» (P-62.2.4.1.2).
             write!(f, "N{}", "'".repeat(self.own))?;
+        }
+        if self.ring > 0 {
+            let own = Label { ring: 0, primes: 0, skeletal: true, ..self.clone() };
+            return write!(f, "{}^{{{own}}}{}", self.ring, "'".repeat(self.primes));
         }
         if self.number > 0 {
             write!(f, "{}", self.number)?;
@@ -242,6 +254,23 @@ pub fn joined(left: &str, right: &str) -> String {
 
 /// Pone un sufijo con sus localizadores: la «e» final cae ante vocal, y la «a» del multiplicador ante
 /// otra «a» o una «o» (P-16.7.1).
+/// Sin la «e» final, aunque detrás se cierre un corchete: «espiro[…piperidin]», «[1,1'-bi(ciclohexan)]».
+pub fn without_e(stem: &str) -> String {
+    let close = if stem.contains("-bi(")
+        || stem.contains("spiro[")
+        || stem.contains("-ter")
+        || stem.contains("-qu")
+    {
+        ["e]", "e)]"].into_iter().find(|end| stem.ends_with(end))
+    } else {
+        None
+    };
+    match close {
+        Some(end) => format!("{}{}", &stem[..stem.len() - end.len()], &end[1..]),
+        None => stem.strip_suffix('e').unwrap_or(stem).to_owned(),
+    }
+}
+
 pub fn suffixed(stem: &str, at: Option<&[Label]>, count: usize, word: &str) -> String {
     let mut multiplier = times(count);
     if multiplier.ends_with('a') && word.starts_with(['a', 'o']) {
@@ -254,10 +283,7 @@ pub fn suffixed(stem: &str, at: Option<&[Label]>, count: usize, word: &str) -> S
     };
     let stem = if word.starts_with(['a', 'e', 'i', 'o', 'u', 'y']) {
         // También dentro del corchete de un espirano: «espiro[indeno-1,4'-piperidin]-3-ol».
-        match stem.strip_suffix("e]").filter(|_| stem.contains("spiro")) {
-            Some(stem) => format!("{stem}]"),
-            None => stem.strip_suffix('e').unwrap_or(stem).to_owned(),
-        }
+        without_e(stem)
     } else {
         stem.to_owned()
     };

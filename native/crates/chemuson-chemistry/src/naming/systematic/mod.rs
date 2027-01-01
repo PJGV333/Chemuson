@@ -6,6 +6,7 @@
 //! compara con la molécula: si no cuadra átomo por átomo y enlace por enlace, no hay nombre.
 
 mod affixes;
+mod assembly;
 mod bridged;
 mod build;
 pub mod cover;

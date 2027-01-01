@@ -408,15 +408,23 @@ impl Builder<'_> {
         Some(rings.into_iter().filter(|one| cations(one) == most).collect())
     }
 
-    /// Los conjuntos de dos anillos iguales, como candidatos.
+    /// Los conjuntos de anillos iguales, como candidatos.
     fn extras(&self) -> Vec<(Candidate, Vec<Frame>)> {
         let mut out = Vec::new();
-        for (one, two, link) in self.assemblies() {
-            let frames = self.assembly_frames(one, two, link);
+        for row in self.all_rows() {
+            let frames = self.assembly_frames(&row);
             if !frames.is_empty() {
-                let mut atoms = [self.system_atoms(one), self.system_atoms(two)].concat();
+                let mut atoms: Vec<usize> =
+                    row.systems.iter().flat_map(|one| self.system_atoms(*one).iter().copied()).collect();
                 atoms.sort_unstable();
-                out.push((Candidate { atoms, ring: true, rings: 2 }, frames));
+                out.push((
+                    Candidate {
+                        atoms,
+                        ring: true,
+                        rings: row.systems.len() * self.ring_count(row.systems[0]),
+                    },
+                    frames,
+                ));
             }
         }
         out
@@ -426,13 +434,18 @@ impl Builder<'_> {
         if !one.ring {
             return chain_frames(self.m, &one.atoms);
         }
-        // Un anillo que es la mitad de un bifenilo se nombra con la otra mitad (P-28.2).
-        let whole = extra.iter().find(|(both, _)| one.atoms.iter().all(|atom| both.atoms.contains(atom)));
-        match (whole, self.system_of(one.atoms[0])) {
-            (Some((_, frames)), _) => frames.clone(),
-            (None, Some(system)) => self.system_frames(system).to_vec(),
-            _ => Vec::new(),
+        if let Some((_, frames)) = extra.iter().find(|(both, _)| both.atoms == one.atoms) {
+            return frames.clone();
         }
+        // Un anillo que es la mitad de un bifenilo se nombra con la otra mitad (P-28.2).
+        let inside = |both: &Candidate| one.atoms.iter().all(|atom| both.atoms.contains(atom));
+        let wholes: Vec<&(Candidate, Vec<Frame>)> = extra.iter().filter(|(both, _)| inside(both)).collect();
+        let most = wholes.iter().map(|(both, _)| both.rings).max();
+        if most.is_some() {
+            let longest = wholes.iter().filter(|(both, _)| Some(both.rings) == most);
+            return longest.flat_map(|(_, frames)| frames.iter().cloned()).collect();
+        }
+        self.system_of(one.atoms[0]).map(|system| self.system_frames(system).to_vec()).unwrap_or_default()
     }
 
     /// Con dos grupos en la misma posición, cuál es el primero lo deciden los localizadores de sus

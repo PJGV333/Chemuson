@@ -197,7 +197,8 @@ fn in_a_row(m: &Molecule, web: &Web, tree: &Tree) -> Vec<Frame> {
     let ends: Vec<usize> = (0..tree.parts.len()).filter(|at| inside(&tree.parts[*at]).len() == 1).collect();
     // En una punta sólo cuentan las numeraciones que dan al átomo que une el número más bajo.
     let low = |part: &Vec<usize>| -> Vec<Frame> {
-        let found = numbered(m, web, part);
+        let atoms: Vec<usize> = part.iter().map(|at| web.atoms[*at]).collect();
+        let found = numbered(m, &atoms, ring_frames(m, &atoms));
         let [center] = inside(part)[..] else { return found };
         let place = |one: &Frame| one.label(web.atoms[center]).cloned();
         let best: Vec<(Hydride, Option<Label>)> =
@@ -287,16 +288,14 @@ type Place = (Vec<Label>, Vec<Label>, Vec<Label>, Vec<(usize, Label)>);
 
 /// Un sistema suelto. Si su nombre es de reemplazo, se numera como el hidrocarburo: aquí los números
 /// bajos son para el átomo que une, y los heteroátomos esperan.
-fn numbered(m: &Molecule, web: &Web, part: &[usize]) -> Vec<Frame> {
-    let atoms: Vec<usize> = part.iter().map(|at| web.atoms[*at]).collect();
-    let found = ring_frames(m, &atoms);
+pub fn numbered(m: &Molecule, atoms: &[usize], found: Vec<Frame>) -> Vec<Frame> {
     let replaced = |one: &Frame| {
         matches!(one.hydride, Hydride::Endings { .. }) && one.atoms.iter().any(|(a, _)| m.atom(*a).z != 6)
     };
     if !found.iter().any(replaced) {
         return found;
     }
-    let mut bare = Web::new(m, &atoms);
+    let mut bare = Web::new(m, atoms);
     bare.z = vec![6; atoms.len()];
     if bare.edges == bare.len() {
         return super::skeleton::monocycle(&bare);

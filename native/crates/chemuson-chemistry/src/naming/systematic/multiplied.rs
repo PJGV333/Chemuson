@@ -258,14 +258,17 @@ impl Builder<'_> {
                 continue;
             }
             if let Some(system) = self.system_of(*start) {
-                let twin = self.assemblies().into_iter().find(|(one, two, link)| {
-                    let inside = spine.contains(&link.0) && spine.contains(&link.1);
-                    inside && (*one == system || *two == system)
-                });
-                let joined = twin.map(|(one, two, link)| (one, two, self.assembly_frames(one, two, link)));
-                match joined.filter(|(_, _, frames)| !frames.is_empty()) {
-                    Some((one, two, frames)) => {
-                        let atoms = [self.system_atoms(one), self.system_atoms(two)].concat();
+                // Lo que va de punta a punta de la unión: «1,1'-bifenil-4,4'-diilo».
+                let inside = |a: usize, b: usize| spine.contains(&a) && spine.contains(&b);
+                let row = self.rows(system, None, &inside).into_iter().next();
+                let joined = row.map(|row| (self.assembly_frames(&row), row));
+                match joined.filter(|(frames, _)| !frames.is_empty()) {
+                    Some((frames, row)) => {
+                        let atoms = row
+                            .systems
+                            .iter()
+                            .flat_map(|one| self.system_atoms(*one).iter().copied())
+                            .collect();
                         out.push(Segment { atoms, kind: Kind::Pair(frames) });
                     }
                     None => {
