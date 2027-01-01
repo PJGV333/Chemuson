@@ -84,6 +84,23 @@ fn part(piece: &Piece, at: String) -> Part {
 /// «ol» con su «oxo», que es la misma molécula, pero la norma lo nombra por su clase (P-41).
 fn unsaid_acid(m: &Molecule, found: &[Characteristic]) -> bool {
     let chalcogen = |atom: usize| matches!(m.atom(atom).z, 8 | 16 | 34);
+    // Con dos cianatos, uno de ellos va de prefijo; y un acilo con un cianato es un anhídrido.
+    let cyano = |atom: usize| {
+        let near = m.neighbors(atom).iter();
+        m.atom(atom).z == 6 && near.clone().any(|n| m.order(n.bond) == 3 && m.atom(n.atom).z == 7)
+    };
+    let acylated = |one: &Characteristic| {
+        one.function == Function::Ester
+            && one
+                .atoms
+                .last()
+                .is_some_and(|y| m.neighbors(*y).iter().any(|n| n.atom != one.center && cyano(n.atom)))
+    };
+    if found.iter().filter(|one| one.function == Function::CyanicEster).count() > 1
+        || found.iter().any(acylated)
+    {
+        return true;
+    }
     (0..m.atom_count()).filter(|c| m.atom(*c).z == 6 && !m.rings().atom_in_ring[*c]).any(|c| {
         let near = m.neighbors(c);
         let nitrogen = |atom: usize| m.atom(atom).z == 7 && m.atom(atom).charge == 0;

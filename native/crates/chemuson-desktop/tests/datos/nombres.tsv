@@ -1133,3 +1133,22 @@ N.3 ilidenos	O=C=NC(C)=O	acetyl isocyanate
 N.3 ilidenos	CC(C)=NC(=N)N	N-(propan-2-ylidene)guanidine
 N.3 ilidenos	C/C(=N/C(=O)C)c1ccccc1	N-[(1Z)-1-phenylethylidene]acetamide
 N.3 ilidenos	CC(=O)N=c1cccc[nH]1	N-(pyridin-2(1H)-ylidene)acetamide
+N.3 cianamidas y cianatos	CC(C)NC#N	(propan-2-yl)cyanamide
+N.3 cianamidas y cianatos	CCN(CC)C#N	diethylcyanamide
+N.3 cianamidas y cianatos	N#CN	cyanamide
+N.3 cianamidas y cianatos	N#CNCC(=O)O	(cyanoamino)acetic acid
+N.3 cianamidas y cianatos	C1CCCCC1N=C=NC1CCCCC1	dicyclohexylmethanediimine
+N.3 cianamidas y cianatos	CCN=C=NC(C)C	N-ethyl-N'-(propan-2-yl)methanediimine
+N.3 cianamidas y cianatos	CC(C)SC#N	propan-2-yl thiocyanate
+N.3 cianamidas y cianatos	CCOC#N	ethyl cyanate
+N.3 cianamidas y cianatos	OCCSC#N	2-hydroxyethyl thiocyanate
+N.3 cianamidas y cianatos	N#CNN	hydrazinecarbonitrile
+N.3 cianamidas y cianatos	c1ccccc1[Se]C#N	phenyl selenocyanate
+N.3 cianamidas y cianatos	c1ccccc1N=NC#N	phenyldiazenecarbonitrile
+N.3 cianamidas y cianatos	CC(C)=NC#N	(propan-2-ylidene)cyanamide
+N.3 anilinos	CN(c1ccccc1)c1cccc(O)c1	3-(N-methylanilino)phenol
+N.3 anilinos	CN(c1ccc(Cl)cc1)c1cccc(C(=O)O)c1	3-(4-chloro-N-methylanilino)benzoic acid
+N.3 anilinos	c1ccccc1N(c1ccc(C)cc1)CC(=O)O	(4-methyl-N-phenylanilino)acetic acid
+N.3 anilinos	CN(c1c(F)c(F)c(F)c(F)c1F)CC(=O)O	(2,3,4,5,6-pentafluoro-N-methylanilino)acetic acid
+N.3 anilinos	OC(=O)CN(C[C@H](F)Cl)c1ccccc1	{N-[(2R)-2-chloro-2-fluoroethyl]anilino}acetic acid
+N.3 anilinos	OC(=O)CN(C)c1c([2H])cccc1	{methyl[(2-2H)phenyl]amino}acetic acid

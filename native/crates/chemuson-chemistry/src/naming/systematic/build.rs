@@ -1605,7 +1605,7 @@ impl<'a> Builder<'a> {
         if !tail.quiet.is_empty() && tail.word.is_empty() && !filled {
             return Omission { parts: false, tail: false, nitrogens: false };
         }
-        if filled && (outer == 0 || (outer == 1 && (even || unspoken))) {
+        if filled && (outer == 0 || mono || (outer == 1 && (even || unspoken))) {
             return Omission { parts: true, tail: true, nitrogens: true };
         }
         // Una sola posición donde poner algo: P-14.3.4.6.

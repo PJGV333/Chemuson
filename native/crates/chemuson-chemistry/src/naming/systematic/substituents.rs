@@ -477,12 +477,46 @@ impl Builder<'_> {
             return self.with_bridge(self.acyl(p, *r, Ending::Amido, &[s])?, s);
         }
         let parts = others.iter().map(|(r, _)| self.branch(s, *r, false)).collect::<Named<Vec<_>>>()?;
-        if let ([one], None) = (&parts[..], self.m.atom(s).isotope) {
+        // «Metil(fenil)aminóxido», «difenilaminoxilo»: ahí la amina es la que lleva lo demás (P-72.2.2.2.2).
+        let open = self.charge(p) != 0 || self.m.atom(p).radical;
+        let oxide = z(p) == 8 && open && self.links(p).len() == 1;
+        if let ([one], None, false) = (&parts[..], self.m.atom(s).isotope, oxide) {
             if one.atoms.len() == 6 && one.text.ends_with("phenyl") {
                 let front = one.text.trim_end_matches("phenyl");
                 let whole = self.plain(format!("{front}anilino"), claims);
                 let (depth, compound) = (one.depth, one.compound);
                 return Ok(Piece { parts: vec![(Label::default(), one.clone())], depth, compound, ..whole });
+            }
+        }
+        if let ([one, two], None, false) = (&parts[..], self.m.atom(s).isotope, oxide) {
+            // «4-cloro-N-metilanilino»: con dos anillos manda el que lleva más (P-62.2.3, P-45.2.1).
+            let ring = |one: &Piece| {
+                let plain = one
+                    .atoms
+                    .iter()
+                    .all(|(atom, _)| self.heavy(*atom).is_none() && self.m.isotopic_hydrogens(*atom).is_empty());
+                one.atoms.len() == 6 && one.text.ends_with("phenyl") && plain
+            };
+            let whole = |ring: &std::rc::Rc<Piece>, other: &std::rc::Rc<Piece>| {
+                let mut all = ring.parts.clone();
+                all.push((Label::nitrogen(None, 0), other.clone()));
+                let mut whole = self.located(all, "anilino", claims.clone(), true).1;
+                whole.claims.atoms.extend(ring.claims.atoms.iter().cloned());
+                whole.claims.bonds.extend(ring.claims.bonds.iter().cloned());
+                whole.claims.sites.extend(ring.claims.sites.iter().cloned());
+                whole.atoms = ring.atoms.clone();
+                whole
+            };
+            let ways = [(one, two), (two, one)].into_iter().filter(|(one, _)| ring(one));
+            let rank = |one: &Piece| {
+                let mut at: Vec<Label> = one.parts.iter().map(|(at, _)| at.clone()).collect();
+                at.sort();
+                (usize::MAX - at.len(), at)
+            };
+            let ways = ways.map(|(one, two)| (rank(one), whole(one, two)));
+            let best = ways.min_by(|a, b| (&a.0, &a.1.text).cmp(&(&b.0, &b.1.text)));
+            if let Some((_, best)) = best {
+                return Ok(best);
             }
         }
         let word = self.isotopic(s, "amino", &mut claims);

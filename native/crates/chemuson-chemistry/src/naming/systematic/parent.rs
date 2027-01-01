@@ -911,6 +911,8 @@ impl Builder<'_> {
                 self.anhydride(group).map(|piece| vec![(Vec::new(), piece)])
             } else if group.function.is_oxoacid() {
                 self.oxoacid(group).map(|piece| vec![(Vec::new(), piece)])
+            } else if matches!(group.function, Function::Cyanamide | Function::CyanicEster) {
+                self.cyanic(group).map(|piece| vec![(Vec::new(), piece)])
             } else {
                 self.carbonic(group)
             };
@@ -938,6 +940,7 @@ impl Builder<'_> {
         let units: Vec<Unit> = senior
             .iter()
             .filter(|group| group.function.is_oxoacid() || group.function.is_carbonic())
+            .filter(|group| !matches!(group.function, Function::Cyanamide | Function::CyanicEster))
             .map(|group| {
                 let make = move || {
                     if group.function.is_oxoacid() {
@@ -998,6 +1001,33 @@ impl Builder<'_> {
         let whole = self.plain(text, claims);
         let parts = sides.into_iter().map(|side| (Label::default(), std::rc::Rc::new(side))).collect();
         Ok(Piece { parts, ..whole })
+    }
+
+    /// «Dietilcianamida», «tiocianato de propan-2-ilo».
+    fn cyanic(&self, group: &Characteristic) -> Named<Piece> {
+        let [c, n, one] = group.atoms[..] else { return Err(LOST) };
+        let z = self.z(one);
+        let claims = Claims {
+            atoms: vec![(c, Told::new(6)), (n, Told::new(7)), (one, Told::new(z))],
+            bonds: vec![(c, n, Order::Of(3)), (c, one, Order::Of(1))],
+            ..Claims::default()
+        };
+        if [c, n, one].iter().any(|atom| self.m.atom(*atom).isotope.is_some()) {
+            return Err(Fail::Unsupported("un isótopo en un cianato"));
+        }
+        let far = self.others(one, c);
+        let pieces = far.iter().map(|(far, _)| self.branch(one, *far, false)).collect::<Named<Vec<_>>>()?;
+        if group.function == Function::Cyanamide {
+            return Ok(self.before(pieces, "cyanamide", claims));
+        }
+        let word = match z {
+            16 => "thiocyanate",
+            34 => "selenocyanate",
+            52 => "tellurocyanate",
+            _ => "cyanate",
+        };
+        let alkyls = pieces.into_iter().map(|one| (Label::default(), one)).collect();
+        Ok(self.with_alkyls(self.plain(word, claims), alkyls))
     }
 
     /// El ácido carbónico y lo que sale de él: el progenitor es su carbono, y lo que no es oxígeno se

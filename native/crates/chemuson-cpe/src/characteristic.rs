@@ -70,6 +70,10 @@ pub enum Function {
     Ketone,
     Alcohol,
     /// –OOH: «peroxol».
+    /// «Dietilcianamida» (P-66.1.6.2).
+    Cyanamide,
+    /// «Tiocianato de propan-2-ilo»: el éster del ácido ciánico y de sus análogos (P-65.6.3.3.7).
+    CyanicEster,
     Peroxol,
     /// «Metanoperoxolato», «etano(SO-tioperoxolato)» (P-72.2.2.2.2).
     Peroxolate,
@@ -136,6 +140,7 @@ impl Function {
             Function::Anhydride => (8, 0),
             Function::Ester => (9, 0),
             Function::CarbonicEster => (9, 3),
+            Function::CyanicEster => (9, 5),
             Function::OxoEster => (9, 4),
             Function::OxoHalide => (10, 2),
             Function::OxoAmide => (11, 5),
@@ -145,6 +150,7 @@ impl Function {
             Function::Amide => (11, 0),
             Function::Urea => (11, 3),
             Function::Guanidine => (11, 4),
+            Function::Cyanamide => (11, 6),
             Function::Hydrazide => (12, 0),
             Function::Nitrile => (14, 0),
             Function::Aldehyde => (15, 0),
@@ -186,6 +192,8 @@ impl Function {
                 | Function::Guanidine
                 | Function::Guanidinium
                 | Function::Uronium
+                | Function::Cyanamide
+                | Function::CyanicEster
         ) || self.is_oxoacid()
     }
 
@@ -508,6 +516,30 @@ impl Near<'_> {
             && !self.ring(inner);
         let root = self.beyond(inner, far).filter(|_| right)?;
         (self.ring(root) || (self.z(root) == 6 && !self.is_acyl(root))).then_some(inner)
+    }
+
+    /// Lo que sale del ácido ciánico: una cianamida, o el éster de un carbono que no es de un acilo.
+    fn cyanic(&self, c: usize, n: usize, one: usize) -> Option<Characteristic> {
+        let (function, single) = if self.ring(one) {
+            return None;
+        } else if self.amide_nitrogen(one, c)
+            && !self.links(one).iter().any(|(o, _)| self.bonded_nitrogen(*o))
+        {
+            (Function::Cyanamide, Joined::Oxygen)
+        } else {
+            let far = self.beyond(one, c)?;
+            if !(self.z(far) == 6) || self.is_acyl(far) {
+                return None;
+            }
+            (Function::CyanicEster, self.joined(one)?)
+        };
+        let swap = Swap { single, ..Swap::default() };
+        let atoms = vec![c, n, one];
+        Some(Characteristic { function, swap, center: c, inside: true, hangs: Vec::new(), atoms })
+    }
+
+    fn bonded_nitrogen(&self, atom: usize) -> bool {
+        self.z(atom) == 7 && !self.ring(atom)
     }
 
     /// De dos hidracinas iguales de un carbonilo, la que lleva más cosas puestas.
@@ -978,7 +1010,13 @@ fn carbon(near: &Near, c: usize) -> Vec<Characteristic> {
     }
     if let Some((n, _)) = links.iter().find(|(n, order)| *order == 3 && near.z(*n) == 7 && near.end(*n)) {
         let hangs: Vec<usize> = links.iter().map(|(other, _)| *other).filter(|other| other != n).collect();
-        let good = hangs.iter().all(|other| near.z(*other) == 6 || near.ring(*other) || near.z(*other) == 1);
+        if let Some(group) = hangs.first().and_then(|one| near.cyanic(c, *n, *one)) {
+            return vec![group];
+        }
+        // «Hidracinacarbonitrilo», «silanocarbonitrilo»: también de otro hidruro.
+        let good = hangs.iter().all(|other| {
+            near.z(*other) == 6 || near.ring(*other) || near.z(*other) == 1 || near.hydride(*other, c)
+        });
         let atoms = vec![c, *n];
         return Vec::from_iter(good.then_some(Characteristic {
             function: Function::Nitrile,
@@ -1011,6 +1049,31 @@ fn carbon(near: &Near, c: usize) -> Vec<Characteristic> {
     }
     let doubles: Vec<usize> =
         links.iter().filter(|(x, order)| *order == 2 && near.z(*x) != 6).map(|(x, _)| *x).collect();
+    // «Diciclohexilmetanodiimina»: las dos iminas del mismo carbono (P-62.3.1.3).
+    if let ([one, two], 2) = (&doubles[..], links.len()) {
+        let imine = |n: usize| {
+            let far = near.links(n).into_iter().find(|(o, _)| *o != c);
+            near.z(n) == 7
+                && !near.ring(n)
+                && near.charged(n, 0)
+                && !near.m.atom(n).radical
+                && far.is_none_or(|(o, order)| {
+                    order == 1 && (near.z(o) == 6 || near.ring(o)) && !near.is_acyl(o)
+                })
+        };
+        if imine(*one) && imine(*two) {
+            let swap = Swap::default();
+            let of = |n: usize| Characteristic {
+                function: Function::Imine,
+                swap,
+                center: n,
+                inside: false,
+                hangs: vec![c],
+                atoms: vec![n],
+            };
+            return vec![of(*one), of(*two)];
+        }
+    }
     let [x] = doubles[..] else { return Vec::new() };
     // Lo que cuelga: los heteroátomos que no son de un anillo hacen la función; lo demás, esqueleto.
     // Un nitrógeno con otro al lado y un calcógeno son del grupo; un silicio es de quien lo lleva.
@@ -1617,7 +1680,8 @@ pub fn chain_carbons(m: &Molecule, found: &[Characteristic], principal: &[Charac
     for atom in (0..m.atom_count()).filter(|atom| m.neighbors(*atom).len() == 2) {
         let near = m.neighbors(atom);
         let nitrogen = near.iter().any(|n| m.atom(n.atom).z == 7);
-        if nitrogen && near.iter().all(|n| m.order(n.bond) == 2 && m.atom(n.atom).z != 6) {
+        let own = |n: &usize| principal.iter().any(|group| group.hangs == [*n]);
+        if nitrogen && !own(&atom) && near.iter().all(|n| m.order(n.bond) == 2 && m.atom(n.atom).z != 6) {
             free[atom] = false;
         }
     }
