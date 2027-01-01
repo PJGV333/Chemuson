@@ -42,6 +42,10 @@ fn words(function: Function, swap: &Swap) -> Words {
             };
         }
         Function::Amide => Ending::Amide,
+        Function::Amidium => Ending::Amidium,
+        Function::Amidylium => Ending::Amidylium,
+        Function::Amidyl => Ending::Amidyl,
+        Function::Amidylidene => Ending::Amidylidene,
         Function::Hydrazide => Ending::Hydrazide,
         Function::Aldehyde => Ending::Aldehyde,
         _ => return simple(function, swap),
@@ -53,7 +57,12 @@ fn words(function: Function, swap: &Swap) -> Words {
 fn simple(function: Function, swap: &Swap) -> Words {
     let of = |word, benzene| Words::both(word, benzene);
     match (function, swap.single, swap.double) {
-        (Function::Nitrile, _, _) => {
+        (Function::Nitrilium, _, _) => Words {
+            inner: "nitrilium".into(),
+            outer: "carbonitrilium".into(),
+            benzene: Some("benzonitrilium"),
+        },
+        (Function::Nitrile | Function::NitrileOxide, _, _) => {
             Words { inner: "nitrile".into(), outer: "carbonitrile".into(), benzene: Some("benzonitrile") }
         }
         (Function::Ketone, _, Doubled::Sulfur) => of("thione", None),
@@ -74,6 +83,7 @@ fn simple(function: Function, swap: &Swap) -> Words {
         (Function::Aminium, _, _) => of("aminium", Some("anilinium")),
         (Function::Iminium, _, _) => of("iminium", None),
         (Function::Aminylium, _, _) => of("aminylium", None),
+        (Function::Aminylidene, _, _) => of("aminylidene", None),
         (Function::Diazonium, _, _) => of("diazonium", None),
         (Function::Aminide, _, _) => of("aminide", None),
         (Function::Iminide, _, _) => of("iminide", None),
@@ -510,6 +520,18 @@ impl Builder<'_> {
         if matches!(first.function, Function::AmineOxide | Function::ImineOxide) {
             piece.text = format!("{} N-oxide", piece.text);
         }
+        if first.function == Function::NitrileOxide {
+            if groups.len() > 1 {
+                return Err(LOST);
+            }
+            let class = match first.atoms.last().map(|x| self.z(*x)) {
+                Some(8) => "oxide",
+                Some(16) => "sulfide",
+                Some(34) => "selenide",
+                _ => return Err(LOST),
+            };
+            piece.text = format!("{} {class}", piece.text);
+        }
         if !alkyls.is_empty() {
             // «Propanodioato de etilo y metilo»: cambiarlos de sitio da lo mismo.
             let even = piece.parts.is_empty()
@@ -597,12 +619,14 @@ impl Builder<'_> {
                 | Function::Iminyl
         );
         let acylic = matches!(function, Function::Acylium | Function::AcylRadical);
+        // Los de la amida y el nitrilo, que tienen su propio átomo entre el esqueleto y el nitrógeno.
+        let nitrilic = matches!(function, Function::Nitrilium | Function::NitrileOxide);
         let mut tail = Tail {
             on_benzene,
             locate: match (within, function.class().number) {
                 (true, _) => Locate::Never,
                 // «Ciclohexanocarboxílico», «bencenosulfónico».
-                _ if acylic => Locate::Needed,
+                _ if acylic || nitrilic || function.is_amidic() => Locate::Needed,
                 (_, 4 | 7..=15) if !lone_atom(function) => Locate::Needed,
                 _ if frame.is_benzene() => Locate::Needed,
                 _ => Locate::Always,
@@ -626,12 +650,14 @@ impl Builder<'_> {
                 let order = self.links(place).iter().find(|(o, _)| *o == center).map_or(1, |(_, o)| *o);
                 debug_assert!(double == (order == 2));
                 tail.claims.bonds.push((place, center, Order::Of(if double { 2 } else { 1 })));
-                let derived =
-                    acylic || !matches!(function.class().number, 14..=20 | 1 | 5 | 6) && !lone_atom(function);
+                let derived = acylic
+                    || function.is_amidic()
+                    || !matches!(function.class().number, 14..=20 | 1 | 5 | 6) && !lone_atom(function);
                 let told = match (derived, function) {
                     _ if acylic => self.told_ion(center).ok_or(LOST)?.0,
                     (true, _) => self.told_center(&swap),
-                    (_, Function::Nitrile) => Told::new(6),
+                    (_, Function::Nitrile | Function::Nitrilium | Function::NitrileOxide) => Told::new(6),
+                    (_, Function::Aminylidene) => Told { open: true, ..Told::new(7).valence(1) },
                     // La palabra dice su carga y que le quedan dos enlaces.
                     (_, Function::Aminide | Function::Iminide) => Told::charged(7, -1),
                     (_, Function::Aminyl | Function::Iminyl) => {
@@ -676,6 +702,7 @@ impl Builder<'_> {
                 | Function::Iminide
                 | Function::Aminyl
                 | Function::Iminyl
+                | Function::Aminylidene
                 | Function::Aminylium => {
                     tail.skip.push((center, place));
                     tail.nitrogens.push(Nitrogen { atom: center, at: place, primes: 0 });
@@ -728,6 +755,22 @@ impl Builder<'_> {
                 tail.claims.atoms.push((n, Told::new(7)));
                 return Ok(own);
             }
+            // El nitrógeno cargado puede llevar algo: «N-metilacetonitrilio».
+            Function::Nitrilium | Function::NitrileOxide => {
+                let n = group.atoms[1];
+                tail.skip.extend([(center, n), (n, center)]);
+                tail.claims.bonds.push((center, n, Order::Of(3)));
+                tail.claims.atoms.push((n, Told::charged(7, 1)));
+                match group.atoms.get(2) {
+                    Some(x) => {
+                        tail.skip.push((n, *x));
+                        tail.claims.bonds.push((n, *x, Order::Of(1)));
+                        tail.claims.atoms.push((*x, Told::charged(self.z(*x), -1)));
+                    }
+                    None => own.nitrogens = vec![n],
+                }
+                return Ok(own);
+            }
             Function::Diazonium => {
                 let n = group.atoms[1];
                 tail.skip.push((center, n));
@@ -775,7 +818,8 @@ impl Builder<'_> {
             return Ok(own);
         }
         let mut before = center;
-        let nitrogenous = matches!(group.function, Function::Amide | Function::Hydrazide);
+        let nitrogenous =
+            matches!(group.function, Function::Amide | Function::Hydrazide) || group.function.is_amidic();
         for atom in closing {
             tail.skip.extend([(before, *atom), (*atom, before)]);
             tail.claims.bonds.push((before, *atom, Order::Of(1)));
@@ -788,7 +832,14 @@ impl Builder<'_> {
             };
             let last = Some(atom) == closing.last();
             let charge = if last && group.function == Function::Carboxylate { -1 } else { 0 };
-            tail.claims.atoms.push((*atom, Told::charged(z, charge)));
+            let told = match group.function {
+                Function::Amidium => Told::charged(7, 1),
+                Function::Amidylium => Told { open: true, ..Told::charged(7, 1).valence(2) },
+                Function::Amidyl => Told { open: true, ..Told::new(7).valence(2) },
+                Function::Amidylidene => Told { open: true, ..Told::new(7).valence(1) },
+                _ => Told::charged(z, charge),
+            };
+            tail.claims.atoms.push((*atom, told));
             before = *atom;
         }
         // N el de la amida, N' el siguiente; los de los dobles, detrás (P-66.4.2.1).
@@ -929,7 +980,8 @@ impl Builder<'_> {
     fn carbonic(&self, group: &Characteristic) -> Named<Vec<(Vec<Label>, Piece)>> {
         let c = group.center;
         let mut claims = Claims { atoms: vec![(c, Told::new(6))], ..Claims::default() };
-        let onium = group.function == Function::Guanidinium;
+        let uronium = group.function == Function::Uronium;
+        let onium = group.function == Function::Guanidinium || uronium;
         let doubles = match onium {
             true => vec![(Doubled::Imido, group.atoms[1], None)],
             false => self.doubles_of(c).ok_or(LOST)?,
@@ -990,7 +1042,7 @@ impl Builder<'_> {
         // La letra del ácido, sólo si el hidrógeno puede estar en otro: en el doble (P-65.1.5.1).
         let lettered = all.len() > 1;
         let acid_lettered = lettered && own.is_some();
-        if !lettered {
+        if !lettered && !uronium {
             alkyls.iter_mut().for_each(|(at, _)| *at = Label::default());
         }
         halides.sort_by_key(|word| (word.len() < 7 || word.starts_with("iso"), word.clone()));
@@ -1022,6 +1074,12 @@ impl Builder<'_> {
             (Function::Urea, _) => format!("{}urea", affixes::infixes(affixes::of(double, &[]))),
             (Function::Guanidine, _) => "guanidine".into(),
             (Function::Guanidinium, _) => "guanidinium".into(),
+            (Function::Uronium, _) => match group.swap.single {
+                Joined::Sulfur => "thiouronium".into(),
+                Joined::Selenium => "selenouronium".into(),
+                Joined::Tellurium => "tellurouronium".into(),
+                _ => "uronium".into(),
+            },
             (Function::CarbonicHalide, _) => {
                 build(if body.is_empty() && amines.is_empty() { "yl" } else { "oyl" })
             }
@@ -1054,6 +1112,9 @@ impl Builder<'_> {
         };
         let all = [&amines[..], &imino].concat();
         let mut orders = vec![all.clone()];
+        if let (true, [a], [n]) = (uronium, &amines[..], &imino[..]) {
+            orders.push(vec![*n, *a]);
+        }
         if let ([a, b], far) = (&amines[..], &imino[..]) {
             orders.push([&[*b, *a], far].concat());
             // La carga del guanidinio es de los tres: el doble puede ir con cualquiera (P-73.1.2.1).
@@ -1063,7 +1124,8 @@ impl Builder<'_> {
         }
         let mut out = Vec::new();
         for order in orders {
-            let mut parts = Vec::new();
+            // «N,N'-dimetil-O-feniluronio»: el alcohol va con los demás prefijos.
+            let mut parts = if uronium { alkyls.clone() } else { Vec::new() };
             for (primes, n) in order.iter().enumerate() {
                 let before = doubles.iter().find(|(_, _, far)| *far == Some(*n)).map_or(c, |(_, x, _)| *x);
                 for (far, _) in self.others(*n, before) {
@@ -1075,11 +1137,11 @@ impl Builder<'_> {
             let same =
                 parts.windows(2).all(|pair: &[(Label, std::rc::Rc<Piece>)]| pair[0].1.text == pair[1].1.text);
             let full = same && order.iter().all(|n| self.hydrogens(*n) == 0);
-            let one = parts.len() < 2 && (group.function == Function::Urea || onium);
-            let shown = !(order.len() == 1 || one || (full && parts.len() > 2));
+            let one = parts.len() < 2 && matches!(group.function, Function::Urea | Function::Guanidinium);
+            let shown = uronium || !(order.len() == 1 || one || (full && parts.len() > 2));
             let (cited, piece) = self.located(parts, &word, claims.clone(), shown);
             let mut piece = self.with_letters(piece);
-            if !alkyls.is_empty() {
+            if !alkyls.is_empty() && !uronium {
                 piece = self.spelled(piece, alkyls.clone());
             }
             if let Some(first) = kept.first() {

@@ -24,7 +24,7 @@ pub mod words;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
-use chemuson_cpe::characteristic::{find, Characteristic};
+use chemuson_cpe::characteristic::{find, Characteristic, Function};
 use chemuson_cpe::Molecule;
 
 pub use build::{nuclides, Nuclide};
@@ -86,13 +86,74 @@ fn unsaid_acid(m: &Molecule, found: &[Characteristic]) -> bool {
     let chalcogen = |atom: usize| matches!(m.atom(atom).z, 8 | 16 | 34);
     (0..m.atom_count()).filter(|c| m.atom(*c).z == 6 && !m.rings().atom_in_ring[*c]).any(|c| {
         let near = m.neighbors(c);
-        let double =
-            near.iter().find(|n| m.order(n.bond) == 2 && (chalcogen(n.atom) || m.atom(n.atom).z == 7));
-        let acid = near.iter().filter(|n| m.order(n.bond) == 1 && chalcogen(n.atom));
-        let mut acid = acid.filter(|n| m.implicit_hydrogens(n.atom) == 1);
+        let nitrogen = |atom: usize| m.atom(atom).z == 7 && m.atom(atom).charge == 0;
+        let double = near.iter().find(|n| m.order(n.bond) == 2 && (chalcogen(n.atom) || nitrogen(n.atom)));
+        // También el que va a un átomo con el que no se sabe decir su éster ni su anhídrido:
+        // «1-(clorooxi)etan-1-ona» es el anhídrido acético hipocloroso. Con un nitrógeno o con otro
+        // calcógeno detrás sí es una cetona, salvo el peróxido de dos acilos (P-65.6, P-65.7).
+        let double_bonded = |atom: usize| m.neighbors(atom).iter().any(|n| m.order(n.bond) == 2);
+        let beyond = |y: usize, from: usize| {
+            m.neighbors(y).iter().map(|n| n.atom).find(|far| *far != from && m.atom(*far).z != 1)
+        };
+        let unsaid = |y: usize| match beyond(y, c) {
+            None => m.implicit_hydrogens(y) == 1,
+            Some(far) => match m.atom(far).z {
+                7 | 16 | 34 | 52 => false,
+                6 => !found.iter().any(|one| one.function == Function::Acid),
+                8 => m.atom(y).z == 8 && beyond(far, y).is_none_or(double_bonded),
+                _ => true,
+            },
+        };
+        let plain = |atom: usize| chalcogen(atom) && m.atom(atom).charge <= 0 && !m.atom(atom).radical;
+        let mut acid = near.iter().filter(|n| m.order(n.bond) == 1 && plain(n.atom) && unsaid(n.atom));
         double.is_some_and(|x| {
             acid.any(|y| !found.iter().any(|one| [c, x.atom, y.atom].iter().all(|a| one.atoms.contains(a))))
         })
+    })
+}
+
+/// Un carbono con =O, =S o =Se y nada más que esqueleto al otro lado: el de una hidracida.
+fn is_acyl(m: &Molecule, c: usize) -> bool {
+    let near = m.neighbors(c);
+    let doubled = |one: &&chemuson_cpe::graph::Neighbor| {
+        m.order(one.bond) == 2 && matches!(m.atom(one.atom).z, 8 | 16 | 34)
+    };
+    let hetero =
+        near.iter().filter(|one| m.atom(one.atom).z != 6 && !m.rings().atom_in_ring[one.atom]).count();
+    m.atom(c).z == 6 && !m.rings().atom_in_ring[c] && near.iter().filter(doubled).count() == 1 && hetero == 2
+}
+
+/// Si la carga está en una amidina, una urea o un carbamato de una forma que la norma nombra por el neutro
+/// —«-imidamidio», «uronio»— con una palabra que vale para varios tautómeros (P-73.1.2). Aquí se dice
+/// dónde está cada hidrógeno, y por eso el nombre es general.
+fn shared_cation(m: &Molecule, found: &[Characteristic]) -> bool {
+    // «N',N',N'-Trimetilbenzohidrazid-N'-io»: el catión de una hidracida lleva la «N» del sufijo.
+    let acyls: Vec<usize> = (0..m.atoms().len()).filter(|c| is_acyl(m, *c)).collect();
+    let hydrazide = |n: usize| {
+        m.neighbors(n).iter().filter(|near| m.atom(near.atom).z == 7).any(|near| {
+            m.neighbors(near.atom).iter().any(|far| m.order(far.bond) == 1 && acyls.contains(&far.atom))
+        })
+    };
+    let ium = |one: &Characteristic| {
+        matches!(one.function, Function::Aminium | Function::Cation) && m.atom(one.center).z == 7
+    };
+    if found.iter().any(|one| ium(one) && !m.rings().atom_in_ring[one.center] && hydrazide(one.center)) {
+        return true;
+    }
+    found.iter().any(|one| {
+        let n = one.center;
+        let carbons = m.neighbors(n).iter().map(|near| near.atom).filter(|c| m.atom(*c).z == 6);
+        matches!(one.function, Function::Iminium | Function::Aminium)
+            && carbons.filter(|c| !m.rings().atom_in_ring[*c]).any(|c| {
+                let near = m.neighbors(c).iter().filter(|near| near.atom != n);
+                let hetero = |z: u8| matches!(z, 7 | 8 | 16 | 34);
+                let hets = near.clone().filter(|near| hetero(m.atom(near.atom).z)).count();
+                let double = near.clone().any(|near| m.order(near.bond) == 2 && hetero(m.atom(near.atom).z));
+                match one.function {
+                    Function::Iminium => hets > 0,
+                    _ => double && hets > 1,
+                }
+            })
     })
 }
 
@@ -122,7 +183,7 @@ pub fn build(
         cover,
         decision,
         root: part(&piece, String::new()),
-        unsaid_acid: unsaid_acid(m, &found),
+        unsaid_acid: unsaid_acid(m, &found) || shared_cation(m, &found),
         steps: builder.steps(),
     })
 }

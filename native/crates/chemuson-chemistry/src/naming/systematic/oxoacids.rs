@@ -92,10 +92,31 @@ impl Builder<'_> {
             .collect())
     }
 
+    /// «Dimetilfosfinoílio»: el acilo de un ácido fosfínico, con su carga (P-73.2.3.1).
+    fn oxo_acylium(&self, group: &Characteristic) -> Named<Piece> {
+        let c = group.center;
+        let doubles = self.doubles_of(c).ok_or(LOST)?;
+        let told = Told::charged(self.z(c), 1).valence(4);
+        let mut claims = Claims { atoms: vec![(c, told)], ..Claims::default() };
+        self.claim_doubles(c, &doubles, &mut claims);
+        let bodies = self.links(c).into_iter().filter(|(_, order)| *order == 1);
+        let parts = bodies.map(|(body, _)| self.branch(c, body, false)).collect::<Named<Vec<Rc<Piece>>>>()?;
+        let body = affixes::infixes(affixes::of(group.swap.double, &[]));
+        let stem = stem(self.z(c), 2).ok_or(LOST)?;
+        let word = match body.is_empty() {
+            true => format!("{stem}oylium"),
+            false => affixes::open(stem, &affixes::close(&body, "oylium")),
+        };
+        Ok(self.before(parts, &word, claims))
+    }
+
     /// Un oxoácido o lo que sale de él.
     pub(super) fn oxoacid(&self, group: &Characteristic) -> Named<Piece> {
         if self.z(group.center) == 7 {
             return self.nitric(group);
+        }
+        if group.function == Function::OxoAcylium {
+            return self.oxo_acylium(group);
         }
         let oxo = oxo_parts(self.m, group.center).ok_or(LOST)?;
         let (c, z) = (oxo.center, self.z(oxo.center));

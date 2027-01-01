@@ -46,6 +46,9 @@ enum Kind {
     Hetero,
     /// Un carbono o un azufre con sus oxígenos: «carbonil», «sulfonil».
     Oxo(&'static str),
+    /// Un esqueleto con un acilo en cada punta: «butanodioílo», «benceno-1,2-dicarbonilo» (P-65.1.7.4).
+    /// Dentro, lo que hay entre los dos acilos, y la palabra de éstos.
+    Diacyl(Vec<usize>, [usize; 2], &'static str),
 }
 
 impl Builder<'_> {
@@ -252,7 +255,7 @@ impl Builder<'_> {
 
     /// Los trozos elementales de la unión.
     fn segments(&self, spine: &BTreeSet<usize>) -> Option<Vec<Segment>> {
-        let mut out: Vec<Segment> = Vec::new();
+        let mut out = self.diacyls(spine);
         for start in spine {
             if out.iter().any(|one| one.atoms.contains(start)) {
                 continue;
@@ -325,6 +328,137 @@ impl Builder<'_> {
         Some(out)
     }
 
+    /// Los pares de acilos de un mismo esqueleto: entre los dos, sólo una cadena de carbonos o un anillo.
+    fn diacyls(&self, spine: &BTreeSet<usize>) -> Vec<Segment> {
+        let near = |atom: usize| -> Vec<usize> {
+            self.links(atom).into_iter().map(|one| one.0).filter(|o| spine.contains(o)).collect()
+        };
+        let word = |atom: usize| {
+            self.oxo_word(atom).filter(|word| matches!(*word, "carbonyl" | "sulfonyl" | "sulfinyl"))
+        };
+        let mut out: Vec<Segment> = Vec::new();
+        for one in spine.iter().copied() {
+            let Some(own) = word(one).filter(|_| !out.iter().any(|old| old.atoms.contains(&one))) else {
+                continue;
+            };
+            for next in near(one) {
+                let (body, two) = if let Some(system) = self.system_of(next) {
+                    let atoms = self.system_atoms(system).to_vec();
+                    let exits = atoms.iter().flat_map(|a| near(*a)).filter(|o| !atoms.contains(o));
+                    let exits: BTreeSet<usize> = exits.filter(|o| *o != one).collect();
+                    let [two] = exits.iter().copied().collect::<Vec<_>>()[..] else { continue };
+                    (atoms, two)
+                } else {
+                    let (mut before, mut at, mut path) = (one, next, Vec::new());
+                    while self.z(at) == 6 && !self.ring(at) && self.oxo_word(at).is_none() {
+                        path.push(at);
+                        let far: Vec<usize> = near(at).into_iter().filter(|o| *o != before).collect();
+                        let [far] = far[..] else { break };
+                        (before, at) = (at, far);
+                    }
+                    (path, at)
+                };
+                let apart = self.z(one) == 6 || !body.is_empty();
+                if two == one || word(two) != Some(own) || !apart || near(two).len() > 2 {
+                    continue;
+                }
+                let atoms = body.iter().copied().chain([one, two]).collect();
+                out.push(Segment { atoms, kind: Kind::Diacyl(body, [one, two], own) });
+                break;
+            }
+        }
+        out
+    }
+
+    /// «Butanodioílo», «benceno-1,2-dicarbonilo», «benceno-1,3-disulfonilo».
+    fn diacyl(
+        &self,
+        body: &[usize],
+        ends: [usize; 2],
+        word: &str,
+        joints: &[Exit],
+        arm: bool,
+    ) -> Named<Option<(Piece, Vec<Exit>)>> {
+        let mut claims = Claims::default();
+        let mut skip: Vec<Exit> = joints.to_vec();
+        let within = word == "carbonyl" && !body.iter().any(|atom| self.ring(*atom));
+        let z = self.z(ends[0]);
+        let mut at = Vec::new();
+        for end in ends {
+            for (oxygen, _) in self.links(end).into_iter().filter(|(_, order)| *order == 2) {
+                claims.atoms.push((oxygen, Told::new(8)));
+                claims.bonds.push((end, oxygen, Order::Of(2)));
+                skip.push((end, oxygen));
+            }
+            if self.letters.contains_key(&Site::Atom(end)) {
+                return Ok(None);
+            }
+            if within {
+                at.push(end);
+                continue;
+            }
+            let Some(root) = body.iter().copied().find(|a| self.order(*a, end) == 1) else { return Ok(None) };
+            let told = match word {
+                "sulfonyl" => Told::new(z).valence(6),
+                "sulfinyl" => Told::new(z).valence(4),
+                _ => Told::new(z),
+            };
+            claims.atoms.push((end, told));
+            claims.bonds.push((root, end, Order::Of(1)));
+            skip.push((root, end));
+            at.push(root);
+        }
+        if joints.len() != 2 || joints.iter().any(|one| self.order(one.0, one.1) != 1) {
+            return Ok(None);
+        }
+        claims.bonds.extend(joints.iter().map(|one| (one.0, one.1, Order::Of(1))));
+        let frames: Vec<Frame> = match self.system_of(body.first().copied().unwrap_or(ends[0])) {
+            Some(system) => self.system_frames(system).to_vec(),
+            None if within => {
+                let inside = body.iter().copied();
+                let path: Vec<usize> = std::iter::once(ends[0]).chain(inside).chain([ends[1]]).collect();
+                vec![Frame::chain(&path), Frame::chain(&path.iter().rev().copied().collect::<Vec<_>>())]
+            }
+            None => vec![Frame::chain(body), Frame::chain(&body.iter().rev().copied().collect::<Vec<_>>())],
+        };
+        let tail = Tail {
+            word: if within { "oyl".into() } else { word.into() },
+            locate: if within { Locate::Never } else { Locate::Needed },
+            at: at.clone(),
+            skip,
+            claims,
+            cites: true,
+            ..Tail::none()
+        };
+        let named = self.best(frames.into_iter().map(|frame| (frame, tail.clone())).collect());
+        let (_, mut piece): (Key, Piece) = match named {
+            Ok(named) => named,
+            Err(Fail::Limit) => return Err(Fail::Limit),
+            Err(_) => return Ok(None),
+        };
+        // En un brazo no se dice cuál de las dos puntas mira hacia dentro: han de ser la misma.
+        if arm && !piece.parts.is_empty() {
+            return Ok(None);
+        }
+        piece.compound |= !within;
+        let label = |end: usize| {
+            let index = ends.iter().position(|one| *one == end).unwrap_or(0);
+            piece.atoms.iter().find(|one| one.0 == at[index]).map(|one| one.1.clone())
+        };
+        let mut said: Vec<(Option<Label>, Exit)> = joints.iter().map(|one| (label(one.0), *one)).collect();
+        if arm && body.iter().any(|atom| self.ring(*atom)) && !self.same_places(&piece, &at) {
+            return Ok(None);
+        }
+        said.sort_by(|one, two| one.0.cmp(&two.0));
+        Ok(Some((piece, said.into_iter().map(|one| one.1).collect())))
+    }
+
+    /// Si las dos posiciones de un anillo son la misma: las de un benceno lo son siempre.
+    fn same_places(&self, piece: &Piece, at: &[usize]) -> bool {
+        let atoms: Vec<(usize, Label)> = piece.atoms.clone();
+        atoms.len() == 6 && atoms.iter().all(|(atom, _)| self.z(*atom) == 6) && at.len() == 2
+    }
+
     /// Los de un tramo de dos elementos que se alternan, enteros dentro de la unión.
     fn alternate(&self, start: usize, spine: &BTreeSet<usize>) -> Option<Vec<usize>> {
         let all = self.pool.hetero(self.m, usize::MAX, start);
@@ -384,7 +518,8 @@ impl Builder<'_> {
             // El enlace de dentro ya lo cuenta el trozo de antes.
             piece.claims.bonds.retain(|bond| (bond.0, bond.1) != ways[0]);
             count += 1;
-            plain &= piece.parts.is_empty() && !matches!(segments[index].kind, Kind::Hetero | Kind::Oxo(_));
+            plain &= piece.parts.is_empty()
+                && !matches!(segments[index].kind, Kind::Hetero | Kind::Oxo(_) | Kind::Diacyl(..));
             plain &= segments[index].atoms.len() > 1;
             let word = if piece.parts.is_empty() || (next.2.is_none() && count == 1) {
                 depth = depth.max(piece.depth);
@@ -423,6 +558,9 @@ impl Builder<'_> {
         }
         let skip: Vec<Exit> = joints.to_vec();
         let first = segment.atoms[0];
+        if let Kind::Diacyl(body, ends, word) = &segment.kind {
+            return self.diacyl(body, *ends, word, joints, arm);
+        }
         if let Kind::Oxo(word) = segment.kind {
             let center = match (self.z(first), word) {
                 (16, "sulfonyl") => Told::new(16).valence(6),

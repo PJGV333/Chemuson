@@ -1088,6 +1088,11 @@ impl<'a> Builder<'a> {
                         self.hydrogens(atom) > 0 || self.links(atom).iter().any(|(o, _)| !frame.has(*o))
                     };
                     let only = !frame.ring && frame.atoms.iter().filter(|(a, _)| open(*a)).count() == 1;
+                    // «Acetilhidracina-1,1-diuro», pero «2,2-dimetilhidracina-1,1-bis(ilio)»: con varios
+                    // y un localizador ya escrito se dicen todos.
+                    let together = ions.iter().all(|one| one.1 == ions[0].1);
+                    let few = ions.len() == 1 || (parts.len() == 1 && together);
+                    let only = only && few && !bonds.located;
                     omit.parts |= only;
                     let edge = [0, frame.atoms.len() - 1].iter().any(|i| frame.atoms[*i].1 == ions[0].1);
                     let chalcogens = frame.atoms.iter().all(|(a, _)| matches!(self.z(*a), 8 | 16 | 34 | 52));
@@ -1213,6 +1218,11 @@ impl<'a> Builder<'a> {
 
     /// «Metoxilo», «(cloroacetil)oxilo», «dimetilaminoxilo», «terc-butilperoxilo» (P-71.3.4, P-73.2.3.3).
     fn oxyl(&self, part: &Piece, text: &str, mono: bool) -> Option<String> {
+        // «Dimetilaminóxido» (P-72.2.2.2.2).
+        if let Some(amine) = text.strip_suffix("oxidanide").filter(|_| mono && part.text.ends_with("amino")) {
+            let amine = if amine.ends_with([')', ']', '}']) { amine.get(1..amine.len() - 1)? } else { amine };
+            return Some(format!("{}aminoxide", amine.strip_suffix("amino")?));
+        }
         let (long, short) = if mono { ("oxidanyl", "oxyl") } else { ("dioxidanyl", "peroxyl") };
         let front = ["ium", ""].iter().find_map(|end| {
             let front = text.strip_suffix(&format!("{long}{end}"))?;
@@ -1352,6 +1362,8 @@ impl<'a> Builder<'a> {
                 "amide" if root == "oxal" => ("ox", "amide"),
                 "amide" | "amido" => (root, word),
                 "nitrile" => (root, "onitrile"),
+                "nitrilium" if root != "oxal" => (root, "onitrilium"),
+                "amidium" | "amidylium" | "amidyl" | "amidylidene" if root != "oxal" => (root, word),
                 "hydrazide" => (root, "ohydrazide"),
                 "hydrazido" => (root, "ohydrazido"),
                 // El de dos aldehídos es «etanodial», no uno de los conservados (P-66.6.1.1.1).

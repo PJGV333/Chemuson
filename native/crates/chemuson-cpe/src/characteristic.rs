@@ -47,6 +47,18 @@ pub enum Function {
     Aminium,
     Iminium,
     Aminylium,
+    /// Un nitrógeno con dos electrones de menos: «metanaminilideno» (P-71.3.2).
+    Aminylidene,
+    /// Los de una amida, con el sufijo de la amida delante: «benzamidio», «acetamidilio», «formamidilo»
+    /// (P-71.3.2, P-73.1.2.1, P-73.2.3.2).
+    Amidium,
+    Amidylium,
+    Amidyl,
+    Amidylidene,
+    /// –C≡N⁺–: «benzonitrilio».
+    Nitrilium,
+    /// –C≡N⁺–O⁻: el nitrilo neutro, y «óxido» detrás (P-66.5.4.1, P-74.2.2.2.1.2).
+    NitrileOxide,
     Acid,
     Anhydride,
     Ester,
@@ -68,6 +80,10 @@ pub enum Function {
     Urea,
     Guanidine,
     Guanidinium,
+    /// La urea o la isourea con un hidrón de más (P-73.1.2.2).
+    Uronium,
+    /// Un oxoácido de fósforo sin su hidroxilo: «dimetilfosfinoílio» (P-73.2.3.1).
+    OxoAcylium,
     /// Los oxoácidos de un átomo que no es carbono (P-67.1), que también son su propio progenitor.
     OxoAnion,
     OxoAcid,
@@ -83,8 +99,11 @@ impl Function {
         let (number, within) = match self {
             Function::Radical => (1, 0),
             Function::AcylRadical => (1, 1),
-            Function::Aminyl => (1, 2),
-            Function::Iminyl => (1, 3),
+            Function::Amidyl => (1, 2),
+            Function::Aminyl => (1, 3),
+            Function::Iminyl => (1, 4),
+            Function::Amidylidene => (1, 5),
+            Function::Aminylidene => (1, 6),
             Function::Carboxylate => (4, 0),
             Function::Anion => (4, 1),
             Function::Olate => (4, 3),
@@ -92,14 +111,21 @@ impl Function {
             Function::Iminide => (4, 5),
             Function::AmineOxide => (5, 0),
             Function::ImineOxide => (5, 1),
-            Function::SkeletalOxide => (5, 2),
+            Function::NitrileOxide => (5, 2),
+            Function::SkeletalOxide => (5, 3),
+            // Los de «-ilio» antes que los de «-io» (P-73.7), y en cada uno el orden de sus sufijos.
             Function::Acylium => (6, 0),
-            Function::Diazonium => (6, 1),
-            Function::Aminium => (6, 2),
-            Function::Iminium => (6, 3),
+            Function::OxoAcylium => (6, 1),
+            Function::Diazonium => (6, 2),
+            Function::Amidylium => (6, 3),
             Function::Aminylium => (6, 4),
-            Function::Cation => (6, 5),
-            Function::Guanidinium => (6, 6),
+            Function::Amidium => (6, 5),
+            Function::Nitrilium => (6, 6),
+            Function::Aminium => (6, 7),
+            Function::Iminium => (6, 8),
+            Function::Cation => (6, 9),
+            Function::Guanidinium => (6, 10),
+            Function::Uronium => (6, 11),
             Function::Acid => (7, 0),
             Function::CarbonicAcid => (7, 3),
             Function::OxoAnion => (4, 2),
@@ -135,7 +161,15 @@ impl Function {
 
     /// Un óxido de nitrógeno, que se dice detrás y una vez (P-62.5).
     pub fn is_oxide(self) -> bool {
-        matches!(self, Function::AmineOxide | Function::ImineOxide | Function::SkeletalOxide)
+        matches!(
+            self,
+            Function::AmineOxide | Function::ImineOxide | Function::NitrileOxide | Function::SkeletalOxide
+        )
+    }
+
+    /// Si es una amida a la que se le ha quitado o puesto algo en el nitrógeno.
+    pub fn is_amidic(self) -> bool {
+        matches!(self, Function::Amidium | Function::Amidylium | Function::Amidyl | Function::Amidylidene)
     }
 
     /// Si el progenitor es el propio grupo, y no un hidruro que lo lleve.
@@ -148,6 +182,7 @@ impl Function {
                 | Function::Urea
                 | Function::Guanidine
                 | Function::Guanidinium
+                | Function::Uronium
         ) || self.is_oxoacid()
     }
 
@@ -161,6 +196,7 @@ impl Function {
                 | Function::OxoHalide
                 | Function::OxoAmide
                 | Function::OxoHydrazide
+                | Function::OxoAcylium
         )
     }
 }
@@ -345,6 +381,15 @@ impl Near<'_> {
             && self.links(atom).iter().all(|(_, order)| *order == 1)
     }
 
+    /// Un halógeno con tres enlaces o más, que es un hidruro: «fenil-λ³-yodanodiol» (P-68.5.1).
+    fn halane(&self, atom: usize) -> bool {
+        matches!(self.z(atom), 9 | 17 | 35 | 53)
+            && self.charged(atom, 0)
+            && !self.ring(atom)
+            && self.links(atom).len() > 2
+            && self.links(atom).iter().all(|(_, order)| *order == 1)
+    }
+
     fn halogen(&self, atom: usize) -> bool {
         matches!(self.z(atom), 9 | 17 | 35 | 53) && self.end(atom)
     }
@@ -391,6 +436,33 @@ impl Near<'_> {
             (Some((one, _)), None) => Some(*one),
             _ => None,
         }
+    }
+
+    /// Un átomo que no es de carbono y es de un hidruro que puede llevar un sufijo: el de una hidracina
+    /// —también con carga—, el de un diazeno o el de un silano. Visto desde `from`.
+    fn hydride(&self, atom: usize, from: usize) -> bool {
+        let links = self.links(atom);
+        if self.ring(atom) {
+            return false;
+        }
+        if matches!(self.z(atom), 14 | 32 | 50) {
+            return self.charged(atom, 0) && links.iter().all(|(_, order)| *order == 1);
+        }
+        let plain = |n: usize| {
+            self.links(n)
+                .iter()
+                .all(|(o, order)| *order == 1 && self.z(*o) != 8 || (*order == 2 && self.z(*o) == 6))
+        };
+        let far = |n: usize| {
+            self.z(n) == 7
+                && !self.ring(n)
+                && self.m.atom(n).charge >= 0
+                && !self.m.atom(n).radical
+                && plain(n)
+        };
+        let here = self.charged(atom, 0) || (self.charged(atom, -1) && !self.m.atom(atom).radical);
+        let twins = links.iter().filter(|(o, order)| *o != from && *order == 1 && far(*o)).count();
+        self.azo(atom) || (self.z(atom) == 7 && here && plain(atom) && twins == 1)
     }
 
     /// De dos hidracinas iguales de un carbonilo, la que lleva más cosas puestas.
@@ -466,6 +538,93 @@ impl Near<'_> {
         }
     }
 
+    /// El carbono, el azufre o el análogo del acilo de una amida suya, visto desde su nitrógeno.
+    fn gives_amide(&self, c: usize, n: usize) -> bool {
+        if self.ring(c) || !self.charged(c, 0) {
+            return false;
+        }
+        let others: Vec<(usize, i32)> = self.links(c).into_iter().filter(|(o, _)| *o != n).collect();
+        let doubles: Vec<usize> = others.iter().filter(|one| one.1 == 2).map(|one| one.0).collect();
+        let rest: Vec<usize> = others.iter().filter(|one| one.1 == 1).map(|one| one.0).collect();
+        let body = rest.iter().all(|r| self.ring(*r) || self.z(*r) == 6 && self.charged(*r, 0));
+        doubles.len() + rest.len() == others.len()
+            && doubles.iter().all(|x| self.z(*x) != 6 && self.doubled(*x).is_some())
+            && body
+            && match self.z(c) {
+                6 => doubles.len() == 1 && rest.len() < 2,
+                16 | 34 | 52 => matches!(doubles.len(), 1 | 2) && rest.len() == 1,
+                _ => false,
+            }
+    }
+
+    /// Un carbono acíclico con un doble o un triple hacia un heteroátomo.
+    fn multiple(&self, c: usize) -> bool {
+        !self.ring(c) && self.links(c).iter().any(|(x, order)| *order > 1 && self.z(*x) != 6)
+    }
+
+    /// El carbono de un imidato, de un tioimidato o de un haluro de imidoílo, visto desde su nitrógeno.
+    fn imidate(&self, c: usize, n: usize) -> bool {
+        let others: Vec<usize> = self.links(c).iter().map(|one| one.0).filter(|o| *o != n).collect();
+        let closes = |o: usize| {
+            self.halogen(o) || matches!(self.closing(o, c), Some((Function::Acid | Function::Ester, _, _)))
+        };
+        let (hets, rest): (Vec<usize>, Vec<usize>) = others.iter().partition(|o| closes(**o));
+        self.z(c) == 6
+            && !self.ring(c)
+            && hets.len() == 1
+            && rest.iter().all(|r| self.ring(*r) || self.z(*r) == 6)
+    }
+
+    /// Una amida con carga o con electrones de menos en el nitrógeno: sus átomos, los del grupo entero.
+    /// Con dos acilos hay uno por cada lado, y cuál manda lo decide el nombre.
+    fn amidic(&self, n: usize) -> Vec<Characteristic> {
+        let Some(found) = ions::center(self.m, n).filter(|_| self.z(n) == 7 && !self.ring(n)) else {
+            return Vec::new();
+        };
+        let function = match found.kind {
+            _ if found.times > 1 => return Vec::new(),
+            ions::Kind::Ium => Function::Amidium,
+            ions::Kind::Ylium => Function::Amidylium,
+            ions::Kind::Yl => Function::Amidyl,
+            ions::Kind::Ylidene => Function::Amidylidene,
+            _ => return Vec::new(),
+        };
+        let links = self.links(n);
+        // Los demás, carbonos: con otro nitrógeno es una hidracida.
+        if links.iter().any(|(o, order)| *order != 1 || self.z(*o) == 7 && !self.ring(*o)) {
+            return Vec::new();
+        }
+        let acids = links.iter().map(|one| one.0).filter(|c| self.gives_amide(*c, n));
+        acids.filter_map(|c| self.amide_of(c, n, function)).collect()
+    }
+
+    fn amide_of(&self, c: usize, n: usize, function: Function) -> Option<Characteristic> {
+        let others = self.links(c).into_iter().filter(|(o, _)| *o != n);
+        let (doubles, rest): (Vec<_>, Vec<_>) = others.partition(|one| one.1 == 2);
+        let mut kinds: Vec<(Doubled, usize)> =
+            doubles.iter().map(|(x, _)| self.doubled(*x).map(|kind| (kind, *x))).collect::<Option<_>>()?;
+        kinds.sort();
+        let family = match (self.z(c), kinds.len()) {
+            (6, _) => Family::Carboxylic,
+            (16, 2) => Family::Sulfonic,
+            (16, _) => Family::Sulfinic,
+            (34, 2) => Family::Selenonic,
+            (34, _) => Family::Seleninic,
+            (_, 2) => Family::Telluronic,
+            _ => Family::Tellurinic,
+        };
+        let mut atoms = vec![c];
+        for (kind, x) in &kinds {
+            atoms.push(*x);
+            atoms.extend(self.hydrazine(*x, c).filter(|_| *kind == Doubled::Hydrazono));
+        }
+        atoms.push(n);
+        let second = kinds.get(1).map(|one| one.0);
+        let swap = Swap { family, double: kinds[0].0, second, ..Swap::default() };
+        let hangs = rest.iter().map(|one| one.0).collect();
+        Some(Characteristic { function, swap, center: c, inside: self.z(c) == 6, hangs, atoms })
+    }
+
     /// Los grupos que hacen de halógeno en un haluro de ácido (P-65.5.2): azida, cianuro, isocianuro,
     /// isocianato e isotiocianato.
     fn pseudohalogen(&self, one: usize, from: usize) -> bool {
@@ -514,6 +673,7 @@ impl Near<'_> {
         let holds = |far: usize| {
             matches!(self.z(far), 6 | 13 | 14 | 31 | 32 | 49 | 50 | 81 | 82)
                 || (self.ring(far) && matches!(self.z(far), 5 | 15))
+                || self.halane(far)
         };
         if joined == Joined::Oxygen && self.z(far) == 8 && !self.ring(far) {
             if self.links(far).len() == 1 {
@@ -553,13 +713,15 @@ pub fn find(m: &Molecule) -> Vec<Characteristic> {
             found.extend(doubles.filter_map(|(x, order)| doubled(&near, atom, x, order)));
         } else {
             let whole = sulfur(&near, atom).or_else(|| own_parent(&near, atom));
-            let imino = |(x, order): &(usize, i32)| *order == 2 && near.z(*x) == 7;
+            // «Propiliden-λ4-sulfanona» (P-74.2.2.1.8).
+            let imino = |(x, order): &(usize, i32)| *order == 2 && matches!(near.z(*x), 6 | 7);
             if whole.is_none() && (near.in_chalcogens(atom) || near.links(atom).iter().any(imino)) {
                 // «1λ4,2λ4-disulfano-1,2-diona», «λ6-sulfanona» con un imino (P-64.4, P-62.3.1.3).
                 let doubles = near.links(atom).into_iter();
                 found.extend(doubles.filter_map(|(x, order)| doubled(&near, atom, x, order)));
             }
             found.extend(whole);
+            found.extend(sulfinylium(&near, atom));
         }
     }
     // «1,3,2λ5-dioxafosfepan-2-ona».
@@ -579,8 +741,29 @@ pub fn find(m: &Molecule) -> Vec<Characteristic> {
             found.extend(doubles.filter_map(|(x, order)| doubled(&near, atom, x, order)));
         }
         found.extend(whole);
+        found.extend(phosphorylium(&near, atom));
     }
-    found.extend((0..m.atom_count()).filter_map(|atom| ionic(&near, atom)));
+    let acyls: Vec<usize> = found
+        .iter()
+        .filter(|one| matches!(one.function, Function::Acylium | Function::OxoAcylium))
+        .map(|one| one.center)
+        .collect();
+    for atom in (0..m.atom_count()).filter(|atom| !acyls.contains(atom)) {
+        let amides = near.amidic(atom);
+        match amides.is_empty() {
+            true => found.extend(ionic(&near, atom)),
+            false => found.extend(amides),
+        }
+    }
+    // Con dos acilios, cada uno es un «-ilio» de su esqueleto: «1,4-dioxobutano-1,4-bis(ilio)»
+    // (P-73.5.1.2).
+    let acylium = |one: &Characteristic| one.function == Function::Acylium;
+    if found.iter().filter(|one| acylium(one)).count() > 1 {
+        found
+            .iter_mut()
+            .filter(|one| acylium(one))
+            .for_each(|one| *one = skeletal(Function::Cation, one.center));
+    }
     found.extend((0..m.atom_count()).filter_map(|atom| oxide(&near, atom)));
     // Lo que ya es de otro grupo no vuelve a serlo: el N de una amida no es una amina.
     let mut taken = vec![false; m.atom_count()];
@@ -592,8 +775,9 @@ pub fn find(m: &Molecule) -> Vec<Characteristic> {
     for atom in (0..m.atom_count()).filter(|atom| near.charged(*atom, -1) && near.joined(*atom).is_some()) {
         let links = near.links(atom);
         let free = !found.iter().any(|one| one.atoms.contains(&atom) || one.center == atom);
+        let whole = |o: usize| near.charged(o, 0) || near.charged(o, 1) && near.z(o) == 8;
         let chained = |(o, order): &(usize, i32)| {
-            *order == 1 && near.z(*o) == near.z(atom) && near.charged(*o, 0) && !near.ring(*o)
+            *order == 1 && near.z(*o) == near.z(atom) && whole(*o) && !near.ring(*o)
         };
         if free && links.iter().all(chained) {
             found.push(skeletal(Function::Anion, atom));
@@ -625,7 +809,12 @@ fn ionic(near: &Near, atom: usize) -> Option<Characteristic> {
         charge(one) * charge(two) < 0
             && (order > 1
                 || [one, two].iter().any(|a| charge(*a) < 0 && near.links(*a).len() == 1 && near.z(*a) != 6))
-            && !(near.z(one) == 7 && near.z(two) == 7 && order == 1 && !near.ring(one) && !near.ring(two))
+            // Una cadena de nitrógenos o de oxígenos no se rompe (P-74.2.1.3, P-74.2.2.1.6).
+            && !(near.z(one) == near.z(two)
+                && matches!(near.z(one), 7 | 8)
+                && order == 1
+                && !near.ring(one)
+                && !near.ring(two))
     };
     if links.iter().any(|(other, order)| borrowed(atom, *other, *order)) {
         return None;
@@ -657,17 +846,26 @@ fn ionic(near: &Near, atom: usize) -> Option<Characteristic> {
             }
         }
         7 if !near.ring(atom) => {
-            // «N-metilmetanaminuro», «silanaminuro»: de carbonos sin otro grupo, o del grupo 14. Con un
-            // acilo o un heteroátomo es «acetilazanuro» (P-72.2.2.2.4).
+            // «N-metilmetanaminuro», «silanaminuro»: cuelga de un carbono sin otro grupo o del grupo 14,
+            // como su amina. Con un acilo es «acetilazanuro» (P-72.2.2.2.4), y con otro nitrógeno, una
+            // hidracina.
             let holds = |c: usize| match near.z(c) {
+                6 if near.ring(c) => true,
                 6 => !near.links(c).iter().any(|(x, order)| *x != atom && *order > 1 && near.z(*x) != 6),
                 5 | 13 | 14 | 31 | 32 | 49 | 50 | 81 | 82 => true,
                 z => z == 15 && found.times == 1,
             };
-            let amine = found.times == 1 && !links.is_empty() && links.iter().all(|(c, _)| holds(*c));
+            let beside = |o: usize| {
+                let plain = near.links(o).iter().all(|(_, order)| *order == 1) || near.charged(o, 1);
+                holds(o) || near.halogen(o) || matches!(near.z(o), 8 | 16 | 34 | 52) && plain
+            };
+            let amine = found.times == 1
+                && links.iter().any(|(c, _)| holds(*c))
+                && links.iter().all(|(c, _)| beside(*c));
             let order = links.iter().map(|one| one.1).max().unwrap_or(0);
             let group = |function| {
-                let hangs: Vec<usize> = links.iter().filter(|one| one.1 == order).map(|one| one.0).collect();
+                let top = links.iter().filter(|one| one.1 == order && holds(one.0));
+                let hangs: Vec<usize> = top.map(|one| one.0).collect();
                 group(function, hangs)
             };
             let fits = |order: i32| order == 2 || links.iter().all(|(c, _)| near.z(*c) != 15);
@@ -677,6 +875,9 @@ fn ionic(near: &Near, atom: usize) -> Option<Characteristic> {
                 (ions::Kind::Yl, 1) if amine && fits(1) => group(Function::Aminyl),
                 (ions::Kind::Yl, 2) if amine => group(Function::Iminyl),
                 (ions::Kind::Ylium, 1) if amine && fits(1) => group(Function::Aminylium),
+                (ions::Kind::Ylidene, 1) if links.len() == 1 && amine && fits(1) => {
+                    group(Function::Aminylidene)
+                }
                 (ions::Kind::Ium, _) => {
                     let end = links.iter().find(|(n, order)| *order == 3 && near.z(*n) == 7 && near.end(*n));
                     if let (Some((n, _)), [_, _]) = (end, &links[..]) {
@@ -690,18 +891,34 @@ fn ionic(near: &Near, atom: usize) -> Option<Characteristic> {
                             atoms: vec![atom, *n],
                         });
                     }
-                    // «-aminio» e «-iminio» si cuelga de carbonos; si no, el azano o la hidracina.
+                    // «-aminio» e «-iminio» si cuelga de un carbono o de un hidruro, como su amina; si no,
+                    // el azano o la hidracina.
                     let several = links.iter().filter(|(_, order)| *order > 1).count() > 1;
-                    let triple = links.iter().any(|(_, order)| *order > 2);
+                    let triple = links.iter().any(|(o, order)| *order > 2 && near.z(*o) != 6);
                     let other = links.iter().any(|(o, _)| !matches!(near.z(*o), 1 | 6));
-                    (other && !several && !triple).then(|| skeletal(of, atom))
+                    let chained = links.iter().any(|(o, _)| near.z(*o) == 7 && !near.ring(*o));
+                    let held = links.iter().any(|(o, order)| *order < 3 && holds(*o))
+                        && links.iter().all(|(o, _)| beside(*o));
+                    // Lo que sería un imidato o un haluro de imidoílo con un hidrón de más no tiene sufijo:
+                    // «(1-hidroxietilideno)di(metil)azanio» (P-73.1.2.1).
+                    let acid = links.iter().any(|(c, order)| *order == 2 && near.imidate(*c, atom));
+                    let skeleton = acid || other && !several && !triple && (chained || !held);
+                    skeleton.then(|| skeletal(of, atom))
                 }
                 // «Metilazanodiuro» y los demás van sobre el azano.
                 _ => Some(skeletal(of, atom)),
             }
         }
+        // «Dimetilaminóxido»: el O⁻ de una amina no es de ningún sufijo (P-72.2.2.2.2).
+        8 if of == Function::Anion && !near.ring(atom) && kind == ions::Kind::Ide => {
+            let [(n, 1)] = links[..] else { return None };
+            let amine = near.plain_nitrogen(n)
+                && near.links(n).iter().all(|(o, _)| *o == atom || near.z(*o) == 6)
+                && !near.links(n).iter().any(|(o, _)| near.gives_amide(*o, n) || near.multiple(*o));
+            amine.then(|| skeletal(of, atom))
+        }
         // El O⁻ y el S⁻ son de su ácido o de su alcohol.
-        8 | 16 | 34 | 52 if of == Function::Anion && !near.ring(atom) && kind == ions::Kind::Ide => None,
+        16 | 34 | 52 if of == Function::Anion && !near.ring(atom) && kind == ions::Kind::Ide => None,
         _ => Some(skeletal(of, atom)),
     }
 }
@@ -724,6 +941,26 @@ fn carbon(near: &Near, c: usize) -> Vec<Characteristic> {
             atoms,
         }));
     }
+    if let Some((n, _)) = links.iter().find(|(n, order)| *order == 3 && near.z(*n) == 7) {
+        let hangs: Vec<usize> = links.iter().map(|one| one.0).filter(|other| other != n).collect();
+        let good = hangs.iter().all(|other| near.z(*other) == 6 || near.ring(*other));
+        let far: Vec<usize> = near.links(*n).iter().map(|one| one.0).filter(|other| *other != c).collect();
+        let cation = near.charged(*n, 1)
+            && ions::center(near.m, *n).is_some_and(|one| one.kind == ions::Kind::Ium)
+            && near.links(*n).iter().all(|(_, order)| matches!(order, 1 | 3));
+        let (function, more) = match far[..] {
+            _ if !good || !cation => return Vec::new(),
+            [x] if matches!(near.z(x), 8 | 16 | 34) && near.charged(x, -1) && near.links(x).len() == 1 => {
+                (Function::NitrileOxide, Some(x))
+            }
+            [] => (Function::Nitrilium, None),
+            [x] if near.z(x) == 6 => (Function::Nitrilium, None),
+            _ => return Vec::new(),
+        };
+        let atoms = [c, *n].into_iter().chain(more).collect();
+        let swap = Swap::default();
+        return vec![Characteristic { function, swap, center: c, inside: true, hangs, atoms }];
+    }
     let doubles: Vec<usize> =
         links.iter().filter(|(x, order)| *order == 2 && near.z(*x) != 6).map(|(x, _)| *x).collect();
     let [x] = doubles[..] else { return Vec::new() };
@@ -733,6 +970,10 @@ fn carbon(near: &Near, c: usize) -> Vec<Characteristic> {
         |atom: usize| matches!(near.z(atom), 7 | 8 | 16 | 34 | 52 | 9 | 17 | 35 | 53) && !near.ring(atom);
     let (mut hets, mut rest): (Vec<usize>, Vec<usize>) =
         links.iter().map(|(other, _)| *other).filter(|other| *other != x).partition(|other| hetero(*other));
+    // El de una amida cargada se ve desde su nitrógeno.
+    if hets.iter().any(|n| !near.amidic(*n).is_empty()) {
+        return Vec::new();
+    }
     // Un iminio: su nitrógeno cargado no es de ningún ácido.
     let amines = hets.len() == 2 && rest.is_empty() && hets.iter().all(|n| near.plain_nitrogen(*n));
     let hydrazine = hets.iter().any(|n| near.hydrazine(*n, c).is_some());
@@ -745,6 +986,27 @@ fn carbon(near: &Near, c: usize) -> Vec<Characteristic> {
         let (function, swap) = (Function::Guanidinium, Swap { double: Doubled::Imido, ..Swap::default() });
         return vec![Characteristic { function, swap, center: c, inside: true, hangs: rest, atoms }];
     }
+    if onium && !hydrazine && rest.is_empty() && hets.len() == 2 {
+        // «O-Feniluronio», «S-metiltiouronio»: de un nitrógeno y un calcógeno.
+        let closes = |one: usize| match near.closing(one, c) {
+            Some((Function::Acid | Function::Ester, joined, _)) => Some(joined),
+            _ => None,
+        };
+        let joined = match (near.plain_nitrogen(hets[0]), near.plain_nitrogen(hets[1])) {
+            (true, false) => closes(hets[1]),
+            (false, true) => closes(hets[0]),
+            _ => None,
+        };
+        if let Some(single) = joined.filter(|one| *one != Joined::Peroxy) {
+            let atoms = vec![c, x, hets[0], hets[1]];
+            let swap = Swap { double: Doubled::Imido, single, ..Swap::default() };
+            let function = Function::Uronium;
+            return vec![Characteristic { function, swap, center: c, inside: true, hangs: rest, atoms }];
+        }
+    }
+    if onium && near.imidate(c, x) {
+        return Vec::new();
+    }
     let Some(double) = near.doubled(x) else { return doubled(near, c, x, 2).into_iter().collect() };
     // Un cianuro de acilo: su carbono hace de halógeno (P-65.5.2).
     if hets.is_empty() && matches!(double, Doubled::Oxygen | Doubled::Sulfur | Doubled::Selenium) {
@@ -754,7 +1016,8 @@ fn carbon(near: &Near, c: usize) -> Vec<Characteristic> {
     }
     // «Hidracinacarboxamida»: con otro grupo al lado, la hidracina es el esqueleto (P-68.3.1.2.4).
     let body = if let ([one, two], true) = (&hets[..], rest.is_empty()) {
-        let twin = |n: &usize| near.plain_nitrogen(*n) && near.hydrazine(*n, c).is_some();
+        let plain = |n: &usize| near.plain_nitrogen(*n) && near.hydrazine(*n, c).is_some();
+        let twin = |n: &usize| plain(n) || (near.z(*n) == 7 && !near.azo(*n) && near.hydride(*n, c));
         let body = match (twin(one), twin(two)) {
             (true, true) => Some(near.fuller(*one, *two, c)),
             (true, false) => Some(*one),
@@ -870,7 +1133,18 @@ fn sulfur(near: &Near, s: usize) -> Option<Characteristic> {
     let (root, one) = match (holds(*a), holds(*b)) {
         (true, false) => (*a, *b),
         (false, true) => (*b, *a),
-        _ => return None,
+        (true, true) => return None,
+        // «Ácido hidracinosulfónico», «ácido silanosulfónico»: el esqueleto es otro hidruro (P-66.3.2.1).
+        _ => match (near.hydride(*a, s), near.hydride(*b, s)) {
+            (true, false) => (*a, *b),
+            (false, true) => (*b, *a),
+            // «Hidracinosulfonohidracida», como la hidracinacarbohidracida.
+            (true, true) if near.hydrazine(*a, s).is_some() && near.hydrazine(*b, s).is_some() => {
+                let root = near.fuller(*a, *b, s);
+                (root, if root == *a { *b } else { *a })
+            }
+            _ => return None,
+        },
     };
     let mut kinds: Vec<(Doubled, usize)> =
         doubles.iter().map(|x| near.doubled(*x).map(|kind| (kind, *x))).collect::<Option<_>>()?;
@@ -901,6 +1175,58 @@ fn sulfur(near: &Near, s: usize) -> Option<Characteristic> {
     atoms.extend(more);
     let swap = Swap { family, double: kinds[0].0, second: kinds.get(1).map(|one| one.0), single };
     Some(Characteristic { function, swap, center: s, inside: false, hangs: vec![root], atoms })
+}
+
+/// «Etenosulfinilio», «metanosulfonilio»: el acilo de un sulfínico o de un sulfónico (P-73.2.3.1).
+fn sulfinylium(near: &Near, s: usize) -> Option<Characteristic> {
+    let (doubles, rest): (Vec<_>, Vec<_>) = near.links(s).into_iter().partition(|one| one.1 == 2);
+    let [(root, 1)] = rest[..] else { return None };
+    if !near.charged(s, 1)
+        || !matches!(doubles.len(), 1 | 2)
+        || !(near.z(root) == 6 || near.ring(root))
+        || near.hydrogens(s) > 0
+    {
+        return None;
+    }
+    let mut kinds: Vec<(Doubled, usize)> =
+        doubles.iter().map(|(x, _)| near.doubled(*x).map(|kind| (kind, *x))).collect::<Option<_>>()?;
+    kinds.sort();
+    if kinds.iter().any(|one| matches!(one.0, Doubled::Imido | Doubled::Hydrazono)) {
+        return None;
+    }
+    let family = match (near.z(s), kinds.len()) {
+        (16, 2) => Family::Sulfonic,
+        (16, _) => Family::Sulfinic,
+        (34, 2) => Family::Selenonic,
+        (34, _) => Family::Seleninic,
+        (_, 2) => Family::Telluronic,
+        _ => Family::Tellurinic,
+    };
+    let swap = Swap { family, double: kinds[0].0, second: kinds.get(1).map(|one| one.0), ..Swap::default() };
+    let atoms = std::iter::once(s).chain(kinds.iter().map(|one| one.1)).collect();
+    Some(Characteristic {
+        function: Function::Acylium,
+        swap,
+        center: s,
+        inside: false,
+        hangs: vec![root],
+        atoms,
+    })
+}
+
+/// «Dimetilfosfinoílio»: un fósforo, un arsénico o un antimonio con su =O, su carga y dos carbonos.
+fn phosphorylium(near: &Near, p: usize) -> Option<Characteristic> {
+    let (doubles, rest): (Vec<_>, Vec<_>) = near.links(p).into_iter().partition(|one| one.1 == 2);
+    let [(x, _)] = doubles[..] else { return None };
+    let good = matches!(near.z(p), 15 | 33 | 51)
+        && near.charged(p, 1)
+        && matches!(near.doubled(x), Some(Doubled::Oxygen | Doubled::Sulfur | Doubled::Selenium))
+        && rest.iter().all(|(r, order)| *order == 1 && (near.z(*r) == 6 || near.ring(*r)))
+        && rest.len() as i32 + near.hydrogens(p) == 2;
+    let swap = Swap { double: near.doubled(x).unwrap_or_default(), ..Swap::default() };
+    let atoms = vec![p, x];
+    let function = Function::OxoAcylium;
+    good.then_some(Characteristic { function, swap, center: p, inside: false, hangs: Vec::new(), atoms })
 }
 
 /// Un oxoácido de un solo átomo que no es carbono, por lo que lo rodea.
@@ -1103,6 +1429,7 @@ fn lone(near: &Near, atom: usize) -> Option<Characteristic> {
     let holds = |other: usize| {
         matches!(near.z(other), 5 | 6 | 13 | 14 | 31 | 32 | 49 | 50 | 81 | 82)
             || (near.ring(other) && near.charged(other, 0))
+            || near.halane(other)
     };
     let mut atoms = vec![atom];
     let joined = near.joined(atom);
@@ -1124,7 +1451,7 @@ fn lone(near: &Near, atom: usize) -> Option<Characteristic> {
             atoms.extend(amine_oxygen(near, &links));
             (Function::AmineOxide, Joined::Oxygen)
         }
-        (7, 1, _) if links.iter().all(|(o, _)| matches!(near.z(*o), 1 | 6)) => {
+        (7, 1, _) if !links.iter().any(|(o, _)| near.z(*o) == 7 && !near.ring(*o)) => {
             (Function::Aminium, Joined::Oxygen)
         }
         _ => return None,

@@ -14,6 +14,11 @@ pub enum Ending {
     Acyl,
     Amide,
     Amido,
+    /// «Amidio», «amidilio», «amidilo», «amidilideno».
+    Amidium,
+    Amidylium,
+    Amidyl,
+    Amidylidene,
     Hydrazide,
     Hydrazido,
     Aldehyde,
@@ -132,6 +137,10 @@ pub fn words(swap: &Swap, ending: Ending) -> Words {
         Ending::Acyl => "yl",
         Ending::Amide => "amide",
         Ending::Amido => "amido",
+        Ending::Amidium => "amidium",
+        Ending::Amidylium => "amidylium",
+        Ending::Amidyl => "amidyl",
+        Ending::Amidylidene => "amidylidene",
         Ending::Hydrazide => "hydrazide",
         Ending::Hydrazido => "hydrazido",
         Ending::Aldehyde => "al",
@@ -162,6 +171,10 @@ fn carboxylic(body: &str, ending: Ending, end: &str) -> Words {
             Ending::Acyl => ("oyl", "carbonyl", "benzoyl"),
             Ending::Amide => ("amide", "carboxamide", "benzamide"),
             Ending::Amido => ("amido", "carboxamido", "benzamido"),
+            Ending::Amidium => ("amidium", "carboxamidium", "benzamidium"),
+            Ending::Amidylium => ("amidylium", "carboxamidylium", "benzamidylium"),
+            Ending::Amidyl => ("amidyl", "carboxamidyl", "benzamidyl"),
+            Ending::Amidylidene => ("amidylidene", "carboxamidylidene", "benzamidylidene"),
             Ending::Hydrazide => ("hydrazide", "carbohydrazide", "benzohydrazide"),
             Ending::Hydrazido => ("hydrazido", "carbohydrazido", "benzohydrazido"),
             Ending::Aldehyde => ("al", "carbaldehyde", "benzaldehyde"),
@@ -185,9 +198,10 @@ pub fn guarded(word: &str, count: usize) -> bool {
     let once = ["thio", "seleno", "telluro"].iter().any(|start| word.starts_with(start));
     let suffix = !matches!(word, "thiol" | "thiolate" | "thione" | "thioamide" | "selenoamide");
     // Los sufijos que ya llevan otro dentro: «bis(olato)», «bis(aminio)», «bis(ilio)» (P-70.3.2).
-    let cumulative = ["ylium", "aminium", "iminium", "diazonium", "aminylium"].contains(&word)
-        || ["olate", "thiolate", "selenolate", "tellurolate", "aminide", "iminide", "aminyl", "iminyl"]
-            .contains(&word);
+    let inner = ["ylium", "aminium", "iminium", "diazonium", "amidium", "nitrilium", "aminide", "iminide"];
+    let more = ["aminyl", "iminyl", "amidyl", "aminylidene", "amidylidene"];
+    let cumulative = inner.iter().chain(&more).any(|end| word.ends_with(end))
+        || ["olate", "thiolate", "selenolate", "tellurolate"].contains(&word);
     (suffix && (twice || (once && count > 1))) || (cumulative && count > 1)
 }
 

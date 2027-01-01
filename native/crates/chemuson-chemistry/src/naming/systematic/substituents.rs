@@ -5,6 +5,8 @@ use std::rc::Rc;
 
 use chemuson_cpe::characteristic::{closed_by, doubled_by, is_halide, Doubled, Family, Function, Joined};
 
+use chemuson_cpe::ions::center;
+
 use super::affixes::{self, Ending};
 use super::build::{nuclides, Builder, Fail, Named, Nuclide, Piece};
 use super::cover::{Claims, Order, Site, Told};
@@ -16,7 +18,9 @@ const UNKNOWN: Fail = Fail::Unsupported("un sustituyente que este motor no sabe 
 
 impl Builder<'_> {
     pub(super) fn substituent(&self, p: usize, s: usize, framed: bool) -> Named<Piece> {
-        if self.m.atom(s).radical {
+        // Un catión al que le falta un hidruro sí se sabe decir dentro de otro: «oxidaniliumilo».
+        let cation = center(self.m, s).is_some_and(|one| one.kind.is_cation());
+        if self.m.atom(s).radical && !cation {
             return Err(Fail::Unsupported("un electrón desapareado"));
         }
         if self.ring(s) {
@@ -86,6 +90,19 @@ impl Builder<'_> {
             35 => ("bromo", 35),
             _ => ("iodo", 53),
         };
+        if let (Some(oxygens), 1) = (chemuson_cpe::hydrides::halosyl(self.m, s), self.degree(p, s)) {
+            let word = match oxygens.len() {
+                1 => format!("{}osyl", &word[..word.len() - 1]),
+                2 => format!("{}yl", &word[..word.len() - 1]),
+                _ => format!("per{}yl", &word[..word.len() - 1]),
+            };
+            let mut claims = self.linked(p, s, Told::new(z).valence(1 + 2 * oxygens.len() as i32));
+            for x in oxygens {
+                claims.atoms.push((x, Told::new(8)));
+                claims.bonds.push((s, x, Order::Of(2)));
+            }
+            return Ok(self.marked(s, self.plain(word, claims)));
+        }
         if self.charge(s) > 0 || (self.charge(s) == 0 && !self.end(s)) {
             // «Dicloro-λ³-yodanilo».
             return self.rooted(p, s, false);
@@ -208,6 +225,7 @@ impl Builder<'_> {
             (1, 0, 1 | 2, [(r, 1)]) => return self.beyond_sulfur(p, s, *r),
             // «Dimetil(oxo)-λ⁶-sulfanilideno».
             (_, 0, _, _) => return self.rooted(p, s, false),
+            (1, 1, _, _) => return self.rooted(p, s, false),
             _ => return Err(UNKNOWN),
         };
         Ok(self.marked(s, piece))
@@ -216,6 +234,13 @@ impl Builder<'_> {
     /// Un sulfonilo, un sulfinilo o un análogo suyo, según lo que lleve detrás.
     fn beyond_sulfur(&self, p: usize, s: usize, r: usize) -> Named<Piece> {
         if self.z(r) == 6 || self.ring(r) {
+            return self.acyl(p, s, Ending::Acyl, &[]);
+        }
+        // «Hidracinosulfonilo», y no «aminosulfamoílo»: los dos nitrógenos son el esqueleto (P-66.3.2.1).
+        let twin = |(far, order): &(usize, i32)| {
+            *order < 3 && self.z(*far) == 7 && !self.ring(*far) && self.charge(*far) == 0
+        };
+        if self.z(r) == 7 && self.charge(r) == 0 && self.others(r, s).iter().any(twin) {
             return self.acyl(p, s, Ending::Acyl, &[]);
         }
         let doubles = self.doubles_of(s).ok_or(UNKNOWN)?;
@@ -253,6 +278,19 @@ impl Builder<'_> {
         }
         let word = affixes::words(&swap, Ending::Acyl).outer;
         Ok(self.with_letters(self.before(vec![self.branch(s, r, false)?], &word, claims)))
+    }
+
+    /// Un `–C(=O)–N–N` que no es ya de una hidracida: «hidracinacarbohidrazido» (P-66.3.5.3).
+    fn carbazic(&self, c: usize, from: usize) -> bool {
+        let others = self.others(c, from);
+        let oxo = others.iter().any(|(x, order)| *order == 2 && self.z(*x) == 8 && self.end(*x));
+        let twin = |n: usize| {
+            let far = self.others(n, c);
+            let plain = |(one, _): &&(usize, i32)| self.is_plain_nitrogen(*one);
+            self.is_plain_nitrogen(n) && far.iter().filter(plain).count() == 1
+        };
+        let nitrogens = others.iter().filter(|(n, order)| *order == 1 && twin(*n)).count();
+        self.z(c) == 6 && !self.ring(c) && oxo && others.len() == 2 && nitrogens == 1
     }
 
     fn is_plain_nitrogen(&self, n: usize) -> bool {
@@ -363,8 +401,11 @@ impl Builder<'_> {
         if let Some((r, 1)) = twin.filter(|_| degree == 1) {
             // «Acetohidrazido»: la N es la del carbonilo, y la N', ésta (P-66.3.2.3).
             let far = self.others(*r, s);
-            let acids: Vec<usize> =
-                far.iter().filter(|(c, k)| *k == 1 && self.gives_amide(*c, *r)).map(|(c, _)| *c).collect();
+            let acids: Vec<usize> = far
+                .iter()
+                .filter(|(c, k)| *k == 1 && (self.gives_amide(*c, *r) || self.carbazic(*c, *r)))
+                .map(|(c, _)| *c)
+                .collect();
             if let ([c], true) = (&acids[..], far.iter().all(|(_, k)| *k == 1)) {
                 return self.acyl(p, *c, Ending::Hydrazido, &[*r, s]);
             }

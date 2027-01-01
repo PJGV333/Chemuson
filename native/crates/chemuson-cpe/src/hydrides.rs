@@ -9,10 +9,12 @@ use crate::characteristic::{chain_carbons, Characteristic, Function};
 use crate::graph::Molecule;
 
 /// P-41 y P-44.1.2: qué átomo hace más antiguo a su hidruro. El carbono, el último.
-const SENIOR: [u8; 19] = [7, 15, 33, 51, 83, 14, 32, 50, 82, 5, 13, 31, 49, 81, 8, 16, 34, 52, 6];
+const SENIOR: [u8; 23] =
+    [7, 15, 33, 51, 83, 14, 32, 50, 82, 5, 13, 31, 49, 81, 8, 16, 34, 52, 9, 17, 35, 53, 6];
 
 /// P-44.3 (c) y P-15.4.1.2: entre cadenas, y para numerarlas.
-pub const REPLACING: [u8; 18] = [8, 16, 34, 52, 7, 15, 33, 51, 83, 14, 32, 50, 82, 5, 13, 31, 49, 81];
+pub const REPLACING: [u8; 22] =
+    [9, 17, 35, 53, 8, 16, 34, 52, 7, 15, 33, 51, 83, 14, 32, 50, 82, 5, 13, 31, 49, 81];
 
 /// Cuántas heterounidades hacen falta para el nombre de reemplazo (P-51.4.1.1).
 const UNITS: usize = 4;
@@ -204,6 +206,7 @@ impl<'a> Chains<'a> {
         let fits = |path: &Vec<usize>| match (self.z(path[0]), path.len()) {
             (_, 1) if self.centers[path[0]] => true,
             (7, count) => count > 1,
+            (9 | 17 | 35 | 53, count) => count == 1,
             (16 | 34 | 52, 1) => sulfane(self.m, path[0]),
             (8 | 16 | 34 | 52, count) => count > 2 || (count == 2 && wanted(path)),
             _ => true,
@@ -224,13 +227,15 @@ impl<'a> Chains<'a> {
     fn alternating(&mut self) -> Vec<Vec<usize>> {
         let order = |z: u8| REPLACING.iter().position(|one| *one == z).unwrap_or(REPLACING.len());
         let mut out = Vec::new();
-        let starts: Vec<usize> = (0..self.m.atom_count()).filter(|atom| self.hetero[*atom]).collect();
+        let starts: Vec<usize> =
+            (0..self.m.atom_count()).filter(|atom| self.hetero[*atom] && !halogen(self.z(*atom))).collect();
         for start in starts {
             let outer = self.z(start);
             let mut middles: Vec<u8> = self.near(start).iter().map(|o| self.z(*o)).collect();
             middles.sort_unstable();
             middles.dedup();
-            for middle in middles.into_iter().filter(|z| *z != 7 && order(*z) < order(outer)) {
+            for middle in middles.into_iter().filter(|z| *z != 7 && !halogen(*z) && order(*z) < order(outer))
+            {
                 let step = move |one: &Chains, a: usize, b: usize| {
                     let other = if one.z(a) == outer { middle } else { outer };
                     one.hetero[b]
@@ -262,7 +267,7 @@ impl<'a> Chains<'a> {
     /// P-51.4.1: cadenas con algún carbono y cuatro o más heterounidades, acabadas en carbono o en un
     /// elemento de los grupos 13 a 15 que no sea nitrógeno.
     fn replaced(&mut self, through: Option<usize>) -> Vec<Vec<usize>> {
-        let step = |one: &Chains, _: usize, b: usize| one.hetero[b] || one.carbon[b];
+        let step = |one: &Chains, _: usize, b: usize| (one.hetero[b] && !halogen(one.z(b))) || one.carbon[b];
         let mut found = match through {
             None => {
                 let end = |atom: &usize| {
@@ -367,6 +372,29 @@ fn sulfane(m: &Molecule, atom: usize) -> bool {
     many && !(singles <= 2 && !doubles.is_empty() && doubles.iter().all(oxo))
 }
 
+fn halogen(z: u8) -> bool {
+    matches!(z, 9 | 17 | 35 | 53)
+}
+
+/// Los oxígenos de un `–XO`, `–XO2` o `–XO3`, que son prefijos obligados (P-61.3.2.3).
+pub fn halosyl(m: &Molecule, atom: usize) -> Option<Vec<usize>> {
+    let near = m.neighbors(atom);
+    let oxygens: Vec<usize> = near.iter().filter(|n| m.order(n.bond) == 2).map(|n| n.atom).collect();
+    let plain = |x: &usize| {
+        let seen = m.atom(*x);
+        seen.z == 8 && seen.charge == 0 && !seen.radical && m.neighbors(*x).len() == 1
+    };
+    let seen = m.atom(atom);
+    let right = halogen(seen.z)
+        && seen.charge == 0
+        && !seen.radical
+        && seen.hydrogens <= 0
+        && near.len() == oxygens.len() + 1
+        && (1..4).contains(&oxygens.len())
+        && oxygens.iter().all(plain);
+    right.then_some(oxygens)
+}
+
 /// Lo que puede cerrar una cadena de reemplazo (P-15.4.3.1).
 fn closes(z: u8) -> bool {
     !matches!(z, 7 | 8 | 16 | 34 | 52)
@@ -376,10 +404,18 @@ fn closes(z: u8) -> bool {
 /// un nitrilo o un isocianato, que se dicen enteros.
 fn eligible(m: &Molecule, atom: usize, centers: &[bool]) -> bool {
     let seen = m.atom(atom);
-    if !REPLACING.contains(&seen.z) || seen.charge != 0 || seen.radical || m.rings().atom_in_ring[atom] {
+    // Un halógeno es hidruro si lleva tres enlaces o más: «dicloro(metil)-λ³-yodano» (P-68.5.1). Con
+    // sus oxígenos y nada más es un prefijo: «yodosilo».
+    let near = m.neighbors(atom);
+    let bound = near.iter().map(|n| m.order(n.bond)).sum::<i32>() + seen.hydrogens.max(0);
+    if !REPLACING.contains(&seen.z)
+        || (halogen(seen.z) && (bound < 3 || halosyl(m, atom).is_some()))
+        || seen.charge != 0
+        || seen.radical
+        || m.rings().atom_in_ring[atom]
+    {
         return false;
     }
-    let near = m.neighbors(atom);
     let doubles: Vec<usize> = near.iter().filter(|n| m.order(n.bond) == 2).map(|n| n.atom).collect();
     let organic = matches!(seen.z, 7 | 8 | 16 | 34 | 52);
     if near.iter().any(|n| m.order(n.bond) > 2 || (organic && m.atom(n.atom).charge != 0 && !centers[n.atom]))
