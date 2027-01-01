@@ -1129,6 +1129,17 @@ impl<'a> Builder<'a> {
                 text = short;
             }
         }
+        // La cuenta de las cargas sale de la molécula: que el texto las diga de verdad se mira en el texto.
+        let written = |kind: &Kind| match kind {
+            Kind::Ium => text.contains("ium"),
+            Kind::Ylium => text.contains("yli"),
+            Kind::Ide => text.contains("id"),
+            Kind::Uide => text.contains("uid"),
+            Kind::Yl | Kind::Ylidene | Kind::Ylidyne => text.contains("yl"),
+        };
+        if !ions.iter().all(|(kind, _)| written(kind)) {
+            return Err(Fail::Unsupported("una carga que este motor no sabe escribir en ese esqueleto"));
+        }
         // La configuración de este trozo.
         let (marks, sites) = self.marks(frame, tail);
         claims.sites.extend(sites);
@@ -1364,7 +1375,7 @@ impl<'a> Builder<'a> {
             Locate::Always | Locate::Needed if mono => None,
             Locate::Always | Locate::Needed => (!implied).then_some(at),
             Locate::Free => {
-                if frame.is_benzene() {
+                if frame.is_benzene() && !ionic {
                     return format!("phen{word}");
                 }
                 let cyclo = matches!(&frame.hydride, Hydride::Endings { before, .. } if before == "cyclo");
