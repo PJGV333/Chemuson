@@ -286,7 +286,12 @@ impl Builder<'_> {
         let mut stem = format!("{}-{}{word}", joints.join(":"), WORDS[count - 2]);
         // «[1,1'-bifenil]-4-ol», «[1,1'-bi(ciclohexano)]-1,2'-dieno»: con algo detrás, se encierra.
         multiple.sort();
-        if !tail.at.is_empty() || !multiple.is_empty() {
+        // «[4,4'-bipiridina]-1,1'-diio»: la carga del esqueleto también va detrás, con sus números.
+        let ionic = parts
+            .iter()
+            .flat_map(|part| &part.atoms)
+            .any(|(atom, _)| !tail.quiet.contains(atom) && self.told_ion(*atom).is_some());
+        if !tail.at.is_empty() || !multiple.is_empty() || ionic {
             stem = format!("[{stem}]");
         }
         stem = with_replaced(endings_after(&stem, &multiple), &replaced);

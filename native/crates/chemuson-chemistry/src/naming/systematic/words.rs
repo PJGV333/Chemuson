@@ -153,12 +153,13 @@ impl Label {
 
     /// El mismo localizador en otra copia del progenitor: «4'», «N1'»; una N sin número sigue la cuenta
     /// de las de su grupo: «N,N'», y en una hidracida «N',N'''» (P-16.9).
-    pub fn repeated(&self, copy: usize, step: usize) -> Label {
+    /// `own` son las primas que gasta cada copia: «1,1''-(etano-1,2-diil)bis(1'-metilrutenoceno)».
+    pub fn repeated(&self, copy: usize, step: usize, own: usize) -> Label {
         let mut out = self.clone();
         if self.is_nitrogen() && self.number == 0 {
             out.own += copy * step.max(1);
         } else {
-            out.primes += copy;
+            out.primes += copy * own;
         }
         out
     }
@@ -166,6 +167,15 @@ impl Label {
     /// El mismo en el anillo número `ring` de un conjunto.
     pub fn in_ring(self, ring: usize) -> Label {
         Label { ring, ..self }
+    }
+
+    /// Cuántas series de números gasta una copia con este átomo: dos, si lleva prima.
+    pub fn series(&self) -> usize {
+        if self.ring > 0 {
+            1
+        } else {
+            self.primes + 1
+        }
     }
 
     pub fn primed(self) -> Label {
@@ -274,15 +284,12 @@ pub fn joined(left: &str, right: &str) -> String {
 /// otra «a» o una «o» (P-16.7.1).
 /// Sin la «e» final, aunque detrás se cierre un corchete: «espiro[…piperidin]», «[1,1'-bi(ciclohexan)]».
 pub fn without_e(stem: &str) -> String {
-    let close = if stem.contains("-bi(")
-        || stem.contains("spiro[")
-        || stem.contains("-ter")
-        || stem.contains("-qu")
-    {
-        ["e]", "e)]"].into_iter().find(|end| stem.ends_with(end))
-    } else {
-        None
-    };
+    let close =
+        if stem.contains("-bi") || stem.contains("spiro[") || stem.contains("-ter") || stem.contains("-qu") {
+            ["e]", "e)]"].into_iter().find(|end| stem.ends_with(end))
+        } else {
+            None
+        };
     match close {
         Some(end) => format!("{}{}", &stem[..stem.len() - end.len()], &end[1..]),
         None => stem.strip_suffix('e').unwrap_or(stem).to_owned(),

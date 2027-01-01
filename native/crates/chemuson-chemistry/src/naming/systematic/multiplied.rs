@@ -768,11 +768,12 @@ fn repeated(linker: Piece, units: &[&Piece], unit: &Unit<'_>) -> Option<Piece> {
         }
         _ => ("", before),
     };
+    let series = first.atoms.iter().map(|(_, label)| label.series()).max().unwrap_or(1);
     let front = match own {
         "" => String::new(),
         own => {
             let copies = (0..count).map(|copy| {
-                let primes = "'".repeat(copy);
+                let primes = "'".repeat(copy * series);
                 let marks = own.split(',').map(|mark| {
                     let (at, letter) = mark.split_at(mark.len() - 1);
                     format!("{at}{primes}{letter}")
@@ -785,7 +786,7 @@ fn repeated(linker: Piece, units: &[&Piece], unit: &Unit<'_>) -> Option<Piece> {
     let body = format!("{before}{rest}");
     let mono = first.atoms.len() == 1 && !at.is_nitrogen() || *at == Label::default() && !at.is_nitrogen();
     let silent = mono || (at.is_letter() && !at.is_nitrogen() && !located);
-    let labels: Vec<Label> = (0..count).map(|index| at.repeated(index, unit.nitrogens)).collect();
+    let labels: Vec<Label> = (0..count).map(|index| at.repeated(index, unit.nitrogens, series)).collect();
     let parts =
         first.parts.iter().filter(|(_, part)| part.text != MARK).count() - usize::from(!alkyl.is_empty());
     let substituted = parts > 0 || before.contains('(') || body.contains("hydro");
@@ -809,9 +810,7 @@ fn repeated(linker: Piece, units: &[&Piece], unit: &Unit<'_>) -> Option<Piece> {
     let depth = depth.max(linker.depth + usize::from(wide));
     // El número de cada átomo lleva las primas de su copia.
     let atoms = units.iter().enumerate().flat_map(|(index, one)| {
-        one.atoms
-            .iter()
-            .map(move |(atom, label)| (*atom, (0..index).fold(label.clone(), |at, _| at.primed())))
+        one.atoms.iter().map(move |(atom, label)| (*atom, label.clone().prime(index * series)))
     });
     let atoms = atoms.collect();
     let mut all = vec![(Label::default(), Rc::new(linker))];
