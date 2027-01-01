@@ -39,3 +39,7 @@ Sólo las de la norma, y ninguna por SMILES, InChI, CID o fórmula:
 - `s/rings.txt`: sistemas de anillos con nombre retenido o numeración especial (P-25.1, P-25.2.1), como plantillas.
 - `composition.rs`: especies inorgánicas sencillas, por su composición y forma; metales y gases nobles.
 - Prefijos y sufijos: `s/affixes.rs`, `s/skeleton.rs`, `s/substituents.rs`.
+
+## Donde la norma no es uniforme
+«methylurea» es PIN en P-14.3.4, sin localizador; P-66.1.6 da «N-(butan-2-yl)selenourea» como PIN, con él. El motor sigue a
+P-14.3.4 en todas.

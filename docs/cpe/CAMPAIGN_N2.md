@@ -50,6 +50,14 @@ decir la misma molécula de otra forma.
 confirmar: 57 que OPSIN no lee (sobre todo fusionados, puentes y espiranos escritos como la norma), 5 que lee como otra
 y 2 tautómeros. A cambio, 178 pasan a confirmarse. La mediana de tiempo se dobla. El peor caso sube.
 
+En 34 copias de documentos reales hay 21 nombres, y N.1 daba 22. La que falta tiene un anillo roto que conservaba marcas
+aromáticas viejas: tapaban tres dobles en un anillo de diez, sin configuración legible. N.1 los callaba; ahora es
+`ambiguous`. Sin las marcas, N.1 contesta lo mismo.
+
+La batería histórica de 120 (`examples/cobertura`) pasa de 114 iguales a 103. De las 17 diferencias, 16 son la forma
+preferida de 2013 («toluene», «propyne», «acetamide», «methylurea») y una es un «chrysene» equivocado en la referencia.
+La batería no se ha tocado.
+
 ## Defectos encontrados y corregidos
 De N.1:
 - El control de la configuración contaba como descriptor un prefijo con «s» o «r», y tapaba una pérdida.
