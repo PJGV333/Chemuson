@@ -39,7 +39,7 @@ struct Component {
 }
 
 /// El orden de P-25.3.2.4 (a), que no es el de los prefijos: el nitrógeno va el primero.
-const FIRST: [u8; 18] = [7, 8, 16, 34, 52, 15, 33, 51, 83, 14, 32, 50, 82, 5, 13, 31, 49, 81];
+const FIRST: [u8; 22] = [7, 9, 17, 35, 53, 8, 16, 34, 52, 15, 33, 51, 83, 14, 32, 50, 82, 5, 13, 31, 49, 81];
 
 /// Las raíces que se acortan delante (P-25.3.2.2.3).
 const SHORT: [(&str, &str); 8] = [
@@ -653,7 +653,23 @@ impl Namer<'_> {
         kinds.sort();
         kinds.dedup();
         let rank: Vec<usize> = parts.iter().map(|one| kinds.binary_search(&&one.key).unwrap_or(0)).collect();
-        for kind in 0..kinds.len() {
+        // Varios anillos iguales alrededor de un benceno, sin tocarse entre sí, y nada más: el nombre de
+        // varios progenitores va antes que el de dos componentes, aunque uno de éstos tenga nombre propio:
+        // «benzo[1,2-c:4,5-c']dipirrol», y no «pirrolo[3,4-f]isoindol» (P-25.3.5.3, P-25.3.7).
+        let around = |kind: &usize| {
+            let same = (0..parts.len()).filter(|at| rank[*at] == *kind);
+            let rings: Vec<&Component> = same.map(|at| &parts[at]).collect();
+            let atoms: Vec<usize> = rings.iter().flat_map(|one| self.web.atoms(one.mask)).collect();
+            let once: BTreeSet<&usize> = atoms.iter().collect();
+            let all = rings.iter().fold(0, |all, one| all | one.mask);
+            rings.len() > 1
+                && rings[0].kind == Kind::Heterocycle
+                && once.len() == atoms.len()
+                && parts.iter().any(|one| one.kind == Kind::Benzo && one.mask | all == self.web.whole())
+        };
+        let mut turns: Vec<usize> = (0..kinds.len()).collect();
+        turns.sort_by_key(|kind| !around(kind));
+        for kind in turns {
             let places: Vec<usize> = (0..parts.len()).filter(|at| rank[*at] == kind).collect();
             let one = &parts[places[0]];
             let size = self.size(one.mask.trailing_zeros() as usize);

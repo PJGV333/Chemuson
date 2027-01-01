@@ -187,7 +187,11 @@ pub fn chain_frames(m: &Molecule, atoms: &[usize]) -> Vec<Frame> {
 }
 
 /// El prefijo de sustitución de cada elemento, en el orden de P-22.2.2.1.1.
-pub const REPLACEMENT: [(u8, &str); 18] = [
+pub const REPLACEMENT: [(u8, &str); 22] = [
+    (9, "fluora"),
+    (17, "chlora"),
+    (35, "broma"),
+    (53, "ioda"),
     (8, "oxa"),
     (16, "thia"),
     (34, "selena"),
@@ -422,8 +426,8 @@ fn hantzsch_widman(web: &Web, order: &[usize]) -> Option<Hydride> {
         (5, true) => ("ole", "olidine"),
         (5, _) => ("ole", "olane"),
         (6, _) => match last {
-            8 | 16 | 34 => ("ine", "ane"),
-            7 | 14 | 32 => ("ine", "inane"),
+            8 | 16 | 34 | 52 | 83 => ("ine", "ane"),
+            7 | 14 | 32 | 50 | 82 => ("ine", "inane"),
             _ => ("inine", "inane"),
         },
         (7, _) => ("epine", "epane"),
