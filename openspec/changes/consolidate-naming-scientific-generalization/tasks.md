@@ -1,0 +1,14 @@
+# Tareas
+- [x] 0. Higiene de compilación: medidas, perfil, herramienta e instrucciones
+- [ ] A. Auditoría de N.2 y métricas separadas
+- [ ] B. P-7
+- [ ] C. P-5
+- [ ] D. Comprobación del texto final
+- [ ] E. Las ocho discrepancias
+- [ ] F. Los 71 nombres sin confirmar y las 116 reescrituras
+- [ ] G. Determinismo
+- [ ] H. Relación declarada entre componentes y coordinación
+- [ ] I. Corpus supramolecular
+- [ ] J. Numeración
+- [ ] K. Rendimiento y cancelación
+- [ ] L. Validación final
