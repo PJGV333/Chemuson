@@ -22,7 +22,7 @@ Rama `feat/cpe-n3-scientific-consolidation`, desde `9e1a097d`. Local, sin public
 | B P-7 | Validada por fuera | 175 → 207 de 221 nombres como los de la norma |
 | C P-5 | Validada por fuera | 80 → 91 de 101 |
 | D Relectura del texto | Validada por dentro | a ciegas calló 12 nombres buenos; corregido después |
-| E Ocho discrepancias | 7 resueltas, 1 sin zanjar | 6 de OPSIN, 1 nuestra (aluminio) |
+| E Ocho discrepancias | 7 resueltas, 1 sin zanjar | 6 de OPSIN, 1 nuestra (aluminio, ya corregida al cerrar N.2) |
 | F Sin confirmar | 30 de 71 confirmados | las 116 reescrituras, válidas |
 | G Determinismo | Validada por dentro | 0 estructuras con dos nombres |
 | H Componentes y coordinación | Validada por dentro | OPSIN no lee los nombres de coordinación |
@@ -66,16 +66,18 @@ sin cambiar de estructura. Ningún nombre de los 32 565 se ha perdido.
 
 ## Defectos propios encontrados
 De N.2, que ya estaban y se daban por buenos:
-- Un nombre con aluminio que no lo decía.
+- Las primas de las copias: `1,1'` donde la norma pide `1,1''`. En un tetracatión decía otra molécula.
 - La E/Z de un ciclofano se perdía al importarlo y el nombre afirmaba la contraria: 66 de 600 generados. No era, como decía N.2, un caso de orden.
 - Un centro con dos enlaces dibujados uno sobre otro cambiaba de configuración al leer un SMILES: 1 de 16 332.
 - Localizadores compuestos en von Baeyer: se daba un nombre que la norma cita como incorrecto. Misma estructura.
+- Corchetes que faltaban en un conjunto de anillos con carga.
+- Un doble enlace declarado que el dibujo no deja leer no se avisaba.
 - El medidor aceptaba un éster de poliol con los sitios del alcohol cambiados.
 
-Del trabajo de N.3, que encontraron las pruebas ciegas y los documentos, **no** los corpus de desarrollo:
+Las primas, el centro superpuesto y los nombres callados los encontraron las pruebas ciegas y los documentos, **no** los corpus de desarrollo.
+
+De la relectura nueva:
 - Doce nombres buenos callados por la relectura, y el de los átomos de halógeno sueltos.
-- Primas de las copias (`1,1'` por `1,1''`), que decían otra molécula en un tetracatión; corchetes de un conjunto de anillos con carga.
-- Un doble enlace declarado que el dibujo no deja leer no se avisaba.
 
 ## Decisiones
 - Una relectura que no entiende una palabra no dice nada; sólo calla un nombre si **no cuadra**. Así no convierte en error lo que no sabe.
