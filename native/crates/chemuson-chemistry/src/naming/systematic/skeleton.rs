@@ -444,8 +444,11 @@ fn hantzsch_widman(web: &Web, order: &[usize]) -> Option<Hydride> {
         _ => return None,
     };
     stem.pop();
-    // Con un solo heteroátomo no hay nada que decir, ni con cuatro de cinco iguales.
-    let implied = all.len() == 1 || (size == 5 && all.len() == 4 && elements.len() == 1);
+    // Con un solo heteroátomo no hay nada que decir, ni con cuatro de cinco iguales, ni si lo son todos
+    // («pentazolidina», P-22.2.2.1.5).
+    let implied = all.len() == 1
+        || (all.len() == size && elements.len() == 1)
+        || (size == 5 && all.len() == 4 && elements.len() == 1);
     // Los localizadores se citan en el orden de los prefijos.
     let labels: Vec<Label> = each.iter().flatten().map(|at| Label::new(*at)).collect();
     let locants = if implied { String::new() } else { format!("{}-", listed(&labels)) };

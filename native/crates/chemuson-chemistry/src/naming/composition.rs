@@ -39,7 +39,14 @@ const SPECIES: &[Species] = &[
     ("carbon monoxide", 6, &[(8, 1)], 0, 0), ("carbon dioxide", 6, &[(8, 2)], 0, 0),
     ("carbon disulfide", 6, &[(16, 2)], 0, 0), ("sulfur dioxide", 16, &[(8, 2)], 0, 0),
     ("sulfur trioxide", 16, &[(8, 3)], 0, 0),
-    ("nitric acid", 7, &[(8, 3)], 1, 0), ("perchloric acid", 17, &[(8, 4)], 1, 0),
+    // P-67.1.1.1, y P-68.3.1.1.1 para la hidroxilamina.
+    ("nitric acid", 7, &[(8, 3)], 1, 0), ("nitrous acid", 7, &[(8, 2)], 1, 0), ("hydroxylamine", 7, &[(8, 1)], 3, 0),
+    ("hypofluorous acid", 9, &[(8, 1)], 1, 0), ("hypochlorous acid", 17, &[(8, 1)], 1, 0),
+    ("chlorous acid", 17, &[(8, 2)], 1, 0), ("chloric acid", 17, &[(8, 3)], 1, 0), ("perchloric acid", 17, &[(8, 4)], 1, 0),
+    ("hypobromous acid", 35, &[(8, 1)], 1, 0), ("bromous acid", 35, &[(8, 2)], 1, 0),
+    ("bromic acid", 35, &[(8, 3)], 1, 0), ("perbromic acid", 35, &[(8, 4)], 1, 0),
+    ("hypoiodous acid", 53, &[(8, 1)], 1, 0), ("iodous acid", 53, &[(8, 2)], 1, 0),
+    ("iodic acid", 53, &[(8, 3)], 1, 0), ("periodic acid", 53, &[(8, 4)], 1, 0),
     ("ammonium", 7, &[], 4, 1), ("oxidanium", 8, &[], 3, 1),
     ("fluoride", 9, &[], 0, -1), ("chloride", 17, &[], 0, -1), ("bromide", 35, &[], 0, -1),
     ("iodide", 53, &[], 0, -1), ("oxide", 8, &[], 0, -2), ("sulfide", 16, &[], 0, -2),
@@ -109,6 +116,83 @@ fn labelled(m: &Molecule, heavy: &[usize]) -> Option<String> {
     Some(format!("({}){name}", nuclides(marks)))
 }
 
+/// Los oxoácidos de varios átomos centrales en fila, unidos por oxígenos o entre sí: «difosfórico»,
+/// «trisulfúrico», «hipodiarsonoso» (P-67.2.1). Todo él, sin nada que sustituya a sus hidrógenos.
+pub fn polynuclear(m: &Molecule) -> Option<String> {
+    let all: Vec<usize> = (0..m.atom_count()).filter(|a| !m.is_drawn_hydrogen(*a)).collect();
+    let z = all.iter().map(|a| m.atom(*a).z).find(|z| *z != 8)?;
+    let plain = |a: &usize| {
+        let seen = m.atom(*a);
+        (seen.z == 8 || seen.z == z) && seen.charge == 0 && !seen.radical && seen.isotope.is_none()
+    };
+    if !all.iter().all(plain) || !m.isotopic_hydrogens(all[0]).is_empty() {
+        return None;
+    }
+    let near = |a: usize| m.neighbors(a).iter().filter(|n| !m.is_drawn_hydrogen(n.atom));
+    let centers: Vec<usize> = all.iter().copied().filter(|a| m.atom(*a).z == z).collect();
+    // De cada centro: dobles, hidroxilos, hidrógenos propios, y uniones a otro centro.
+    let mut seen = Vec::new();
+    let (mut direct, mut bridges) = (0, 0);
+    for &c in &centers {
+        let (mut doubles, mut hydroxyls, mut links) = (0, 0, 0);
+        for n in near(c) {
+            let far = near(n.atom).count();
+            match (m.atom(n.atom).z == z, m.order(n.bond), far, m.implicit_hydrogens(n.atom)) {
+                (true, 1, ..) => (links, direct) = (links + 1, direct + 1),
+                (false, 2, 1, 0) => doubles += 1,
+                (false, 1, 1, 1) => hydroxyls += 1,
+                (false, 1, 2, 0) if near(n.atom).all(|o| m.atom(o.atom).z == z) => {
+                    (links, bridges) = (links + 1, bridges + 1);
+                }
+                _ => return None,
+            }
+        }
+        seen.push((doubles, hydroxyls, m.implicit_hydrogens(c), links));
+    }
+    let count = centers.len();
+    let hypo = direct > 0;
+    let row =
+        seen.iter().filter(|one| one.3 == 1).count() == 2 && seen.iter().all(|one| (1..=2).contains(&one.3));
+    if count < 2 || !row || direct + bridges != 2 * (count - 1) || (hypo && (bridges > 0 || count > 2)) {
+        return None;
+    }
+    let (doubles, _, own, _) = *seen.iter().find(|one| one.3 == 1)?;
+    let valence = match z {
+        15 | 33 | 51 => 3 + 2 * doubles,
+        16 => 2 + 2 * doubles,
+        5 => 3,
+        14 => 4,
+        _ => return None,
+    };
+    // Todos iguales: lo que no es unión ni hidrógeno suyo, hidroxilo. Los de en medio no llevan hidrógeno.
+    let same = |one: &(i32, i32, i32, i32)| {
+        let held = if one.3 == 1 { own } else { 0 };
+        one.0 == doubles
+            && one.2 == held
+            && one.1 == valence - 2 * doubles - held - one.3
+            && (one.3 == 2 || one.1 > 0)
+    };
+    if !seen.iter().all(same) {
+        return None;
+    }
+    let (stem, ending) = match (z, own, doubles) {
+        (15, 0, 0 | 1) => ("phosphor", doubles),
+        (15, 1, 0 | 1) => ("phosphon", doubles),
+        (33, 0, 0 | 1) => ("arsor", doubles),
+        (33, 1, 0 | 1) => ("arson", doubles),
+        (51, 0, 0 | 1) => ("stibor", doubles),
+        (51, 1, 0 | 1) => ("stibon", doubles),
+        (5, 0, 0) if count == 2 => ("bor", 1),
+        (14, 0, 0) if !hypo && count == 2 => ("silic", 1),
+        (16, 0, 2) if !hypo => ("sulfur", 1),
+        (16, 0, 2) => return Some("dithionic acid".into()),
+        (16, 0, 1) if hypo => return Some("dithionous acid".into()),
+        _ => return None,
+    };
+    let ending = ["ous", "ic"][ending as usize];
+    Some(format!("{}{}{stem}{ending} acid", if hypo { "hypo" } else { "" }, number(count)))
+}
+
 /// El nombre de una especie inorgánica sencilla. `None` si lleva radicales, isótopos que no sepa poner, o no está.
 pub fn species(m: &Molecule) -> Option<String> {
     let heavy: Vec<usize> = (0..m.atom_count()).filter(|a| !m.atom(*a).is_hydrogen()).collect();
@@ -160,7 +244,8 @@ pub fn species(m: &Molecule) -> Option<String> {
             let star = links.len() + 1 == size && heavy.iter().all(|a| *a == c || near(*a).len() == 1);
             let on_center = m.implicit_hydrogens(c);
             let placed = match (center, around) {
-                (6, [(8, 3)]) | (7 | 17, [_, ..]) => on_center == 0,
+                (7, [(8, 1)]) if held == 3 => on_center == 2,
+                (6, [(8, 3)]) | (7 | 9 | 17 | 35 | 53, [_, ..]) => on_center == 0,
                 _ => true,
             };
             let counted = |z: u8| links.iter().filter(|a| m.atom(**a).z == z).count();
