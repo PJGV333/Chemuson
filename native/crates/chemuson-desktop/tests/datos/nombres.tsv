@@ -481,3 +481,69 @@ anillos variados	[SH2]1C=CC=CC=C1	1H-1λ⁴-thiepine
 anillos variados	C1(=CC=CC=C1)N=NC1=C(C2=C(C(=CC=C2C=C1)N=NC1=CC=CC=C1)O)O	2,7-bis(phenyldiazenyl)naphthalene-1,8-diol
 anillos variados	COC(C(=O)OC1=CC=C(C=C1)OC(C(=O)OC)=S)=S	4-{[methoxy(oxo)ethanethioyl]oxy}phenyl methoxy(sulfanylidene)acetate
 anillos variados	CC1=CC=C(C=C1)COC1=CC=CC=C1	1-methyl-4-(phenoxymethyl)benzene
+con puentes	C1C2CCCC3C1C(C1C4C5C(C3C1)CCCC(C5)CCC4)CCC2	octadecahydro-6,13-methano-2,14:7,9-dipropanodicyclohepta[a,e][8]annulene
+con puentes	C1=CC=CC2=C3C4=CC=CC=C4C(=C12)CC3	9,10-ethanoanthracene
+con puentes	C=12C=CC(=C3C1C=C1C=CC(=C3)O1)C2	6,9-epoxy-1,4-methanobenzo[8]annulene
+con puentes	C12C=CC(=C3SC4=CC=CC=C4C=C13)CC2	1H-1,4-ethanothioxanthene
+con puentes	C12=CC=C(C3=CC=CC=C13)O2	1,4-epoxynaphthalene
+con puentes	C12=CC(=CC3=CC=4C5=CC=C(C4C=C13)O5)C2	5,8-epoxy-1,3-methanoanthracene
+con puentes	C12=CC=C(C3=CC=4C5=CC=C(C4C=C13)C5)CC2	1,4-ethano-5,8-methanoanthracene
+con puentes	C12=CC=C(C=3C4=CC=C(C13)C4)O2	1,4-epoxy-5,8-methanonaphthalene
+con puentes	C1=CC=CC=2N3C4=CC=CC=C4C(C12)CC3	9H-9,10-ethanoacridine
+con puentes	N12C=CC3=CC(=CC=C13)C2	1,5-methanoindole
+con puentes	C12C=CC(C3=CC4=CC=CC=C4C=C13)CC2	1,4-dihydro-1,4-ethanoanthracene
+con puentes	C12=CC=C(C3=CC=CC=C13)CC2	1,4-ethanonaphthalene
+con puentes	C1=CC=CC2=NC34C=C5C(=NC(C=C21)(CC3)C4)C=CC=C5	6,13-ethano-6,13-methanodibenzo[b,g][1,6]diazecine
+con puentes	C12=CC=C(C34C=CC=CC13CC4)O2	1,4-epoxy-4a,8a-ethanonaphthalene
+con puentes	C12=CC=C(C3=CC=CC=C13)C2	1,4-methanonaphthalene
+con puentes	O1CC=C2C13OC=C(C=C2)C3	2H-6,8a-methanofuro[2,3-b]oxepine
+con puentes	C1=CC=C2C1=CC1=C3C=CC(=C21)C3	4,7-methanocyclopenta[a]indene
+con puentes	C1C=C2C=C3C4=CC=CC=C4C=CC13C2	1H-3,10a-methanophenanthrene
+con puentes	C12=CC=CC3(C4=CC=CC=C4C=C13)CC2	1,4a-ethanofluorene
+con puentes	C1=CC=C2C3=CC=C(C=C12)C3	4,7-methanoazulene
+con puentes	C12=CC(=CC3=CC=CC=C13)C2	1,3-methanonaphthalene
+con puentes	C12=CC=C(C=3C4=CC=C(C13)CC4)O2	1,4-epoxy-5,8-ethanonaphthalene
+con puentes	C12=CC=C(C=3C4=CC=C(C13)C4)CO2	1,4-(epoxymethano)-5,8-methanonaphthalene
+con puentes	C1CCCC2C3C4=CC=CC=C4C(C12)CC3	1,2,3,4,4a,9,9a,10-octahydro-9,10-ethanoanthracene
+espiranos	C1CCCC12[PH3]CCCC2	6λ⁵-phosphaspiro[4.5]decane
+espiranos	C1CCCC12CCCCC2	spiro[4.5]decane
+espiranos	C1CCCC12CCCC2	spiro[4.4]nonane
+espiranos	C1CCC12CCC1(CCC1)CC2	dispiro[3.2.3^{7}.2^{4}]dodecane
+espiranos	C1CC12CCC1(CCC1)CC2	dispiro[2.2.3^{6}.2^{3}]undecane
+espiranos	C1CC12CCC1(CCC3(CC3)CC1)CC2	trispiro[2.2.2.2^{9}.2^{6}.2^{3}]pentadecane
+espiranos	C1CCCC12CC1(CCCC1)CC2	dispiro[4.1.4^{7}.2^{5}]tridecane
+espiranos	C1CCCCC12CC1(CCCCCCCC1)CC2	dispiro[5.1.8^{8}.2^{6}]octadecane
+espiranos	C1CC12CCC1(CCC3(CC3)CC1)CCC2	trispiro[2.2.2.2^{9}.2^{6}.3^{3}]hexadecane
+espiranos	C1CC12CCC1(CC1)CCC1(CC1)CC2	trispiro[2.2.2^{6}.2.2^{11}.2^{3}]pentadecane
+espiranos	C1CCC12C1(CCC1)CC1(CCC1)C2	trispiro[3.0.3^{5}.1.3^{10}.1^{4}]tetradecane
+espiranos	C1CC12CCC1(CCC3(CC3)CCC3(CC3)CC1)CC2	tetraspiro[2.2.2.2^{9}.2.2^{14}.2^{6}.2^{3}]icosane
+espiranos	C1CC12C1(CC1)CC1(CC3(CC3)C3(CC3)C1)CC2	pentaspiro[2.0.2^{4}.1.1.2^{10}.0.2^{13}.1^{8}.2^{3}]octadecane
+espiranos	C1CCCC12OCCCC2	6-oxaspiro[4.5]decane
+espiranos	C1CCCC12OOC1(CCCC1)OO2	6,7,13,14-tetraoxadispiro[4.2.4^{8}.2^{5}]tetradecane
+espiranos	C1CCCC12C1(CCCC1)O[Si]1(OC3(CCCC3)C3(CCCC3)O1)O2	11,13,24,25-tetraoxa-12-silapentaspiro[4.0.4^{6}.1.1.4^{14}.0.4^{19}.1^{12}.1^{5}]pentacosane
+espiranos	C1CCCC12CSCNC2	7-thia-9-azaspiro[4.5]decane
+espiranos	C12CCCCC2C12C1CCCCC12	7,7'-spirobi[bicyclo[4.1.0]heptane]
+espiranos	C1C2(C=CC3=CC=CC=C13)CC1=CC=CC=C1C=C2	1H,1'H-2,2'-spirobi[naphthalene]
+espiranos	S1C2(CC3=C1C=CC=C3)SC3=C(C2)C=CC=C3	3H,3'H-2,2'-spirobi[[1]benzothiophene]
+espiranos	C12(C=CC3=CC=CC=C13)C=CC1=CC=CC=C12	1,1'-spirobi[indene]
+espiranos	C12(N=CC3=CC=CC=C13)N=CC1=CC=CC=C12	1,1'-spirobi[isoindole]
+espiranos	C12(CC=C3C=CC=CC=C13)CC1=CC=CC=CC1=C2	1'H,2H-1,2'-spirobi[azulene]
+espiranos	O1C2(OC=3COC=CC31)OC=CC3=C2OCO3	2'H,4H-2,4'-spirobi[[1,3]dioxolo[4,5-c]pyran]
+espiranos	S1C2(CC3=C1C=CC=C3)CSC3=C2C=CC=C3	2'H,3H-2,3'-spirobi[[1]benzothiophene]
+espiranos	O1C2(C=CC3=C1C=CC=C3)C=COC3=C2C=CC=C3	2,4'-spirobi[[1]benzopyran]
+espiranos	C12CC3(CC(OC1)C2)CC2COC(C3)C2	6,6'-dioxa-3,3'-spirobi[bicyclo[3.2.1]octane]
+espiranos	C12C3(CC(C[SiH2]1)C2)C2CCC(C3)C2	6-sila-2,2'-spirobi[bicyclo[2.2.1]heptane]
+espiranos	C12C3(CC(CO1)C2)C2SCC(C3)C2	6-oxa-6'-thia-2,2'-spirobi[bicyclo[2.2.1]heptane]
+espiranos	C12[Si]3(CCC(CC1)C2)CC2CCC(C3)C2	2-sila-2,3'-spirobi[bicyclo[3.2.1]octane]
+espiranos	C12CC3(CC2C1)CC1C2(C1C3)C3CCCC32	3,3':6',6''-dispiroter[bicyclo[3.1.0]hexane]
+espiranos	C1C2(C=CC3=CC=CC=C13)CC1=CC3(C=CC1=CC2)CC2=CC=CC=C2C=C3	1H,1'H,1''H,3'H-2,2':7',2''-dispiroter[naphthalene]
+espiranos	C12C3(CCCC2C1)CC1C2(C1CC3)C3CCCCC32	2,3':7',7''-dispiroter[bicyclo[4.1.0]heptane]
+espiranos	C12C3(CCCC2O1)CC1C2(C1CC3)C3CCCCC32	7-oxa-2,3':7',7''-dispiroter[bicyclo[4.1.0]heptane]
+espiranos	C12(C=CC3=CC=CC=C13)CCCCC2	spiro[cyclohexane-1,1'-indene]
+espiranos	C1=CC=CC=2OC3=CC=CC=C3C3(C12)CCNCC3	spiro[piperidine-4,9'-xanthene]
+espiranos	N1C2(C=NC3=CC=CC=C13)NCNC2	1'H-spiro[imidazolidine-4,2'-quinoxaline]
+espiranos	C=1NC=CC2=CC=C3C(C12)=CC1(C=C3)C=C3C(=CC2=CC=NCC2=C3)C=C1	1H,2'H-spiro[benzo[g]isoquinoline-8,9'-benzo[h]isoquinoline]
+espiranos	O1C2=C(C3(C1)CSC=1OC=CC13)SC=C2	2'H,5H-spiro[thieno[2,3-b]furan-4,3'-thieno[3,2-b]furan]
+espiranos	S1C2(SC3=C1C=CC=C3)SSC3=C2C=CC=C3	spiro[[1,2]benzodithiole-3,2'-[1,3]benzodithiole]
+espiranos	C=1ON=CC=2C1C=CC1(C2)C=C2C(=COC=N2)C=C1	spiro[[3,1]benzoxazine-7,6'-[2,3]benzoxazine]
+espiranos	C12CC3(CC(CC1)C2)C2CCC(C3)CC2	spiro[bicyclo[2.2.2]octane-2,3'-bicyclo[3.2.1]octane]

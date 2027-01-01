@@ -18,7 +18,7 @@ use chemuson_cpe::characteristic::{doubled_by, Doubled, Family, Joined, Swap};
 
 use super::affixes::{words, Ending};
 use super::cover::{Claims, Gap, Order, Site, Told};
-use super::skeleton::{assembly, benzene, chain_frames, endings, ring_frames, Frame, Hydride};
+use super::skeleton::{assembly, benzene, chain_frames, endings, endings_after, ring_frames, Frame, Hydride};
 use super::words::{
     alphabetical, descriptors, enclosed, joined, listed, misread, paired, suffixed, times, times_complex,
     Label,
@@ -229,6 +229,8 @@ struct Bonds {
     added: Vec<Label>,
     unsaturated: Vec<Label>,
     doubles: Vec<Label>,
+    /// Sus dobles y triples, si van en la terminación.
+    multiple: Vec<(Label, Label, i32)>,
     /// Los átomos a los que les toca un doble compartido.
     shared: Vec<usize>,
     /// Si el nombre dice dónde están sus dobles.
@@ -397,34 +399,48 @@ impl<'a> Builder<'a> {
         match &frame.hydride {
             Hydride::Endings { before, length } => self.with_endings(frame, before, *length, alone),
             Hydride::Mancude { name, saturated } => {
-                self.with_hydro(frame, tail, name, saturated.as_deref(), None).map(|(bonds, _)| bonds)
+                self.with_hydro(frame, tail, name, saturated.as_deref(), &[]).map(|(bonds, _)| bonds)
             }
-            Hydride::Spiro { parts, atom } => self.with_spiro(frame, tail, parts, *atom),
+            Hydride::Spiro { parts, atoms } => self.with_spiro(tail, parts, atoms),
             Hydride::Whole { name } => Ok(Bonds { stem: (*name).to_owned(), ..self.bare(frame) }),
         }
     }
 
-    /// Dos sistemas por un átomo: cada uno con su nombre, y lo que haya que añadir de los dos,
-    /// delante (P-24.5).
-    fn with_spiro(&self, frame: &Frame, tail: &Tail, parts: &[Frame; 2], atom: usize) -> Named<Bonds> {
+    /// Varios sistemas en fila: cada uno con su nombre, y lo que haya que añadir de todos —hidrógenos,
+    /// heteroátomos por reemplazo y dobles de los que no son mancudos—, fuera del corchete (P-24.3 a P-24.6).
+    fn with_spiro(&self, tail: &Tail, parts: &[Frame], atoms: &[usize]) -> Named<Bonds> {
         let mut whole = Bonds::default();
-        let (mut names, mut hydro) = (Vec::new(), Vec::new());
-        for (primed, part) in parts.iter().enumerate() {
+        let (mut names, mut hydro, mut multiple, mut replaced) =
+            (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+        for (primes, part) in parts.iter().enumerate() {
             let own = Tail { at: tail.at.iter().copied().filter(|a| part.has(*a)).collect(), ..tail.clone() };
+            let shift = |labels: Vec<Label>| -> Vec<Label> {
+                labels.into_iter().map(|label| label.prime(primes)).collect()
+            };
             let (one, added) = match &part.hydride {
                 Hydride::Mancude { name, saturated } => {
-                    self.with_hydro(part, &own, name, saturated.as_deref(), Some(atom))?
+                    let found = self.with_hydro(part, &own, name, saturated.as_deref(), atoms)?;
+                    names.push(found.0.stem.clone());
+                    found
                 }
                 Hydride::Endings { before, length } => {
+                    names.push(endings(before, *length, &[], true));
+                    // En los de hidrocarburo, los heteroátomos van por reemplazo.
+                    let previous = &parts[primes.saturating_sub(1)];
+                    let own = |atom: usize| primes == 0 || !previous.has(atom);
+                    for (atom, label) in part.atoms.iter().filter(|(a, _)| self.z(*a) != 6 && own(*a)) {
+                        replaced.push((self.z(*atom), label.clone().prime(primes), self.nonstandard(*atom)));
+                    }
                     (self.with_endings(part, before, *length, false)?, Vec::new())
                 }
-                _ => return Err(Fail::Unsupported("un espirano de más de dos sistemas")),
+                _ => return Err(Fail::Unsupported("un espirano dentro de otro")),
             };
-            let shift = |labels: Vec<Label>| -> Vec<Label> {
-                labels.into_iter().map(|label| if primed == 1 { label.primed() } else { label }).collect()
-            };
-            names.push(one.stem);
             hydro.extend(shift(added));
+            multiple.extend(
+                one.multiple.iter().map(|(low, high, order)| {
+                    (low.clone().prime(primes), high.clone().prime(primes), *order)
+                }),
+            );
             whole.indicated.extend(shift(one.indicated));
             whole.added.extend(shift(one.added));
             whole.unsaturated.extend(shift(one.unsaturated));
@@ -432,13 +448,87 @@ impl<'a> Builder<'a> {
             whole.shared.extend(one.shared);
             whole.orders.extend(one.orders);
         }
-        if super::words::alphabetical(&names[0]) > super::words::alphabetical(&names[1]) {
+        // Dónde está cada átomo que une, en los dos sistemas.
+        let at = |part: usize, atom: usize| parts[part].label(atom).cloned().unwrap_or_default().prime(part);
+        let links: Vec<[Label; 2]> =
+            atoms.iter().enumerate().map(|(link, atom)| [at(link, *atom), at(link + 1, *atom)]).collect();
+        let same = names.iter().all(|name| *name == names[0]);
+        let order = |name: &str| super::spiro::cited(name);
+        let (first, last) = (order(&names[0]), order(&names[names.len() - 1]));
+        let wrong = if same {
+            links.len() == 1 && links[0][1].clone().unprimed() < links[0][0]
+        } else {
+            first > last
+        };
+        if wrong {
             return Err(Fail::Unsupported("un espirano citado al revés"));
         }
-        let at = |part: &Frame| part.label(atom).cloned().unwrap_or_default();
-        let _ = frame;
-        let mut stem =
-            format!("spiro[{}-{},{}-{}]", names[0], at(&parts[0]), at(&parts[1]).primed(), names[1]);
+        // El átomo que une puede tener más enlaces de los suyos (P-24.8).
+        let lambda: Vec<(Label, i32)> = atoms
+            .iter()
+            .zip(&links)
+            .filter(|(atom, _)| {
+                !replaced.iter().any(|(_, label, _)| {
+                    parts.iter().enumerate().any(|(primes, part)| {
+                        part.label(**atom).is_some_and(|one| one.clone().prime(primes) == *label)
+                    })
+                })
+            })
+            .filter_map(|(atom, link)| {
+                // Con el número más bajo de los dos que tiene.
+                let at = link.iter().min_by_key(|at| at.value())?;
+                Some((at.clone(), self.nonstandard(*atom)?))
+            })
+            .collect();
+        let power = |label: &Label| {
+            lambda
+                .iter()
+                .find(|(at, _)| at == label)
+                .map_or(label.to_string(), |(at, bound)| lambda_at(at, *bound))
+        };
+        let count = match links.len() {
+            1 => String::new(),
+            count => times(count),
+        };
+        let mut stem = if same {
+            let links: Vec<String> = links.iter().map(|[one, two]| format!("{},{two}", power(one))).collect();
+            let word = if parts.len() == 2 {
+                "spirobi".to_owned()
+            } else {
+                format!("{count}spiro{}", ["ter", "quater", "quinque"][(parts.len() - 3).min(2)])
+            };
+            format!("{}-{word}[{}]", links.join(":"), super::fusion::boxed(&names[0]))
+        } else {
+            let mut inside = super::fusion::boxed(&names[0]);
+            for (link, name) in links.iter().zip(&names[1..]) {
+                inside.push_str(&format!("-{},{}-{}", link[0], link[1], super::fusion::boxed(name)));
+            }
+            let front: Vec<String> = lambda.iter().map(|(at, bound)| lambda_at(at, *bound)).collect();
+            let front = if front.is_empty() { String::new() } else { format!("{}-", front.join(",")) };
+            format!("{front}{count}spiro[{inside}]")
+        };
+        multiple.sort();
+        stem = endings_after(&stem, &multiple);
+        // «3-tiaespiro[…]», «7-oxa-2,3':7',7''-dispiroter[…]».
+        let mut words: Vec<String> = Vec::new();
+        for (z, word) in super::skeleton::REPLACEMENT {
+            let mut here: Vec<(Label, Option<i32>)> = Vec::new();
+            for (_, label, bound) in replaced.iter().filter(|(one, _, _)| *one == z) {
+                here.push((label.clone(), *bound));
+            }
+            here.sort();
+            if !here.is_empty() {
+                let list: Vec<String> = here
+                    .iter()
+                    .map(|(at, bound)| bound.map_or(at.to_string(), |bound| lambda_at(at, bound)))
+                    .collect();
+                words.push(format!("{}-{}{word}", list.join(","), times(here.len())));
+            }
+        }
+        if !words.is_empty() {
+            let dash = if stem.starts_with(|c: char| c.is_ascii_digit()) { "-" } else { "" };
+            stem = format!("{}{dash}{stem}", words.join("-"));
+        }
         for list in [&mut whole.indicated, &mut whole.added, &mut whole.unsaturated, &mut whole.doubles] {
             list.sort();
         }
@@ -531,6 +621,7 @@ impl<'a> Builder<'a> {
             stem: endings(before, length, &written, !implied),
             located: !implied && !written.is_empty(),
             unsaturated: written.iter().map(|(low, _, _)| low.clone()).collect(),
+            multiple: written.clone(),
             doubles: written.iter().filter(|(_, _, o)| *o == 2).map(|(low, _, _)| low.clone()).collect(),
             shared,
             orders,
@@ -622,11 +713,13 @@ impl<'a> Builder<'a> {
         tail: &Tail,
         name: &str,
         saturated: Option<&str>,
-        spiro: Option<usize>,
+        spiro: &[usize],
     ) -> Named<(Bonds, Vec<Label>)> {
         const WHY: Fail =
             Fail::Unsupported("un sistema de anillos con dobles que este motor no sabe repartir");
-        let atoms: Vec<usize> = frame.atoms.iter().map(|(atom, _)| *atom).collect();
+        let fixed = &frame.fixed;
+        let atoms: Vec<usize> =
+            frame.atoms.iter().map(|(atom, _)| *atom).filter(|atom| !fixed.atoms.contains(atom)).collect();
         let label = |atom: usize| frame.label(atom).cloned().unwrap_or_default();
         // Cuántos enlaces de más tiene dentro del anillo: uno es lo normal; dos, que le falta un hidrógeno.
         let more = |atom: usize| -> i32 {
@@ -637,15 +730,16 @@ impl<'a> Builder<'a> {
         let mut shared: Vec<usize> = atoms.iter().copied().filter(|atom| more(*atom) > 0).collect();
         let stripped: Vec<usize> = shared.iter().copied().filter(|atom| more(*atom) > 1).collect();
         let capable: Vec<usize> =
-            atoms.iter().copied().filter(|a| Some(*a) != spiro && self.capable(*a, &atoms)).collect();
-        let lambda = self.lambda(frame);
+            atoms.iter().copied().filter(|a| !spiro.contains(a) && self.capable(*a, &atoms)).collect();
+        let mut lambda = self.lambda(frame);
+        lambda.retain(|(at, _)| !spiro.iter().any(|atom| frame.label(*atom) == Some(at)));
         let mono = frame.atoms.len() == 1;
         let named =
             |name: &str| if lambda.is_empty() { name.to_owned() } else { with_lambda(name, &lambda, mono) };
         if shared.iter().any(|atom| !capable.contains(atom)) || capable.len() > 60 {
             return Err(WHY);
         }
-        let orders = self.conjugated(frame, &shared);
+        let orders = [self.conjugated(frame, &shared), fixed.orders.clone()].concat();
         let mut plain: Vec<usize> = capable.iter().copied().filter(|atom| !shared.contains(atom)).collect();
         plain.sort_by_key(|atom| label(*atom));
         if let (Some(full), true) = (saturated, shared.is_empty()) {
@@ -710,7 +804,7 @@ impl<'a> Builder<'a> {
             }
         }
         let (_, removed, indicated, added, hydro) = options.into_iter().min().ok_or(WHY)?;
-        let stem = if spiro.is_some() {
+        let stem = if !spiro.is_empty() {
             named(name)
         } else {
             let every = hydro.len() == capable.len();
@@ -720,15 +814,26 @@ impl<'a> Builder<'a> {
                 count => joined(&format!("{}-{}dehydro", listed(&removed), times(count)), &stem),
             }
         };
-        if !removed.is_empty() && spiro.is_some() {
+        if !removed.is_empty() && !spiro.is_empty() {
             return Err(WHY);
         }
         shared.extend(stripped);
+        shared.extend(&fixed.shared);
         let mut unsaturated = [hydro.clone(), added.clone(), removed].concat();
         unsaturated.sort();
         let located = !unsaturated.is_empty() || !indicated.is_empty();
         Ok((
-            Bonds { stem, indicated, added, unsaturated, doubles: Vec::new(), shared, orders, located },
+            Bonds {
+                stem,
+                indicated,
+                added,
+                unsaturated,
+                doubles: Vec::new(),
+                multiple: Vec::new(),
+                shared,
+                orders,
+                located,
+            },
             hydro,
         ))
     }
@@ -1832,15 +1937,23 @@ fn with_front(stem: String, indicated: &[Label], hydro: &[Label], every: bool) -
     stem
 }
 
-/// Pone las valencias fuera de lo normal: dentro de los localizadores del nombre si los tiene, y
-/// delante si no (P-14.1.3).
-fn with_lambda(name: &str, lambda: &[(Label, i32)], mono: bool) -> String {
-    let power = |bound: i32| match bound {
+fn power(bound: i32) -> String {
+    match bound {
         4 => "λ⁴".to_owned(),
         5 => "λ⁵".to_owned(),
         6 => "λ⁶".to_owned(),
         other => format!("λ^{other}"),
-    };
+    }
+}
+
+/// «5λ⁵».
+fn lambda_at(at: &Label, bound: i32) -> String {
+    format!("{at}{}", power(bound))
+}
+
+/// Pone las valencias fuera de lo normal: dentro de los localizadores del nombre si los tiene, y
+/// delante si no (P-14.1.3).
+fn with_lambda(name: &str, lambda: &[(Label, i32)], mono: bool) -> String {
     if mono {
         return format!("{}-{name}", power(lambda[0].1));
     }

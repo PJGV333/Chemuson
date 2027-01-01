@@ -146,8 +146,17 @@ impl Label {
         out
     }
 
-    pub fn primed(mut self) -> Label {
-        self.primes += 1;
+    pub fn primed(self) -> Label {
+        self.prime(1)
+    }
+
+    pub fn unprimed(mut self) -> Label {
+        self.primes = 0;
+        self
+    }
+
+    pub fn prime(mut self, count: usize) -> Label {
+        self.primes += count;
         self
     }
 
@@ -180,6 +189,11 @@ impl Label {
     /// Si es de un carbono de fusión.
     pub fn is_fusion(&self) -> bool {
         self.skeletal && self.number > 0 && (!self.letter.is_empty() || self.inner > 0)
+    }
+
+    /// El número, sin letras ni primas.
+    pub fn value(&self) -> usize {
+        self.number
     }
 
     pub fn is_one(&self) -> bool {
@@ -239,9 +253,13 @@ pub fn suffixed(stem: &str, at: Option<&[Label]>, count: usize, word: &str) -> S
         format!("{multiplier}{word}")
     };
     let stem = if word.starts_with(['a', 'e', 'i', 'o', 'u', 'y']) {
-        stem.strip_suffix('e').unwrap_or(stem)
+        // También dentro del corchete de un espirano: «espiro[indeno-1,4'-piperidin]-3-ol».
+        match stem.strip_suffix("e]").filter(|_| stem.contains("spiro")) {
+            Some(stem) => format!("{stem}]"),
+            None => stem.strip_suffix('e').unwrap_or(stem).to_owned(),
+        }
     } else {
-        stem
+        stem.to_owned()
     };
     match at {
         Some(labels) => format!("{stem}-{}-{word}", listed(labels)),

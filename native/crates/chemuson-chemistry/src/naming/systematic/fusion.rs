@@ -91,7 +91,7 @@ fn split(name: &str) -> (Option<&str>, &str) {
 }
 
 /// Dentro de un nombre de fusión, los números de un componente van entre corchetes: `[1,3]tiazol`.
-fn boxed(name: &str) -> String {
+pub fn boxed(name: &str) -> String {
     match split(name) {
         (Some(at), rest) => format!("[{at}]{rest}"),
         _ => name.to_owned(),

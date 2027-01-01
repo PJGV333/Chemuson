@@ -6,6 +6,7 @@
 //! compara con la molécula: si no cuadra átomo por átomo y enlace por enlace, no hay nombre.
 
 mod affixes;
+mod bridged;
 mod build;
 pub mod cover;
 mod fusion;
@@ -14,6 +15,7 @@ mod multiplied;
 mod oxoacids;
 mod parent;
 mod skeleton;
+mod spiro;
 mod substituents;
 mod words;
 
