@@ -289,3 +289,59 @@ fn a_cancelled_name_is_not_an_answer() {
         assert!(start.elapsed() < std::time::Duration::from_secs(2), "{:?}", start.elapsed());
     });
 }
+
+/// Pares que sólo se diferencian en un sustituyente, y en los que eso decide si hay que decir el número
+/// del otro (P-14.3.3, P-14.3.4).
+#[test]
+fn one_substituent_decides_whether_a_locant_is_said() {
+    let service = service();
+    for pair in [
+        [("CCO", "ethanol"), ("OCCCl", "2-chloroethan-1-ol")],
+        [("CCN", "ethanamine"), ("NCCCl", "2-chloroethan-1-amine")],
+        [("CC(O)=O", "acetic acid"), ("OC(=O)CCl", "chloroacetic acid")],
+        [("CCC(O)=O", "propanoic acid"), ("CC(Cl)C(O)=O", "2-chloropropanoic acid")],
+        [("CNC(C)=O", "N-methylacetamide"), ("CNC(=O)CCl", "2-chloro-N-methylacetamide")],
+        [("CC=O", "acetaldehyde"), ("ClCC=O", "chloroacetaldehyde")],
+        [("C=CCl", "chloroethene"), ("C=C(Cl)Cl", "1,1-dichloroethene")],
+        [("CCCl", "chloroethane"), ("CC(Cl)Cl", "1,1-dichloroethane")],
+        [("OC1CCCCC1", "cyclohexanol"), ("CC1(O)CCCCC1", "1-methylcyclohexan-1-ol")],
+        [("O=C1CCCCC1", "cyclohexanone"), ("CC1CCCCC1=O", "2-methylcyclohexan-1-one")],
+        [("Clc1ccccc1", "chlorobenzene"), ("Clc1ccccc1Cl", "1,2-dichlorobenzene")],
+        [("CC1CC1", "methylcyclopropane"), ("CC1CC1C", "1,2-dimethylcyclopropane")],
+        [("CNN", "methylhydrazine"), ("CNNC", "1,2-dimethylhydrazine")],
+        [("OCO", "methanediol"), ("OCCO", "ethane-1,2-diol")],
+        // Todo ocupado por lo mismo: sobran los números.
+        [("FC(F)=CF", "trifluoroethene"), ("FC(F)=C(F)F", "tetrafluoroethene")],
+        [
+            ("Clc1cc(Cl)c(Cl)c(Cl)c1Cl", "1,2,3,4,5-pentachlorobenzene"),
+            ("Clc1c(Cl)c(Cl)c(Cl)c(Cl)c1Cl", "hexachlorobenzene"),
+        ],
+    ] {
+        for (smiles, name) in pair {
+            let graph = formats::from_smiles(&service, smiles).expect("SMILES");
+            let found = naming::name(&service, &graph, &Cancel::default()).expect("contestó");
+            assert_eq!(found.map(|name| name.text).as_deref(), Some(name), "{smiles}");
+        }
+    }
+}
+
+/// Al cambiar el progenitor cambian los números, y cada descriptor se va con su átomo.
+#[test]
+fn the_configuration_follows_its_atom_to_the_new_locant() {
+    let service = service();
+    for (smiles, name) in [
+        ("CC[C@H](O)CCC", "(3S)-hexan-3-ol"),
+        ("CC[C@H](O)CCC(=O)O", "(4S)-4-hydroxyhexanoic acid"),
+        ("OC[C@@H](N)CC", "(2S)-2-aminobutan-1-ol"),
+        ("OC(=O)[C@@H](N)CC", "(2S)-2-aminobutanoic acid"),
+        ("C/C=C/CCl", "(2E)-1-chlorobut-2-ene"),
+        ("C/C=C/CC(=O)O", "(3E)-pent-3-enoic acid"),
+        // El mismo centro, ahora dentro de un sustituyente: el descriptor se cita con él.
+        ("C[C@H](O)c1ccccc1", "(1S)-1-phenylethan-1-ol"),
+        ("C[C@H](O)c1ccccc1C(=O)O", "2-[(1S)-1-hydroxyethyl]benzoic acid"),
+    ] {
+        let graph = formats::from_smiles(&service, smiles).expect("SMILES");
+        let found = naming::name(&service, &graph, &Cancel::default()).expect("contestó");
+        assert_eq!(found.map(|name| name.text).as_deref(), Some(name), "{smiles}");
+    }
+}

@@ -27,6 +27,7 @@ use std::rc::Rc;
 use chemuson_cpe::characteristic::{find, Characteristic};
 use chemuson_cpe::Molecule;
 
+pub use build::{nuclides, Nuclide};
 use build::{Builder, Fail, Piece};
 pub use cover::{Cover, Gap, Site};
 pub use parent::Decision;

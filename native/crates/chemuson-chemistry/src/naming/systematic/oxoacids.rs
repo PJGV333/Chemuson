@@ -230,6 +230,19 @@ impl Builder<'_> {
             _ => word,
         };
         let shown = nitrogenous && !full;
+        // El del átomo del centro va pegado a la palabra, que no tiene posiciones: «(32P)phosphate».
+        let seen = self.m.atom(c);
+        let word = match seen.isotope.filter(|mass| *mass != 0 && !word.contains("hydrogen")) {
+            Some(mass) => {
+                claims
+                    .atoms
+                    .iter_mut()
+                    .filter(|(a, _)| *a == c)
+                    .for_each(|(_, told)| told.isotope = Some(mass));
+                format!("({mass}{}){word}", seen.element)
+            }
+            None => word,
+        };
         let mut piece = self.with_letters(self.located(parts, &word, claims, shown).1);
         if salt && !acids.is_empty() {
             let at = match lettered {

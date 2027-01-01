@@ -11,6 +11,7 @@ use std::collections::BTreeMap;
 use chemuson_cpe::Molecule;
 
 use super::systematic::words::{alphabetical, enclosed, number, times_complex};
+use super::systematic::{nuclides, Nuclide};
 use super::{Coverage, Name, Part, Preference, Report, Status};
 
 /// Qué son, unas con otras, las especies neutras del dibujo.
@@ -75,12 +76,43 @@ const METALS: &[(u8, &str)] = &[
 /// Los que sólo dan un catión, y no hace falta decir cuál.
 const FIXED: [u8; 13] = [3, 4, 11, 12, 13, 19, 20, 30, 37, 38, 55, 56, 88];
 
-/// El nombre de una especie inorgánica sencilla. `None` si lleva isótopos, radicales o no está.
+/// El agua y el amoniaco con isótopos: «(2H2)water». Lo que lleven va delante, sin más (P-82.2.1).
+fn labelled(m: &Molecule, heavy: &[usize]) -> Option<String> {
+    let [center] = heavy[..] else { return None };
+    let seen = m.atom(center);
+    let (name, held) = match seen.z {
+        8 => ("water", 2),
+        7 => ("ammonia", 3),
+        _ => return None,
+    };
+    let tagged = m.isotopic_hydrogens(center);
+    let mass = seen.isotope.filter(|mass| *mass != 0);
+    let whole = m.implicit_hydrogens(center) + tagged.len() as i32 == held;
+    let own = m.neighbors(center).len() + 1 == m.atom_count();
+    if (tagged.is_empty() && mass.is_none()) || !whole || !own || seen.charge != 0 || seen.radical {
+        return None;
+    }
+    let mut marks: Vec<Nuclide> = tagged.iter().map(|mass| Nuclide::bare(1, "H", *mass, true)).collect();
+    marks.extend(mass.map(|mass| Nuclide::bare(seen.z, &seen.element, mass, false)));
+    Some(format!("({}){name}", nuclides(marks)))
+}
+
+/// El nombre de una especie inorgánica sencilla. `None` si lleva radicales, isótopos que no sepa poner, o no está.
 pub fn species(m: &Molecule) -> Option<String> {
     let heavy: Vec<usize> = (0..m.atom_count()).filter(|a| !m.atom(*a).is_hydrogen()).collect();
+    if let Some(name) = labelled(m, &heavy) {
+        return Some(name);
+    }
     // Un hidrógeno dibujado como átomo —el HCl lo lleva así— cuenta como el que no se dibuja.
     let drawn = |atom: usize| heavy.contains(&atom) || m.is_drawn_hydrogen(atom);
-    let odd = m.atoms().iter().any(|atom| atom.isotope.is_some() || atom.radical);
+    let odd = m.atoms().iter().any(|atom| atom.radical);
+    // Sólo el átomo del centro puede llevar isótopo: «(13C)carbonate».
+    let tagged: Vec<usize> = heavy.iter().copied().filter(|a| m.atom(*a).isotope.is_some()).collect();
+    let center = match tagged[..] {
+        [] => None,
+        [one] if m.neighbors(one).len() + 1 == m.atom_count() && heavy.len() > 1 => Some(one),
+        _ => return None,
+    };
     if odd || heavy.is_empty() || !(0..m.atom_count()).all(drawn) {
         return None;
     }
@@ -117,7 +149,12 @@ pub fn species(m: &Molecule) -> Option<String> {
     };
     // Lo mismo con un enlace de menos es un radical, y no tiene este nombre.
     let open = heavy.iter().any(|atom| super::unfilled(m, *atom));
-    SPECIES.iter().find(fits).filter(|one| !open || one.0 == "carbon monoxide").map(|one| one.0.to_owned())
+    let found = SPECIES.iter().find(fits).filter(|one| !open || one.0 == "carbon monoxide")?;
+    let Some(atom) = center.map(|center| m.atom(center)) else { return Some(found.0.to_owned()) };
+    if found.1 != atom.z || found.0.starts_with("hydrogen ") || found.0.starts_with("dihydrogen ") {
+        return None;
+    }
+    Some(format!("({}{}){}", atom.isotope?, atom.element, found.0))
 }
 
 /// Una de las especies del dibujo, ya nombrada.

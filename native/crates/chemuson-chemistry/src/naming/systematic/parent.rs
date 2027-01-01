@@ -1031,6 +1031,19 @@ impl Builder<'_> {
             _ if lettered => format!("{}-hydrogen {}", affixes::letter(acids[0]), build("ate")),
             _ => format!("hydrogen {}", build("ate")),
         };
+        // El carbono no tiene posición: su isótopo va pegado a la palabra, «(14C)urea».
+        let seen = self.m.atom(c);
+        let word = match seen.isotope.filter(|mass| *mass != 0) {
+            Some(mass) => {
+                claims
+                    .atoms
+                    .iter_mut()
+                    .filter(|(a, _)| *a == c)
+                    .for_each(|(_, told)| told.isotope = Some(mass));
+                format!("({mass}{}){word}", seen.element)
+            }
+            None => word,
+        };
         let all = [&amines[..], &imino].concat();
         let mut orders = vec![all.clone()];
         if let ([a, b], far) = (&amines[..], &imino[..]) {

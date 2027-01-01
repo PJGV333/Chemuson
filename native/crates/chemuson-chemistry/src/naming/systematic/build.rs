@@ -1009,6 +1009,7 @@ impl<'a> Builder<'a> {
                 isotopes
                     .extend(told.tagged.iter().map(|mass| Nuclide::new(1, "H", *mass, at.clone(), false)));
             }
+            isotopes.extend(self.both_oxygens(tail.at[0], &mut claims));
         }
         // Y los del átomo del que toma nombre, si es uno solo, pegados a la palabra: «etan(2H)ol».
         let mut tail = tail.clone();
@@ -1022,10 +1023,13 @@ impl<'a> Builder<'a> {
                 let mut marks: Vec<Nuclide> =
                     tagged.iter().map(|mass| Nuclide::bare(1, "H", *mass, false)).collect();
                 marks.extend(heavy.map(|mass| Nuclide::bare(seen.z, &seen.element, mass, false)));
+                (told.isotope, told.tagged) = (heavy, tagged);
+                if tail.word.ends_with("carboxylic acid") {
+                    marks.extend(self.both_oxygens(center, &mut claims));
+                }
                 if !marks.is_empty() {
                     tail.word = format!("({}){}", nuclides(marks), tail.word);
                     tail.on_benzene = None;
-                    (told.isotope, told.tagged) = (heavy, tagged);
                 }
             }
         }
@@ -1442,6 +1446,19 @@ impl<'a> Builder<'a> {
 
     /// Si los isótopos no necesitan localizador: una sola posición posible, o todas iguales y una
     /// sola marcada, o todas marcadas igual (P-82.6.1).
+    /// Los dos oxígenos de un ácido con el mismo isótopo: «(18O2)». Si sólo lo lleva uno, el nombre
+    /// tiene que decir cuál, y aquí no se sabe: se queda sin contar.
+    fn both_oxygens(&self, center: usize, claims: &mut Claims) -> Vec<Nuclide> {
+        let near = self.m.neighbors(center).iter().map(|n| n.atom).filter(|a| self.z(*a) == 8);
+        let oxygens: Vec<usize> = near.collect();
+        let mass = |atom: usize| self.m.atom(atom).isotope.filter(|mass| *mass != 0);
+        let [one, two] = oxygens[..] else { return Vec::new() };
+        let Some(heavy) = mass(one).filter(|_| mass(one) == mass(two)) else { return Vec::new() };
+        let mut told = claims.atoms.iter_mut().filter(|(atom, _)| oxygens.contains(atom));
+        told.by_ref().for_each(|(_, told)| told.isotope = Some(heavy));
+        vec![Nuclide::bare(8, "O", heavy, true); 2]
+    }
+
     fn unplaced(&self, frame: &Frame, tail: &Tail, bonds: &Bonds, isotopes: &[Nuclide]) -> bool {
         if tail.locate != Locate::Never && !tail.word.is_empty() && tail.locate != Locate::Free {
             return false;
