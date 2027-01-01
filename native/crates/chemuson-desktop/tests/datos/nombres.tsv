@@ -917,3 +917,147 @@ configuración e isótopos	O=[13C]=O	(13C)carbon dioxide
 configuración e isótopos	O=[35S](=O)(O)O	(35S)sulfuric acid
 configuración e isótopos	[15NH3]	(15N)ammonia
 configuración e isótopos	N[13C](=O)OCC	ethyl (13C)carbamate
+N.3 cargas	CCC(=O)[N+](C)(C)CC	N-ethyl-N,N-dimethylpropanamidium
+N.3 cargas	CCCC(=O)[NH2+]c1ccccc1	N-phenylbutanamidium
+N.3 cargas	O=C([NH+](C)C)c1ccco1	N,N-dimethylfuran-2-carboxamidium
+N.3 cargas	CC(=S)[N+](C)(C)C	N,N,N-trimethylethanethioamidium
+N.3 cargas	O=C([N+](C)(C)C)CCC(=O)[N+](C)(C)C	N1,N1,N1,N4,N4,N4-hexamethylbutanebis(amidium)
+N.3 cargas	CCC(=N)[N+](C)(C)C	N,N,N-trimethylpropanimidamidium
+N.3 cargas	CCS(=O)(=O)[NH+](C)C	N,N-dimethylethanesulfonamidium
+N.3 cargas	c1ccccc1S(=O)[N+](C)(C)C	N,N,N-trimethylbenzenesulfinamidium
+N.3 cargas	CCC#[N+]CC	N-ethylpropanenitrilium
+N.3 cargas	c1ccccc1C#[N+]C	N-methylbenzonitrilium
+N.3 cargas	C1CCCCC1C#[NH+]	cyclohexanecarbonitrilium
+N.3 cargas	CCCC#[N+][O-]	butanenitrile oxide
+N.3 cargas	Cc1ccc(cc1)C#[N+][O-]	4-methylbenzonitrile oxide
+N.3 cargas	c1ccsc1C#[N+][S-]	thiophene-2-carbonitrile sulfide
+N.3 cargas	CCOC(N(C)C)=[N+](C)C	O-ethyl-N,N,N',N'-tetramethyluronium
+N.3 cargas	CCSC(NCC)=[NH+]CC	N,N',S-triethylthiouronium
+N.3 cargas	C[Se]C(N)=[NH2+]	Se-methylselenouronium
+N.3 cargas	CCC(OCC)=[NH+]C	(1-ethoxypropylidene)(methyl)azanium
+N.3 cargas	CC(SC)=[N+](C)C	dimethyl[1-(methylsulfanyl)ethylidene]azanium
+N.3 cargas	CC(F)=[NH+]c1ccccc1	(1-fluoroethylidene)(phenyl)azanium
+N.3 cargas	CC[S+]=O	ethanesulfinylium
+N.3 cargas	Cc1ccc([S+](=O)=O)cc1	4-methylbenzene-1-sulfonylium
+N.3 cargas	CC[P+](=O)CC	diethylphosphinoylium
+N.3 cargas	CC[As+](=O)c1ccccc1	ethyl(phenyl)arsinoylium
+N.3 cargas	CC[P+](=S)CC	diethylphosphinothioylium
+N.3 cargas	CCC(=O)[NH+]	propanamidylium
+N.3 cargas	CCC(=O)[N+]C	N-methylpropanamidylium
+N.3 cargas	c1ccc(cc1)S(=O)(=O)[NH+]	benzenesulfonamidylium
+N.3 cargas	CCO[N+](C)(C)CC	N-ethoxy-N,N-dimethylethanaminium
+N.3 cargas	CCO[N-]CC	N-ethoxyethanaminide
+N.3 cargas	CC[N-]Sc1ccccc1	N-(phenylsulfanyl)ethanaminide
+N.3 cargas	CCN(CC)[O-]	diethylaminoxide
+N.3 cargas	CCC=S=O	propylidene-λ⁴-sulfanone
+N.3 cargas	CCC(C)=[O+][N-]CC	N-[(butan-2-ylidene)oxidaniumyl]ethanaminide
+N.3 cargas	CCC#[N+][N-]c1ccccc1	1-phenyl-2-propylidynehydrazin-2-ium-1-ide
+N.3 cargas	CC[N-][N+](C)(C)C	1-ethyl-2,2,2-trimethylhydrazin-2-ium-1-ide
+N.3 cargas	CN=[N+](C)[N-]C	1,2,3-trimethyltriaz-2-en-2-ium-1-ide
+N.3 cargas	O=[C+]CCCC[C+]=O	1,6-dioxohexane-1,6-bis(ylium)
+N.3 cargas	[O+]CCCC[O+]	(butane-1,4-diyl)bis(oxylium)
+N.3 cargas	[S+]CCC[S+]	(propane-1,3-diyl)bis(sulfanylium)
+N.3 cargas	CC[Si](C)(C)[N+](C)(C)C	1-ethyl-N,N,N,1,1-pentamethylsilanaminium
+N.3 cargas	C[NH2+]C(C)=O	N-methylacetamidium
+N.3 cargas	CC(=O)N[N+](C)(C)CC	2-acetyl-1-ethyl-1,1-dimethylhydrazin-1-ium
+N.3 cargas	c1ccncc1[N-]C	N-methylpyridin-3-aminide
+N.3 cargas	c1ccncc1[N-]c1cccs1	N-(thiophen-2-yl)pyridin-3-aminide
+N.3 cargas	[NH3+]CCCC(=O)[NH3+]	4-azaniumylbutanamidium
+N.3 cargas	C[N+](C)(C)c1cc[n+](C)cc1	N,N,N,1-tetramethylpyridin-1-ium-4-aminium
+N.3 cargas	C[NH2+]C	N-methylmethanaminium
+N.3 cargas	CC(C)=[N+](C)C	N,N-dimethylpropan-2-iminium
+N.3 cargas	CC(=O)[N-]C	acetyl(methyl)azanide
+N.3 cargas	C[N-]C	N-methylmethanaminide
+N.3 cargas	CCC#N	propanenitrile
+N.3 cargas	CC(=O)NC	N-methylacetamide
+N.3 cargas	COC(=N)N	methyl carbamimidate
+N.3 cargas	O=C(NCCC)CCCC(=O)NCCC	N1,N5-dipropylpentanediamide
+N.3 cargas	OC(=O)CCNC(=O)CCCC(=O)NCCC(O)=O	3,3'-[pentanedioylbis(azanediyl)]dipropanoic acid
+N.3 cargas	OC(=O)c1ccc(NC(=O)CCC(=O)Nc2ccc(cc2)C(O)=O)cc1	4,4'-[butanedioylbis(azanediyl)]dibenzoic acid
+N.3 cargas	OC(=O)c1cccc(c1)C(=O)c1ccc(cc1)C(=O)c1cccc(c1)C(O)=O	3,3'-(benzene-1,4-dicarbonyl)dibenzoic acid
+N.3 cargas	CCC(CC)=[O+][O-]	2-(pentan-3-ylidene)dioxidan-2-ium-1-ide
+N.3 cargas	c1ccccc1N(C)[O-]	methyl(phenyl)aminoxide
+N.3 cargas	CC(C)=[O+][O-]	2-(propan-2-ylidene)dioxidan-2-ium-1-ide
+N.3 cargas	CC(=O)N[N-2]	acetylhydrazine-1,1-diide
+N.3 radicales	CCC(=O)[NH]	propanamidyl
+N.3 radicales	CCC(=O)[N]C	N-methylpropanamidyl
+N.3 radicales	O=C([NH])c1ccco1	furan-2-carboxamidyl
+N.3 radicales	CCS(=O)(=O)[NH]	ethanesulfonamidyl
+N.3 radicales	CCC(=O)[N]	propanamidylidene
+N.3 radicales	CC[N]	ethanaminylidene
+N.3 radicales	[NH]C(=O)CCCC(=O)[NH]	pentanebis(amidyl)
+N.3 radicales	CON(C)C	N-methoxy-N-methylmethanamine
+N.3 radicales	CCO[N]CC	N-ethoxyethanaminyl
+N.3 hidracinas	NNS(=O)(=O)O	hydrazinesulfonic acid
+N.3 hidracinas	CNNS(=O)(=O)O	2-methylhydrazine-1-sulfonic acid
+N.3 hidracinas	CC(C)N=NS(=O)(=O)O	(propan-2-yl)diazenesulfonic acid
+N.3 hidracinas	C[N+](C)(C)[N-]S(=O)(=O)O	2,2,2-trimethyl-1-sulfohydrazin-2-ium-1-ide
+N.3 hidracinas	C[N+](C)(C)NS([O-])(=O)=O	1,1,1-trimethylhydrazin-1-ium-2-sulfonate
+N.3 hidracinas	C[N+](C)(C)NC([O-])=O	1,1,1-trimethylhydrazin-1-ium-2-carboxylate
+N.3 hidracinas	CNS(=O)(=O)O	N-methylsulfamic acid
+N.3 hidracinas	NNS(=O)O	hydrazinesulfinic acid
+N.3 hidracinas	c1ccccc1NNS(=O)(=O)O	2-phenylhydrazine-1-sulfonic acid
+N.3 hidracinas	NN(C)S(=O)(=O)O	1-methylhydrazine-1-sulfonic acid
+N.3 hidracinas	NNS(=O)(=O)N	hydrazinesulfonamide
+N.3 hidracinas	NNS(=O)(=O)NN	hydrazinesulfonohydrazide
+N.3 hidracinas	NNS(=O)(=O)CC(=O)O	(hydrazinesulfonyl)acetic acid
+N.3 hidracinas	NNS(=O)(=O)Cl	hydrazinesulfonyl chloride
+N.3 hidracinas	CCOS(=O)(=O)NN	ethyl hydrazinesulfonate
+N.3 hidracinas	CS(=O)(=O)NNS(=O)(=O)O	2-(methanesulfonyl)hydrazine-1-sulfonic acid
+N.3 hidracinas	OC(=O)CCNNS(=O)(=O)O	3-(2-sulfohydrazin-1-yl)propanoic acid
+N.3 hidracinas	CC(C)=NNS(=O)(=O)O	2-(propan-2-ylidene)hydrazine-1-sulfonic acid
+N.3 hidracinas	NN(O)S(=O)(=O)O	1-hydroxy-1-sulfohydrazine
+N.3 hidracinas	CS(=O)(=O)N(C)N	N-methylmethanesulfonohydrazide
+N.3 hidracinas	CCS(=O)(=O)N=[N+]=[N-]	ethanesulfonyl azide
+N.3 hidracinas	OS(=O)(=O)NNC(=O)c1ccccc1	2-benzoylhydrazine-1-sulfonic acid
+N.3 hidracinas	OS(=O)(=O)NNS(=O)(=O)O	hydrazine-1,2-disulfonic acid
+N.3 hidracinas	NN[Se](=O)(=O)O	hydrazineselenonic acid
+N.3 hidracinas	CC(=O)NNS(=O)(=O)N	2-acetylhydrazine-1-sulfonamide
+N.3 hidracinas	C[N+](C)(C)[N-]S(=O)(=O)c1ccccc1	1-(benzenesulfonyl)-2,2,2-trimethylhydrazin-2-ium-1-ide
+N.3 hidracinas	C[N+](C)(C)CCS([O-])(=O)=O	2-(trimethylazaniumyl)ethane-1-sulfonate
+N.3 hidracinas	C[N+](C)(C)NCCS([O-])(=O)=O	2-[(trimethylazaniumyl)amino]ethane-1-sulfonate
+N.3 hidracinas	OC(=O)c1ccc(cc1)S(=O)(=O)NN	4-(hydrazinesulfonyl)benzoic acid
+N.3 hidracinas	OC(=O)CS(=O)(=O)N=NC	(methyldiazenesulfonyl)acetic acid
+N.3 hidracinas	NNC(=O)NN	hydrazinecarbohydrazide
+N.3 hidracinas	OC(=O)CNNC(=O)NN	(hydrazinecarbohydrazido)acetic acid
+N.3 hidracinas	OC(=O)CNN(C)C(=O)NNC	(N,2-dimethylhydrazine-1-carbohydrazido)acetic acid
+N.3 hidracinas	OC(=O)CNNC(=O)NNCC(O)=O	2,2'-[carbonylbis(hydrazine-2,1-diyl)]diacetic acid
+N.3 hidracinas	C[N+](C)(C)NC(=O)c1ccccc1	2-benzoyl-1,1,1-trimethylhydrazin-1-ium
+N.3 hidracinas	OC(=O)CNNC(=O)NC	[2-(methylcarbamoyl)hydrazin-1-yl]acetic acid
+N.3 hidracinas	NNC(=O)NC	N-methylhydrazinecarboxamide
+N.3 anillos	c1ccc2c(c1)[I+]c1ccccc12	5λ³-dibenzo[b,d]iodol-5-ylium
+N.3 anillos	[I+]1C=Cc2ccccc12	1λ³-benziodol-1-ylium
+N.3 anillos	c1ccc2c(c1)[I+]c1ccccc1O2	5λ³-dibenzo[b,e][1,4]iodoxin-5-ylium
+N.3 anillos	C1CC[I+]C1	1λ³-iodolan-1-ylium
+N.3 anillos	C1CC[Br+]C1	1λ³-bromolan-1-ylium
+N.3 anillos	O=C1OI(O)c2ccccc12	1-hydroxy-1λ³,2-benziodoxol-3(1H)-one
+N.3 anillos	CC1(C)OI(C(F)(F)F)c2ccccc12	3,3-dimethyl-1-(trifluoromethyl)-1,3-dihydro-1λ³,2-benziodoxole
+N.3 anillos	CC(=O)OI1(OC(C)=O)(OC(C)=O)OC(=O)c2ccccc12	1,1,1-tris(acetyloxy)-1λ⁵,2-benziodoxol-3(1H)-one
+N.3 anillos	C1C[Te]C[Te]C1	1,3-ditellurane
+N.3 anillos	C1CO[Bi](C)OC1	2-methyl-1,3,2-dioxabismane
+N.3 anillos	c1cc2cc3cc[nH]c3cc2[nH]1	1,7-dihydrobenzo[1,2-b:5,4-b']dipyrrole
+N.3 anillos	C1NCc2cc3CNCc3cc12	1,2,3,5,6,7-hexahydrobenzo[1,2-c:4,5-c']dipyrrole
+N.3 anillos	c1cc2cc3cc[nH]c3nc2[nH]1	1,7-dihydrodipyrrolo[2,3-b:3',2'-e]pyridine
+N.3 anillos	c1cc2ccc3cc[nH]c3c2[nH]1	1,8-dihydrobenzo[2,1-b:3,4-b']dipyrrole
+N.3 anillos	c1cc2c(o1)c1occc1c1occc21	benzo[1,2-b:3,4-b':6,5-b'']trifuran
+N.3 anillos	c1cc2cc3cnccc3cc2cn1	benzo[1,2-c:4,5-c']dipyridine
+N.3 anillos	c1cnc2cc3ncccc3cc2c1	benzo[1,2-b:5,4-b']dipyridine
+N.3 anillos	C1CCN2CCCc3cccc1c32	2,3,6,7-tetrahydro-1H,5H-pyrido[3,2,1-ij]quinoline
+N.3 anillos	Ic1ccccc1	iodobenzene
+N.3 anillos	CI(Cl)Cl	dichloro(methyl)-λ³-iodane
+N.3 anillos	C1CC2CC1C[Br+]2	2λ³-bromabicyclo[2.2.1]heptan-2-ylium
+N.3 anillos	C1CO[Sn](C)(C)OC1	2,2-dimethyl-1,3,2-dioxastanninane
+N.3 anillos	C1CO[Ge](C)(C)OC1	2,2-dimethyl-1,3,2-dioxagerminane
+N.3 anillos	C[Si](C)(C)S(=O)(=O)O	trimethylsilanesulfonic acid
+N.3 yodo hipervalente	c1ccccc1I(O)O	phenyl-λ³-iodanediol
+N.3 yodo hipervalente	CC(=O)OI(OC(C)=O)c1ccccc1	phenyl-λ³-iodanediyl diacetate
+N.3 yodo hipervalente	c1ccccc1I=O	iodosylbenzene
+N.3 yodo hipervalente	c1ccccc1I(=O)=O	iodylbenzene
+N.3 yodo hipervalente	c1ccccc1I(O)OS(=O)(=O)c1ccc(C)cc1	hydroxy(phenyl)-λ³-iodanyl 4-methylbenzene-1-sulfonate
+N.3 yodo hipervalente	COI(C)OC	dimethoxy(methyl)-λ³-iodane
+N.3 yodo hipervalente	CI(C)C	trimethyl-λ³-iodane
+N.3 yodo hipervalente	OI(c1ccccc1)c1ccccc1	diphenyl-λ³-iodanol
+N.3 yodo hipervalente	OC(=O)c1ccc(cc1)I(Cl)Cl	4-(dichloro-λ³-iodanyl)benzoic acid
+N.3 yodo hipervalente	OC(=O)c1ccc(cc1)I=O	4-iodosylbenzoic acid
+N.3 yodo hipervalente	c1ccccc1I=NS(=O)(=O)C	[(methanesulfonyl)imino](phenyl)-λ³-iodane
+N.3 yodo hipervalente	FC(F)(F)C(=O)OI(OC(=O)C(F)(F)F)c1ccccc1	phenyl-λ³-iodanediyl bis(trifluoroacetate)
