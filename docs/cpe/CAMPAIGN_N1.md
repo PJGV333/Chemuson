@@ -24,7 +24,7 @@ MAN-01: `({1-[4-(3-aminopropyl)phenyl]ethyl}amino)methanol`.
 | F Cobertura y estados | Implementada | comprobación interna, no una prueba independiente |
 | G Interfaz, CLI y exportación | Implementada | el asistente no usa nombres |
 | H Numeración | Parcial | la jerárquica está calculada y propuesta; no está en pantalla |
-| I Corpus | Implementada | 191 estructuras en 20 familias |
+| I Corpus | Implementada | 191 estructuras en 21 familias |
 | J Validación independiente | Validada | OPSIN y RDKit, en local |
 | K Validación global | Hecha | |
 
