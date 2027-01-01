@@ -491,10 +491,9 @@ impl Builder<'_> {
         if let ([one, two], None, false) = (&parts[..], self.m.atom(s).isotope, oxide) {
             // «4-cloro-N-metilanilino»: con dos anillos manda el que lleva más (P-62.2.3, P-45.2.1).
             let ring = |one: &Piece| {
-                let plain = one
-                    .atoms
-                    .iter()
-                    .all(|(atom, _)| self.heavy(*atom).is_none() && self.m.isotopic_hydrogens(*atom).is_empty());
+                let plain = one.atoms.iter().all(|(atom, _)| {
+                    self.heavy(*atom).is_none() && self.m.isotopic_hydrogens(*atom).is_empty()
+                });
                 one.atoms.len() == 6 && one.text.ends_with("phenyl") && plain
             };
             let whole = |ring: &std::rc::Rc<Piece>, other: &std::rc::Rc<Piece>| {
