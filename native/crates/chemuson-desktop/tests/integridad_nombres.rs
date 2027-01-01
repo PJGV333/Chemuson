@@ -12,7 +12,7 @@ use chemuson_chemistry::{formats, naming, worker, Service};
 use chemuson_desktop::app::App;
 use chemuson_desktop::files::Folders;
 use chemuson_desktop::harness::Harness;
-use chemuson_document::MolGraph;
+use chemuson_document::{Atom, Bond, MolGraph};
 
 const MAN_01: &str = "NCCCc1ccc(C(C)NCO)cc1";
 const NAME: &str = "({1-[4-(3-aminopropyl)phenyl]ethyl}amino)methanol";
@@ -347,4 +347,37 @@ fn an_open_fullerene_does_not_hold_the_engine() {
     let _ = named(&service, &graph);
     // Sin optimizar va unas veinte veces más despacio que el ejecutable que se entrega.
     assert!(started.elapsed().as_secs() < 60, "{:?}", started.elapsed());
+}
+
+/// Un anillo marcado como aromático, sin dobles guardados, se llama como el dibujado con dobles. Y si las
+/// marcas no dicen dónde van, no se toman por enlaces sencillos.
+#[test]
+fn a_ring_of_marks_is_named_like_its_kekule_drawing() {
+    let service = service();
+    for (smiles, name) in [
+        ("C1=CC=CC=C1", "benzene"),
+        ("CC1=CC=NC=C1", "4-methylpyridine"),
+        ("C1=CC=C2C=CC=CC2=C1", "naphthalene"),
+    ] {
+        let mut graph = read(&service, smiles);
+        let ring: Vec<_> = graph.bonds().cloned().collect();
+        let inside: Vec<_> = graph.atoms().map(|atom| atom.id).filter(|id| graph.degree(*id) > 1).collect();
+        for bond in ring {
+            if inside.contains(&bond.a1_id) && inside.contains(&bond.a2_id) {
+                graph.put_bond(Bond { order: 1, is_aromatic: true, ..bond });
+            }
+        }
+        assert_eq!(named(&service, &graph).as_deref(), Some(name), "{smiles}");
+    }
+    // Un anillo de cinco carbonos sin ningún hidrógeno de más no tiene reparto.
+    let mut graph = read(&service, "C1=CC=CC1");
+    let ring: Vec<_> = graph.bonds().cloned().collect();
+    for bond in ring {
+        for id in [bond.a1_id, bond.a2_id] {
+            let atom = graph.atom(id).expect("está").clone();
+            graph.put_atom(Atom { explicit_h: Some(1), no_implicit: true, ..atom });
+        }
+        graph.put_bond(Bond { order: 1, is_aromatic: true, ..bond });
+    }
+    assert_eq!(named(&service, &graph), None);
 }

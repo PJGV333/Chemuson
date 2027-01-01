@@ -26,6 +26,7 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
+use chemuson_cpe::graph::Bond as Link;
 use chemuson_cpe::stereo::{Assignment, Verdict};
 use chemuson_cpe::Molecule;
 use chemuson_document::perception::{layout, structural};
@@ -351,9 +352,29 @@ fn alone(graph: &MolGraph, atoms: &std::collections::BTreeSet<AtomId>) -> MolGra
     one
 }
 
+/// La molécula con los dobles de un anillo marcado como aromático ya repartidos. Un documento antiguo, o
+/// uno dibujado con círculos, guarda unos y una marca; el nombre tiene que ser el del mismo anillo
+/// dibujado con dobles. Nada si las marcas no se dejan repartir: leerlas como sencillos sería otra.
+fn spelled(graph: &MolGraph) -> Option<Molecule> {
+    let m = structural(graph);
+    if !m.bonds().iter().any(|bond| bond.aromatic) {
+        return Some(m);
+    }
+    if m.kekule().unresolved.contains(&true) {
+        return None;
+    }
+    let bonds = m.bonds().iter().enumerate();
+    let bonds = bonds.map(|(at, bond)| Link { order: m.order(at), aromatic: false, ..bond.clone() });
+    Some(Molecule::new(m.atoms().to_vec(), bonds.collect(), m.policy()))
+}
+
 /// Una sola especie, con lo que hace falta para juntarla con otras.
 fn single(service: &Service, graph: &MolGraph, cancel: &Cancel) -> Result<Component, Fault> {
-    let m = structural(graph);
+    let Some(m) = spelled(graph) else {
+        let why = "contiene un anillo marcado como aromático cuyos dobles no se dejan repartir";
+        let report = Report::without(Status::Ambiguous, why);
+        return Ok(Component { report, charge: 0, organic: true, rank: (u8::MAX, 0) });
+    };
     let charge = m.atoms().iter().map(|atom| atom.charge).sum();
     if let Some(name) = composition::species(&m) {
         let (atoms, bonds) = (m.atom_count(), m.bond_count());

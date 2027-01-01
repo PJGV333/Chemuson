@@ -13,8 +13,8 @@ certificar como preferido un nombre que ha usado una regla sólo general.
 - **THEN** sale «propane-1,2-diol»
 
 ### Requirement: La comprobación estructural detecta cualquier alteración
-Quitar una rama, un isótopo o una carga, cambiar un orden, un elemento o una configuración en lo que el nombre
-dice SHALL dar un resultado no completo.
+El resultado MUST NOT ser completo si se quita una rama, un isótopo o una carga, o si se cambia un orden, un elemento
+o una configuración en lo que el nombre dice.
 
 #### Scenario: Alteración deliberada
 - **WHEN** se altera una sola cosa de lo que el nombre cuenta

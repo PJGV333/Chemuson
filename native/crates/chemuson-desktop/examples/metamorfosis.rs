@@ -1,7 +1,7 @@
 //! `metamorfosis HILOS < estructuras.smi > cambios.jsonl`
 //!
 //! Lo que no cambia la molécula no puede cambiar ni su InChIKey ni su nombre: otros identificadores y
-//! otro orden, mover, girar, escalar, otra forma de Kekulé, hidrógenos dibujados, guardar y abrir,
+//! otro orden, mover, girar, escalar, otra forma de Kekulé, anillos marcados, hidrógenos dibujados, guardar y abrir,
 //! MOL, SDF, CML, copiar y pegar, deshacer y rehacer. Una línea por estructura, con lo que ha cambiado.
 //!
 //! Con `control` detrás de los hilos se hacen dos cosas que sí la cambian —el espejo, que da la imagen
@@ -104,6 +104,26 @@ fn other_form(graph: &MolGraph, dice: &mut Dice) -> MolGraph {
     out
 }
 
+/// Lo mismo con los anillos aromáticos marcados, sin dobles: como lo guarda un dibujo con círculos.
+fn marked(graph: &MolGraph) -> MolGraph {
+    let m = perception::structural(graph);
+    let marks = perception::engine::testing::marked(&m);
+    let mut out = graph.clone();
+    for index in (0..m.bond_count()).filter(|index| marks.bond(*index).aromatic) {
+        if let Some(bond) = graph.bond(m.bond_id(index)) {
+            out.put_bond(Bond { order: 1, is_aromatic: true, stereo_ez: None, ..bond.clone() });
+            // Una marca no dice cuál de los nitrógenos lleva el hidrógeno: lo dice el átomo.
+            for id in [bond.a1_id, bond.a2_id] {
+                let held = graph.implicit_hydrogens(id);
+                if let Some(atom) = graph.atom(id) {
+                    out.put_atom(Atom { explicit_h: Some(held), no_implicit: true, ..atom.clone() });
+                }
+            }
+        }
+    }
+    out
+}
+
 fn undone(graph: &MolGraph, redo: bool) -> MolGraph {
     let mut document = document(graph);
     let first = graph.atoms().next().map(|atom| atom.id).unwrap_or_default();
@@ -152,6 +172,7 @@ fn one(service: &Service, smiles: &str, control: bool) -> Value {
         ("giro", Some(moved(&graph, |x, y| (x * cos - y * sin, x * sin + y * cos)))),
         ("escala", Some(moved(&graph, |x, y| (x * 1.7, y * 1.7)))),
         ("kekulé", Some(other_form(&graph, &mut dice))),
+        ("marcado", Some(marked(&graph))),
         ("hidrógenos", Some(with_hydrogens(&graph))),
         (
             "cmsn",
