@@ -1,15 +1,7 @@
 # Progreso de N.3
 
-Lo primero que se lee al retomarla. Rama `feat/cpe-n3-scientific-consolidation`, desde `9e1a097d`. El encargo entero está en
-`ChemUSON-evidencias/naming-integrity/N3/00-environment/encargo.txt`. Guiones y compilación: `~/.cache/chemuson-n3`
-(se borra al terminar; copia de los guiones en las evidencias).
+**Terminada.** El resumen está en [CAMPAIGN_N3.md](CAMPAIGN_N3.md). Las evidencias, en `ChemUSON-evidencias/naming-integrity/N3`, una carpeta por
+fase; el informe, en `14-final/INFORME.md`.
 
-| Fase | Estado |
-|---|---|
-| 0 Higiene de compilación | hecha: `docs/COMPILAR_Y_ESPACIO.md` |
-| A Auditoría de N.2 | métricas separadas; falta escribirla |
-| B P-7 | en curso |
-| C–L | pendientes |
-
-La muestra de la evaluación final está congelada en `N3/13-validation` (`CONGELADO.sha256`, `CRITERIOS.md`): no se abre hasta
-la fase L.
+Para seguir: los nombres que no salen o no son los preferidos, en [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md). Los conjuntos ciegos de N.3 ya se han
+mirado: son de regresión, y una campaña nueva necesita otros.

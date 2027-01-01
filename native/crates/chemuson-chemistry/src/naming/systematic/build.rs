@@ -848,7 +848,7 @@ impl<'a> Builder<'a> {
             }
         }
         // De ellas, las que la molécula tiene sin doble. Si le faltan hidrógenos, puede faltarle también
-        // ése: «1,2-didehidro-1H-perimidina» (P-31.1.4.2.4).
+        // ése: «1,2-didehidro-1H-perimidina» (P-31.2.4.1).
         chosen.retain(|(out, _)| {
             let lost = out.iter().filter(|atom| !plain.contains(atom)).count();
             lost == 0 || (stripped.len() + lost) % 2 == 0 && !stripped.is_empty()

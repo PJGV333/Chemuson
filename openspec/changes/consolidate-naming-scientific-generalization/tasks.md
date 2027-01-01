@@ -1,14 +1,14 @@
 # Tareas
 - [x] 0. Higiene de compilación: medidas, perfil, herramienta e instrucciones
-- [ ] A. Auditoría de N.2 y métricas separadas
-- [ ] B. P-7
-- [ ] C. P-5
-- [ ] D. Comprobación del texto final
-- [ ] E. Las ocho discrepancias
-- [ ] F. Los 71 nombres sin confirmar y las 116 reescrituras
-- [ ] G. Determinismo
-- [ ] H. Relación declarada entre componentes y coordinación
-- [ ] I. Corpus supramolecular
-- [ ] J. Numeración
-- [ ] K. Rendimiento y cancelación
-- [ ] L. Validación final
+- [x] A. Auditoría de N.2 y métricas separadas
+- [x] B. P-7
+- [x] C. P-5
+- [x] D. Comprobación del texto final
+- [x] E. Las ocho discrepancias
+- [x] F. Los 71 nombres sin confirmar y las 116 reescrituras
+- [x] G. Determinismo
+- [x] H. Relación declarada entre componentes y coordinación
+- [x] I. Corpus supramolecular
+- [x] J. Numeración
+- [x] K. Rendimiento y cancelación
+- [x] L. Validación final

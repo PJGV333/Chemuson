@@ -154,25 +154,30 @@ incremental (CPE-13).
 
 ## Nombres
 
-El motor está en [NAMING.md](NAMING.md) y lo medido en [CAMPAIGN_N2.md](CAMPAIGN_N2.md). Lo que no sabe decir, y calla:
+El motor está en [NAMING.md](NAMING.md) y lo medido en [CAMPAIGN_N3.md](CAMPAIGN_N3.md). Lo que no sabe decir, y calla:
 
-- fulerenos, porfirinas, ftalocianinas y ciclodextrinas con su nombre propio; fusionados con un carbono común a cuatro
-  enlaces de anillo; puentes «meteno», polivalentes o que salen de otro puente; espiranos ramificados;
-- cationes acilamonio, nitrilio y uronio; complejos con hapticidad y casi toda la química de coordinación;
-- la configuración de un amonio cuaternario y la de un doble dentro de un fusionado: `partial`;
+- fulerenos; fusionados con un carbono común a cuatro enlaces de anillo; puentes «meteno», polivalentes o que salen de otro
+  puente; espiranos ramificados;
+- complejos de varios metales, enlaces metal–carbono salvo CO, CN, isocianuros y Cp, geometrías de coordinación (*cis*, SP-4) y configuración en el
+  metal; el estado de oxidación, cuando el dibujo no basta;
+- la configuración de un amonio cuaternario, la de un doble dentro de un fusionado y la E/Z sobre un azufre(IV), que tampoco pasa a SMILES: se avisa;
 - atropisomería, hélices y planos: no se deducen de un dibujo plano;
-- uno solo de los dos oxígenos de un ácido marcado con isótopo; ¹⁵N en el amonio; rel y rac;
-- dos moléculas neutras juntas, si nadie declara que son un aducto. La ventana y la CLI no lo declaran;
-- lo que agota el trabajo permitido: cucurbit[7]urilo, dendrímeros y péptidos de varios cientos de átomos. Un archivo MOL V2000
-  no pasa de 999 átomos.
+- uno solo de los dos oxígenos de un ácido marcado con isótopo; ¹⁵N en el amonio o el guanidinio; rel y rac;
+- oxoácidos azínico, azónico, telúrico, diarsónico y distibónico, nitruros y cianuros de sulfonilo, hidruro suelto, diinos de silicio, talano;
+- dos moléculas neutras juntas, si nadie declara lo que son. La CLI no lo declara, pero respeta lo declarado en el documento;
+- lo que agota el trabajo permitido: dendrímeros y péptidos de varios cientos de átomos. Un archivo MOL V2000 no pasa de 999 átomos.
 
-Lo que dice bien, pero no como la norma prefiere (`preference` = `general`): los fanos (P-52.2.5) y los sistemas que no cabe
-nombrar por fusión, escritos como von Baeyer. Y **hay nombres `by-rules` que no son el preferido**: faltan, entre otros,
-las formas propias de hidroxilaminas, cianamidas, formazanos y del ácido dicarbónico; «cyclohexa-1,3-dien-5-yne» debería ser
-«1,2-didehydrobenzene»; un acetato de dialquilborano sale como cetona.
+Lo que dice bien, pero no como la norma prefiere: los fanos (P-52.2.5), porfirinas, ftalocianinas y ciclodextrinas (nombre sistemático, no el
+propio) y los sistemas que no cabe nombrar por fusión. Y **hay nombres `by-rules` que no son el preferido**: conjuntos de anillos neutros unidos por un
+puente, que no se multiplican; fosfanos con varios centros y grupo ácido; cadenas de reemplazo con grupos en los extremos; un acetato de
+dialquilborano, que sale como cetona; biurets y biguanidas. A ciegas, la mitad de los nombres de la norma salió como ella los da.
 
-- **Un nombre `complete` puede estar mal.** En 14 767 estructuras no vistas hubo 8 que OPSIN leyó como otra cosa, y al menos
-  una era culpa nuestra. De otros 71 no se sabe: OPSIN no los lee.
-- **La comprobación interna mira lo que cada trozo apunta**, no su texto, salvo cargas y configuración.
+- **Un nombre `complete` puede estar mal.** En las 19 975 estructuras ciegas de N.3, OPSIN leyó otra cosa en 15. Una era culpa nuestra (primas de las copias) y otra, del dibujo a
+  partir del SMILES; corregidas. Siete siguen sin zanjar: cuatro por la numeración del sistema fusionado, una octaamina, un
+  cumuleno en un anillo y un metanuro de estaño.
+- **Nombres sin confirmación externa**: los de coordinación todos, 41 de los 71 que dejó N.2, seis ftalocianinas y una trianglimina.
+- **La relectura no reconstruye la conectividad**, y puede callar un nombre bueno de una familia que no conozca.
 - **Un anillo marcado como aromático cuyos dobles no se dejan repartir** no tiene nombre: `ambiguous`.
-- **El peor tiempo medido** ronda el segundo, en jaulas de veinte anillos.
+- **Un documento antiguo hecho a partir de un SMILES de ciclofano** puede conservar la E/Z dibujada al revés. La revisión de estereoquímica lo
+  enseña; no se corrige sola.
+- **Un nombre difícil tarda**: el peor de las muestras, unos 0,9 s.

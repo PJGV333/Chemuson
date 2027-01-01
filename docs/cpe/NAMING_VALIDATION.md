@@ -24,10 +24,20 @@ nombre; **error interno**: RDKit rechaza el SMILES de entrada.
 | Segunda ciega, CID al azar con otra semilla | 14 767 | una pasada ciega con lo corregido |
 | — de ellos, con esqueleto no visto en nada anterior | 5331 | |
 | Varias especies | 1148 + 1147 + 1224 | desarrollo, ciega y ciega |
+| N.3, PubChem: esqueleto nuevo, visto, iones, varias especies | 5909 + 11 383 + 1145 + 1538 | una pasada ciega; luego, regresión |
+| N.3, nombres de la norma no medidos antes | 193 | una pasada ciega; luego, regresión |
+| N.3, supramolecular | 198 | desarrollo |
 
-Semillas: 20261231 (L2; el reparto, `n2-l2-20261231`) y 20270101 (segunda).
+Semillas: 20261231 (L2; el reparto, `n2-l2-20261231`), 20270101 (segunda) y 20270201 (N.3). Un conjunto que se ha mirado ya no vuelve a ser ciego.
 
-## Resultados a ciegas
+## Dos preguntas que no se mezclan
+¿Es la misma molécula? La contestan OPSIN y RDKit. ¿Es el nombre de la norma? Se compara el texto, **literal** y **tipográfico** (sólo λ⁴/λ4,
+superíndices, clase de prima y de guion), y únicamente donde la norma lo da. Nunca se pliegan mayúsculas ni espacios: hasta N.2 sí se hacía. Un texto
+igual no cambia una estructura distinta.
+
+## Resultados a ciegas de N.2
+Los de N.3, en [CAMPAIGN_N3.md](CAMPAIGN_N3.md).
+
 | | Primera, 7175 | Segunda, 14 767 | — esqueletos nuevos, 5331 |
 | --- | --: | --: | --: |
 | Con nombre | 99,69 % | 99,58 % | 99,40 % |
@@ -53,7 +63,8 @@ se equivoca OPSIN, pero no hay un tercero que lo zanje en todos: cuentan como di
 2848 estructuras por 14 cambios que no alteran la molécula —orden, giro, escala, otra forma de Kekulé, anillos
 marcados, hidrógenos dibujados, guardar y abrir, MOL, SDF, CML, copiar, deshacer—: 39 872. Hay 3 diferencias, todas con
 marcas aromáticas: una λ⁵-fosfinina se queda sin nombre (`ambiguous`), otra que ya no lo tenía cambia de motivo, y un
-arino no admite la marca. El espejo y quitar un átomo sí se notan.
+arino no admite la marca. El espejo y quitar un átomo sí se notan. **En N.3, las mismas 39 872: 0 diferencias**, y 14 490 más con familias nuevas, 0.
+Escribir la molécula con otro orden de átomos: 10 145 estructuras, 40 577 escrituras, ninguna con dos nombres.
 
 ## Qué ve cada capa
 
@@ -76,19 +87,19 @@ mismos localizadores en trozos que no sabe situar le parecen iguales.
 
 | Cambio | Se nota |
 |---|---|
-| sin una configuración · R por S · E por Z · R por r | 215 de 215 |
+| sin una configuración · R por S · E por Z · R por r | 302 de 302 |
 | sin un isótopo · otro isótopo | 32 de 32 |
-| un sustituyente menos | 227 de 232 |
-| otro grupo | 147 de 150 |
-| otro multiplicador | 224 de 231 |
-| otro localizador de sufijo | 86 de 90 |
-| otro localizador de prefijo | 193 de 204 |
-| otra carga | 89 de 95 |
+| un sustituyente menos | 249 de 256 |
+| otro grupo | 156 de 159 |
+| otro multiplicador | 273 de 280 |
+| otro localizador de sufijo | 93 de 96 |
+| otro localizador de prefijo | 199 de 212 |
+| otra carga | 96 de 98 |
 
 Lo que se escapa: los localizadores de la mitad repetida de un nombre multiplicativo y de los ácidos de un anhídrido, los
 anillos con nombre λ que la tabla no sabe contar, y los cationes de nombre conservado («pirilio»). En unos 33 900 nombres
-sin estropear no da ninguna falsa alarma: avisa en siete, que ya eran parciales por otra razón. De un 1,3 a un 6 %, según el
-conjunto, no sabe leerlos y lo dice.
+de los corpus conocidos no daba ninguna falsa alarma, y **a ciegas dio doce en 193**: oxoácidos, cadenas de dos elementos alternos, aniones de varias
+cargas. Corregidas, pero una familia que la tabla no conozca puede volver a darla: calla un nombre bueno, no enseña uno malo. De un 1,3 a un 6 %, según el conjunto, no sabe leerlos y lo dice.
 
 ## Las reescrituras del medidor
 
@@ -97,5 +108,5 @@ OPSIN no conoce parte de la notación de 2013. El medidor le da entonces la mism
 reescribirlo. En N.3 ese control descubrió que una de ellas ignoraba los del alcohol en los ésteres de un poliol.
 
 ## Rehacerlo
-`examples/nombrar`, `metamorfosis`, `idayvuelta` y `etapas` de `chemuson-desktop`; los guiones, en
-`13-independent-validation/guiones`. OPSIN y RDKit de Python no son dependencias del programa.
+`examples/nombrar`, `releer`, `metamorfosis`, `idayvuelta`, `choques`, `sesion` y `etapas` de `chemuson-desktop`; los guiones, en
+`naming-integrity/N3/13-validation/guiones`. OPSIN y RDKit de Python no son dependencias del programa.

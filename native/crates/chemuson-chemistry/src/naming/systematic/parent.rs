@@ -118,7 +118,7 @@ fn peroxol(near: Doubled, far: Joined) -> &'static str {
 }
 
 /// Los compuestos que conservan su nombre cuando no llevan nada puesto, y sólo entonces (P-22.1.3,
-/// P-31.1.2.4, P-63.2.4): con un sustituyente vuelven a ser «metilbenceno» o «metoxibenceno».
+/// P-63.2.4): con un sustituyente vuelven a ser «metilbenceno» o «metoxibenceno».
 fn kept_whole(text: &str) -> Option<&'static str> {
     Some(match text {
         "methylbenzene" => "toluene",

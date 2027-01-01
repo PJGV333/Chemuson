@@ -1,7 +1,7 @@
 # El motor de nombres
 
 De dónde sale el nombre que ChemUSON enseña, qué garantiza y qué no. Empezó en [N.1](CAMPAIGN_N1.md) y se amplió en
-[N.2](CAMPAIGN_N2.md), donde están los números. Las reglas, una a una: [PIN_RULES.md](PIN_RULES.md).
+[N.2](CAMPAIGN_N2.md) y [N.3](CAMPAIGN_N3.md), donde están los números. Las reglas, una a una: [PIN_RULES.md](PIN_RULES.md).
 
 ## La regla
 
@@ -19,6 +19,7 @@ documento ── perception::structural ──► chemuson_cpe::Molecule
                                              │
    naming::systematic         numera (P-14.4), nombra lo que cuelga por recursión, escribe
    systematic::cover          suma lo dicho y lo compara con la molécula
+   systematic::reading        relee el texto ya escrito y lo vuelve a comparar
                                              │
    naming::describe ──► Report { status, name, partial, why, coverage, principal, parts }
         │            │              │               │
@@ -31,7 +32,7 @@ documento ── perception::structural ──► chemuson_cpe::Molecule
 | Percepción | `chemuson-cpe` | anillos, Kekulé, hidrógenos, grupos, configuración |
 | Decisión normativa | `chemuson-cpe::{characteristic, priorities}` | P-41, P-44, P-45 |
 | Numeración y texto | `chemuson-chemistry::naming::systematic` | localizadores, palabras, paréntesis |
-| Comprobación | `systematic::cover` | que el texto y la molécula digan lo mismo |
+| Comprobación | `systematic::{cover, reading}` | que lo apuntado, y luego el texto, digan la molécula |
 
 No hay otra ruta de producción. Dos piezas antiguas siguen, con un uso acotado:
 - `legacy_name` reproduce la versión en Python para compararse con ella. No la llama el programa.
@@ -39,7 +40,8 @@ No hay otra ruta de producción. Dos piezas antiguas siguen, con un uso acotado:
 
 Los azúcares se leen de su proyección y los complejos de coordinación se cuentan ligando a ligando. No queda ninguna tabla
 que reconozca una molécula entera por su InChIKey. Si el dibujo tiene varias especies, `composition` nombra cada una y
-las junta: sal, hidrato o, si alguien lo declara, aducto.
+las junta. Lo que son juntas lo declara quien dibuja (`relation.rs`, `component_relations` en el `.cmsn`): sal, hidrato, solvato, aducto,
+mezcla o independientes. Sin declararlo, dos moléculas neutras no tienen nombre conjunto.
 
 ## Por qué no puede volver a pasar lo de MAN-01
 
@@ -58,14 +60,15 @@ Cada trozo apunta lo que **su palabra** quiere decir, con constantes, y no lo qu
 oxígeno unido por enlace sencillo. Los hidrógenos no se apuntan: salen de la valencia de lo dicho. Así el
 comprobador no puede copiar el error que busca. Es una comprobación interna: no sustituye a leer el nombre con otro
 programa, que es como se validó ([NAMING_VALIDATION.md](NAMING_VALIDATION.md)). Tiene un límite conocido: mira lo que cada trozo **apunta**, y no lo que
-su texto dice. Por ahí se perdió en N.2 la carga de un fenilo; las cargas y la configuración se buscan ya en el texto.
+su texto dice. Por ahí se perdieron en N.2 la carga de un fenilo y un aluminio. Por eso hay una segunda capa, la relectura, que
+parte sólo del texto; qué ve y qué no, en [NAMING_VALIDATION.md](NAMING_VALIDATION.md).
 
 ## Estados
 
 | Estado | Hay `name` | Significa |
 |---|---|---|
 | `complete` | sí | el nombre dice toda la molécula |
-| `partial` | no | se juntó un nombre que se deja algo; sólo en el diagnóstico |
+| `partial` | no | se juntó un nombre que se deja algo, o cuyo texto no cuadra al releerlo; sólo en el diagnóstico |
 | `unsupported` | no | hay algo que el motor no sabe decir |
 | `ambiguous` | no | el dibujo no declara algo, o el CPE y RDKit leen configuraciones distintas |
 | `resource-limit` | no | más de 4000 átomos pesados, o se acabó el trabajo permitido |
@@ -77,8 +80,8 @@ Si lo que falla es el servicio químico, no hay informe: es un error, y la CLI s
 
 | Preferencia | Significa |
 |---|---|
-| `by-rules` | se han seguido las reglas del nombre preferido. **No es un certificado**: a ciegas, un tercio de los ejemplos de P-5 y P-7 salió idéntico |
-| `pending` | la norma no fija todavía el preferido, o hay un empate que no decide |
+| `by-rules` | se han seguido las reglas del nombre preferido. **No es un certificado**: a ciegas, en N.3, la mitad de los nombres de la norma salió como ella los da |
+| `pending` | la norma no fija todavía el preferido (toda la química inorgánica), o hay un empate que no decide |
 | `general` | es un nombre válido y la norma prefiere otra forma, que el motor no escribe |
 
 `alternative` sigue en la CLI, por compatibilidad: es verdadero cuando la preferencia es `general`.
@@ -88,8 +91,8 @@ Si lo que falla es el servicio químico, no hay informe: es un error, y la CLI s
 Lo que cuelga de un esqueleto lo hace por un puente, así que su nombre sólo depende de ese enlace: se calcula una vez y se
 guarda. No hay tope por tamaño hasta 4000 átomos; lo que se cuenta es el trabajo, en cada búsqueda que puede crecer
 (anillo principal, reparto de la fusión, colocación de anillos, puentes) y en el conjunto. Por encima de 100 átomos, la
-recursión va en un hilo con su propia pila. Se puede cancelar en todo momento salvo dentro de un sistema fusionado, que
-no mira la cancelación mientras se reparte: su cálculo más largo de los medidos dura 250 ms.
+recursión va en un hilo con su propia pila. Agotar un tope deja el sistema sin ese nombre o sin la marca de preferido. Se puede
+cancelar en todo momento menos en la relectura: lo más que tardó en parar fue 15 ms.
 
 ## Numeración
 

@@ -626,7 +626,7 @@ impl Work<'_> {
 pub fn von_baeyer(web: &Web) -> Option<Vec<Frame>> {
     let mut work = Work { steps: 0, stop: web.stop };
     // De cada anillo, sus puentes principales. Siguen los más largos y, de ésos, los que lo parten más por
-    // la mitad: es lo primero que se mira (P-23.2.5.1.2 y .3), y lo demás no los puede remontar.
+    // la mitad: es lo primero que se mira (P-23.2.4 y P-23.2.6.2.1), y lo demás no los puede remontar.
     let mut starts = Vec::new();
     for ring in main_rings(web)? {
         for main in main_bridges(web, &ring, &mut work) {
@@ -704,7 +704,7 @@ struct Span {
     inner: Vec<usize>,
 }
 
-/// Los ciclos simples más largos, cada uno una vez (P-23.2.5.1.1).
+/// Los ciclos simples más largos, cada uno una vez (P-23.2.1).
 ///
 /// Se buscan en el grafo de los átomos ramificados, con cada tramo de átomos de paso como un solo
 /// enlace: una ciclodextrina son doce cruces, aunque tenga cuarenta y ocho átomos de anillo.
