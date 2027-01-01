@@ -176,7 +176,9 @@ fn a_declaration_out_of_date_is_told_and_can_be_dropped() {
         let graph = b.h.app.tab().unwrap().editor.document.graph();
         *graph.components().iter().find(|one| one.len() == 1).unwrap().first().unwrap()
     };
-    b.h.app.change(|document, _| _ = document.edit_atom(water, |atom| atom.element = "S".into()));
+    b.h.app.change(|document, _| {
+        document.edit_atom(water, |atom| atom.element = "S".into());
+    });
     b.wait();
     assert_eq!(b.name(), None);
     assert!(b.shows("ya no describe el dibujo"));

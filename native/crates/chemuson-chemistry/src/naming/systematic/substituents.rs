@@ -263,7 +263,10 @@ impl Builder<'_> {
         }
         // «Hidracinosulfonilo», y no «aminosulfamoílo»: los dos nitrógenos son el esqueleto (P-66.3.2.1).
         let twin = |(far, order): &(usize, i32)| {
-            *order < 3 && self.z(*far) == 7 && !self.ring(*far) && self.charge(*far) == 0
+            // «Azidosulfamoilo»: lo que cuelga es un azido, no una cadena de nitrógenos.
+            let azido =
+                self.others(*far, r).iter().any(|(next, _)| self.z(*next) == 7 && self.charge(*next) == 1);
+            *order < 3 && self.z(*far) == 7 && !self.ring(*far) && self.charge(*far) == 0 && !azido
         };
         if self.z(r) == 7 && self.charge(r) == 0 && self.others(r, s).iter().any(twin) {
             return self.acyl(p, s, Ending::Acyl, &[]);

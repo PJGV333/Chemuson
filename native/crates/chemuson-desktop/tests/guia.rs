@@ -267,8 +267,7 @@ fn the_name_and_the_drawing_point_at_each_other() {
     b.unselect();
     b.run("view.fit_content");
     b.run("guide.levels");
-    let nitrogen =
-        b.document().graph().atoms().filter(|atom| atom.element == "N").next_back().expect("amina").id;
+    let nitrogen = b.document().graph().atoms().rfind(|atom| atom.element == "N").expect("amina").id;
     let place = b.on_screen(nitrogen);
     b.h.move_to(place);
     b.h.frame();
