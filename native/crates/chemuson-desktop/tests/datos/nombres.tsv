@@ -790,3 +790,26 @@ iones y radicales	[Te+]1=CC=CC2=C1C=CC=C2	1λ⁴-benzotelluropyran-1-ylium
 iones y radicales	C1=[O+]C=CC2=C1C=CC=C2	2λ⁴-benzopyran-2-ylium
 iones y radicales	C1=[S+]C=CC2=C1C=CC=C2	2λ⁴-benzothiopyran-2-ylium
 iones y radicales	C1=[Te+]C=CC2=C1C=CC=C2	2λ⁴-benzotelluropyran-2-ylium
+sales, hidratos y especies inorgánicas	[K+].CCCC(=O)[O-]	potassium butanoate
+sales, hidratos y especies inorgánicas	[Na+].CCC(=S)[S-]	sodium propane(dithioate)
+sales, hidratos y especies inorgánicas	[Ca+2].CC(=O)[O-].CC(=O)[O-]	calcium diacetate
+sales, hidratos y especies inorgánicas	[Na+].O=S([O-])c1ccccc1	sodium benzenesulfinate
+sales, hidratos y especies inorgánicas	[K+].[Na+].O=C([O-])CCC(=O)[O-]	potassium sodium butanedioate
+sales, hidratos y especies inorgánicas	[NH4+].[K+].O=C([O-])CCCCC(=O)[O-]	ammonium potassium hexanedioate
+sales, hidratos y especies inorgánicas	[Na+].[Na+].O=C([O-])[O-]	disodium carbonate
+sales, hidratos y especies inorgánicas	[Ge+4].CC(=O)[O-].CC(=O)[O-].CC(=O)[O-].CC(=O)[O-]	germanium tetraacetate
+sales, hidratos y especies inorgánicas	[K+].O=C(O)CCCCCC(=O)[O-]	potassium 6-carboxyhexanoate
+sales, hidratos y especies inorgánicas	[NH4+].O=C(O)CCC(=O)[O-]	ammonium 3-carboxypropanoate
+sales, hidratos y especies inorgánicas	[Sb+3].O=C(O)CCC(=O)[O-].O=C(O)CCC(=O)[O-].O=C(O)CCC(=O)[O-]	antimony tris(3-carboxypropanoate)
+sales, hidratos y especies inorgánicas	[Na+].O=C(O)[O-]	sodium hydrogen carbonate
+sales, hidratos y especies inorgánicas	[NH3+]c1ccccc1.[Cl-]	anilinium chloride
+sales, hidratos y especies inorgánicas	C[NH3+].C[NH3+].O=S(=O)([O-])[O-]	bis(methanaminium) sulfate
+sales, hidratos y especies inorgánicas	CC[NH+](CC)CC.O=S(=O)(O)[O-]	N,N-diethylethanaminium hydrogen sulfate
+sales, hidratos y especies inorgánicas	NCC[NH3+].[Cl-]	2-aminoethan-1-aminium chloride
+sales, hidratos y especies inorgánicas	[Na+].C[O-]	sodium methoxide
+sales, hidratos y especies inorgánicas	[Na+].Cc1ccc([S-])cc1	sodium 4-methylbenzene-1-thiolate
+sales, hidratos y especies inorgánicas	[Na+].CC(=O)[O-]	sodium acetate
+sales, hidratos y especies inorgánicas	O	water
+sales, hidratos y especies inorgánicas	O=C=O	carbon dioxide
+sales, hidratos y especies inorgánicas	[Fe+3].[Cl-].[Cl-].[Cl-]	iron trichloride
+sales, hidratos y especies inorgánicas	[Na+].C[B-](C)(C)C	sodium tetramethylboranuide

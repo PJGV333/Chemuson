@@ -8,6 +8,7 @@
 //! queda para dos cosas: [`legacy_name`], que reproduce lo que daba Python, y el nombre **parcial**
 //! que acompaña al diagnóstico cuando el motor de verdad no llega.
 
+mod composition;
 mod coordination;
 mod cyclic;
 mod linear;
@@ -33,6 +34,8 @@ use serde_json::json;
 use crate::client::{Cancel, Fault, Service};
 use crate::prepare::payload;
 use crate::{abbreviations, stereo};
+use composition::Component;
+pub use composition::Together;
 use systematic::{Gap, Site};
 use view::{Named, Rings, Set, View};
 
@@ -246,8 +249,19 @@ pub fn name(service: &Service, graph: &MolGraph, cancel: &Cancel) -> Result<Opti
     describe(service, graph, cancel).map(|report| report.name)
 }
 
-/// Nombra una molécula y dice hasta dónde se llegó.
+/// Nombra lo que hay dibujado —una molécula, o una sal con lo que la acompaña— y dice hasta dónde se
+/// llegó.
 pub fn describe(service: &Service, graph: &MolGraph, cancel: &Cancel) -> Result<Report, Fault> {
+    describe_as(service, graph, Together::AsDrawn, cancel)
+}
+
+/// Lo mismo, con lo que quien pregunta declare sobre las moléculas neutras que hay juntas.
+pub fn describe_as(
+    service: &Service,
+    graph: &MolGraph,
+    how: Together,
+    cancel: &Cancel,
+) -> Result<Report, Fault> {
     if cancel.is_cancelled() {
         return Err(Fault::Cancelled);
     }
@@ -260,25 +274,77 @@ pub fn describe(service: &Service, graph: &MolGraph, cancel: &Cancel) -> Result<
         let why = format!("tiene {heavy} átomos y el motor llega a {LIMIT}");
         return Ok(Report::without(Status::ResourceLimit, why));
     }
-    if graph.components().len() != 1 {
-        return Ok(Report::without(Status::Unsupported, "son varias moléculas, y se nombra una"));
+    let components = graph.components();
+    if components.len() == 1 {
+        return Ok(single(service, &graph, cancel)?.report);
     }
-    let view = View::new(&graph, false);
+    let mut all = Vec::new();
+    for atoms in components {
+        if cancel.is_cancelled() {
+            return Err(Fault::Cancelled);
+        }
+        let one = single(service, &alone(&graph, &atoms), cancel)?;
+        if one.report.name.is_none() {
+            // Lo que se sabe de una no es el nombre de todas: sólo se cuenta por qué falta.
+            let why = one.report.why.unwrap_or_default();
+            return Ok(Report::without(one.report.status, format!("son varias especies, y una {why}")));
+        }
+        all.push(one);
+    }
+    Ok(composition::together(all, how))
+}
+
+/// Una de las moléculas del dibujo, con sus identificadores.
+fn alone(graph: &MolGraph, atoms: &std::collections::BTreeSet<AtomId>) -> MolGraph {
+    let mut one = MolGraph::new();
+    graph.atoms().filter(|a| atoms.contains(&a.id)).for_each(|a| _ = one.put_atom(a.clone()));
+    graph.bonds().filter(|b| atoms.contains(&b.a1_id)).for_each(|b| _ = one.put_bond(b.clone()));
+    one
+}
+
+/// Una sola especie, con lo que hace falta para juntarla con otras.
+fn single(service: &Service, graph: &MolGraph, cancel: &Cancel) -> Result<Component, Fault> {
+    let m = structural(graph);
+    let charge = m.atoms().iter().map(|atom| atom.charge).sum();
+    if let Some(name) = composition::species(&m) {
+        let (atoms, bonds) = (m.atom_count(), m.bond_count());
+        let report = Report {
+            // La tabla pide la composición y la forma exactas: no queda nada sin contar.
+            coverage: Some(Coverage {
+                atoms,
+                covered_atoms: atoms,
+                bonds,
+                covered_bonds: bonds,
+                wrong: Vec::new(),
+            }),
+            parts: Some(Part { text: name.clone(), at: String::new(), atoms: Vec::new(), parts: Vec::new() }),
+            ..Report::retained(&name)
+        };
+        return Ok(Component { report, charge, organic: false, rank: (u8::MAX, 0) });
+    }
+    let first = chemuson_cpe::characteristic::find(&m).iter().map(|one| one.function.class()).min();
+    let rank = first.map_or((u8::MAX, 0), |class| (class.number, class.within));
+    let organic = m.atoms().iter().any(|atom| atom.z == 6);
+    Ok(Component { report: molecule(service, graph, &m, cancel)?, charge, organic, rank })
+}
+
+/// El nombre de una sola molécula.
+fn molecule(service: &Service, graph: &MolGraph, m: &Molecule, cancel: &Cancel) -> Result<Report, Fault> {
+    let view = View::new(graph, false);
     if let Some(name) = coordination::name(&view) {
-        let omits = omitted(&view, &name, &stereo::derive(service, &graph, cancel)?);
+        let omits = omitted(&view, &name, &stereo::derive(service, graph, cancel)?);
         if omits.is_empty() {
             return Ok(Report::retained(&name));
         }
     }
-    let m = structural(&graph);
-    let letters = match configurations(service, &graph, &m, cancel)? {
+    let letters = match configurations(service, graph, m, cancel)? {
         Ok(letters) => letters,
         Err(why) => {
-            let partial = partial_name(service, &graph, cancel)?;
+            let partial = partial_name(service, graph, cancel)?;
             return Ok(Report { partial, ..Report::without(Status::Ambiguous, why) });
         }
     };
-    if let Some(sugar) = saccharide::name(&m, &layout(&graph, &m), &letters) {
+    if let Some(sugar) = saccharide::name(m, &layout(graph, m), &letters) {
         let atoms: Vec<(AtomId, String)> =
             sugar.numbers.into_iter().map(|(atom, at)| (m.atom_id(atom), at)).collect();
         let locants = atoms.iter().cloned().collect();
@@ -292,19 +358,19 @@ pub fn describe(service: &Service, graph: &MolGraph, cancel: &Cancel) -> Result<
             ..Report::without(Status::Complete, "")
         });
     }
-    let built = systematic::build(&m, letters);
+    let built = systematic::build(m, letters);
     let built = match built {
         Ok(built) => built,
         Err(systematic::Refusal::Limit) => {
             return Ok(Report::without(Status::ResourceLimit, "se acabó el trabajo permitido"));
         }
         Err(systematic::Refusal::Unsupported(what)) => {
-            let partial = partial_name(service, &graph, cancel)?;
+            let partial = partial_name(service, graph, cancel)?;
             let why = format!("contiene {what}");
             return Ok(Report { partial, ..Report::without(Status::Unsupported, why) });
         }
     };
-    Ok(reported(&m, built))
+    Ok(reported(m, built))
 }
 
 /// Un carbeno, un «Si» suelto o un boro con dos enlaces: ningún nombre de los que se escriben aquí

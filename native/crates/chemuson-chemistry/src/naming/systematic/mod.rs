@@ -18,7 +18,7 @@ mod parent;
 mod skeleton;
 mod spiro;
 mod substituents;
-mod words;
+pub mod words;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;

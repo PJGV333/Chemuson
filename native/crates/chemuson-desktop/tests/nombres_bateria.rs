@@ -218,3 +218,33 @@ fn when_the_name_leaves_something_out_it_is_not_the_name() {
     assert_eq!((partial.text.as_str(), &partial.omits[..]), ("acetic acid", &["los isótopos"][..]));
     assert_eq!(naming::name(&service, &graph, &Cancel::default()).expect("contestó"), None);
 }
+
+/// Lo que hay junto en la hoja sólo es una sal si sus cargas lo dicen, y un aducto si se declara.
+#[test]
+fn several_species_are_named_only_as_what_they_are_said_to_be() {
+    let service = service();
+    let report = |smiles: &str, how| {
+        let graph = formats::from_smiles(&service, smiles).expect("se lee");
+        naming::describe_as(&service, &graph, how, &Cancel::default()).expect("contestó")
+    };
+    let text = |report: naming::Report| report.name.map(|name| name.text);
+    use naming::Together::{Adduct, AsDrawn};
+    // Un solo calcio y un solo acetato no son la sal: no se inventa el otro.
+    let short = report("[Ca+2].CC(=O)[O-]", AsDrawn);
+    assert!(short.name.is_none() && short.why.expect("se dice").contains("no se compensan"));
+    for smiles in ["CCO.c1ccncc1", "CCN.Cl", "CC.O"] {
+        let loose = report(smiles, AsDrawn);
+        assert!(loose.name.is_none(), "{smiles}");
+        assert!(loose.why.expect("se dice").contains("no dice qué las une"), "{smiles}");
+    }
+    assert_eq!(text(report("c1ccncc1.CCO", Adduct)).as_deref(), Some("ethanol—pyridine (1/1)"));
+    assert_eq!(
+        text(report("O.O.O.OC(=O)C(=O)O.NCCN.OC(=O)C(=O)O.NCCN", Adduct)).as_deref(),
+        Some("oxalic acid—ethane-1,2-diamine—water (2/2/3)")
+    );
+    assert_eq!(text(report("CCO.CCO", Adduct)), None);
+    // El orden en que se dibujaron no cuenta.
+    for smiles in ["[Na+].CC(=O)[O-].O.O.O", "O.CC(=O)[O-].O.[Na+].O"] {
+        assert_eq!(text(report(smiles, AsDrawn)).as_deref(), Some("sodium acetate—water (1/3)"));
+    }
+}
