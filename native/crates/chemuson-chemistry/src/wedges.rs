@@ -39,25 +39,31 @@ pub(crate) fn readable(graph: &MolGraph) -> BTreeMap<BondId, Option<(AtomId, Bon
             let (x, y) = (there.x - here.x, there.y - here.y);
             Some((x / x.hypot(y), y / x.hypot(y)))
         };
-        let others: Option<Vec<_>> = bonds.iter().filter(|bond| bond.id != from.id).map(toward).collect();
-        let (Some(mark), Some(others)) = (toward(from), others) else { continue };
-        let ((ax, ay), (bx, by)) = (others[0], others[1]);
-        // Lo que quería decir quien la puso. Con los otros dos doblados hacia el lado contrario
-        // es un centro corriente, y la misma marca vale en cualquiera de los tres. Rectos, o
-        // doblados hacia la marca, los otros van hacia el lado contrario que ella.
-        let bent_away =
-            (ax * by - ay * bx).powi(2) >= STRAIGHT && (ax + bx) * mark.0 + (ay + by) * mark.1 < 0.0;
-        let way = match (from.stereo, bent_away) {
+        let others: Vec<&Bond> = bonds.iter().filter(|bond| bond.id != from.id).collect();
+        let (Some(mark), Some(one), Some(two)) = (toward(from), toward(others[0]), toward(others[1])) else {
+            continue;
+        };
+        let cross = |a: (f64, f64), b: (f64, f64)| a.0 * b.1 - a.1 * b.0;
+        let onto = others
+            .iter()
+            .enumerate()
+            .filter(|(_, bond)| {
+                bond.style == BondStyle::Plain && bond.order == 1 && bond.stereo == BondStereo::None
+            })
+            .min_by_key(|(_, bond)| (rings.contains(&bond.id), now.bonds_of(far(bond)).count(), bond.id));
+        let Some((place, onto)) = onto else { continue };
+        // Lo que quería decir quien la puso: el sentido de girar por los otros dos, con la marca delante.
+        // Rectos, RDKit los toma por doblados hacia la marca. Puesta en otro, el giro es el de los dos
+        // que quedan: si los tres caen en media vuelta, en el de en medio la marca se invierte.
+        let was = match cross(one, two) {
+            turn if turn.powi(2) < STRAIGHT => -cross(two, mark).signum(),
+            turn => turn.signum(),
+        };
+        let is = if place == 0 { cross(two, mark) } else { cross(mark, one) }.signum();
+        let way = match (from.stereo, was == is) {
             (BondStereo::Up, true) | (BondStereo::Down, false) => BondStereo::Up,
             _ => BondStereo::Down,
         };
-        let onto = bonds
-            .iter()
-            .filter(|bond| {
-                bond.style == BondStyle::Plain && bond.order == 1 && bond.stereo == BondStereo::None
-            })
-            .min_by_key(|bond| (rings.contains(&bond.id), now.bonds_of(far(bond)).count(), bond.id));
-        let Some(onto) = onto else { continue };
         for (bond, wedge) in [(from, None), (onto, Some((atom, way)))] {
             let mut bond = bond.clone();
             out.insert(bond.id, wedge);
@@ -119,5 +125,42 @@ mod tests {
             assert!(readable(&graph).is_empty(), "ya no hace falta tocarla");
         }
         assert!(readable(&tee(20.0, BondStereo::Up)).is_empty(), "un centro corriente no se toca");
+    }
+
+    /// Los tres enlaces en media vuelta, y dos casi encima uno del otro: la marca del de fuera dice lo
+    /// contrario puesta en el de en medio. Así es como un alcaloide con puente cambiaba de configuración.
+    #[test]
+    fn three_bonds_on_one_side_keep_their_sense() {
+        let star = |marked: usize, way: BondStereo| {
+            let mut graph = MolGraph::new();
+            let centre = graph.put_atom(Atom::new("C", 0.0, 0.0));
+            for (at, (element, angle)) in [("F", 22.0), ("Cl", 140.0), ("Br", 143.0)].into_iter().enumerate()
+            {
+                let (sin, cos) = f64::to_radians(angle).sin_cos();
+                let to = graph.put_atom(Atom::new(element, 40.0 * cos, -40.0 * sin));
+                let mut bond = Bond::new(centre, to);
+                if at == marked {
+                    set_wedge(&mut bond, Some((centre, way)));
+                }
+                graph.put_bond(bond);
+            }
+            graph
+        };
+        let letters = |graph: &MolGraph| -> Vec<&'static str> {
+            let m = perception::structural(graph);
+            perception::assign(graph, &m, 0).iter().filter_map(|one| one.letter()).collect()
+        };
+        for (way, other) in [(BondStereo::Up, BondStereo::Down), (BondStereo::Down, BondStereo::Up)] {
+            let mut graph = star(0, way);
+            for (id, wedge) in readable(&graph) {
+                let mut bond = graph.bond(id).unwrap().clone();
+                set_wedge(&mut bond, wedge);
+                graph.put_bond(bond);
+            }
+            // En el de fuera, igual; en el de en medio, al revés.
+            assert_eq!(letters(&graph), letters(&star(2, way)));
+            assert_eq!(letters(&graph), letters(&star(1, other)));
+            assert_eq!(letters(&graph).len(), 1);
+        }
     }
 }

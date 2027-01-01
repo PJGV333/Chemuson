@@ -340,7 +340,8 @@ Configs perceivedDoubleBonds(const ROMol &mol) {
 /// RDKit guarda la geometría de un doble enlace dos veces: en él, y en la dirección de los
 /// sencillos de al lado. Una cuña usa ese mismo sitio, y al percibir de nuevo desde las direcciones
 /// la geometría se pierde, y con ella los centros que dependían de que una rama fuese Z y otra E.
-/// Sólo se repone donde hay una cuña que lo explique y RDKit no haya dicho otra cosa.
+/// Se repone donde hay una cuña que lo explique, y donde vuelve al revés: en un polieno conjugado las
+/// direcciones de un enlace sirven a dos dobles, y RDKit no siempre las reparte sin contradecirse.
 void keepingDoubleBonds(ROMol &mol, const std::function<void()> &work) {
   if (!mol.getRingInfo()->isInitialized()) return work();
   const Configs before = perceivedDoubleBonds(mol);
@@ -352,8 +353,14 @@ void keepingDoubleBonds(ROMol &mol, const std::function<void()> &work) {
   const Configs after = perceivedDoubleBonds(mol);
   bool restored = false;
   for (const auto &[index, config] : before) {
-    if (after.count(index)) continue;
     Bond *bond = mol.getBondWithIdx(index);
+    if (const auto now = after.find(index); now != after.end()) {
+      const bool same = (now->second.first == config.first) == (now->second.second == config.second);
+      if ((now->second.cis == config.cis) == same) continue;
+      setStereo(bond, config);
+      restored = true;
+      continue;
+    }
     bool hidden = false;
     for (const Atom *end : {bond->getBeginAtom(), bond->getEndAtom()})
       for (const Bond *near : mol.atomBonds(end)) hidden |= near != bond && isWedge(near);
@@ -375,8 +382,13 @@ std::set<unsigned> undefinedDoubleBonds(const ROMol &mol, const Configs &configs
     if (!configs.count(bond->getIdx()) && doubleBondEnds(mol, bond)) candidates[bond->getIdx()] = "Z";
   std::set<unsigned> found;
   if (candidates.empty()) return found;
-  for (const auto &[index, label] : configsForLabels(mol, candidates, configs).second)
-    if (candidates.count(index)) found.insert(index);
+  try {
+    for (const auto &[index, label] : configsForLabels(mol, candidates, configs).second)
+      if (candidates.count(index)) found.insert(index);
+  } catch (const std::exception &) {
+    // Sin letras (una molécula demasiado enredada) no se sabe cuáles admiten E/Z: ninguno está declarado.
+    for (const auto &[index, label] : candidates) found.insert(index);
+  }
   return found;
 }
 
@@ -695,11 +707,16 @@ void compute2D(ROMol &mol) {
 }
 
 /// Coordenadas y cuñas que conservan la configuración. Usa CoordGen sólo si
-/// con el método habitual algún centro se pierde.
-void depictWithWedges(ROMol &mol) {
-  assignCip(mol);
+/// con el método habitual algún centro se pierde, o si se pide más sitio
+/// porque dejó átomos uno encima de otro.
+void depictWithWedges(ROMol &mol, bool roomy = false) {
+  try {
+    assignCip(mol);
+  } catch (const std::exception &) {
+    // Las letras no se pueden calcular en algunas moléculas muy grandes, y para dibujar no hacen falta.
+  }
   compute2D(mol);
-  if (wedgeDrawing(mol)) return;
+  if (wedgeDrawing(mol) && !roomy) return;
   RWMol candidate(mol);
   try {
     CoordGen::addCoords(candidate);
@@ -909,7 +926,7 @@ object toMolblock(const object &request) {
   try {
     if (format != "molblock") {
       drawLostHydrogens(*mol);
-      if (mol->getNumConformers() == 0) depictWithWedges(*mol);
+      if (mol->getNumConformers() == 0) depictWithWedges(*mol, flag(request, "roomy"));
       markUndefinedDoubleBonds(*mol);
     }
     const object metadata = visualMetadata(*mol);
