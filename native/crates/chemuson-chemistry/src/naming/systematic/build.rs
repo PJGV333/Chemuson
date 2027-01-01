@@ -828,18 +828,46 @@ impl<'a> Builder<'a> {
                 }
             }
         }
-        // Con un solo grupo, el indicado que no pida añadir ninguno: «3H-indol-3-ona». Con varios, el más
-        // bajo del hidruro: «1H-isoindol-1,3(2H)-diona» (P-31.1.4.2.4, P-31.1.4.3.4).
-        let several = pulled.len() > 1;
+        // P-58.2.3.1. Si los indicados dan para todos los grupos, van donde ellos, y los que sobren, en lo
+        // más bajo que no sea de fusión: «2,3,7,8-tetrahidro-4H,6H-benzodipirano-4,6-diona». Si no dan, uno
+        // va en lo más bajo, los otros donde menos haga falta añadir, y lo que falta se añade:
+        // «1H-isoindol-1,3(2H)-diona», «2H,5H-benzodipiran-5,6(6aH)-diona».
+        // También cuenta el carbono que lleva dos grupos, que no tiene doble ni hidrógeno.
+        let double = |atom: &usize| tail.at.iter().filter(|one| *one == atom).count() > 1;
+        let twos = capable.iter().filter(|atom| double(atom) && !pulled.contains(atom));
+        let groups: Vec<Label> = pulled
+            .iter()
+            .filter(|atom| capable.contains(atom))
+            .chain(twos)
+            .map(|atom| label(*atom))
+            .collect();
+        let held = |at: &[Label]| groups.iter().filter(|one| at.contains(one)).count();
+        let all = options.iter().any(|one| held(&one.2) == groups.len());
+        let inner = |at: &[Label]| at.iter().filter(|one| one.is_fusion() && !groups.contains(one)).count();
+        let several = groups.len() > 1;
+        let place = |added: usize, at: &[Label]| {
+            let fits = held(at) == groups.len();
+            let first = if all { None } else { at.iter().find(|one| !one.is_fusion()).cloned() };
+            (all && !fits, inner(at), first, added, at.to_vec())
+        };
         let (_, mut removed, indicated, added, hydro) = options
             .into_iter()
-            .min_by(|a, b| if several { (&a.1, &a.2, a).cmp(&(&b.1, &b.2, b)) } else { a.cmp(b) })
+            .min_by(|a, b| {
+                let (one, two) = ((&a.1, place(a.0, &a.2)), (&b.1, place(b.0, &b.2)));
+                if several || all {
+                    (one, a).cmp(&(two, b))
+                } else {
+                    (a.0, one, a).cmp(&(b.0, two, b))
+                }
+            })
             .ok_or(WHY)?;
         let stem = if apart {
             named(name)
         } else {
             // Sin ningún doble que quede no hay nada que distinguir: «octahidro-1H-indol».
-            let every = shared.is_empty() && stripped.is_empty();
+            let bridged =
+                atoms.iter().any(|a| label(*a).is_fusion() && self.z(*a) == 6 && !capable.contains(a));
+            let every = shared.is_empty() && stripped.is_empty() && !bridged;
             with_removed(with_front(named(name), &indicated, &hydro, every), &mut removed)
         };
         shared.extend(stripped);
