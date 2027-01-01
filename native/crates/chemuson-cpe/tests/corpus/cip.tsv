@@ -1,0 +1,73 @@
+# familia	SMILES en forma de Kekulé	etiquetas de RDKit (átomo o enlace, desde 1)	nombre
+tetraedro	C[C@H](N)C(=O)O	2S	L-alanina
+tetraedro	F[C@](Cl)(Br)I	2S	cuatro halógenos
+isótopos	C[C@H](O)[2H]	2R	etanol deuterado
+isótopos	OC[C@@H](O)[13CH2]O	3R	glicerol marcado
+isótopos	[79Br]C[C@H](C[81Br])O	3R	dos isótopos del bromo
+enlaces múltiples	C=C[C@H](C(C)C)O	3S	vinilo contra isopropilo
+enlaces múltiples	C#C[C@@H](C=C)CC	3R	etinilo contra vinilo
+cierres de anillo	C1[C@H]2CC=C[C@@H]12	2R 6S	biciclohexeno
+cierres de anillo	O[C@@H]1CCC[C@H]1C1CC1	2R 6S	ciclopropilo en un ciclopentanol
+heterociclos	C[C@H]1CO1	2S	metiloxirano
+heterociclos	C[C@@H]1CNCCO1	2R	metilmorfolina
+aromáticos	C[C@H](C1=CC=CC=C1)C1=CC=NC=C1	2R	fenilo contra piridilo
+aromáticos	C[C@H](C1=CC=CO1)C1=CC=CS1	2R	furilo contra tienilo
+aromáticos	O[C@H](C1=CC2=CC=CC=C2C=C1)C1=CC=CC2=CC=CC=C12	2R	los dos naftilos
+varios centros	C[C@@H](O)[C@@H](N)C(=O)O	2R 4R	treonina
+varios centros	O[C@H]([C@@H](O)CO)[C@H](O)C=O	2R 3S 7S	una pentosa abierta
+meso	O[C@@H]([C@@H](O)C(=O)O)C(=O)O	2S 3R	ácido mesotartárico
+meso	O[C@@H]([C@H](O)C(=O)O)C(=O)O	2S 3S	ácido tartárico
+meso	C[C@H]1CC[C@@H](C)O1	2S 5R	un óxido cíclico simétrico
+pseudoasimetría	C[C@H](O)[C@H](O)[C@@H](C)O	2S 4s 6R	pentanotriol
+pseudoasimetría	C[C@H](O)[C@@H](O)[C@@H](C)O	2S 4r 6R	su epímero en el centro
+pseudoasimetría	O[C@H]1CC[C@@H](O)CC1	2s 5s	ciclohexano-1,4-diol
+pseudoasimetría	O[C@H]1CC[C@H](O)CC1	2r 5r	el otro
+pseudoasimetría	C[C@@H]1C[C@@H](C(F)(F)F)C[C@@H]1C	2R 4s 10S	un ciclopentano trisustituido
+pseudoasimetría	N[C@H]1[C@@H](P)O[C@H]1P	2r 3R 6S	un oxetano
+dependientes	O[C@H](C/C=C\C)C/C=C/C	2S 4=5Z 8=9E	regla 3 con un CH2 por medio
+dependientes	O[C@H](/C=C\C)/C=C/C	2S 3=4Z 6=7E	regla 3 pegada al centro
+dependientes	C[C@H](F)[C@](O)(C)[C@@H](C)F	2S 4r 7R	regla 5
+dependientes	O[C@H]([C@H](C)[C@H](C)Cl)[C@@H](C)[C@H](C)Cl	2S 3S 5S 8R 10S	dos centros en cada brazo
+dependientes	OC([C@@H](C)[C@H](C)Cl)[C@@H](C)[C@H](C)Cl	3R 5S 8R 10S	regla 4b
+dependientes	C[C@@H](Cl)[C@H](Cl)[C@H](O)[C@H](Cl)[C@@H](C)Cl	2R 4R 6R 8S 10R	cadena de cinco centros
+dependientes	C[C@H](O)C/C(=C\Cl)C[C@@H](C)O	2S 5=6e 9R	un doble enlace entre brazos enantiomorfos
+dependientes	OC1CC1	-	control: ningún centro
+dependientes	O[C@H]([C@H]([C@H](C)Cl)[C@@H](C)Cl)[C@H]([C@@H](C)Cl)[C@H](C)Cl	2S 3r 4S 7R 10s 11R 14S	regla 4c: r contra s
+dependientes	OC([C@H]([C@H](C)Cl)[C@@H](C)Cl)[C@@H]([C@@H](C)Cl)[C@H](C)Cl	3r 4S 7R 10r 11R 14S	los dos iguales
+dependientes	O[C@H]([C@H]([C@H](C)Cl)[C@@H](C)Cl)C([C@H](C)Cl)[C@H](C)Cl	2S 3r 4S 7R 11S 14S	regla 4a en la primera esfera
+dobles enlaces	C/C=C/C=C\C	2=3E 4=5Z	dieno
+dobles enlaces	CC(/C=C\C)=C(\C)Cl	2=6Z 3=4Z	dieno ramificado
+dobles enlaces	C/C=N/O	2=3E	una oxima
+dobles enlaces	C/N=N\C1=CC=CC=C1	2=3Z	un azocompuesto
+dobles enlaces	C1CC/C=C/CCC1	4=5E	trans-cicloocteno
+azúcares	OC[C@H]1O[C@@H](O)[C@H](O)[C@@H](O)[C@@H]1O	3R 5R 7R 9S 11S	glucopiranosa beta
+azúcares	OC[C@H]1O[C@H](O)[C@H](O)[C@@H](O)[C@@H]1O	3R 5S 7R 9S 11S	glucopiranosa alfa
+azúcares	OC[C@@]1(O)OC[C@@H](O)[C@@H](O)[C@@H]1O	3R 7R 9R 11S	fructopiranosa
+azúcares	O[C@H]1[C@H](O)[C@@H](O)[C@H](O)[C@H](O)[C@H]1O	2R 3R 5R 7R 9S 11S	mioinositol
+azúcares	O[C@H]1[C@H](O)[C@@H](O)[C@H](O)[C@@H](O)[C@@H]1O	2r 3r 5r 7r 9r 11r	otro inositol
+esteroides	C[C@H](CCCC(C)C)[C@H]1CC[C@H]2[C@@H]3CC=C4C[C@@H](O)CC[C@]4(C)[C@H]3CC[C@]12C	2R 9R 12S 13S 18S 22R 24S 27R	colesterol
+esteroides	C[C@]12CC[C@H]3[C@@H](CCC4=CC(=O)CC[C@]34C)[C@@H]1CC[C@@H]2O	2S 5S 6R 15R 17S 20S	testosterona
+fusionados	C1CC[C@H]2CCCC[C@@H]2C1	4r 9r	decalina
+fusionados	C[C@]12CCCC[C@@H]1CCCC2	2r 7s	metildecalina
+puente	CC1(C)[C@@H]2CC[C@@]1(C)C(=O)C2	4R 7R	alcanfor
+puente	O[C@H]1C[C@@H]2CC[C@H]1C2	2S 4R 7S	norborneol
+puente	CN1CC[C@]23[C@@H]4[C@H]1CC1=C2C(=C(O)C=C1)O[C@H]3[C@@H](O)C=C4	5S 6R 7R 17R 18S	morfina
+espiro	C1C2(OCC1)OCCC2	-	espirocetal de P-93.5.3.2
+espiro	O=C1C2(NCC1)C(=O)CCN2	-	espiro con dos lactamas
+espiro	Cl[C@H]1CC2(C1)C[C@@H](Cl)C2	-	espiro que RDKit lee sin su centro
+azufre y fósforo	C[S@](=O)C1=CC=CC=C1	2S	sulfóxido
+azufre y fósforo	CC[S@@+](C)C(C)C	3R	sulfonio
+azufre y fósforo	CCC[P@](C)(=O)C1=CC=CC=C1	4S	óxido de fosfina
+azufre y fósforo	CC[P@@](C)C1=CC=CC=C1	3R	fosfina
+hidrógenos dibujados	C[C@]([H])(N)C(=O)O	2S	alanina con su H
+sin declarar	CC(O)C(O)C	-	dos centros sin cuñas
+sin declarar	CC(O)[C@H](Cl)[C@H](C)O	4S 6S	un brazo sin declarar
+Kekulé	C1=C2[C@H]3C(=CC=C2)C=CC2=CC=CC(=C1)[C@@H]32	3s 16s	perímetro conjugado
+supramoleculares	C1COCCOCCO[C@@H](C)COCCO1	10S	éter corona sustituido
+supramoleculares	O=C(N[C@@H](C)C1=CC=CC=C1)N[C@@H](C)C1=CC=CC=C1	4S 13S	urea quiral
+supramoleculares	S=C(N[C@@H](C)C1=CC=CC=C1)N[C@H]1CCCC[C@@H]1NC(=S)NC1=CC=CC=C1	4S 13S 18S	tiourea con ciclohexanodiamina
+supramoleculares	O[C@H](CO[C@@H](C)CO)CO[C@H](C)CO	2r 5S 11R	podando con brazos enantiomorfos
+supramoleculares	C([C@H](C)O)N(C[C@H](C)O)C[C@@H](C)O	2S 7S 11R	ligando de tres brazos
+supramoleculares	O=C1N[C@@H](C)C(=O)N[C@H](C)C(=O)N[C@@H](C)C(=O)N[C@H](C)C(=O)N[C@@H](C)C(=O)N1	4S 9R 14S 19R 24S	macrociclo peptídico
+supramoleculares	O[C@@](C[C@H](C)O)(C[C@@H](C)O)[C@@H](C)O	2s 4S 8R 11R	ramificación de dendrímero
+supramoleculares	C[C@H]1C2=CC(=C(O)C=C2O)[C@@H](C)C2=CC(=C(O)C=C2O)[C@H](C)C2=CC(=C(O)C=C2O)[C@@H](C)C2=CC1=C(O)C=C2O	2r 11S 21s 31R	resorcinareno

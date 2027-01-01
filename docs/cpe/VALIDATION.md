@@ -176,3 +176,25 @@ que es el número ciclomático del grafo. Coinciden las treinta y ocho.
 Para poder comparar hizo falta que el servicio químico dijera cuántos
 átomos da RDKit por aromáticos: es un campo nuevo, `aromatic_atoms`, en la
 respuesta de `graph_summary`. No cambia nada de lo que ya había.
+
+## CPE-III: diferencial con moléculas al azar
+
+`diferencial.py`, con las evidencias de la campaña, genera SMILES con RDKit 2026.03.6 y
+compara átomos aromáticos, centros, dobles enlaces y grupos contra patrones SMARTS
+independientes. Dos semillas, 2000 moléculas cada una.
+
+| | Átomos aromáticos | Centros iguales | Dobles iguales | Grupos | Discrepancias |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Semilla 1 | 9346 | 2860 | 290 | 813 | **0** |
+| Semilla 2 | 8970 | 2988 | 257 | 759 | **0** |
+| Semilla 1, motor de antes | | | | | 446 |
+
+La última fila es el control: el instrumento ve los defectos que había. Los centros
+dependientes (19) y pseudoasimétricos (11) se cuentan aparte, porque el motor los anuncia
+y no les da letra.
+
+La simetría se contrastó con las clases del `AuxInfo` de InChI: 1368 moléculas, una distinta,
+que el refinamiento no separa y las órbitas sí. OPSIN no estaba disponible.
+
+El generador monta núcleos corrientes con sustituyentes: no cubre metales, jaulas ni
+macrociclos.

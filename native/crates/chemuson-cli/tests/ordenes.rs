@@ -175,7 +175,7 @@ fn the_catalogue_says_what_the_program_does_and_what_it_never_does() {
     assert_eq!(code, 0);
     assert_eq!(value["ok"], true);
     let result = &value["result"];
-    assert_eq!(result["api"], "1.1", "el contrato está versionado");
+    assert_eq!(result["api"], "1.2", "el contrato está versionado");
     let names: Vec<&str> =
         result["commands"].as_array().unwrap().iter().filter_map(|c| c["name"].as_str()).collect();
     for expected in ["capabilities", "draw", "analyze", "validate", "name", "clean2d", "export", "elemental"]
@@ -279,7 +279,7 @@ fn the_result_and_the_explanations_never_share_a_channel() {
     assert_eq!(code, 0);
     assert!(said.trim().is_empty(), "una orden que sale bien no escribe por el error estándar: {said}");
     assert_eq!(value["command"], "analyze");
-    assert_eq!(value["chemuson"]["api"], "1.1");
+    assert_eq!(value["chemuson"]["api"], "1.2");
     // Con --quiet, ni siquiera al fallar.
     let (value, said, code) = run(&["elemental", "--formula", "Xx2", "--quiet"]);
     assert_eq!(code, 3);
@@ -334,7 +334,44 @@ fn a_centre_that_depends_on_double_bonds_does_not_refuse_the_whole_molecule() {
     assert_eq!(code, 0, "{seen}");
     let sites = seen["result"]["possible_stereo"].as_array().expect("sitios");
     let sides: Vec<&str> = sites.iter().filter_map(|s| s["configuration"].as_str()).collect();
-    assert_eq!(sides, ["Z", "E"], "un doble enlace Z y otro E: {seen}");
+    assert_eq!(sides, ["Z", "E", "S"], "un doble enlace Z, otro E, y el centro que depende de ellos: {seen}");
+}
+
+/// La explicación sale de las decisiones del motor, sólo si se pide, y no cambia nada más.
+#[test]
+fn explain_cip_tells_why_and_changes_nothing_else() {
+    let smiles = r"O[C@H](C/C=C\C)C/C=C/C";
+    let (plain, _, code) = run(&["perceive", "--smiles", smiles]);
+    assert_eq!(code, 0);
+    let (mut told, _, code) = run(&["perceive", "--smiles", smiles, "--explain-cip"]);
+    assert_eq!(code, 0);
+    let sites = told["result"]["possible_stereo"].as_array_mut().expect("sitios");
+    let centre = sites.iter().find(|site| site["kind"] == "dependent").expect("el centro").clone();
+    assert_eq!(
+        (centre["configuration"].as_str(), centre["status"].as_str()),
+        (Some("S"), Some("determined"))
+    );
+    let ranking = &centre["cip"]["ranking"][0];
+    let rules: Vec<_> = ranking["decisions"]
+        .as_array()
+        .expect("decisiones")
+        .iter()
+        .map(|one| one["rule"].as_str().expect("una regla"))
+        .collect();
+    assert_eq!(rules, ["1a", "3", "1a"], "{ranking}");
+    let marks: Vec<_> = ranking["auxiliary"]
+        .as_array()
+        .expect("auxiliares")
+        .iter()
+        .map(|one| one["descriptor"].as_str().expect("declarado"))
+        .collect();
+    assert_eq!(marks, ["Z", "E"]);
+    assert_eq!(ranking["auxiliary_truncated"], false);
+    assert!(centre["cip"]["geometry"].is_object());
+    for site in sites {
+        site.as_object_mut().expect("objeto").remove("cip").expect("cada sitio se explica");
+    }
+    assert_eq!(told["result"], plain["result"], "sin la explicación, es la misma respuesta");
 }
 
 /// De quince elementos superpesados hay masa molar tabulada pero no masa del
@@ -364,4 +401,66 @@ fn an_incomplete_monoisotopic_mass_is_not_given_as_if_it_were_one() {
     assert_eq!(code, 0);
     assert!((value["result"]["monoisotopic"].as_f64().expect("masa") - 78.0470).abs() < 1e-3);
     assert_eq!(value["result"]["monoisotopic_missing"], serde_json::json!([]));
+}
+
+/// Un documento no se guarda con nombre de imagen: se dice qué orden hace eso.
+#[test]
+fn a_document_is_never_written_under_the_name_of_something_else() {
+    let folder = Folder::new("extension");
+    let (drawing, picture) = (folder.at("a.cmsn"), folder.at("a.PNG"));
+    let (value, _, code) = run(&["draw", "--smiles", "CCO", "--out", &text(&picture)]);
+    assert_eq!((code, value["error"]["code"].as_str()), (1, Some("bad_format")), "{value}");
+    assert_eq!(run(&["draw", "--smiles", "CCO", "--out", &text(&drawing)]).2, 0);
+    let (_, _, code) = run(&["clean2d", "--in", &text(&drawing), "--out", &text(&folder.at("b.mol"))]);
+    assert_eq!(code, 1);
+    assert!(!picture.exists() && !folder.at("b.mol").exists());
+    assert_eq!(run(&["export", "--in", &text(&drawing), "--out", &text(&picture)]).2, 0);
+}
+
+#[test]
+fn what_is_drawn_lands_on_the_page() {
+    let folder = Folder::new("hoja");
+    let out = folder.at("a.cmsn");
+    assert_eq!(run(&["draw", "--smiles", "CCCCCCc1ccccc1", "--out", &text(&out)]).2, 0);
+    let document = chemuson_document::load_file(&out).expect("se abre");
+    let page = document.settings();
+    for atom in document.graph().atoms() {
+        assert!((0.0..page.paper_width).contains(&atom.x) && (0.0..page.paper_height).contains(&atom.y));
+    }
+}
+
+/// MAN-01, por la orden de verdad: el nombre cuenta la molécula entera y no sólo un brazo.
+#[test]
+fn the_name_is_that_of_the_whole_molecule() {
+    let (answer, _, code) = run(&["name", "--smiles", "NCCCc1ccc(C(C)NCO)cc1"]);
+    assert_eq!(code, 0, "{answer}");
+    assert_eq!(answer["result"]["name"], "({1-[4-(3-aminopropyl)phenyl]ethyl}amino)methanol", "{answer}");
+}
+
+/// Lo que ya leía quien usaba la orden sigue ahí: `source`, `name` y `omits`. Lo añadido no estorba.
+#[test]
+fn the_name_order_keeps_its_fields_and_says_how_it_went() {
+    let ask = |smiles: &str| {
+        let (answer, _, code) = run(&["name", "--smiles", smiles]);
+        assert_eq!(code, 0, "{answer}");
+        answer["result"].clone()
+    };
+    let whole = ask("CCO");
+    assert_eq!(whole["source"], "CCO");
+    assert_eq!(whole["name"], "ethan-1-ol");
+    assert_eq!(whole["omits"], serde_json::json!([]));
+    assert_eq!(whole["status"], "complete");
+
+    // A medias: no hay nombre, y lo que se juntó va aparte con lo que le falta.
+    let partial = ask("C[15NH2]");
+    assert!(partial["name"].is_null(), "{partial}");
+    assert_eq!(partial["status"], "partial");
+    assert_eq!(partial["partial"]["text"], "methanamine");
+    assert_eq!(partial["partial"]["omits"], serde_json::json!(["los isótopos"]));
+    assert!(partial["why"].as_str().is_some_and(|why| why.starts_with("No se pudo generar")), "{partial}");
+
+    let none = ask("CCO.CCO");
+    assert!(none["name"].is_null(), "{none}");
+    assert_eq!(none["status"], "unsupported");
+    assert!(none["why"].is_string(), "{none}");
 }

@@ -84,5 +84,6 @@ fn the_contracts_keep_their_own_versions() {
         "la versión del formato .cmsn ha cambiado: eso no se hace al versionar el producto"
     );
     let cli = read("crates/chemuson-cli/src/salida.rs");
-    assert!(cli.contains("pub const API: &str = \"1.1\""), "la versión del contrato de la CLI ha cambiado");
+    // 1.2: `name` añade `status`, `alternative` y `partial` (campaña N.1, CLI.md).
+    assert!(cli.contains("pub const API: &str = \"1.2\""), "la versión del contrato de la CLI ha cambiado");
 }

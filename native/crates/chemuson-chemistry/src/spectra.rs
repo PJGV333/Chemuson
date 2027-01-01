@@ -15,6 +15,8 @@
 
 use chemuson_document::{AtomId, MolGraph};
 
+use crate::elemental::ELECTRON;
+
 /// Un desplazamiento estimado para un átomo del dibujo.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Peak {
@@ -235,11 +237,22 @@ pub fn estimate(graph: &MolGraph, exact_mass: Option<f64>) -> Spectra {
         }
     }
     if let Some(mass) = exact_mass.filter(|mass| *mass > 0.0) {
-        let round = |value: f64| (value * 10000.0).round() / 10000.0;
-        spectra.mass = vec![
-            MassPeak { mz: round(mass), intensity: 100.0, label: "M⁺", confidence: 0.70 },
-            MassPeak { mz: round(mass + 1.007_825), intensity: 35.0, label: "[M+H]⁺", confidence: 0.70 },
-        ];
+        let charge = graph.total_charge();
+        let ion = |atoms: f64, charge: i32, label| MassPeak {
+            // Al ion le faltan los electrones que ha perdido: con cuatro decimales se nota.
+            mz: ((atoms - f64::from(charge) * ELECTRON) / f64::from(charge.abs()) * 10000.0).round()
+                / 10000.0,
+            intensity: if charge == 1 && atoms > mass { 35.0 } else { 100.0 },
+            label,
+            confidence: 0.70,
+        };
+        // Lo que ya es un ion se ve tal cual; ponerle otro protón sería otra especie. Y de
+        // varios fragmentos no hay un pico molecular.
+        spectra.mass = match charge {
+            _ if graph.components().len() != 1 => Vec::new(),
+            0 => vec![ion(mass, 1, "M⁺"), ion(mass + 1.007_825, 1, "[M+H]⁺")],
+            charge => vec![ion(mass, charge, "ion dibujado")],
+        };
     }
     let all = spectra
         .proton

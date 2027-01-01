@@ -93,11 +93,13 @@ fn there_is_one_carbon_signal_for_every_carbon() {
 #[test]
 fn no_mass_peaks_are_invented() {
     assert!(of("CCO", None).mass.is_empty());
-    let with = of("CCO", Some(46.0419));
+    let with = of("CCO", Some(46.041865));
     assert_eq!(with.mass.len(), 2);
-    assert_eq!(with.mass[0].mz, 46.0419);
+    // 46,04186 de los átomos menos los 0,00055 del electrón que falta. Antes decía 46,0419, que
+    // es la masa de la molécula neutra, no el m/z de su catión.
+    assert_eq!(with.mass[0].mz, 46.0413);
     assert_eq!(with.mass[0].label, "M⁺");
-    assert!((with.mass[1].mz - 47.0497).abs() < 0.001, "{:?}", with.mass[1]);
+    assert!((with.mass[1].mz - 47.0491).abs() < 0.00015, "{:?}", with.mass[1]);
     assert_eq!(with.mass[1].label, "[M+H]⁺");
 
     // Las confianzas son bajas a propósito: es una estimación.
@@ -166,4 +168,17 @@ fn the_panel_says_what_it_is_and_points_at_the_atoms() {
         "la advertencia dejó de decir lo que tiene que decir"
     );
     assert!(table.contains("7.20\t5\taromático"), "{table}");
+}
+
+/// Un ion se ve como está dibujado: ni se protona otra vez ni se le cambia la carga.
+#[test]
+fn an_ion_is_not_protonated_again() {
+    let ammonium = of("[NH4+]", Some(18.034_374));
+    let labels: Vec<_> = ammonium.mass.iter().map(|peak| (peak.mz, peak.label)).collect();
+    assert_eq!(labels, [(18.0338, "ion dibujado")]);
+    let acetate = of("CC(=O)[O-]", Some(59.013_304));
+    assert_eq!(acetate.mass[0].mz, 59.0139, "a un anión le sobra un electrón");
+    let double = of("[NH3+]CC[NH3+]", Some(62.084_398));
+    assert_eq!(double.mass[0].mz, 31.0417, "con dos cargas, la mitad");
+    assert!(of("[Na+].[Cl-]", Some(57.95862)).mass.is_empty(), "una sal no tiene un pico molecular");
 }

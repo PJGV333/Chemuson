@@ -3,8 +3,10 @@
 pub mod annotation;
 pub mod document;
 pub mod elements;
+pub mod fischer;
 pub mod fragment;
 pub mod graph;
+pub mod haworth;
 pub mod kekule;
 pub mod numbering;
 pub mod perception;

@@ -62,16 +62,14 @@ fn a_urea_is_named_the_same_however_it_is_drawn() {
 
 #[test]
 fn a_biuret_is_not_passed_off_as_a_urea() {
-    // Dos núcleos de urea encadenados no son una urea sustituida. El módulo
-    // de ureas no lo toca; el motor general le saca un nombre con un
-    // sustituyente sin identificar, y entonces tiene que avisar de ello.
+    // Dos núcleos de urea encadenados no son una urea con «algo» puesto: si se
+    // nombra como urea, el nombre tiene que decir que lo que lleva es la otra
+    // mitad. Eso es «N-carbamoylurea», que OPSIN devuelve a esta estructura.
     let service = service();
     let graph = formats::from_smiles(&service, "NC(=O)NC(N)=O").expect("se pudo leer");
     let name = naming::name(&service, &graph, &Cancel::default()).expect("el motor contestó");
-    if let Some(name) = name {
-        assert!(!name.text.ends_with("urea"), "lo llamó urea: {}", name.text);
-        assert!(!name.omits.is_empty(), "{} no avisó de lo que no dice", name.text);
-    }
+    let name = name.expect("tiene nombre");
+    assert_eq!((name.text.as_str(), name.omits.len()), ("N-carbamoylurea", 0));
 }
 
 /// Nombres que la versión en Python daba mal y ahora están bien.
@@ -164,13 +162,14 @@ fn the_families_that_were_missing_have_a_name_now() {
 }
 
 #[test]
-fn an_amine_the_engine_cannot_finish_says_nothing() {
-    // Con dos nitrógenos sustituidos, el nombre sólo sabría citar lo que
-    // cuelga del primero: antes de decir media verdad, el motor calla.
+fn an_amine_says_what_hangs_from_each_nitrogen() {
+    // Con dos nitrógenos sustituidos el motor de antes callaba, porque sólo
+    // sabía citar lo que cuelga del primero. Ahora los dice los dos.
     let service = service();
-    assert_eq!(named(&service, "CN(C)CCN(C)C"), None);
-    // Y la diisopropilamina, cuyas ramas no son cadenas lineales, tampoco.
-    assert_eq!(named(&service, "CC(C)NC(C)C"), None);
+    let name = named(&service, "CN(C)CCN(C)C");
+    assert_eq!(name.as_deref(), Some("N1,N1,N2,N2-tetramethylethane-1,2-diamine"));
+    // Y la diisopropilamina, cuyas ramas no son cadenas lineales.
+    assert_eq!(named(&service, "CC(C)NC(C)C").as_deref(), Some("N-(propan-2-yl)propan-2-amine"));
 }
 
 #[test]

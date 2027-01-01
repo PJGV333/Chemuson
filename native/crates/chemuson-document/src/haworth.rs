@@ -3,18 +3,18 @@
 //! Una proyección de Haworth o de Fischer no lleva cuñas: dice la
 //! configuración con su convenio de dibujo. En la de Haworth el anillo se ve
 //! de canto —el borde grueso es el de delante— y cada sustituyente sale
-//! recto hacia arriba o hacia abajo de ese plano; en la de Fischer los
-//! enlaces horizontales de cada cruce apuntan hacia quien mira.
+//! recto hacia arriba o hacia abajo de ese plano. La de Fischer se dice con
+//! cuñas y no hace falta levantarla: ver [`crate::fischer`].
 //!
 //! Sin traducir ese convenio, el motor químico recibe un dibujo plano y sin
 //! cuñas, y entonces la α-D-glucosa y la β-D-glucosa son para él la misma
 //! molécula: glucosa sin estereoquímica. Aquí se levanta el dibujo al
 //! espacio —una profundidad por átomo— para que la configuración se lea de
-//! la geometría. **El dibujo no se toca**: esto es sólo lo que se le manda
-//! al motor.
+//! la geometría. **El dibujo no se toca**: esto es sólo lo que leen los
+//! motores, el de producción y el CPE.
 use std::collections::{BTreeMap, BTreeSet, HashSet, VecDeque};
 
-use chemuson_document::{AtomId, BondStyle, MolGraph};
+use crate::{AtomId, BondId, BondStyle, MolGraph};
 
 /// Lugar en el espacio de un átomo, en las coordenadas del documento.
 pub type Spot = (f64, f64, f64);
@@ -29,9 +29,6 @@ pub type Spot = (f64, f64, f64);
 /// molécula, y antes sí la cambiaba: una Haworth girada cuarenta y cinco
 /// grados dejaba de reconocerse y perdía su estereoquímica.
 const UPRIGHT: f64 = 40.0;
-/// Y cuánto puede apartarse un brazo de una cruz de Fischer de la
-/// perpendicular a su cadena.
-const FLAT: f64 = 10.0;
 
 /// Cuánto tiene que estar aplastado un anillo para pasar por una Haworth:
 /// su anchura, al menos esta vez su altura. Un hexágono regular da 0,87 de
@@ -85,7 +82,29 @@ pub fn spatial(graph: &MolGraph) -> BTreeMap<AtomId, Spot> {
     for (ring, frame) in haworth_rings(graph) {
         lift_haworth(graph, &ring, &frame, &mut out);
     }
-    lift_fischer(graph, &mut out);
+    out
+}
+
+/// Hacia dónde sale cada sustituyente de un átomo de anillo, en un sistema de mano derecha.
+pub type Arrows = Vec<(AtomId, [f64; 3])>;
+
+/// Los átomos de los anillos de Haworth, con las direcciones que el dibujo declara. Es lo mismo que
+/// [`spatial`], visto desde cada centro: con dos anillos unidos, cada uno en sus propios ejes.
+pub fn centres(graph: &MolGraph) -> BTreeMap<AtomId, Arrows> {
+    let mut out = BTreeMap::new();
+    for (ring, frame) in haworth_rings(graph) {
+        for id in &ring {
+            let Some(center) = graph.atom(*id) else { continue };
+            let arrows = graph.neighbors(*id).map(|(_, other)| {
+                let step = minus((other.x, other.y), (center.x, center.y));
+                let (across, front) = (dot(step, frame.along), dot(step, frame.front));
+                // En el anillo, lo que se ve alto es profundidad; fuera, es arriba o abajo de verdad.
+                let at = if ring.contains(&other.id) { [across, 0.0, front] } else { [across, -front, 0.0] };
+                (other.id, at)
+            });
+            out.insert(*id, arrows.collect());
+        }
+    }
     out
 }
 
@@ -120,11 +139,7 @@ fn haworth_rings(graph: &MolGraph) -> Vec<(Vec<AtomId>, Frame)> {
 /// cae el borde grueso y el eje largo. Devuelve nada si el anillo no está
 /// aplastado —entonces no es una Haworth, es un anillo corriente— o si no
 /// se puede orientar.
-fn frame_of(
-    graph: &MolGraph,
-    ring: &[AtomId],
-    in_ring: &HashSet<chemuson_document::BondId>,
-) -> Option<Frame> {
+fn frame_of(graph: &MolGraph, ring: &[AtomId], in_ring: &HashSet<BondId>) -> Option<Frame> {
     let places: Vec<Vec2> = ring.iter().filter_map(|id| graph.atom(*id)).map(|a| (a.x, a.y)).collect();
     if places.len() != ring.len() {
         return None;
@@ -183,11 +198,7 @@ fn frame_of(
 }
 
 /// El ciclo de enlaces de anillo que pasa por un átomo, recorrido en orden.
-fn ring_through(
-    graph: &MolGraph,
-    in_ring: &HashSet<chemuson_document::BondId>,
-    start: AtomId,
-) -> Option<Vec<AtomId>> {
+fn ring_through(graph: &MolGraph, in_ring: &HashSet<BondId>, start: AtomId) -> Option<Vec<AtomId>> {
     let step = |from: AtomId, previous: Option<AtomId>| -> Option<AtomId> {
         graph
             .bonds_of(from)
@@ -282,78 +293,4 @@ fn lift_haworth(graph: &MolGraph, ring: &[AtomId], frame: &Frame, out: &mut BTre
             }
         }
     }
-}
-
-/// En una cruz de Fischer los brazos horizontales vienen hacia quien mira y
-/// la cadena vertical se va al fondo. Aquí se adelantan los horizontales de
-/// cada cruce; el resto del dibujo se queda donde está.
-fn lift_fischer(graph: &MolGraph, out: &mut BTreeMap<AtomId, Spot>) {
-    let crosses: Vec<AtomId> = graph.atoms().map(|atom| atom.id).filter(|id| is_cross(graph, *id)).collect();
-    // Una cruz suelta no es una proyección: cuatro enlaces en ángulo recto
-    // salen en cualquier dibujo hecho sobre una cuadrícula. Lo que delata a
-    // una de Fischer es la cadena: dos cruces o más encadenadas. La cadena
-    // da además el eje, de modo que girar el dibujo no cambia la lectura.
-    let chain: Vec<(AtomId, Vec2)> = crosses
-        .iter()
-        .copied()
-        .filter_map(|id| {
-            let center = graph.atom(id)?;
-            let at = (center.x, center.y);
-            let way = graph
-                .neighbors(id)
-                .filter(|(_, other)| crosses.contains(&other.id))
-                .filter_map(|(_, other)| unit(minus((other.x, other.y), at)))
-                .next()?;
-            Some((id, way))
-        })
-        .collect();
-    if chain.len() < 2 {
-        return;
-    }
-    for (id, along) in &chain {
-        let Some(center) = graph.atom(*id) else { continue };
-        let at = (center.x, center.y);
-        out.entry(*id).or_insert((center.x, center.y, 0.0));
-        for (_, other) in graph.neighbors(*id) {
-            if chain.iter().any(|(other_id, _)| *other_id == other.id) {
-                continue;
-            }
-            let step = minus((other.x, other.y), at);
-            let length = step.0.hypot(step.1);
-            let Some(way) = unit(step) else { continue };
-            // Brazo es el que sale perpendicular a la cadena, se dibuje
-            // ésta donde se dibuje.
-            if dot(way, *along).abs() > FLAT.to_radians().sin() {
-                continue;
-            }
-            out.insert(other.id, (other.x, other.y, length));
-            // Lo que siga colgando de ese brazo se adelanta con él.
-            for (_, far) in graph.neighbors(other.id) {
-                if far.id != *id && !chain.iter().any(|(other_id, _)| *other_id == far.id) {
-                    out.entry(far.id).or_insert((far.x, far.y, length));
-                }
-            }
-        }
-    }
-}
-
-/// Un cruce de Fischer: cuatro enlaces en dos parejas enfrentadas y
-/// perpendiculares entre sí. No se mira si están rectos respecto de la
-/// hoja: una cruz girada sigue siendo una cruz.
-fn is_cross(graph: &MolGraph, id: AtomId) -> bool {
-    let Some(center) = graph.atom(id) else { return false };
-    let at = (center.x, center.y);
-    let ways: Vec<Vec2> =
-        graph.neighbors(id).filter_map(|(_, other)| unit(minus((other.x, other.y), at))).collect();
-    if ways.len() != 4 || graph.neighbors(id).count() != 4 {
-        return false;
-    }
-    // Dos parejas enfrentadas: cada enlace tiene enfrente a otro.
-    let opposite = |way: &Vec2| ways.iter().any(|other| dot(*way, *other) < -(1.0 - 0.03));
-    if !ways.iter().all(opposite) {
-        return false;
-    }
-    // Y las dos parejas, perpendiculares entre sí.
-    let first = ways[0];
-    ways.iter().filter(|way| dot(**way, first).abs() < FLAT.to_radians().sin()).count() == 2
 }

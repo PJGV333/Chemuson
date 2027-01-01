@@ -106,18 +106,16 @@ central de la misma antraquinona, que es una quinona y no un aromático.
   sin hijos, y por eso el árbol de una molécula cíclica es finito.
 - Los hidrógenos cuentan, explícitos o implícitos.
 
-La comparación va **por esferas**: en cada una, los números atómicos en el
-orden que marcan los padres, y los hijos de cada nodo ordenados entre sí
-por esta misma comparación. Donde a un árbol le falta nodo cuenta un
-fantasma de número atómico cero. A igualdad, decide el isótopo declarado
-—regla 2— y después el átomo de verdad por delante del duplicado.
+Cada regla se agota sobre el árbol entero antes de pasar a la siguiente (P-92.1.3): 1a,
+número atómico —con la media de las formas de Kekulé en los anillos mancude,
+P-92.1.4.4—; 1b, distancia a la raíz del átomo duplicado; 2, masa. Dentro de una regla se
+va por esferas, con los conjuntos en el orden de sus padres. Si una comparación
+constitucional queda pendiente, la masa no decide por ella.
 
-Topes: veinte mil nodos por rama y veinte esferas. Pasados, se contesta que
-no se pudo en vez de quedarse pensando.
+El árbol vive en una arena y se recorre sin recursión. Tope: veinte mil nodos por centro,
+sin límite de esferas. Pasado, el centro queda sin decidir, con el motivo.
 
-**Reglas 3, 4 y 5 no están.** Hacen falta cuando dos ramas son idénticas en
-constitución y se diferencian sólo por su estereoquímica. Cuando eso pasa,
-la respuesta es que no se puede decidir, con su motivo.
+**Reglas 3, 4 y 5**: en `cip/auxiliary.rs` desde CPE-IV. Ver [CIP_ALGORITHM.md](CIP_ALGORITHM.md).
 
 ## Descriptores con el dibujo delante (CPE-9)
 

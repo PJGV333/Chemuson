@@ -146,6 +146,10 @@ std::string prop(const RDProps *item, const char *key) {
 
 std::string cipOf(const Atom *a) { return upper(prop(a, "_CIPCode")); }
 
+/// Hace `work` y devuelve a los dobles enlaces la geometría que éste les haya borrado porque una
+/// cuña ocupaba el enlace de al lado.
+void keepingDoubleBonds(ROMol &mol, const std::function<void()> &work);
+
 /// Percibe la estereoquímica y etiqueta R/S con el algoritmo CIP actual.
 void assignCip(ROMol &mol, bool fromBondDirs = false) {
   if (fromBondDirs) {
@@ -157,7 +161,7 @@ void assignCip(ROMol &mol, bool fromBondDirs = false) {
   mol.updatePropertyCache(false);
   VECT_INT_VECT rings;
   MolOps::symmetrizeSSSR(mol, rings);
-  MolOps::assignStereochemistry(mol, true, true);
+  keepingDoubleBonds(mol, [&] { MolOps::assignStereochemistry(mol, true, true); });
   MolOps::findPotentialStereoBonds(mol);
   CIPLabeler::assignCIPLabels(mol);
 }
@@ -333,6 +337,36 @@ Configs perceivedDoubleBonds(const ROMol &mol) {
   return configs;
 }
 
+/// RDKit guarda la geometría de un doble enlace dos veces: en él, y en la dirección de los
+/// sencillos de al lado. Una cuña usa ese mismo sitio, y al percibir de nuevo desde las direcciones
+/// la geometría se pierde, y con ella los centros que dependían de que una rama fuese Z y otra E.
+/// Sólo se repone donde hay una cuña que lo explique y RDKit no haya dicho otra cosa.
+void keepingDoubleBonds(ROMol &mol, const std::function<void()> &work) {
+  if (!mol.getRingInfo()->isInitialized()) return work();
+  const Configs before = perceivedDoubleBonds(mol);
+  std::map<unsigned, Atom::ChiralType> centres;
+  for (const Atom *atom : mol.atoms())
+    if (isTetrahedral(atom)) centres[atom->getIdx()] = atom->getChiralTag();
+  work();
+  if (before.empty()) return;
+  const Configs after = perceivedDoubleBonds(mol);
+  bool restored = false;
+  for (const auto &[index, config] : before) {
+    if (after.count(index)) continue;
+    Bond *bond = mol.getBondWithIdx(index);
+    bool hidden = false;
+    for (const Atom *end : {bond->getBeginAtom(), bond->getEndAtom()})
+      for (const Bond *near : mol.atomBonds(end)) hidden |= near != bond && isWedge(near);
+    if (hidden) setStereo(bond, config);
+    restored |= hidden;
+  }
+  if (!restored) return;
+  for (const auto &[index, tag] : centres) {
+    Atom *atom = mol.getAtomWithIdx(index);
+    if (atom->getChiralTag() == Atom::CHI_UNSPECIFIED) atom->setChiralTag(tag);
+  }
+}
+
 std::set<unsigned> undefinedDoubleBonds(const ROMol &mol, const Configs &configs) {
   // Todos con la misma etiqueta: si se dejaran al azar, dos ramas iguales sin
   // especificar parecerían distintas entre sí.
@@ -418,6 +452,13 @@ void applyGraphStereo(Built &built, const object &request) {
     MolOps::assignChiralTypesFromBondDirs(mol, -1, true);
   } catch (const std::exception &) {
   }
+  // Lo que dicen las cuñas, antes de que nadie lo limpie: percibir la
+  // estereoquímica borra la de un centro cuyas ramas parecen iguales, y dos
+  // ramas que sólo se diferencian en su Z y su E lo parecen hasta que se aplica
+  // la geometría de los dobles enlaces, más abajo.
+  std::map<unsigned, Atom::ChiralType> wedged;
+  for (const Atom *atom : mol.atoms())
+    if (isTetrahedral(atom)) wedged[atom->getIdx()] = atom->getChiralTag();
   // Esta primera pasada deja la molécula en condiciones —valencias al día—
   // y etiqueta lo que ya se pueda etiquetar.
   assignCip(mol);
@@ -447,6 +488,12 @@ void applyGraphStereo(Built &built, const object &request) {
     }
   }
   applyDoubleBondStereo(mol, targets, drawn);
+  // Se devuelve lo que se limpió antes de tiempo. Si el centro no lo es de
+  // verdad, la pasada siguiente lo vuelve a limpiar.
+  for (const auto &[index, tag] : wedged) {
+    Atom *atom = mol.getAtomWithIdx(index);
+    if (atom->getChiralTag() == Atom::CHI_UNSPECIFIED) atom->setChiralTag(tag);
+  }
   assignCip(mol);
   // Y ahora los centros. La configuración de un centro puede depender de la
   // geometría de un doble enlace de su rama —dos ramas iguales, una Z y otra
@@ -468,6 +515,24 @@ void applyGraphStereo(Built &built, const object &request) {
   assignCip(mol);
 }
 
+/// Un átomo con los hidrógenos fijados al que le faltan enlaces: RDKit lo cuenta como radical,
+/// que es como lo lee de un SMILES. Sin decírselo escribiría `Cl`, que es otra molécula, por
+/// `[Cl]`. Los aromáticos no: su valencia no se sabe hasta kekulizar.
+void stateRadicals(RWMol &mol, const std::vector<unsigned> &declared) {
+  if (declared.empty()) return;
+  RWMol copy(mol);
+  try {
+    copy.updatePropertyCache(false);
+    MolOps::assignRadicals(copy);
+  } catch (const std::exception &) {
+    return;
+  }
+  for (const unsigned index : declared) {
+    Atom *atom = mol.getAtomWithIdx(index);
+    if (!atom->getIsAromatic()) atom->setNumRadicalElectrons(copy.getAtomWithIdx(index)->getNumRadicalElectrons());
+  }
+}
+
 Built build(const object &request) {
   Built built;
   const value *rawAtoms = get(request, "atoms"), *rawBonds = get(request, "bonds");
@@ -479,6 +544,7 @@ Built build(const object &request) {
   RWMol &mol = *built.mol;
   const array &atoms = list(request, "atoms"), &bonds = list(request, "bonds");
   bool placed = false;
+  std::vector<unsigned> declared;
   for (const value &item : atoms) {
     const object &data = item.as_object();
     const std::string element = get(data, "element") ? text(data, "element") : "C";
@@ -495,8 +561,10 @@ Built build(const object &request) {
       atom->setNumExplicitHs(integer(data, "hydrogens"));
       atom->setNoImplicit(true);
     }
+    const bool open = atom->getNoImplicit() && atom->getNumRadicalElectrons() == 0;
     const int id = integer(data, "id");
     const unsigned index = mol.addAtom(atom.release(), false, true);
+    if (open) declared.push_back(index);
     built.byId[id] = index;
     built.ids.emplace_back(id, index);
     placed |= data.contains("x") || data.contains("y");
@@ -560,6 +628,7 @@ Built build(const object &request) {
     mol.addConformer(conformer.release(), true);
     built.spatial = spatial;
   }
+  stateRadicals(mol, declared);
   try {
     applyGraphStereo(built, request);
   } catch (const std::exception &e) {
@@ -843,8 +912,20 @@ object toMolblock(const object &request) {
       if (mol->getNumConformers() == 0) depictWithWedges(*mol);
       markUndefinedDoubleBonds(*mol);
     }
+    const object metadata = visualMetadata(*mol);
+    // V2000 no tiene enlaces dativos, y con uno RDKit pasa a V3000. Van como sencillos y se
+    // dice aparte cuáles son y quién dona.
+    array dative, hydrogens;
+    for (const Atom *atom : mol->atoms()) hydrogens.push_back(atom->getTotalNumHs());
+    for (Bond *bond : mol->bonds()) {
+      if (bond->getBondType() != Bond::DATIVE) continue;
+      const Atom *donor = bond->getBeginAtom(), *metal = bond->getEndAtom();
+      dative.push_back(array{donor->getIdx(), metal->getIdx(), donor->getTotalNumHs(), metal->getTotalNumHs()});
+      bond->setBondType(Bond::SINGLE);
+    }
     const std::string block = MolToMolBlock(*mol);
-    return {{"ok", true}, {"molblock", block}, {"metadata", visualMetadata(*mol)}};
+    return {{"ok", true}, {"molblock", block}, {"metadata", metadata}, {"dative", dative},
+            {"hydrogens", hydrogens}};
   } catch (const std::exception &e) {
     return failure("molblock_failed", e.what());
   }
@@ -962,6 +1043,17 @@ std::string unreadable(const std::string &smiles) {
   return "invalid_smiles: RDKit no puede leer el SMILES generado (" + smiles.substr(0, 200) + ")";
 }
 
+/// Los átomos del documento en el orden en que los ha escrito el último SMILES.
+array writtenOrder(const Built &built) {
+  std::map<unsigned, int> ids;
+  for (const auto &[id, index] : built.ids) ids[index] = id;
+  std::vector<unsigned> written;
+  built.mol->getPropIfPresent(common_properties::_smilesAtomOutputOrder, written);
+  array out;
+  for (const unsigned index : written) out.push_back(ids.count(index) ? ids[index] : 0);
+  return out;
+}
+
 object graphToSmiles(const object &request) {
   const Built built = require(request);
   std::string smiles;
@@ -971,7 +1063,7 @@ object graphToSmiles(const object &request) {
     return failure("smiles_failed", e.what());
   }
   const std::string error = unreadable(smiles);
-  return error.empty() ? object{{"ok", true}, {"smiles", smiles}} : failure(error);
+  return error.empty() ? object{{"ok", true}, {"smiles", smiles}, {"order", writtenOrder(built)}} : failure(error);
 }
 
 object validateSmiles(const object &request) {
@@ -1211,6 +1303,7 @@ void massSpectrum(const RWMol &mol, object &result) {
   const PeriodicTable &table = *PeriodicTable::getTable();
   std::map<int, unsigned> natural;
   std::map<std::string, unsigned> composition;
+  std::map<std::pair<int, unsigned>, unsigned> labelled;
   double fixed = 0;
   int charge = 0;
   for (const Atom *atom : mol.atoms()) {
@@ -1221,7 +1314,11 @@ void massSpectrum(const RWMol &mol, object &result) {
     if (!number) throw Failure("unknown_element");
     composition[table.getElementSymbol(number)] += 1;
     if (atom->getIsotope()) {
-      fixed += table.getMassForIsotope(number, atom->getIsotope());
+      const double mass = table.getMassForIsotope(number, atom->getIsotope());
+      // RDKit da cero de un isótopo que no conoce, y cero no es una masa.
+      if (mass <= 0) throw Failure("unknown_isotope");
+      fixed += mass;
+      labelled[{number, atom->getIsotope()}] += 1;
     } else {
       natural[number] += 1;
     }
@@ -1267,7 +1364,14 @@ void massSpectrum(const RWMol &mol, object &result) {
   }
   object counts;
   for (const auto &[symbol, count] : composition) counts[symbol] = count;
+  array isotopes;
+  for (const auto &[key, count] : labelled)
+    isotopes.push_back(object{{"element", table.getElementSymbol(key.first)},
+                              {"isotope", key.second},
+                              {"count", count},
+                              {"mass", table.getMassForIsotope(key.first, key.second)}});
   result["composition"] = counts;
+  result["isotopes"] = isotopes;
   result["charge"] = charge;
   result["peaks"] = peaks;
 }
@@ -1282,7 +1386,11 @@ object graphSummary(const object &request) {
       result[std::string(name) + "_error"] = std::string(e.what());
     }
   };
-  part("smiles", [&]() -> value { return value(MolToSmiles(*built.mol)); });
+  part("smiles", [&]() -> value {
+    const std::string smiles = MolToSmiles(*built.mol);
+    result["order"] = writtenOrder(built);
+    return value(smiles);
+  });
   part("inchi", [&]() -> value {
     const std::string inchi = inchiOf(*built.mol);
     result["inchikey"] = inchi.empty() ? "" : InchiToInchiKey(inchi);

@@ -2,7 +2,9 @@
 //!
 //! Son dibujos convencionales: no llevan cuñas, así que no declaran R/S.
 
-use chemuson_document::{Atom, AtomId, Bond, BondStyle, Document};
+use std::collections::BTreeSet;
+
+use chemuson_document::{fischer, Atom, AtomId, Bond, BondStyle, Document};
 
 type Site = (f64, f64);
 
@@ -252,6 +254,35 @@ pub fn fischer(d: &mut Document, top: &str, right: &[bool], bottom: &str, length
     }
     let last = atom(d, bottom, (0.0, height / 2.0));
     bond(d, previous, last, false);
+}
+
+/// Declara que esos átomos —todos si no se dice cuáles— se leen por el convenio de Fischer, con la
+/// cadena en los enlaces que ahora están verticales. Si ya lo estaban y no hay más, deja de hacerlo.
+/// Los átomos no se mueven.
+pub fn read_as_fischer(d: &mut Document, atoms: &BTreeSet<AtomId>) -> Result<&'static str, &'static str> {
+    let only = Some(atoms).filter(|atoms| !atoms.is_empty());
+    let graph = d.graph();
+    let shaped = fischer::candidates(graph);
+    let chain: BTreeSet<_> = fischer::unread(graph, only).iter().flat_map(|atom| shaped[atom]).collect();
+    if !chain.is_empty() {
+        d.begin("Leer como Fischer");
+        for id in chain {
+            d.edit_bond(id, |bond| bond.projection = Some(fischer::FISCHER.to_owned()));
+        }
+        d.commit();
+        return Ok("Se lee como proyección de Fischer");
+    }
+    let all: BTreeSet<AtomId> = graph.atoms().map(|atom| atom.id).collect();
+    let declared = fischer::declared(graph, only.unwrap_or(&all));
+    if declared.is_empty() {
+        return Err("No hay ningún centro sin configuración con su cadena vertical y lo demás a los lados");
+    }
+    d.begin("Dejar de leer como Fischer");
+    for id in declared {
+        d.edit_bond(id, |bond| bond.projection = None);
+    }
+    d.commit();
+    Ok("Ya no se lee como proyección de Fischer")
 }
 
 #[cfg(test)]

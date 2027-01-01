@@ -13,6 +13,7 @@ use chemuson_render::raster::View;
 use chemuson_render::{annotations, plate, ObjectRef, Scene};
 
 use crate::angles::{self, closest_on_segment, endpoint, point_to_segment};
+use crate::configuration::{stacked, Configuration};
 use crate::placement::{self, nearest_atom, position, ATOM_RADIUS};
 use crate::text_edit::{Motion, TextEdit};
 use crate::tool::{ChargeMode, DrawOptions, Placement, Tool};
@@ -160,6 +161,11 @@ pub(crate) enum Gesture {
     SelectText,
 }
 
+/// Parejas de átomos dibujados uno encima de otro.
+type Stacked = BTreeSet<(AtomId, AtomId)>;
+
+const STACKED: &str = "Hay átomos uno encima de otro: al copiar o analizar se leerán como uno solo";
+
 pub struct Editor {
     pub document: Document,
     pub selection: Selection,
@@ -176,6 +182,9 @@ pub struct Editor {
     pub(crate) slot: Option<(AnnotationId, usize)>,
     pub pivot: Option<AtomId>,
     last_bond: Option<(f64, f64)>,
+    /// La configuración que había al empezar a mover, girar, agrandar o inclinar, y qué átomos
+    /// estaban ya uno encima de otro.
+    before: Option<(Configuration, Stacked)>,
     space: bool,
     requests: Vec<Request>,
     scene: Option<(u64, Arc<Scene>)>,
@@ -200,6 +209,7 @@ impl Editor {
             slot: None,
             pivot: None,
             last_bond: None,
+            before: None,
             space: false,
             requests: Vec::new(),
             scene: None,
@@ -605,9 +615,44 @@ impl Editor {
     fn preview<T>(&mut self, name: &str, change: impl FnOnce(&mut Document) -> T) -> T {
         if self.document.is_open() {
             self.document.rollback();
+        } else {
+            let moves = matches!(
+                self.gesture,
+                Gesture::Move { .. } | Gesture::Rotate { .. } | Gesture::Scale { .. } | Gesture::Tilt { .. }
+            );
+            self.before = moves.then(|| self.reading());
         }
         self.document.begin(name);
         change(&mut self.document)
+    }
+
+    /// Cierra un movimiento. Quien arrastra un átomo al otro lado de un doble enlace puede querer
+    /// justo eso: se hace, y se dice. Inclinar sólo promete perspectiva: si cambiaría la molécula, no.
+    fn finish_move(&mut self) {
+        let before = self.before.take().unwrap_or_default();
+        let changed = before.0.changed(&Configuration::of(self.document.graph()));
+        if changed > 0 && matches!(self.gesture, Gesture::Tilt { .. }) {
+            self.document.rollback();
+            return self.status("No se puede inclinar así: el dibujo dejaría de decir su configuración");
+        }
+        self.commit();
+        self.tell_changed(&before);
+    }
+
+    fn reading(&self) -> (Configuration, Stacked) {
+        (Configuration::of(self.document.graph()), stacked(self.document.graph()))
+    }
+
+    /// Dice lo que un cambio de sitio ha hecho con la molécula, si ha hecho algo.
+    fn tell_changed(&mut self, before: &(Configuration, Stacked)) {
+        let now = self.reading();
+        let changed = before.0.changed(&now.0);
+        if changed > 0 {
+            let what = if changed == 1 { "una configuración" } else { "varias configuraciones" };
+            self.status(format!("El dibujo ha cambiado {what} R/S o E/Z. Deshacer la devuelve"));
+        } else if !now.1.is_subset(&before.1) {
+            self.status(STACKED);
+        }
     }
 
     fn commit(&mut self) -> bool {
@@ -1187,6 +1232,8 @@ impl Editor {
             }
             Gesture::Flex { bond } => self.bend(bond, p, keys),
             Gesture::Ring { atom, bond, start } => {
+                // Sin la vista previa anterior: contaría como vecina y cambiaría el lado despejado.
+                self.document.rollback();
                 let vertices = self.ring_vertices(atom, bond, start, p);
                 let (spec, element) = (self.options.ring, self.options.element.clone());
                 self.preview("Dibujar anillo", |document| {
@@ -1194,6 +1241,7 @@ impl Editor {
                 });
             }
             Gesture::Chain { anchor, start, .. } => {
+                self.document.rollback();
                 let points = self.chain_points(anchor, start, p, keys);
                 let element = self.options.element.clone();
                 let count = points.len() - 1;
@@ -1496,6 +1544,9 @@ impl Editor {
             Gesture::Scale { factor, .. } if (factor - 1.0).abs() < 1e-3 => self.document.rollback(),
             Gesture::Rotate { turned: 0.0, .. } => self.document.rollback(),
             Gesture::SelectText | Gesture::Pan(_) | Gesture::Marquee { .. } => {}
+            Gesture::Move { .. } | Gesture::Rotate { .. } | Gesture::Scale { .. } | Gesture::Tilt { .. } => {
+                self.finish_move();
+            }
             _ => {
                 self.commit();
             }
@@ -1635,9 +1686,11 @@ impl Editor {
                     Key::Up => (0.0, -step),
                     _ => (0.0, step),
                 };
+                let before = self.reading();
                 self.document.begin("Mover");
                 self.document.translate(&self.selection, dx, dy);
                 self.document.commit_merging("nudge");
+                self.tell_changed(&before);
             }
             Key::Digit(digit) => return self.digit(digit, keys),
             Key::Home | Key::End => return false,
@@ -2059,8 +2112,15 @@ impl Editor {
         &mut self,
         change: impl FnOnce(&mut Document, &Selection) -> Result<(), &'static str>,
     ) -> bool {
+        self.finish();
+        let before = stacked(self.document.graph());
         match self.edit(change) {
-            Ok(()) => true,
+            Ok(()) => {
+                if !stacked(self.document.graph()).is_subset(&before) {
+                    self.status(STACKED);
+                }
+                true
+            }
             Err(reason) => {
                 self.status(reason);
                 false

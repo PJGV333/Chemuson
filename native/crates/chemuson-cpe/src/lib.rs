@@ -17,18 +17,22 @@
 //! estaba declarado, lo que se deduce de la conectividad sin más, y lo que
 //! depende de un modelo químico. El motor no rellena lo que no sabe.
 
+pub mod characteristic;
 pub mod chemistry;
 pub mod cip;
+pub mod coverage;
 pub mod cycles;
 pub mod descriptors;
 pub mod examples;
 pub mod graph;
 pub mod groups;
+pub mod kekule;
 pub mod matrices;
 pub mod numbering;
 pub mod priorities;
 pub mod stereo;
 pub mod symmetry;
+pub mod testing;
 pub mod topology;
 
 pub use graph::{Atom, Bond, Link, Molecule, Policy};

@@ -188,3 +188,16 @@ verificar. Sin `--strict` todo sigue como estaba.
 
 El contrato de salida pasa a 1.1: un fallo puede traer ahora el `result` de
 lo que sí se hizo. Nada de lo que había cambia de significado.
+
+## MAN-01 — El nombre se dejaba media molécula
+
+**Estado: corregida.** Falta que el propietario la mire en la aplicación.
+
+`NCCCc1ccc(C(C)NCO)cc1` salía como «3-phenylpropan-1-amine», sin el alcohol, la otra amina ni la rama de etilo.
+ChemDraw da «((1-(4-(3-aminopropyl)phenyl)ethyl)amino)methanol».
+
+**Por qué.** Se elegía la cadena de carbonos más larga y se buscaba el grupo funcional sólo en ella.
+
+**Ahora** da «({1-[4-(3-aminopropyl)phenyl]ethyl}amino)methanol», la misma estructura que ChemDraw, en el panel, la
+hoja, la CLI y la numeración. Commits 3670b170, 60c2863b, 43a142a0, 1e3bd849 39c43b0b y e5f1fa43; prueba
+`integridad_nombres.rs`.

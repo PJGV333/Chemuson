@@ -60,7 +60,10 @@ const GROUPS: &[Group] = &[
 
 fn find(label: &str) -> Option<&'static Group> {
     let label = label.trim();
-    GROUPS.iter().find(|group| group.0.iter().any(|name| name.eq_ignore_ascii_case(label)))
+    let found = GROUPS.iter().find(|group| group.0.iter().any(|name| name.eq_ignore_ascii_case(label)))?;
+    // «Cn» es el copernicio; el ciano se escribe «CN». Con las letras exactas manda el grupo.
+    let exact = found.0.contains(&label);
+    (exact || !chemuson_document::elements::is_element(label)).then_some(found)
 }
 
 pub fn is_known(label: &str) -> bool {

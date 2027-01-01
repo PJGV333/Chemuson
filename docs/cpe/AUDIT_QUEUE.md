@@ -179,53 +179,16 @@ pasada de `assignCip` hace falta para que las valencias estén al día, y
 
 # Lo que está abierto
 
-## Reglas 3, 4 y 5 — **la pieza grande que falta**
+## Reglas 3, 4 y 5 — hechas en CPE-IV
 
-No están. Donde harían falta, el motor se abstiene con su motivo, que es la
-respuesta segura.
+Los tres casos de aceptación medidos aquí salen como se esperaba. Ver [CAMPAIGN_IV.md](CAMPAIGN_IV.md).
 
-**Casos de aceptación, ya medidos**, en
-`crates/chemuson-desktop/tests/cip.rs`:
+## El centro que se perdía al dibujar la molécula — corregido (ST-01)
 
-| Molécula | Hoy | Con las reglas 3 a 5 |
-| --- | --- | --- |
-| mio-inositol | 0 resueltos, 6 sin decidir | 6 resueltos |
-| ácido quínico | 2 resueltos, 2 sin decidir | 4 resueltos |
-| `O[C@H](C/C=C\C)C/C=C/C` | el centro ni siquiera llega al documento | 1 resuelto |
-
-Lo que hace falta, por orden:
-
-1. **Regla 3** (P-92.4, *seqcis* antes que *seqtrans*): los nodos del árbol
-   tienen que llevar el descriptor Z/E del doble enlace en el que están. Ese
-   descriptor se calcula con prioridades CIP en los dos extremos, así que hay
-   recursión: el camino limpio es que quien ya lo sabe —`stereo::side` con el
-   dibujo delante— se lo pase al motor como dato, no que `cip.rs` mire
-   geometría, que es justo lo que no hace.
-2. **Reglas 4a, 4b y 4c** (P-92.5): piden descriptores auxiliares, que son
-   los R/S de cada centro **visto desde la raíz de la rama**, no los de la
-   molécula. No vale usar los descriptores finales: no son lo mismo.
-3. **Regla 5** (P-92.6) y la pseudoasimetría (`r`/`s`).
-
-**No empezar por el final.** Una regla 4 que use los descriptores de la
-molécula en vez de los auxiliares acertaría en el mio-inositol y fallaría en
-los casos que de verdad la necesitan, y el acierto haría pensar que está
-bien.
-
-**Tarea**: A primero —decidir el algoritmo con la norma y la literatura de
-Hanson delante—, luego B y C.
-
-## El centro que se pierde al dibujar la molécula
-
-`O[C@H](C/C=C\C)C/C=C/C`: RDKit lee la configuración del SMILES y, al poner
-las cuñas sobre las coordenadas que él mismo calcula, no consigue un dibujo
-del que se recupere, ni con el método habitual ni con CoordGen
-(`depictWithWedges` en el servicio). El documento se queda sin el centro.
-
-Documentado con su prueba en `crates/chemuson-desktop/tests/cip.rs`,
-`a_centre_that_hangs_on_two_double_bonds_is_lost_when_it_is_drawn`. Cuando se
-arregle, esa prueba fallará: hay que cambiarla, no borrarla.
-
-**Tarea**: A y F.
+`O[C@H](C/C=C\C)C/C=C/C`. El dibujo y el MOL no perdían nada: lo perdía
+`applyGraphStereo`, en el servicio, que limpiaba las marcas quirales antes de aplicar la
+geometría de los dobles enlaces, y `derive_as_is`, que borraba `stereo_ez` sin declarar que
+venía del dibujo. Prueba: `a_centre_that_hangs_on_two_double_bonds_survives_the_drawing`.
 
 ## Los pendientes F y G de la campaña anterior
 
@@ -241,7 +204,7 @@ En `PROGRESS.md`. Siguen sin tocar:
 ## CPE-11B — Antigüedad de clases y cadena principal (abierto)
 
 **Qué hay.** `chemuson-cpe/src/priorities.rs`: la antigüedad de clases de
-P-41 para los 37 grupos del catálogo (`class_of`), el grupo principal de una
+P-41 para los 52 grupos del catálogo (`class_of`), el grupo principal de una
 molécula (`principal_group`), el mecanismo de eliminación por etapas
 (`choose`, `Test`, `Step`) y la cadena principal de un esqueleto acíclico
 (`principal_chain`). 15 casos de aceptación contra el progenitor que dice el
@@ -268,22 +231,14 @@ aplica después de decidir entre anillo y cadena, que es donde está colocado.
 los quince casos acíclicos y los diez con anillos de
 `chemuson-desktop/tests/progenitor.rs`.
 
-**Clase B — prefijos que se llevan su carbono.** El progenitor del ácido
-3-cianopropanoico es propanoico, de tres carbonos: el nitrilo se cita como
-prefijo «ciano-» y ese prefijo se lleva su carbono fuera del esqueleto. El
-motor cuenta cuatro. La prueba
-`a_cyano_carbon_is_still_counted_in_the_chain_and_it_should_not_be` **fija el
-error a propósito** para que salte cuando se arregle. Falta la regla general:
-qué prefijos de clases menos antiguas que la principal arrastran carbono
-—ciano, carboxi, alcoxicarbonil, carbamoil, formil— y cuáles no —oxo, hidroxi,
-amino—. **Riesgo**: cadenas de más en cualquier molécula con un grupo junior
-que se cite con carbono.
+**Clase B — prefijos que se llevan su carbono: el ciano, corregido en CPE-III.** El
+carbono del nitrilo queda fuera de la cadena cuando manda un grupo más antiguo. Los
+demás prefijos con carbono (carboxi, carbamoil, formil) siguen sin regla general.
 
 **Clase C — lo que todavía no se contesta.** `principal_structure` ya elige
 entre anillos y cadenas, con los criterios de P-44.1, P-44.2.1 y P-44.4.1(a),
 (b) y (h). Faltan: los subcriterios de P-44.2.2 entre sistemas policíclicos
-del mismo tipo —espiro, fusionado, puenteado, von Baeyer, ensamblaje—, los
-criterios de P-44.4.1 que van de (c) a (g) y de (i) a (l), y la nomenclatura de
+del mismo tipo —espiro, fusionado, puenteado, von Baeyer, ensamblaje— y la nomenclatura de
 reemplazo: la cadena es de carbonos y un heteroátomo no entra en el esqueleto
 del progenitor. Cuando los criterios que hay no deciden y los candidatos no son
 equivalentes, no se elige, y eso se nota en `Choice::winner`.
@@ -340,7 +295,11 @@ más bajo el corto. Es convención de implementación y está dicha en el módul
 antes la elección del progenitor; si algún día se compara un conjunto con otro
 más largo, la respuesta sale de esta convención y no de la norma.
 
-## CPE-11D — El motor de nombres, medido (abierto)
+## CPE-11D — El motor de nombres, medido (cerrado en N.1)
+
+**Cerrado por la campaña N.1** ([CAMPAIGN_N1.md](CAMPAIGN_N1.md)): el motor se rehízo sobre el CPE. La batería tiene
+hoy setenta y tres casos: **68 correctos, 0 equivocados, 2 de estilo y 3 sin nombre**. También cierra la condición de
+CPE-11B clase D. Lo de abajo es la medida de antes, y se conserva.
 
 **Qué hay.** `chemuson-desktop/tests/nombres_bateria.rs`: sesenta y seis
 compuestos de las familias corrientes, con el nombre que les corresponde y el

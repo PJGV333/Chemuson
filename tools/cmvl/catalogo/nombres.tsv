@@ -1,0 +1,104 @@
+# familia	subfamilia	nombre con el que se pregunta a PubChem
+alcanos	lineal	hexane
+alcanos	ramificado	2,2,4-trimethylpentane
+alcanos	quiral	(3R)-3-methylhexane
+alcanos	policíclico	adamantane
+alquenos	cis	cis-2-butene
+alquenos	trans	trans-2-butene
+alquenos	dieno	(2E,4E)-hexa-2,4-diene
+alquenos	aleno	2,3-pentadiene
+alquenos	terpeno	limonene
+alquinos	interno	diphenylacetylene
+alquinos	terminal	phenylacetylene
+aromáticos	monocíclico	toluene
+aromáticos	fusionado	phenanthrene
+aromáticos	fusionado	pyrene
+aromáticos	no bencenoide	azulene
+aromáticos	biarilo	(R)-1,1'-bi-2-naphthol
+aromáticos	helicoidal	pentahelicene
+heterociclos	piridina	nicotine
+heterociclos	azoles	imidazole
+heterociclos	indoles	indole
+heterociclos	purinas	caffeine
+heterociclos	azufre	thiophene
+heterociclos	oxígeno	coumarin
+heterociclos	puente	quinuclidine
+heterociclos	alcaloide	quinine
+alcoholes	primario	ethanol
+alcoholes	quiral	(2R)-butan-2-ol
+alcoholes	poliol	glycerol
+alcoholes	poliol	myo-inositol
+alcoholes	fenol	4-nitrophenol
+ácidos	alifático	acetic acid
+ácidos	aromático	aspirin
+ácidos	dos centros	L-tartaric acid
+ácidos	meso	meso-tartaric acid
+ácidos	insaturado	fumaric acid
+ácidos	insaturado	maleic acid
+ésteres	alifático	ethyl acetate
+ésteres	lactona	gamma-butyrolactone
+ésteres	aromático	benzocaine
+aldehídos	aromático	benzaldehyde
+aldehídos	insaturado	cinnamaldehyde
+cetonas	alifática	acetone
+cetonas	cíclica	(1R,4R)-camphor
+aminas	primaria	2-phenylethylamine
+aminas	terciaria	triethylamine
+amidas	secundaria	paracetamol
+amidas	lactama	caprolactam
+ureas	simple	urea
+ureas	cíclica	barbital
+tioureas	simple	thiourea
+tioureas	sustituida	phenylthiourea
+carbamatos	éster	carbaryl
+carbamatos	cíclico	2-oxazolidinone
+organofósforo	fosfina	triphenylphosphine
+organofósforo	óxido de fosfina	triphenylphosphine oxide
+organofósforo	óxido con P-H	diphenylphosphine oxide
+organofósforo	fosfonato	glyphosate
+organofósforo	fosfonato con P-H	dimethyl phosphite
+organofósforo	fosfato	triphenyl phosphate
+organofósforo	fosfinato	phenylphosphinic acid
+organofósforo	hipofosfito	sodium hypophosphite
+organoazufre	sulfóxido	dimethyl sulfoxide
+organoazufre	sulfóxido quiral	(R)-methyl p-tolyl sulfoxide
+organoazufre	sulfona	diphenyl sulfone
+organoazufre	sulfonamida	sulfamethoxazole
+organoazufre	disulfuro	L-cystine
+aminoácidos	proteico	L-alanine
+aminoácidos	proteico	L-cysteine
+aminoácidos	dos centros	L-threonine
+aminoácidos	enantiómero	D-phenylalanine
+péptidos	dipéptido	aspartame
+péptidos	tripéptido	glutathione
+péptidos	cíclico	oxytocin
+carbohidratos	monosacárido	beta-D-glucopyranose
+carbohidratos	monosacárido	alpha-D-glucopyranose
+carbohidratos	cetosa	beta-D-fructofuranose
+carbohidratos	disacárido	sucrose
+carbohidratos	macrociclo	beta-cyclodextrin
+esteroides	esterol	cholesterol
+esteroides	andrógeno	testosterone
+esteroides	estrógeno	17beta-estradiol
+esteroides	corticoide	hydrocortisone
+sales	carboxilato	sodium acetate
+sales	cloruro	choline chloride
+sales	hidrato	copper sulfate pentahydrate
+iones	catión	tetrabutylammonium
+iones	catión	tropylium
+iones	anión	benzoate
+zwitteriones	betaína	betaine
+isótopos	deuterio	deuterium oxide
+isótopos	deuterio	toluene-d8
+isótopos	carbono	(13C)methane
+éteres corona	simple	18-crown-6
+éteres corona	benzo	dibenzo-18-crown-6
+calixarenos	tetrámero	calix[4]arene
+sistemas fusionados	aceno	pentacene
+sistemas fusionados	alcaloide	strychnine
+quirales complejas	antibiótico	penicillin G
+quirales complejas	macrólido	erythromycin
+grandes	diterpeno	paclitaxel
+grandes	glicopéptido	vancomycin
+grandes	ciclopéptido	cyclosporin A
+organometálicos	platino	cisplatin

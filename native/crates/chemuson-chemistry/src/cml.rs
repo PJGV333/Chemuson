@@ -15,7 +15,7 @@ use roxmltree::{Document, Node};
 use serde_json::{json, Value};
 
 use crate::client::Service;
-use crate::prepare::{payload, scale_to};
+use crate::prepare::{declared_hydrogens, payload, scale_to};
 use crate::stereo::{has_annotations, LIMIT};
 
 const CML: &str = "http://www.xml-cml.org/schema";
@@ -98,7 +98,11 @@ fn index_list(value: &Value) -> Vec<usize> {
 /// quedan las extensiones, y quien exporta lo comprueba y avisa.
 fn standard(service: &Service, graph: &MolGraph) -> (Parities, Geometries) {
     let mut result = (Parities::new(), Geometries::new());
-    if !has_annotations(graph) && !graph.bonds().any(|b| b.ez_from_drawing || mark(b.style).is_some()) {
+    if !has_annotations(graph)
+        && !graph.bonds().any(|b| {
+            b.ez_from_drawing || b.ez_origin.is_some() || b.projection.is_some() || mark(b.style).is_some()
+        })
+    {
         return result;
     }
     let Ok(answer) = service.request(&payload(graph, "cml_stereo"), LIMIT) else { return result };
@@ -138,6 +142,10 @@ pub fn write(service: &Service, graph: &MolGraph) -> String {
         e.set("x2", number(atom.x)).set("y2", number(-atom.y));
         e.maybe("formalCharge", (atom.charge != 0).then_some(atom.charge));
         e.maybe("isotopeNumber", atom.isotope);
+        // Todos los hidrógenos, también los dibujados: es lo que dice CML. Sólo si alguien
+        // los fijó; si no, cada lector los deduce.
+        let drawn = || graph.neighbors(atom.id).filter(|(_, other)| other.element == "H").count() as i32;
+        e.maybe("hydrogenCount", declared_hydrogens(graph, atom).map(|hydrogens| hydrogens + drawn()));
         e.maybe("chemuson:radicalElectrons", (atom.radical_electrons != 0).then_some(atom.radical_electrons));
         e.maybe("chemuson:explicitH", atom.explicit_h);
         e.flag("chemuson:isExplicit", atom.is_explicit).flag("chemuson:noImplicit", atom.no_implicit);
@@ -179,6 +187,8 @@ pub fn write(service: &Service, graph: &MolGraph) -> String {
         e.maybe("chemuson:stereoEndoExo", bond.stereo_endo_exo.as_deref());
         e.maybe("chemuson:stereoHelical", bond.stereo_helical.as_deref());
         e.flag("chemuson:ezFromDrawing", bond.ez_from_drawing);
+        e.maybe("chemuson:ezOrigin", bond.ez_origin.as_deref());
+        e.maybe("chemuson:projection", bond.projection.as_deref());
         if let Some((atoms, cis)) = geometries.get(&bond.id) {
             let value = if *cis { "C" } else { "T" };
             let _ = writeln!(
@@ -235,6 +245,7 @@ pub fn read(service: &Service, text: &str) -> Result<Reading, String> {
     let mut graph = MolGraph::new();
     let mut declared = Declared { names: HashMap::new(), parities: Vec::new(), double_bonds: Vec::new() };
     let mut has_coordinates = false;
+    let mut counted = Vec::new();
     for node in elements(root, "atom") {
         let coordinate = |name: &str| node.attribute(name).and_then(|t| t.trim().parse().ok()).unwrap_or(0.0);
         has_coordinates |= node.attribute("x2").is_some();
@@ -257,7 +268,11 @@ pub fn read(service: &Service, text: &str) -> Result<Reading, String> {
         atom.group_h_cap = own_integer(node, "groupHCap").or(atom.group_h_cap);
         atom.mapping = own_integer(node, "mapping");
         atom.normalize();
+        let own = atom.explicit_h.is_some() || atom.no_implicit || atom.group_h_cap.is_some();
         let id = graph.put_atom(atom);
+        if let Some(count) = integer(node, "hydrogenCount").filter(|_| !own) {
+            counted.push((id, count));
+        }
         if let Some(name) = node.attribute("id") {
             declared.names.insert(name, id);
         }
@@ -311,12 +326,18 @@ pub fn read(service: &Service, text: &str) -> Result<Reading, String> {
         bond.donor_atom_id =
             node.attribute((OWN, "donorAtomId")).and_then(|name| declared.names.get(name)).copied();
         bond.ez_from_drawing = own_flag(node, "ezFromDrawing").unwrap_or(false);
+        bond.ez_origin = own_text(node, "ezOrigin");
+        bond.projection = own_text(node, "projection");
         bond.stereo_ez = own_text(node, "stereoEz");
         bond.stereo_axial = own_text(node, "stereoAxial");
         bond.stereo_endo_exo = own_text(node, "stereoEndoExo");
         bond.stereo_helical = own_text(node, "stereoHelical");
         bond.normalize();
         graph.put_bond(bond);
+    }
+    for (id, count) in counted {
+        let drawn = graph.neighbors(id).filter(|(_, other)| other.element == "H").count() as i32;
+        crate::molfile::keep_hydrogens(&mut graph, id, count - drawn);
     }
     if graph.is_empty() {
         return Err("El CML no contiene ninguna molécula.".into());

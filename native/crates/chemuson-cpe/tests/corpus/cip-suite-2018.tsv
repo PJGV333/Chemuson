@@ -1,0 +1,30 @@
+# Lo que el motor calla en la suite CIP de 2018. La suite no se distribuye: no lleva licencia.
+# casos 300
+# huella 57818aeebef7e987
+VS010	19	P	hélice
+VS010	26	P	hélice
+VS011	19	M	hélice
+VS011	26	M	hélice
+VS023	5	M	eje biarílico
+VS023	6	M	eje biarílico
+VS055	3	P	eje biarílico
+VS055	11	P	eje biarílico
+VS057	4	M	eje biarílico
+VS057	12	M	eje biarílico
+VS072	3	M	eje biarílico
+VS072	4	M	eje biarílico
+VS073	3	M	eje biarílico
+VS073	4	M	eje biarílico
+VS086	4	P	eje biarílico
+VS086	5	P	eje biarílico
+VS132	6	S	nitrógeno en cabeza de puente
+VS132	14	S	nitrógeno en cabeza de puente
+VS158	3	P	eje biarílico
+VS158	10	P	eje biarílico
+VS176	2	Z	isótopo dominante escrito
+VS176	4	Z	isótopo dominante escrito
+VS185	2	Z	isótopo dominante escrito
+VS185	3	Z	isótopo dominante escrito
+VS268	16	S	la norma admite dos lecturas
+VS287	2	M	eje de un cumuleno
+VS287	9	M	eje de un cumuleno

@@ -50,6 +50,14 @@ pub fn derive(service: &Service, graph: &MolGraph, cancel: &Cancel) -> Result<Dr
 
 fn derive_as_is(service: &Service, graph: &MolGraph, cancel: &Cancel) -> Result<Drawn, Fault> {
     let mut request = payload(graph, "graph_stereo_extract");
+    // Se quitan los descriptores guardados, pero no que el doble enlace tenga geometría
+    // declarada: ésa se lee del dibujo. Sin ella, un centro cuyas ramas sólo se
+    // diferencian en su Z y su E parece llevar dos ramas iguales y se pierde.
+    for item in request["bonds"].as_array_mut().into_iter().flatten() {
+        if !item["stereo_ez"].is_null() {
+            item["ez_from_drawing"] = true.into();
+        }
+    }
     for (list, key) in [("atoms", "stereo_cip"), ("bonds", "stereo_ez")] {
         for item in request[list].as_array_mut().into_iter().flatten() {
             item[key] = Value::Null;
@@ -280,6 +288,7 @@ pub fn undeclared_double_bonds(graph: &MolGraph) -> BTreeSet<BondId> {
                 && bond.style == BondStyle::Plain
                 && bond.stereo == BondStereo::None
                 && !declares_ez(bond)
+                && bond.ez_origin.is_none()
         })
         .map(|bond| bond.id)
         .collect()
@@ -439,7 +448,11 @@ impl Losses {
         let lost: Vec<String> = [
             count(self.centers, "centro R/S", "centros R/S"),
             count(self.double_bonds, "doble enlace E/Z", "dobles enlaces E/Z"),
-            count(self.descriptors, "descriptor axial o helicoidal", "descriptores axiales o helicoidales"),
+            count(
+                self.descriptors,
+                "descriptor de eje, hélice o cumuleno",
+                "descriptores de eje, hélice o cumuleno",
+            ),
         ]
         .into_iter()
         .flatten()
@@ -492,6 +505,18 @@ pub(crate) fn losses(
         unchecked_double_bonds: unchecked_double_bonds(graph),
         ..Losses::default()
     };
+    let read = match target {
+        Ok(text) if format == "mol" => crate::molfile::read(text).ok(),
+        // Se relee sólo si hay algo que RDKit no sabe comprobar.
+        Ok(text) if format == "smiles" && !crate::chains::declared(graph).is_empty() => {
+            crate::formats::from_smiles(service, text).ok()
+        }
+        Ok(_) => None,
+        Err(graph) => Some(graph.clone()),
+    };
+    let (chains, changed) = crate::chains::missing(graph, read.as_ref());
+    result.descriptors += chains;
+    result.changed = changed;
     let declared = has_annotations(graph)
         || graph.bonds().any(|bond| is_directional(bond) || (bond.order == 2 && declares_ez(bond)));
     if !declared {
@@ -513,6 +538,6 @@ pub(crate) fn losses(
     };
     result.centers = missing("centers");
     result.double_bonds = missing("double_bonds");
-    result.changed = answer["same"] != true && result.centers == 0 && result.double_bonds == 0;
+    result.changed = changed || (answer["same"] != true && result.centers == 0 && result.double_bonds == 0);
     result
 }

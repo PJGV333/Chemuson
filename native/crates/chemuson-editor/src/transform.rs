@@ -9,7 +9,7 @@ use chemuson_document::{
 use chemuson_render::annotations;
 
 use crate::angles::{self, distance, segment_distance, segments_cross};
-use crate::configuration::Configuration;
+use crate::configuration::{stacked, Configuration};
 use crate::placement::{free_directions, geometry, occupied, position};
 use crate::tool::DrawOptions;
 
@@ -122,6 +122,25 @@ pub fn scale(document: &mut Document, selection: &Selection, anchor: Point, fact
     document.commit();
 }
 
+/// Cambia el dibujo sólo si las configuraciones que declara siguen siendo las mismas. Alinear, girar o
+/// agrandar media molécula puede llevar un grupo al otro lado de un doble enlace o de una cuña, y
+/// quien lo pide no está pidiendo otra molécula.
+pub fn keeping(
+    document: &mut Document,
+    name: &str,
+    change: impl FnOnce(&mut Document) -> bool,
+) -> Result<(), &'static str> {
+    let before = Configuration::of(document.graph());
+    document.begin(name);
+    let done = change(document);
+    if done && Configuration::of(document.graph()) != before {
+        document.rollback();
+        return Err("Eso cambiaría la configuración de la molécula. Selecciónala entera");
+    }
+    document.commit();
+    Ok(())
+}
+
 /// Desplaza una placa o un diagrama cuyo tamaño acaba de cambiar.
 fn move_payload(annotation: &mut Annotation, dx: f64, dy: f64) {
     annotation.translate(dx, dy);
@@ -214,7 +233,9 @@ pub fn flip(document: &mut Document, selection: &Selection, axis: Axis) -> Resul
     }
     if Configuration::of(document.graph()) != before {
         document.rollback();
-        return Err("No se puede voltear sólo esa parte: cambiaría la configuración de la molécula");
+        return Err(
+            "No se puede voltear: cambiaría la configuración. Una proyección se convertiría en su imagen",
+        );
     }
     document.commit();
     Ok(())
@@ -299,6 +320,7 @@ fn turn_branch(document: &mut Document, branch: &Branch, angle: f64) -> Result<(
         return Err("La rama no tiene otra orientación razonable");
     }
     let before = Configuration::of(document.graph());
+    let touching = stacked(document.graph());
     let moved = turned(document, branch, angle);
     document.begin("Girar rama");
     for (id, p) in moved {
@@ -307,6 +329,10 @@ fn turn_branch(document: &mut Document, branch: &Branch, angle: f64) -> Result<(
     if Configuration::of(document.graph()) != before {
         document.rollback();
         return Err("No se puede girar así la rama: cambiaría la configuración de un centro");
+    }
+    if !stacked(document.graph()).is_subset(&touching) {
+        document.rollback();
+        return Err("La rama caería encima de otro átomo y se leerían como uno solo");
     }
     document.commit();
     Ok(())
@@ -334,12 +360,19 @@ pub fn step_branch(
             (branch.angle - angle).rem_euclid(360.0)
         }
     };
-    let target = branch_choices(document, branch, branch.angle + delta, options)
-        .into_iter()
-        .filter(|a| distance(*a, branch.angle) > 0.15)
-        .min_by(|a, b| travel(*a).total_cmp(&travel(*b)))
-        .unwrap_or(branch.angle);
-    turn_branch(document, branch, target)
+    let mut choices = branch_choices(document, branch, branch.angle + delta, options);
+    choices.retain(|a| distance(*a, branch.angle) > 0.15);
+    choices.sort_by(|a, b| travel(*a).total_cmp(&travel(*b)));
+    // La siguiente que no cambie la molécula; si no hay ninguna, el motivo de la primera.
+    let mut why = turn_branch(document, branch, branch.angle);
+    for (n, angle) in choices.into_iter().enumerate() {
+        match turn_branch(document, branch, angle) {
+            Ok(()) => return Ok(()),
+            Err(reason) if n == 0 => why = Err(reason),
+            Err(_) => {}
+        }
+    }
+    why
 }
 
 pub fn invert_branch(document: &mut Document, branch: &Branch) -> Result<(), &'static str> {

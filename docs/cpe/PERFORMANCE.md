@@ -66,3 +66,24 @@ por los anillos más de una vez. Una caché en el documento exige un contador
 de ediciones que hoy no existe, y ponerlo mal —no invalidar en alguna ruta
 de edición— significaría dibujar anillos que ya no están. Eso es peor que
 doscientos microsegundos, así que se deja escrito en vez de hacerse deprisa.
+
+## Antes y después de CPE-III
+
+Release, mejor de varias vueltas con foto nueva en cada una, un proceso por medida, tope de
+8 s. Ryzen de 32 hilos con 61 GB: **no** es el equipo de referencia (i3-3220, 4 GB,
+Windows 10), donde no se ha medido. La tabla entera está con las evidencias de la campaña.
+
+| Caso | Átomos | Consulta | Antes | Después |
+| --- | ---: | --- | ---: | ---: |
+| cadena | 4000 | CIP | 3030 ms, 91 MB, 26 de 666 centros | 586 ms, 6,5 MB, 666 de 666 |
+| cadena | 4000 | órbitas | 300 ms | 243 ms |
+| árbol | 1000 | órbitas | 208 ms, sin demostrar | 0,42 ms, demostradas |
+| árbol | 4000 | órbitas | más de 8 s | 2,0 ms, demostradas |
+| benzoatos sueltos | 1000 | órbitas | 1222 ms, sin demostrar | 1,7 ms, demostradas |
+| benzoatos sueltos | 4000 | sitios estéreo | 6906 ms | 5,5 ms |
+| benzoatos sueltos | 4000 | progenitor | más de 8 s | 32 ms, decidido |
+| aceno | 500 | sitios estéreo | más de 8 s | 413 ms |
+| aceno | 1000 | anillos | 5,3 s | 5,3 s |
+
+Empeora un poco lo que hace más: los sitios estéreo de un árbol pequeño pasan de 0,36 a
+0,50 ms, porque ahora se buscan también los centros dependientes.

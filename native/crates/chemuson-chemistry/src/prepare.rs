@@ -5,7 +5,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use chemuson_document::stereo::atoms_with_own_wedge;
-use chemuson_document::{Atom, AtomId, Bond, BondStyle, MolGraph};
+use chemuson_document::{Atom, AtomId, Bond, BondStereo, BondStyle, MolGraph};
 use chemuson_geometry::{count_crossings, segments_cross, CrossingRule};
 use serde_json::{json, Value};
 
@@ -14,7 +14,7 @@ pub fn payload(graph: &MolGraph, mode: &str) -> Value {
     // Una proyección dice la configuración con su convenio de dibujo, no con
     // cuñas. Si la hay, va con profundidad para que el motor la lea de la
     // geometría; si no, el dibujo es plano, como siempre.
-    let lifted = crate::projection::spatial(graph);
+    let lifted = chemuson_document::haworth::spatial(graph);
     let atoms: Vec<Value> = graph
         .atoms()
         .map(|atom| {
@@ -37,13 +37,22 @@ pub fn payload(graph: &MolGraph, mode: &str) -> Value {
                 // lleva un hidrógeno, y uno de piridina ni lo uno ni lo otro.
                 // Sin ese dato no puede kekulizar el anillo y se queda sin
                 // molécula. El documento sí lo sabe, así que se lo decimos.
-                "hydrogens": ambiguous_hydrogens(graph, atom),
+                "hydrogens": declared_hydrogens(graph, atom).or_else(|| ambiguous_hydrogens(graph, atom)),
             })
         })
         .collect();
+    // El brazo horizontal de una Fischer viene hacia quien mira: es una cuña que sale del centro.
+    let fischer = chemuson_document::fischer::centres(graph);
     let bonds: Vec<Value> = graph
         .bonds()
+        .filter(|bond| bond.style.is_structural() || !is_weak(graph, bond))
         .map(|bond| {
+            let arm =
+                |from: AtomId| fischer.get(&from).is_some_and(|chain| !chain.contains(&bond.other(from)));
+            let mut bond = bond.clone();
+            if let Some(from) = [bond.a1_id, bond.a2_id].into_iter().find(|end| arm(*end)) {
+                crate::redraw::set_wedge(&mut bond, Some((from, BondStereo::Up)));
+            }
             json!({
                 "id": bond.id,
                 "a1_id": bond.a1_id,
@@ -62,6 +71,31 @@ pub fn payload(graph: &MolGraph, mode: &str) -> Value {
         })
         .collect();
     json!({"mode": mode, "chain": [], "atoms": atoms, "bonds": bonds})
+}
+
+/// Una interacción entre no metales es un puente de hidrógeno y no une nada: contándola, dos aguas
+/// con el suyo eran agua oxigenada. Hacia un metal, en cambio, la línea de puntos es la manera de
+/// siempre de dibujar un ligando, y sin ella un complejo guardado se deshacía en sus piezas.
+fn is_weak(graph: &MolGraph, bond: &Bond) -> bool {
+    const NONMETALS: [&str; 24] = [
+        "H", "B", "C", "N", "O", "F", "Si", "P", "S", "Cl", "Ge", "As", "Se", "Br", "Sb", "Te", "I", "At",
+        "He", "Ne", "Ar", "Kr", "Xe", "Rn",
+    ];
+    let metal = |id: AtomId| {
+        let element = graph.atom(id).map_or("", |atom| &*atom.element);
+        chemuson_document::elements::is_element(element) && !NONMETALS.contains(&element)
+    };
+    !metal(bond.a1_id) && !metal(bond.a2_id)
+}
+
+/// Los hidrógenos que alguien ha fijado —el archivo de entrada, o la ficha del átomo—, o nada
+/// si los deduce cada cual. Hay que decírselos a RDKit: sus reglas de valencia le pondrían dos
+/// a un `[Cl+]` y ninguno a un `C[PH2]=O`.
+///
+/// Las etiquetas de grupo (`OH`, `NH2`) no cuentan: dicen cuántos caben como mucho.
+pub(crate) fn declared_hydrogens(graph: &MolGraph, atom: &Atom) -> Option<i32> {
+    let stated = atom.group_h_cap.is_none() && (atom.explicit_h.is_some() || atom.no_implicit);
+    stated.then(|| graph.total_hydrogens(atom.id))
 }
 
 /// Hidrógenos de un heteroátomo aromático, o nada si no hace falta decirlo.
@@ -178,10 +212,75 @@ pub fn scaled(graph: &MolGraph, factor: f64) -> MolGraph {
 
 /// Grafo para SMILES e InChI: sin átomos superpuestos ni abreviaturas.
 pub fn for_line_notation(graph: &MolGraph) -> MolGraph {
-    crate::abbreviations::expand(&merge_overlapping(graph))
+    let mut graph = crate::abbreviations::expand(&merge_overlapping(graph));
+    adducts(&mut graph);
+    graph
+}
+
+/// Los aductos del grupo del boro, con las cargas separadas: `[NH3+][BH3-]`, `CC[O+](CC)[B-](F)(F)F`.
+/// Es la misma molécula que N→B, y la única manera de escribirla que RDKit admite: con la flecha,
+/// o le quita un hidrógeno al boro o no la lee.
+fn adducts(graph: &mut MolGraph) {
+    let donor = |bond: &Bond| bond.donor_atom_id.unwrap_or(bond.a1_id);
+    let given: Vec<Bond> = graph.bonds().filter(|b| b.style == BondStyle::Coordination).cloned().collect();
+    let accepts = |id: AtomId| given.iter().filter(|b| b.touches(id) && donor(b) != id).count() == 1;
+    for bond in &given {
+        let (from, to) = (donor(bond), bond.other(donor(bond)));
+        let (Some(one), Some(two)) = (graph.atom(from).cloned(), graph.atom(to).cloned()) else { continue };
+        if two.charge != 0 || !accepts(to) || !matches!(&*two.element, "B" | "Al" | "Ga" | "In") {
+            continue;
+        }
+        // Los hidrógenos que enseña la hoja, antes de que las cargas los cambien.
+        let (few, many) = (graph.total_hydrogens(from), graph.total_hydrogens(to));
+        graph.put_atom(Atom { charge: one.charge + 1, explicit_h: Some(few), ..one });
+        graph.put_atom(Atom { charge: -1, explicit_h: Some(many), ..two });
+        graph.put_bond(Bond { style: BondStyle::Plain, order: 1, donor_atom_id: None, ..bond.clone() });
+    }
 }
 
 // --- Átomos superpuestos ----------------------------------------------------
+
+/// Si al escribir la estructura se fundirían átomos por estar uno encima de otro.
+pub(crate) fn stacks(graph: &MolGraph) -> bool {
+    merge_overlapping(graph).atoms().len() < graph.atoms().len()
+}
+
+/// Separa los átomos que un programa ha dibujado en el mismo punto, girando el extremo de cadena
+/// alrededor de su vecino lo justo. Sólo para dibujos hechos aquí: si el dibujo es de una persona,
+/// ponerlos juntos puede ser su manera de unirlos.
+pub(crate) fn unstacked(graph: MolGraph) -> MolGraph {
+    let mut graph = graph;
+    let all = graph.atoms().len();
+    for _ in 0..all {
+        let merged = merge_overlapping(&graph);
+        let kept: BTreeSet<AtomId> = merged.atoms().map(|atom| atom.id).collect();
+        let Some(gone) = graph.atoms().find(|atom| !kept.contains(&atom.id)).cloned() else { break };
+        let near = |id: AtomId| graph.atom(id).map(|atom| (atom.x - gone.x).hypot(atom.y - gone.y));
+        let twin = graph
+            .atoms()
+            .filter(|atom| atom.id != gone.id && compatible(atom, &gone))
+            .min_by(|a, b| near(a.id).unwrap_or(f64::MAX).total_cmp(&near(b.id).unwrap_or(f64::MAX)))
+            .map(|atom| atom.id);
+        let ends: Vec<AtomId> =
+            [Some(gone.id), twin].into_iter().flatten().filter(|id| graph.degree(*id) == 1).collect();
+        let turned = ends.into_iter().find_map(|id| {
+            let (_, hub) = graph.neighbors(id).next()?;
+            let atom = graph.atom(id)?;
+            let (dx, dy) = (atom.x - hub.x, atom.y - hub.y);
+            [12.0, -12.0, 24.0, -24.0, 36.0, -36.0].into_iter().find_map(|angle: f64| {
+                let (sin, cos) = angle.to_radians().sin_cos();
+                let mut trial = graph.clone();
+                let (x, y) = (hub.x + dx * cos - dy * sin, hub.y + dx * sin + dy * cos);
+                trial.put_atom(Atom { x, y, ..atom.clone() });
+                let better = merge_overlapping(&trial).atoms().len() > kept.len();
+                better.then_some(trial)
+            })
+        });
+        let Some(turned) = turned else { break };
+        graph = turned;
+    }
+    graph
+}
 
 fn compatible(a: &Atom, b: &Atom) -> bool {
     a.element == b.element

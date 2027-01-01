@@ -4,9 +4,10 @@
 use std::path::{Path, PathBuf};
 
 use chemuson_chemistry::client::{Cancel, Service};
+use chemuson_chemistry::elemental::Species;
 use chemuson_chemistry::formats::{self, Format};
 use chemuson_chemistry::{elemental, naming, redraw};
-use chemuson_document::{persistence, Document, MolGraph};
+use chemuson_document::{persistence, Document, MolGraph, Point, Rect, Selection};
 use serde_json::{json, Value};
 
 use crate::args::Args;
@@ -60,7 +61,10 @@ fn read_document(path: &Path) -> Result<Document, Failure> {
 }
 
 fn from_smiles(service: &Service, smiles: &str) -> Result<MolGraph, Failure> {
-    formats::from_smiles(service, smiles.trim()).map_err(|error| failed(Code::Invalid, "bad_smiles", error))
+    let (graph, warning) = formats::from_smiles_telling(service, smiles.trim())
+        .map_err(|error| failed(Code::Invalid, "bad_smiles", error))?;
+    warning.into_iter().for_each(crate::salida::warn);
+    Ok(graph)
 }
 
 fn document_of(graph: &MolGraph) -> Document {
@@ -133,11 +137,13 @@ fn capabilities(args: &Args) -> Answer {
             order("analyze", "Fórmula, masas, SMILES canónico, InChI y anillos.",
                   source.clone(), json!(["formula", "weight", "monoisotopic",
                                          "monoisotopic_missing", "smiles", "inchi",
-                                         "inchikey", "atoms", "bonds", "rings", "composition"])),
+                                         "inchikey", "atoms", "bonds", "rings", "composition",
+                                         "charge", "electrons", "ion", "components",
+                                         "undefined_because", "coherence"])),
             order("validate", "Comprueba valencias y aromáticos del documento.",
                   source.clone(), json!(["valid", "issues"])),
             order("name", "Nombre IUPAC de la estructura.",
-                  source.clone(), json!(["name", "omits"])),
+                  source.clone(), json!(["name", "omits", "status", "why", "partial", "alternative"])),
             order("clean2d", "Vuelve a dibujar las coordenadas; dice qué moléculas no pudo.",
                   json!([arg("--in", "documento", true), arg("--out", "destino", true),
                          arg("--aim", "clean o tidy", false)]),
@@ -151,10 +157,13 @@ fn capabilities(args: &Args) -> Answer {
                   json!(["format", "written", "losses"])),
             order("perceive", "Lo que el motor de percepción ve: anillos, electrones, simetría y grupos.",
                   json!([arg("--in", "documento .cmsn", false), arg("--smiles", "estructura", false),
-                         arg("--policy", "covalent, coordination o everything", false)]),
+                         arg("--policy", "covalent, coordination o everything", false),
+                         json!({"name": "--explain-cip",
+                                "summary": "por qué cada centro y cada doble enlace lleva su descriptor",
+                                "required": false, "takes_value": false})]),
                   json!(["atoms", "bonds", "rings", "ring_systems", "ring_set_is_ambiguous",
                          "symmetry_classes", "atom_details", "functional_groups", "unsaturation",
-                         "possible_stereo", "configuration", "descriptors"])),
+                         "possible_stereo", "stereo_not_covered", "unread_projections", "descriptors"])),
             order("elemental", "Análisis elemental de una fórmula.",
                   json!([arg("--formula", "por ejemplo C6H6", true),
                          arg("--found", "lo medido, «C:92.3,H:7.7»", false)]),
@@ -182,10 +191,125 @@ fn capabilities(args: &Args) -> Answer {
     }))
 }
 
+/// Cuántos descriptores auxiliares se cuentan por sitio. Los demás se dicen en número.
+const MARKS: usize = 200;
+
+/// Las decisiones que dieron un descriptor, tal como las tomó el motor.
+fn explained(
+    m: &chemuson_cpe::Molecule,
+    layout: &chemuson_cpe::stereo::Layout,
+    found: &chemuson_cpe::stereo::Assignment,
+) -> Value {
+    use chemuson_cpe::cip::auxiliary::Mark;
+    use chemuson_cpe::stereo::{Hand, Ligand, Side};
+    let ligand = |ligand: &Ligand| match ligand {
+        Ligand::Atom(atom) => json!(m.atom_id(*atom)),
+        Ligand::Hydrogen => json!("H"),
+        Ligand::LonePair => json!("lone-pair"),
+    };
+    let ends: Vec<usize> = match found.site.ends(m, layout)[..] {
+        [(a, _), (b, _)] => vec![a, b],
+        _ => vec![found.site.atom],
+    };
+    let ranked: Vec<Value> = found
+        .judged
+        .iter()
+        .zip(&ends)
+        .map(|(judged, end)| {
+            let decisions: Vec<Value> = judged
+                .reasons
+                .iter()
+                .zip(judged.order.windows(2))
+                .map(|(reason, pair)| {
+                    let node = |atom: Option<u32>, copy: bool| {
+                        json!({"atom": atom.map(|atom| m.atom_id(atom as usize)), "duplicate": copy})
+                    };
+                    json!({
+                        "between": [ligand(&pair[0]), ligand(&pair[1])],
+                        "rule": reason.rule.map(|rule| rule.name()),
+                        "sphere": reason.rule.map(|_| reason.sphere),
+                        "nodes": reason.rule.map(|_| {
+                            [node(reason.atoms.0, reason.copies.0), node(reason.atoms.1, reason.copies.1)]
+                        }),
+                        "told": reason.told(),
+                    })
+                })
+                .collect();
+            let marks: Vec<Value> = judged
+                .marks
+                .iter()
+                .map(|seen| {
+                    let (class, letter) = match seen.mark {
+                        Mark::Flat => ("none", None),
+                        Mark::Chiral(hand) if seen.axis => {
+                            ("chiral-axis", hand.map(|h| if h == Hand::R { "M" } else { "P" }))
+                        }
+                        Mark::Pseudo(hand) if seen.axis => {
+                            ("pseudoasymmetric-axis", hand.map(|h| if h == Hand::R { "m" } else { "p" }))
+                        }
+                        Mark::Plain(side) => ("double-bond", side.map(Side::letter)),
+                        Mark::Chiral(hand) => ("chiral", hand.map(Hand::letter)),
+                        Mark::Pseudo(hand) => {
+                            ("pseudoasymmetric", hand.map(|h| if h == Hand::R { "r" } else { "s" }))
+                        }
+                        Mark::Blind => ("unknown", None),
+                    };
+                    json!({
+                        "atom": m.atom_id(seen.atom),
+                        "path": seen.path.iter().map(|atom| m.atom_id(*atom)).collect::<Vec<_>>(),
+                        "class": class,
+                        "descriptor": letter,
+                    })
+                })
+                .collect();
+            json!({
+                "at": m.atom_id(*end),
+                "priority": judged.order.iter().map(ligand).collect::<Vec<_>>(),
+                "decisions": decisions,
+                "auxiliary": marks,
+                "auxiliary_found": judged.marks_found,
+                "auxiliary_truncated": judged.marks_found > judged.marks.len(),
+                "nodes": judged.nodes,
+                "spheres": judged.spheres,
+                "work": judged.work,
+            })
+        })
+        .collect();
+    let chain = found.site.chain.and_then(|chain| layout.chains.get(chain));
+    let geometry = match (found.site.bond, chain) {
+        (None, Some(chain)) => chain.seen.map(|seen| {
+            let ligands: Vec<_> = seen.ligands.iter().map(ligand).collect();
+            if chain.twisted() {
+                json!({"ligands": ligands, "turn": if seen.together { "clockwise" } else { "counterclockwise" }})
+            } else {
+                json!({"ligands": ligands, "same_side": seen.together})
+            }
+        }),
+        (None, None) => layout.centres[found.site.atom].map(|centre| {
+            json!({
+                "seen_from": ligand(&centre.ligands[0]),
+                "others": centre.ligands[1..].iter().map(ligand).collect::<Vec<_>>(),
+                "turn": if centre.counterclockwise { "counterclockwise" } else { "clockwise" },
+            })
+        }),
+        (Some(bond), _) => layout.bonds[bond].map(|planar| {
+            json!({
+                "ligands": planar.ligands.iter().map(ligand).collect::<Vec<_>>(),
+                "same_side": planar.together,
+            })
+        }),
+    };
+    json!({
+        "ranking": ranked,
+        "geometry": geometry.as_ref().ok(),
+        "geometry_missing_because": geometry.as_ref().err(),
+    })
+}
+
 /// Lo que el motor de percepción ve en una molécula, sin preguntar a nadie
 /// más: topología, anillos, electrones, simetría y grupos funcionales.
 fn perceive(args: &Args) -> Answer {
-    only(args, &["--in", "--smiles", "--policy"])?;
+    only(args, &["--in", "--smiles", "--policy", "--explain-cip"])?;
     let service = service()?;
     let (document, from) = source(args, &service)?;
     let graph = document.graph();
@@ -236,7 +360,7 @@ fn perceive(args: &Args) -> Answer {
                     chemuson_cpe::chemistry::Aromatic::Unknown => None,
                 },
                 "why": why,
-                "pi_electrons": chemuson_cpe::chemistry::huckel(&m, ring).electrons,
+                "pi_electrons": chemuson_cpe::chemistry::ring_electrons(&m, &rings, index),
             })
         })
         .collect();
@@ -262,41 +386,49 @@ fn perceive(args: &Args) -> Answer {
             })
         })
         .collect();
-    // Lo que el dibujo declara en cada sitio: R o S, Z o E, o por qué no se
-    // puede decir. Es el motor propio quien lo decide, sin preguntar fuera.
-    use chemuson_document::perception::Decision;
-    let hands: std::collections::BTreeMap<_, _> =
-        chemuson_document::perception::hands(graph, &m).into_iter().collect();
-    let sides: std::collections::BTreeMap<_, _> =
-        chemuson_document::perception::sides(graph, &m).into_iter().collect();
-    let stereo: Vec<Value> = chemuson_cpe::stereo::sites(&m)
+    // Lo que el dibujo declara en cada sitio, o por qué no se puede decir. Es el motor
+    // propio quien lo decide, sin preguntar fuera.
+    let explain = args.has("--explain-cip");
+    let layout = chemuson_document::perception::layout(graph, &m);
+    let marks = if explain { MARKS } else { 0 };
+    let stereo: Vec<Value> = chemuson_cpe::stereo::assign(&m, &layout, marks)
         .iter()
-        .map(|site| {
-            let told = match site.kind {
-                chemuson_cpe::stereo::Kind::Tetrahedral => match hands.get(&m.atom_id(site.atom)) {
-                    Some(Decision::Is(hand)) => Ok(hand.letter()),
-                    Some(Decision::No(why)) => Err(*why),
-                    None => Err("no se miró"),
-                },
-                chemuson_cpe::stereo::Kind::DoubleBond => {
-                    let bond = site.bond.map(|bond| m.bond_id(bond));
-                    match bond.and_then(|bond| sides.get(&bond)) {
-                        Some(Decision::Is(side)) => Ok(side.letter()),
-                        Some(Decision::No(why)) => Err(*why),
-                        None => Err("no se miró"),
-                    }
-                }
-            };
-            json!({
+        .map(|found| {
+            let site = &found.site;
+            let mut told = json!({
                 "kind": match site.kind {
                     chemuson_cpe::stereo::Kind::Tetrahedral => "tetrahedral",
                     chemuson_cpe::stereo::Kind::DoubleBond => "double-bond",
+                    chemuson_cpe::stereo::Kind::Cumulene => "cumulene",
+                    chemuson_cpe::stereo::Kind::Axis => "axis",
+                    chemuson_cpe::stereo::Kind::Dependent => "dependent",
                 },
                 "atom": m.atom_id(site.atom),
                 "bond": site.bond.map(|bond| m.bond_id(bond)),
+                "chain": site.chain.map(|chain| {
+                    layout.chains[chain].atoms.iter().map(|atom| m.atom_id(*atom)).collect::<Vec<_>>()
+                }),
                 "why": site.why,
-                "configuration": told.ok(),
-                "undecided_because": told.err(),
+                "status": found.status.name(),
+                "verdict": found.verdict().name(),
+                "configuration": found.letter(),
+                "undecided_because": found.why,
+                "depends_on": found.depends_on.map(|atom| m.atom_id(atom)),
+            });
+            if explain {
+                told["cip"] = explained(&m, &layout, found);
+            }
+            told
+        })
+        .collect();
+    let uncovered: Vec<Value> = chemuson_cpe::coverage::uncovered(&m)
+        .iter()
+        .map(|zone| {
+            json!({
+                "family": zone.family.key(),
+                "atoms": zone.atoms.iter().map(|atom| m.atom_id(*atom)).collect::<Vec<_>>(),
+                "ortho_substituents": zone.crowded,
+                "why": zone.family.why(),
             })
         })
         .collect();
@@ -304,6 +436,8 @@ fn perceive(args: &Args) -> Answer {
         "source": from,
         "policy": policy.name(),
         "possible_stereo": stereo,
+        "stereo_not_covered": uncovered,
+        "unread_projections": chemuson_document::fischer::unread(graph, None),
         "skipped_bonds": m.skipped().len(),
         "atoms": m.atom_count(),
         "bonds": m.bond_count(),
@@ -335,21 +469,48 @@ fn perceive(args: &Args) -> Answer {
     }))
 }
 
+/// Las órdenes que guardan un documento no lo guardan con la extensión de otra cosa: un `.png` que
+/// por dentro es un `.cmsn` no lo abre nadie, y la respuesta decía que había ido bien.
+fn writes_a_document(out: &str) -> Result<(), Failure> {
+    let extension = Path::new(out).extension().and_then(|e| e.to_str()).unwrap_or_default().to_lowercase();
+    let others = ["svg", "png", "pdf", "emf", "mol", "sdf", "smi", "smiles", "inchi", "inchikey", "cml"];
+    if !others.contains(&&*extension) {
+        return Ok(());
+    }
+    let say = format!("Esta orden guarda un «.cmsn», no un «.{extension}». Para eso está «export».");
+    Err(failed(Code::Usage, "bad_format", say))
+}
+
+/// En medio de la hoja, que es donde lo deja la ventana. El motor dibuja alrededor del origen, y al
+/// abrir el documento tres cuartas partes quedaban fuera del papel.
+fn on_the_page(document: &mut Document) {
+    let points = document.graph().atoms().map(|atom| Point::new(atom.x, atom.y));
+    let Some(bounds) = Rect::from_points(points) else { return };
+    let (center, page) = (bounds.center(), document.settings());
+    let (dx, dy) = (page.paper_width / 2.0 - center.x, page.paper_height / 2.0 - center.y);
+    let atoms = document.graph().atoms().map(|atom| atom.id).collect();
+    document.amend(|document| document.translate(&Selection { atoms, ..Selection::default() }, dx, dy));
+}
+
 fn draw(args: &Args) -> Answer {
     only(args, &["--smiles", "--out"])?;
     let smiles = args
         .text("--smiles")
         .ok_or_else(|| failed(Code::Usage, "no_source", "Dime qué dibujar con «--smiles»."))?;
+    let destination = args.text("--out");
+    destination.map_or(Ok(()), writes_a_document)?;
     let service = service()?;
     let graph = from_smiles(&service, smiles)?;
-    let document = document_of(&graph);
-    let formula = elemental::parse(&formula_of(&service, &graph)?).ok();
+    let mut document = document_of(&graph);
+    on_the_page(&mut document);
+    let summary = chemistry(formats::summary(&service, &graph, &Cancel::new()))?;
+    let species = Species::of_summary(&summary);
     let mut result = json!({
         "atoms": graph.atoms().len(),
         "bonds": graph.bonds().len(),
-        "formula": formula.as_ref().map(elemental::Composition::formula),
+        "formula": species.as_ref().map(Species::formula),
     });
-    if let Some(out) = args.text("--out") {
+    if let Some(out) = destination {
         result["written"] = put(args, Path::new(out), persistence::to_string(&document).as_bytes())?;
     }
     Ok(result)
@@ -379,11 +540,6 @@ fn monoisotopic_of(composition: &elemental::Composition) -> (Option<f64>, Vec<St
     }
 }
 
-fn formula_of(service: &Service, graph: &MolGraph) -> Result<String, Failure> {
-    let summary = chemistry(formats::summary(service, graph, &Cancel::new()))?;
-    Ok(summary["formula"].as_str().unwrap_or_default().to_owned())
-}
-
 fn analyze(args: &Args) -> Answer {
     only(args, &["--in", "--smiles"])?;
     let service = service()?;
@@ -393,18 +549,42 @@ fn analyze(args: &Args) -> Answer {
         return Err(failed(Code::Invalid, "nothing_to_analyze", "No hay ningún átomo que analizar."));
     }
     let summary = chemistry(formats::summary(&service, &graph, &Cancel::new()))?;
-    let formula = summary["formula"].as_str().unwrap_or_default().to_owned();
-    let composition = elemental::parse(&formula).ok();
-    let (monoisotopic, missing) = composition.as_ref().map_or((None, Vec::new()), monoisotopic_of);
+    let whole = Species::of_summary(&summary);
+    let composition = whole.as_ref().map(|species| &species.composition);
+    let (monoisotopic, missing) = composition.map_or((None, Vec::new()), monoisotopic_of);
+    // Lo que cuenta el documento por su lado. Si no cuadra con RDKit es que falta decir algo
+    // en el dibujo, casi siempre unos hidrógenos, y la fórmula de arriba los supone.
+    let parts = Species::of_drawing(&graph, &summary);
+    let drawn = parts.as_deref().map(Species::together);
+    let agree = whole.as_ref().zip(drawn.as_ref()).map(|(engine, drawn)| engine.formula() == drawn.formula());
+    let ion = |species: &Species| species.ion().map(|(mass, mz)| json!({"mass": mass, "mz": mz}));
+    let components: Option<Vec<Value>> = parts.as_ref().map(|parts| {
+        let tell = |species: &Species| {
+            json!({"formula": species.formula(), "charge": species.charge,
+                   "weight": species.composition.weight(),
+                   "monoisotopic": monoisotopic_of(&species.composition).0, "ion": ion(species)})
+        };
+        parts.iter().map(tell).collect()
+    });
     Ok(json!({
         "source": from,
         "atoms": graph.atoms().len(),
         "bonds": graph.bonds().len(),
-        "formula": formula,
-        "weight": composition.as_ref().map(elemental::Composition::weight),
+        "formula": summary["formula"].as_str().unwrap_or_default(),
+        "weight": composition.map(elemental::Composition::weight),
         "monoisotopic": monoisotopic,
         "monoisotopic_missing": missing,
-        "composition": composition.as_ref().map(|c| {
+        "charge": whole.as_ref().map(|species| species.charge),
+        "electrons": whole.as_ref().and_then(Species::electrons),
+        "ion": whole.as_ref().and_then(ion),
+        "components": components,
+        "undefined_because": whole.is_none().then(|| summary["descriptors_error"].clone()),
+        "coherence": {
+            "agree": agree,
+            "document_formula": drawn.as_ref().map(Species::formula),
+            "engine_formula": whole.as_ref().map(Species::formula),
+        },
+        "composition": composition.map(|c| {
             c.percentages().into_iter().map(|(e, p)| json!({"element": e, "percent": p})).collect::<Vec<_>>()
         }),
         "summary": summary,
@@ -443,11 +623,16 @@ fn name(args: &Args) -> Answer {
     only(args, &["--in", "--smiles"])?;
     let service = service()?;
     let (document, from) = source(args, &service)?;
-    let found = chemistry(naming::name(&service, document.graph(), &Cancel::new()))?;
-    Ok(match found {
-        Some(name) => json!({"source": from, "name": name.text, "omits": name.omits}),
-        None => json!({"source": from, "name": Value::Null,
-                       "why": "El motor no sabe nombrar esta estructura."}),
+    let report = chemistry(naming::describe(&service, document.graph(), &Cancel::new()))?;
+    let status = report.status.name();
+    // `name` sólo lleva un nombre que diga la molécula entera. Lo que se quedó a medias va en
+    // `partial`, con su lista, para que nadie que lea sólo `name` lo tome por bueno.
+    Ok(match report.name {
+        Some(name) => json!({"source": from, "name": name.text, "omits": name.omits, "status": status,
+                             "alternative": report.alternative}),
+        None => json!({"source": from, "name": Value::Null, "status": status,
+                       "why": format!("{}: {}.", naming::NO_NAME, report.why.unwrap_or_default()),
+                       "partial": report.partial.map(|name| json!({"text": name.text, "omits": name.omits}))}),
     })
 }
 
@@ -456,6 +641,7 @@ fn clean2d(args: &Args) -> Answer {
     let into = args
         .text("--out")
         .ok_or_else(|| failed(Code::Usage, "no_destination", "Dime dónde guardar con «--out»."))?;
+    writes_a_document(into)?;
     let aim = match args.text("--aim").unwrap_or("clean") {
         "tidy" => redraw::Aim::Tidy,
         "clean" => redraw::Aim::Clean,

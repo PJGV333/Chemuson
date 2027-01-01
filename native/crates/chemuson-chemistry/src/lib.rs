@@ -5,20 +5,22 @@
 //! interminable no afectan a la ventana.
 
 pub mod abbreviations;
+mod chains;
 pub mod client;
 pub mod cml;
 pub mod elemental;
 #[cfg(feature = "rdkit")]
 mod ffi;
 pub mod formats;
+mod line;
 pub mod model3d;
 pub mod molfile;
 pub mod naming;
 pub mod prepare;
-pub mod projection;
 pub mod redraw;
 pub mod spectra;
 pub mod stereo;
+mod wedges;
 pub mod worker;
 
 pub use client::{Cancel, Fault, Service};

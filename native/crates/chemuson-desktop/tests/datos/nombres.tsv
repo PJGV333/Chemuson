@@ -1,0 +1,192 @@
+# familia	SMILES	nombre. Contrastados con OPSIN 2.8.0 y RDKit en la campaña N.1.
+semilla	NCCCc1ccc(C(C)NCO)cc1	({1-[4-(3-aminopropyl)phenyl]ethyl}amino)methanol
+semilla	CC(NCO)c1ccc(CCCN)cc1	({1-[4-(3-aminopropyl)phenyl]ethyl}amino)methanol
+semilla	NCCCc1ccccc1	3-phenylpropan-1-amine
+semilla	NCCO	2-aminoethan-1-ol
+semilla	NCCCO	3-aminopropan-1-ol
+semilla	NCCCCO	4-aminobutan-1-ol
+semilla	CC(O)CN	1-aminopropan-2-ol
+semilla	CC(N)CO	2-aminopropan-1-ol
+semilla	CNCCO	2-(methylamino)ethan-1-ol
+semilla	CN(C)CCO	2-(dimethylamino)ethan-1-ol
+semilla	NCCc1ccc(O)cc1	4-(2-aminoethyl)phenol
+semilla	NCCc1ccc(CO)cc1	[4-(2-aminoethyl)phenyl]methanol
+semilla	NCCCc1ccc(N)cc1	4-(3-aminopropyl)aniline
+semilla	NCCCc1ccc(C(=O)O)cc1	4-(3-aminopropyl)benzoic acid
+semilla	NCCCc1ccc(C(=O)N)cc1	4-(3-aminopropyl)benzamide
+semilla	NCCCc1ccc(C(C)O)cc1	1-[4-(3-aminopropyl)phenyl]ethan-1-ol
+semilla	NCCCc1ccc(C(C)NC)cc1	3-{4-[1-(methylamino)ethyl]phenyl}propan-1-amine
+semilla	NCCCc1ccc(C(C)NCCO)cc1	2-({1-[4-(3-aminopropyl)phenyl]ethyl}amino)ethan-1-ol
+semilla	NCCCc1ccc(C(C)NCCCO)cc1	3-({1-[4-(3-aminopropyl)phenyl]ethyl}amino)propan-1-ol
+semilla	NCCCc1ccc(C(C)NCO)cc1O	2-(3-aminopropyl)-5-{1-[(hydroxymethyl)amino]ethyl}phenol
+semilla	COC(=O)N	methyl carbamate
+semilla	NC(=O)OC	methyl carbamate
+semilla	NCC(=O)O	2-aminoethanoic acid
+semilla	CC(N)C(=O)O	2-aminopropanoic acid
+semilla	O=C(O)c1ccc(N)cc1	4-aminobenzoic acid
+variante de MAN-01	NCCc1ccc(C(C)NCO)cc1	({1-[4-(2-aminoethyl)phenyl]ethyl}amino)methanol
+variante de MAN-01	NCCCCc1ccc(C(C)NCO)cc1	({1-[4-(4-aminobutyl)phenyl]ethyl}amino)methanol
+variante de MAN-01	NCCCc1ccc(C(CC)NCO)cc1	({1-[4-(3-aminopropyl)phenyl]propyl}amino)methanol
+variante de MAN-01	NCCCc1ccc(CNCO)cc1	({[4-(3-aminopropyl)phenyl]methyl}amino)methanol
+variante de MAN-01	NCCCc1cccc(C(C)NCO)c1	({1-[3-(3-aminopropyl)phenyl]ethyl}amino)methanol
+variante de MAN-01	NCCCc1ccccc1C(C)NCO	({1-[2-(3-aminopropyl)phenyl]ethyl}amino)methanol
+variante de MAN-01	NCCCc1ccc(C(C)NC(C)O)cc1	1-({1-[4-(3-aminopropyl)phenyl]ethyl}amino)ethan-1-ol
+variante de MAN-01	NCCCc1ccc(C(C)N(C)CO)cc1	({1-[4-(3-aminopropyl)phenyl]ethyl}(methyl)amino)methanol
+variante de MAN-01	CNCCCc1ccc(C(C)NCO)cc1	[(1-{4-[3-(methylamino)propyl]phenyl}ethyl)amino]methanol
+variante de MAN-01	CN(C)CCCc1ccc(C(C)NCO)cc1	[(1-{4-[3-(dimethylamino)propyl]phenyl}ethyl)amino]methanol
+variante de MAN-01	NCCCc1ccc(C(C)NCS)cc1	({1-[4-(3-aminopropyl)phenyl]ethyl}amino)methanethiol
+variante de MAN-01	NCCCc1ccc(C(C)NCOC)cc1	3-(4-{1-[(methoxymethyl)amino]ethyl}phenyl)propan-1-amine
+variante de MAN-01	NCCCc1ccc(C(C)NCC(=O)O)cc1	2-({1-[4-(3-aminopropyl)phenyl]ethyl}amino)ethanoic acid
+variante de MAN-01	NCCCc1ccc(C(C)NCC#N)cc1	2-({1-[4-(3-aminopropyl)phenyl]ethyl}amino)ethanenitrile
+variante de MAN-01	NCCCc1ccc(C(C)NCF)cc1	3-(4-{1-[(fluoromethyl)amino]ethyl}phenyl)propan-1-amine
+variante de MAN-01	NCCCc1ccc(C(C)NCO)cc1Cl	({1-[4-(3-aminopropyl)-3-chlorophenyl]ethyl}amino)methanol
+variante de MAN-01	NCCCc1ccc(C(C)NCO)c(F)c1	({1-[4-(3-aminopropyl)-2-fluorophenyl]ethyl}amino)methanol
+variante de MAN-01	NCCCc1ccc(C(C)OCO)cc1	{1-[4-(3-aminopropyl)phenyl]ethoxy}methanol
+variante de MAN-01	NCCCc1ccc(C(C)SCO)cc1	({1-[4-(3-aminopropyl)phenyl]ethyl}sulfanyl)methanol
+variante de MAN-01	NCCCC1CCC(C(C)NCO)CC1	({1-[4-(3-aminopropyl)cyclohexyl]ethyl}amino)methanol
+variante de MAN-01	NCCCc1ccc(C(C)NCO)cn1	({1-[6-(3-aminopropyl)pyridin-3-yl]ethyl}amino)methanol
+alcoholes y aminas	NCC(O)CO	3-aminopropane-1,2-diol
+alcoholes y aminas	NCCOCCO	2-(2-aminoethoxy)ethan-1-ol
+alcoholes y aminas	CC(C)(N)CO	2-amino-2-methylpropan-1-ol
+alcoholes y aminas	OCC1CCCN1	(pyrrolidin-2-yl)methanol
+alcoholes y aminas	NC1CCCCC1O	2-aminocyclohexan-1-ol
+alcoholes y aminas	NCC1CCC(CO)CC1	[4-(aminomethyl)cyclohexyl]methanol
+aminoalcoholes ramificados	CC(C)CC(N)CO	2-amino-4-methylpentan-1-ol
+aminoalcoholes ramificados	CCC(CO)NCCNC(CC)CO	2-({2-[(1-hydroxybutan-2-yl)amino]ethyl}amino)butan-1-ol
+aminoalcoholes ramificados	CC(O)C(N)C(C)C	3-amino-4-methylpentan-2-ol
+aminoalcoholes ramificados	OCC(CO)(CO)N	2-amino-2-(hydroxymethyl)propane-1,3-diol
+aminoalcoholes ramificados	CC(C)NCC(O)COc1cccc2ccccc12	1-[(naphthalen-1-yl)oxy]-3-[(propan-2-yl)amino]propan-2-ol
+diaminas y poliaminas	NCCN	ethane-1,2-diamine
+diaminas y poliaminas	NCCCCN	butane-1,4-diamine
+diaminas y poliaminas	NCCNCCN	N1-(2-aminoethyl)ethane-1,2-diamine
+diaminas y poliaminas	CN(C)CCN(C)C	N1,N1,N2,N2-tetramethylethane-1,2-diamine
+diaminas y poliaminas	NCCN(CCN)CCN	N1,N1-bis(2-aminoethyl)ethane-1,2-diamine
+diaminas y poliaminas	NCC(N)CN	propane-1,2,3-triamine
+diaminas y poliaminas	CNCCNC	N1,N2-dimethylethane-1,2-diamine
+diaminas y poliaminas	NCCCNCCCCNCCCN	N1,N4-bis(3-aminopropyl)butane-1,4-diamine
+aminofenoles	Nc1ccc(O)cc1	4-aminophenol
+aminofenoles	Nc1ccccc1O	2-aminophenol
+aminofenoles	CNc1ccc(O)cc1	4-(methylamino)phenol
+aminofenoles	NCc1ccc(O)c(O)c1	4-(aminomethyl)benzene-1,2-diol
+aminofenoles	CC(N)Cc1ccc(O)cc1	4-(2-aminopropyl)phenol
+éteres aromáticos	COc1ccccc1	methoxybenzene
+éteres aromáticos	COc1ccc(CCN)cc1	2-(4-methoxyphenyl)ethan-1-amine
+éteres aromáticos	c1ccc(Oc2ccccc2)cc1	phenoxybenzene
+éteres aromáticos	COc1cc(CO)cc(OC)c1OC	(3,4,5-trimethoxyphenyl)methanol
+éteres aromáticos	C(Oc1ccccc1)c1ccccc1	(benzyloxy)benzene
+éteres aromáticos	CC(C)Oc1ccc(C=O)cc1	4-[(propan-2-yl)oxy]benzaldehyde
+éteres aromáticos	C1COc2ccccc2O1	2,3-dihydro-1,4-benzodioxine
+aminas secundarias y terciarias	CCNCC	N-ethylethan-1-amine
+aminas secundarias y terciarias	CCN(CC)CC	N,N-diethylethan-1-amine
+aminas secundarias y terciarias	CC(C)NC(C)C	N-(propan-2-yl)propan-2-amine
+aminas secundarias y terciarias	c1ccc(Nc2ccccc2)cc1	N-phenylaniline
+aminas secundarias y terciarias	CCN(C)c1ccccc1	N-ethyl-N-methylaniline
+aminas secundarias y terciarias	CN(Cc1ccccc1)CCCl	N-benzyl-2-chloro-N-methylethan-1-amine
+sustituyente unido por N	CC(=O)Nc1ccccc1	N-phenylethanamide
+sustituyente unido por N	O=C(CNc1ccccc1)O	2-anilinoethanoic acid
+sustituyente unido por N	CN(C)c1ccc(C=O)cc1	4-(dimethylamino)benzaldehyde
+sustituyente unido por N	OC(=O)c1ccccc1Nc1cccc(C(F)(F)F)c1	2-[3-(trifluoromethyl)anilino]benzoic acid
+sustituyente unido por N	CC(=NO)c1ccccc1	N-hydroxy-1-phenylethan-1-imine
+sustituyente unido por N	O=[N+]([O-])c1ccc(NCCO)cc1	2-(4-nitroanilino)ethan-1-ol
+aromáticos disustituidos	Cc1ccccc1O	2-methylphenol
+aromáticos disustituidos	Cc1cccc(O)c1	3-methylphenol
+aromáticos disustituidos	Cc1ccc(O)cc1	4-methylphenol
+aromáticos disustituidos	Clc1ccc(Br)cc1	1-bromo-4-chlorobenzene
+aromáticos disustituidos	O=C(O)c1ccccc1O	2-hydroxybenzoic acid
+aromáticos disustituidos	N#Cc1cccc(N)c1	3-aminobenzonitrile
+aromáticos disustituidos	CCc1ccc(C=C)cc1	1-ethenyl-4-ethylbenzene
+aromáticos con tres o más	Cc1c([N+](=O)[O-])cc([N+](=O)[O-])cc1[N+](=O)[O-]	2-methyl-1,3,5-trinitrobenzene
+aromáticos con tres o más	CC(C)(C)c1cc(C)cc(C(C)(C)C)c1O	2,6-di-tert-butyl-4-methylphenol
+aromáticos con tres o más	Clc1cc(Cl)c(O)c(Cl)c1	2,4,6-trichlorophenol
+aromáticos con tres o más	COc1cc(C=O)ccc1O	4-hydroxy-3-methoxybenzaldehyde
+aromáticos con tres o más	Nc1c(Br)cc(C(=O)O)cc1Br	4-amino-3,5-dibromobenzoic acid
+grupos de distinta prioridad	OCC(=O)C	1-hydroxypropan-2-one
+grupos de distinta prioridad	O=CCCC(=O)O	4-oxobutanoic acid
+grupos de distinta prioridad	N#CCCO	3-hydroxypropanenitrile
+grupos de distinta prioridad	CC(=O)CC(=O)N	3-oxobutanamide
+grupos de distinta prioridad	OCC#CC(=O)OC	methyl 4-hydroxybut-2-ynoate
+grupos de distinta prioridad	SCC(O)CO	3-sulfanylpropane-1,2-diol
+grupos de distinta prioridad	CC(=O)CC#N	3-oxobutanenitrile
+grupos de distinta prioridad	O=CC(O)CO	2,3-dihydroxypropanal
+ácidos con OH o NH2	CC(O)C(=O)O	2-hydroxypropanoic acid
+ácidos con OH o NH2	OCC(N)C(=O)O	2-amino-3-hydroxypropanoic acid
+ácidos con OH o NH2	NCCCCC(N)C(=O)O	2,6-diaminohexanoic acid
+ácidos con OH o NH2	OC(=O)CC(O)(CC(=O)O)C(=O)O	2-hydroxypropane-1,2,3-tricarboxylic acid
+ácidos con OH o NH2	NC(Cc1ccc(O)cc1)C(=O)O	2-amino-3-(4-hydroxyphenyl)propanoic acid
+ácidos con OH o NH2	OC(=O)C(O)C(O)C(=O)O	2,3-dihydroxybutanedioic acid
+ácidos con OH o NH2	NC(CCC(=O)N)C(=O)O	2,5-diamino-5-oxopentanoic acid
+amidas, carbamatos, ureas y tioureas	CNC(=O)C	N-methylethanamide
+amidas, carbamatos, ureas y tioureas	CN(C)C=O	N,N-dimethylmethanamide
+amidas, carbamatos, ureas y tioureas	NC(=O)c1ccccc1	benzamide
+amidas, carbamatos, ureas y tioureas	CNC(=O)NC	N,N'-dimethylurea
+amidas, carbamatos, ureas y tioureas	NC(=S)N	thiourea
+amidas, carbamatos, ureas y tioureas	CC(C)NC(=O)OCC	ethyl N-(propan-2-yl)carbamate
+amidas, carbamatos, ureas y tioureas	CN(C)C(=S)N	N,N-dimethylthiourea
+amidas, carbamatos, ureas y tioureas	CCOC(=O)NC(=O)C	ethyl N-acetylcarbamate
+amidas, carbamatos, ureas y tioureas	O=C(Nc1ccccc1)Nc1ccc(Cl)cc1	N-(4-chlorophenyl)-N'-phenylurea
+amidas, carbamatos, ureas y tioureas	CNC(=O)Oc1cccc2ccccc12	naphthalen-1-yl N-methylcarbamate
+amidas, carbamatos, ureas y tioureas	NC(=O)CCCC(=O)N	pentanediamide
+amidas, carbamatos, ureas y tioureas	NC(=N)N	guanidine
+amidas, carbamatos, ureas y tioureas	CC(=S)N	ethanethioamide
+cadena larga y grupo en rama corta	CCCCCCCCCCC(CO)CCCCCCCCC	2-nonyldodecan-1-ol
+cadena larga y grupo en rama corta	CCCCCCCCCC(C(=O)O)CCCCCCCC	2-octylundecanoic acid
+cadena larga y grupo en rama corta	CCCCCCCCN(CCCCCCCC)CO	(dioctylamino)methanol
+cadena larga y grupo en rama corta	CCCCCCCCCCCCC(CCCCCCC)CN	2-heptyltetradecan-1-amine
+cadena larga y grupo en rama corta	CCCCCCCCOCCO	2-(octyloxy)ethan-1-ol
+sustituyentes anidados	CC(C)CC(C(C)CC)CCCC	4-(butan-2-yl)-2-methyloctane
+sustituyentes anidados	OCC(COC(C)(C)C)OCC(F)(F)F	3-tert-butoxy-2-(2,2,2-trifluoroethoxy)propan-1-ol
+sustituyentes anidados	CC(Cc1ccc(OCC(O)CNC(C)C)cc1)C(=O)O	3-(4-{2-hydroxy-3-[(propan-2-yl)amino]propoxy}phenyl)-2-methylpropanoic acid
+sustituyentes anidados	CCOC(=O)C(CC(C)C)NC(=O)C(C)NC(=O)OCc1ccccc1	ethyl 2-(2-{[(benzyloxy)carbonyl]amino}propanamido)-4-methylpentanoate
+sustituyentes anidados	OCc1ccc(OCc2ccc(OCc3ccccc3)cc2)cc1	(4-{[4-(benzyloxy)phenyl]methoxy}phenyl)methanol
+varios anillos unidos	c1ccc(-c2ccccc2)cc1	1,1'-biphenyl
+varios anillos unidos	OC(=O)c1ccc(-c2ccc(C(=O)O)cc2)cc1	[1,1'-biphenyl]-4,4'-dicarboxylic acid
+varios anillos unidos	c1ccc(Cc2ccccc2)cc1	benzylbenzene
+varios anillos unidos	C1CCCCC1C1CCCCC1	cyclohexylcyclohexane
+varios anillos unidos	c1ccnc(-c2ccccn2)c1	2,2'-bipyridine
+varios anillos unidos	O=C(c1ccccc1)c1ccccc1	diphenylmethanone
+varios anillos unidos	c1ccc(C2CCNCC2)cc1	4-phenylpiperidine
+varios anillos unidos	CN1CCN(c2ccccc2)CC1	1-methyl-4-phenylpiperazine
+varios anillos unidos	Cn1cnc2c1c(=O)n(C)c(=O)n2C	1,3,7-trimethyl-3,7-dihydro-1H-purine-2,6-dione
+varios anillos unidos	c1ccc2c(c1)[nH]c1ccccc12	9H-carbazole
+varios anillos unidos	C1CC2CCC1C2	bicyclo[2.2.1]heptane
+varios anillos unidos	C1CCC2(CC1)OCCO2	1,4-dioxaspiro[4.5]decane
+varios anillos unidos	NC1(C(=O)O)C2CC3CC(C2)CC1C3	2-aminoadamantane-2-carboxylic acid
+simétricas y asimétricas	OCCOCCO	2-(2-hydroxyethoxy)ethan-1-ol
+simétricas y asimétricas	CC(O)C(C)O	butane-2,3-diol
+simétricas y asimétricas	ClCCCl	1,2-dichloroethane
+simétricas y asimétricas	OC(=O)CCC(=O)O	butanedioic acid
+simétricas y asimétricas	CCC(=O)CC	pentan-3-one
+simétricas y asimétricas	CC(=O)C(C)=O	butane-2,3-dione
+simétricas y asimétricas	COC(=O)CCC(=O)OCC	1-ethyl 4-methyl butanedioate
+isótopos y cargas	[2H]C([2H])([2H])O	trideuteriomethanol
+isótopos y cargas	[13CH3]C(=O)O	(2-13C)ethanoic acid
+isótopos y cargas	CC(=O)[O-]	ethanoate
+isótopos y cargas	C[N+](C)(C)CCO	2-hydroxy-N,N,N-trimethylethan-1-aminium
+isótopos y cargas	C[N+](C)(C)CC(=O)[O-]	2-(trimethylazaniumyl)ethanoate
+isótopos y cargas	C[n+]1ccccc1	1-methylpyridin-1-ium
+isótopos y cargas	[O-]c1ccccc1	phenolate
+isótopos y cargas	[NH3+]CC(=O)[O-]	2-azaniumylethanoate
+estereoquímica	C[C@H](N)C(=O)O	(2S)-2-aminopropanoic acid
+estereoquímica	C[C@@H](O)[C@H](N)C(=O)O	(2S,3R)-2-amino-3-hydroxybutanoic acid
+estereoquímica	C/C=C/C(=O)O	(2E)-but-2-enoic acid
+estereoquímica	C/C=C\CO	(2Z)-but-2-en-1-ol
+estereoquímica	CC=CC(=O)O	but-2-enoic acid
+estereoquímica	OC[C@@H](O)[C@H](O)CO	(2R,3R)-butane-1,2,3,4-tetrol
+estereoquímica	C[C@H](O)c1ccccc1	(1S)-1-phenylethan-1-ol
+estereoquímica	CC(N)[C@@H](C)O	(2R)-3-aminobutan-2-ol
+estereoquímica	N[C@@H](CS)C(=O)O	(2R)-2-amino-3-sulfanylpropanoic acid
+estereoquímica	C/C(=N/O)c1ccccc1	(1Z)-N-hydroxy-1-phenylethan-1-imine
+estereoquímica	C[S@](=O)c1ccccc1	[(S)-methanesulfinyl]benzene
+desempates	OC(=O)/C=C\C/C=C/C(=O)O	(2Z,5E)-hepta-2,5-dienedioic acid
+desempates	CCN(C)C(C)(C)CC(C)NC	N2-ethyl-N2,N4,2-trimethylpentane-2,4-diamine
+desempates	C1CCCCCCOSCCCS1	1-oxa-2,6-dithiacyclotridecane
+desempates	PCC(P)C(=O)O	2,3-bis(phosphanyl)propanoic acid
+desempates	OC(=O)/C=C\CC/C=C/C(=O)O	(2Z,6E)-octa-2,6-dienedioic acid
+desempates	C=C=O	ethen-1-one
+desempates	CCCCC(C=C=O)CC	3-ethylhept-1-en-1-one
+isótopos y cargas	C(C)S[34S]SCCC(=O)O	3-{[(ethylsulfanyl)(34S)sulfanyl]sulfanyl}propanoic acid
+isótopos y cargas	CC[18O]CCO	2-(18O)ethoxyethan-1-ol
+isótopos y cargas	[15NH]1CCc2ccccc12	2,3-dihydro(1-15N)-1H-indole
+estereoquímica	[N+](=O)([O-])C1=CC=C(C=C1)[S@](=O)OCC	1-[(R)-ethoxysulfinyl]-4-nitrobenzene
+estereoquímica	C[C@@H](Cl)c1ccc(Oc2ccc([C@H](C)Cl)c([C@H](C)Cl)c2)cc1	1,2-bis[(1S)-1-chloroethyl]-4-{4-[(1R)-1-chloroethyl]phenoxy}benzene
+desempates	NC(=O)C#N	1-cyanomethanamide

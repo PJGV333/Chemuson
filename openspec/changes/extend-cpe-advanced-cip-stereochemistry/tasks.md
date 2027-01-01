@@ -1,0 +1,14 @@
+# Tareas
+- [x] 0 Línea base; los 19 dependientes y los 11 pseudoasimétricos, uno a uno
+- [x] 1 Norma y matriz de cobertura
+- [x] 2 Geometría sin descriptores (`stereo::Layout`)
+- [x] 3 Regla 3
+- [x] 4 Reglas 4a, 4b y 4c
+- [x] 5 Regla 5 y minúsculas
+- [x] 6 Dependencias y espiro
+- [x] 7 Revisión de 1a, 1b y 2
+- [x] 8 Traza y `--explain-cip`
+- [x] 9 Corpus, con conjunto reservado
+- [x] 10 Diferencial y metamórficas
+- [x] 11 Rendimiento; investigación de anillos grandes
+- [x] 12 Validación final e informe

@@ -198,3 +198,18 @@ De lo de nombres queda, con su medida al lado y sin tocar: el anhídrido, el
 sulfuro de dimetilo, los haluros de ácido, las cetonas aromáticas y los
 sustituyentes compuestos sobre un anillo. La numeración fija de la nomenclatura
 de fusión (P-25) es el hueco grande que impide numerar policíclicos.
+
+## Campaña CPE-III
+
+Terminada en la rama `fix/cpe-iii-scientific-correctness`. Las 22 entradas, lo encontrado de
+nuevo y lo que queda abierto: [CAMPAIGN_III.md](CAMPAIGN_III.md). Donde las secciones de
+arriba y ese documento no coincidan, vale ese documento.
+
+## Campaña CPE-IV
+
+Terminada en la rama `feat/cpe-iv-advanced-stereochemistry`: [CAMPAIGN_IV.md](CAMPAIGN_IV.md).
+
+## Campaña N.1
+
+Integridad de los nombres, en la rama `fix/cpe-v1-validation-and-editor-consolidation`: [CAMPAIGN_N1.md](CAMPAIGN_N1.md)
+y [NAMING.md](NAMING.md). Lo que arriba se dice del motor de nombres describe el anterior.

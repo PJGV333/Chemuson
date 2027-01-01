@@ -125,7 +125,7 @@ pub fn of(m: &Molecule, heavy_only: bool) -> Descriptors {
     let rotatable = (0..m.bond_count())
         .filter(|bond| {
             let (a, b) = m.ends(*bond);
-            m.bond(*bond).order == 1
+            m.order(*bond) == 1
                 && !m.bond(*bond).aromatic
                 && !perception.bond_in_ring[*bond]
                 && m.degree(a) > 1

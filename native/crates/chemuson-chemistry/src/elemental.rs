@@ -4,6 +4,8 @@
 use std::cmp::Ordering;
 use std::collections::BTreeMap;
 
+use chemuson_document::MolGraph;
+
 pub const TOLERANCE: f64 = 0.40;
 const TINY: f64 = 1e-10;
 
@@ -172,7 +174,115 @@ pub fn weight(element: &str) -> Option<f64> {
 
 /// Cantidad de cada elemento, en orden de Hill: C, H y el resto por alfabeto.
 #[derive(Clone, Debug, Default, PartialEq)]
-pub struct Composition(Vec<(String, f64)>);
+pub struct Composition {
+    counts: Vec<(String, f64)>,
+    /// Los átomos marcados con un isótopo: elemento, cuántos y su masa. Ya están contados en
+    /// `counts`; aquí se dice que pesan otra cosa.
+    labelled: Vec<(String, f64, f64)>,
+}
+
+/// La masa de un electrón, en dalton (CODATA). Es lo que le falta a un catión y le sobra a un
+/// anión respecto de la suma de sus átomos.
+pub const ELECTRON: f64 = 0.000_548_579_909;
+
+/// Una composición con su carga: lo que RDKit cuenta en una estructura dibujada.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Species {
+    pub composition: Composition,
+    pub charge: i32,
+}
+
+impl Species {
+    /// La de un resumen de [`crate::formats::summary`]. `None` si tiene partes sin definir
+    /// —un grupo R, un polímero—: de ésas no hay masa que dar, y cero no es una masa.
+    pub fn of_summary(value: &serde_json::Value) -> Option<Species> {
+        let mut composition: Composition = value["composition"]
+            .as_object()?
+            .iter()
+            .map(|(element, count)| Some((element.clone(), count.as_f64()?)))
+            .collect::<Option<_>>()?;
+        for one in value["isotopes"].as_array().into_iter().flatten() {
+            let element = one["element"].as_str()?.to_owned();
+            composition.labelled.push((element, one["count"].as_f64()?, one["mass"].as_f64()?));
+        }
+        Some(Species { composition, charge: value["charge"].as_i64()? as i32 })
+    }
+
+    /// Las especies que el **documento** ve en un dibujo, un fragmento cada una, contando sus
+    /// propios hidrógenos y sin preguntar a RDKit: por eso sirve para contrastarlo. `value` es
+    /// el resumen, del que sólo se toma la masa de los isótopos marcados. `None` si hay partes
+    /// sin definir.
+    pub fn of_drawing(graph: &MolGraph, value: &serde_json::Value) -> Option<Vec<Species>> {
+        let graph = &crate::prepare::for_line_notation(graph);
+        let mass = |element: &str, isotope: i32| {
+            let all = value["isotopes"].as_array()?;
+            let found = all.iter().find(|one| one["element"] == element && one["isotope"] == isotope)?;
+            found["mass"].as_f64()
+        };
+        let mut out = Vec::new();
+        for part in graph.components() {
+            let mut one = Species { composition: Composition::default(), charge: 0 };
+            for atom in part.iter().filter_map(|id| graph.atom(*id)) {
+                weight(&atom.element)?;
+                one.composition.add(&atom.element, 1.0);
+                let hydrogens = graph.total_hydrogens(atom.id);
+                if hydrogens > 0 {
+                    one.composition.add("H", f64::from(hydrogens));
+                }
+                if let Some(isotope) = atom.isotope {
+                    let mass = mass(&atom.element, isotope)?;
+                    one.composition.labelled.push((atom.element.clone(), 1.0, mass));
+                }
+                one.charge += atom.charge;
+            }
+            out.push(one);
+        }
+        Some(out)
+    }
+
+    /// Todas juntas.
+    pub fn together(all: &[Species]) -> Species {
+        let mut out = Species { composition: Composition::default(), charge: 0 };
+        for one in all {
+            out.composition.add_all(&one.composition, 1.0);
+            out.composition.labelled.extend(one.composition.labelled.iter().cloned());
+            out.charge += one.charge;
+        }
+        out
+    }
+
+    /// La fórmula de Hill con la carga detrás: `C2H3O2-`, `Ca+2`.
+    pub fn formula(&self) -> String {
+        let sign = if self.charge > 0 { "+" } else { "-" };
+        let charge = match self.charge.abs() {
+            0 => String::new(),
+            1 => sign.to_owned(),
+            many => format!("{sign}{many}"),
+        };
+        self.composition.formula() + &charge
+    }
+
+    /// La masa del ion y su m/z, con los electrones descontados. **Sólo un ion tiene m/z**: de
+    /// una molécula neutra no se da, porque depende de cómo se ionice.
+    pub fn ion(&self) -> Option<(f64, f64)> {
+        let (atoms, missing) = self.composition.monoisotopic_weight();
+        if self.charge == 0 || !missing.is_empty() || !self.composition.is_discrete() {
+            return None;
+        }
+        let mass = atoms - f64::from(self.charge) * ELECTRON;
+        Some((mass, mass / f64::from(self.charge.abs())))
+    }
+
+    /// Cuántos electrones tiene. `None` si la composición no es de una especie discreta.
+    pub fn electrons(&self) -> Option<i64> {
+        let mut total = -i64::from(self.charge);
+        for (element, count) in self.composition.iter() {
+            let z = chemuson_document::elements::atomic_number(element)?;
+            total += i64::from(z) * count.round() as i64;
+        }
+        self.composition.is_discrete().then_some(total)
+    }
+}
 
 fn hill(a: &str, b: &str) -> Ordering {
     let rank = |s: &str| match s {
@@ -193,15 +303,15 @@ impl FromIterator<(String, f64)> for Composition {
 
 impl Composition {
     pub fn iter(&self) -> impl Iterator<Item = (&str, f64)> {
-        self.0.iter().map(|(element, count)| (element.as_str(), *count))
+        self.counts.iter().map(|(element, count)| (element.as_str(), *count))
     }
 
     fn add(&mut self, element: &str, count: f64) {
-        match self.0.iter_mut().find(|(symbol, _)| symbol == element) {
+        match self.counts.iter_mut().find(|(symbol, _)| symbol == element) {
             Some(entry) => entry.1 += count,
             None => {
-                self.0.push((element.to_owned(), count));
-                self.0.sort_by(|a, b| hill(&a.0, &b.0));
+                self.counts.push((element.to_owned(), count));
+                self.counts.sort_by(|a, b| hill(&a.0, &b.0));
             }
         }
     }
@@ -210,9 +320,20 @@ impl Composition {
         other.iter().for_each(|(element, count)| self.add(element, count * times));
     }
 
-    /// Peso molecular medio.
+    /// Lo que los isótopos marcados de un elemento pesan de más respecto de `usual`.
+    fn extra(&self, element: &str, usual: impl Fn(&str) -> Option<f64>) -> f64 {
+        let marked = self.labelled.iter().filter(|(symbol, ..)| symbol == element);
+        marked.filter_map(|(symbol, count, mass)| Some(count * (mass - usual(symbol)?))).sum()
+    }
+
+    /// Lo que pone un elemento en la masa molar, con sus isótopos marcados.
+    fn share(&self, element: &str, count: f64) -> Option<f64> {
+        Some(weight(element)? * count + self.extra(element, weight))
+    }
+
+    /// Peso molecular medio. Un átomo marcado con un isótopo pesa lo que ese isótopo.
     pub fn weight(&self) -> f64 {
-        self.iter().filter_map(|(element, count)| Some(weight(element)? * count)).sum()
+        self.iter().filter_map(|(element, count)| self.share(element, count)).sum()
     }
 
     /// Si esto describe **una especie molecular discreta**: cada elemento en
@@ -235,7 +356,7 @@ impl Composition {
         let mut missing = Vec::new();
         for (element, amount) in self.iter() {
             match monoisotopic(element) {
-                Some(mass) => total += mass * amount,
+                Some(mass) => total += mass * amount + self.extra(element, monoisotopic),
                 None => missing.push(element.to_owned()),
             }
         }
@@ -246,7 +367,7 @@ impl Composition {
         let total = self.weight();
         self.iter()
             .filter_map(|(element, count)| {
-                Some((element.to_owned(), weight(element)? * count / total * 100.0))
+                Some((element.to_owned(), self.share(element, count)? / total * 100.0))
             })
             .collect()
     }

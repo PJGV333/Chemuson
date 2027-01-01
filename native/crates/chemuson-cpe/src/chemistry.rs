@@ -13,7 +13,9 @@ use crate::Origin;
 /// Electrones de valencia de un elemento del grupo principal.
 ///
 /// `None` para los bloques d y f: contarlos como si fueran del grupo
-/// principal daría pares libres e hibridaciones falsas.
+/// principal daría pares libres e hibridaciones falsas. También lo es para el
+/// grupo 12 y para los superpesados del bloque p (113 a 118), cuya química no
+/// permite dar por bueno el patrón de su grupo.
 pub fn valence_electrons(z: u8) -> Option<i32> {
     let group = match z {
         1 => 1,
@@ -26,6 +28,8 @@ pub fn valence_electrons(z: u8) -> Option<i32> {
         49..=54 => z as i32 - 46,
         55 | 56 => z as i32 - 54,
         81..=86 => z as i32 - 78,
+        // Francio y radio: bloque s, como el resto de sus grupos.
+        87 | 88 => z as i32 - 86,
         _ => return None,
     };
     Some(group)
@@ -61,9 +65,8 @@ pub fn shell(m: &Molecule, atom: usize) -> Shell {
     let seen = &m.atoms()[atom];
     let (mut sigma, mut pi) = (0, 0);
     for neighbor in m.neighbors(atom) {
-        let bond = &m.bonds()[neighbor.bond];
         sigma += 1;
-        pi += (bond.order - 1).max(0);
+        pi += (m.order(neighbor.bond) - 1).max(0);
     }
     let hydrogens = seen.hydrogens;
     let charge = seen.charge;
@@ -157,7 +160,10 @@ pub fn unsaturation(m: &Molecule) -> Unsaturation {
             notes.push(format!("el átomo {} tiene carga", m.atom_id(index)));
         }
     }
-    let pi: i32 = m.bonds().iter().map(|bond| (bond.order - 1).max(0)).sum();
+    let pi: i32 = (0..m.bond_count()).map(|bond| (m.order(bond) - 1).max(0)).sum();
+    if m.kekule().unresolved.contains(&true) {
+        notes.push("hay marcas aromáticas a las que no se les encuentra reparto de dobles".to_owned());
+    }
     let cycles = crate::cycles::cyclomatic(m);
     let from_graph = pi + cycles as i32;
     let from_formula = known.then(|| (2 * four + 2 + three - one) / 2);
@@ -251,9 +257,9 @@ fn counted(
             };
         }
         let shares_multiple =
-            m.neighbors(*atom).iter().any(|n| around.contains(&n.atom) && m.bonds()[n.bond].order > 1);
+            m.neighbors(*atom).iter().any(|n| around.contains(&n.atom) && m.order(n.bond) > 1);
         let outside_multiple =
-            m.neighbors(*atom).iter().any(|n| !around.contains(&n.atom) && m.bonds()[n.bond].order > 1);
+            m.neighbors(*atom).iter().any(|n| !around.contains(&n.atom) && m.order(n.bond) > 1);
         if shares_multiple {
             electrons += 1;
             continue;
@@ -342,9 +348,30 @@ pub fn aromaticity(m: &Molecule, rings: &crate::cycles::Perception) -> Vec<(Arom
         .collect()
 }
 
+/// Electrones π con los que se juzga un anillo: los suyos si está aislado, y los
+/// que le tocan **dentro de su sistema** si está fusionado. [`huckel`] sólo vale
+/// para lo primero.
+pub fn ring_electrons(m: &Molecule, rings: &crate::cycles::Perception, index: usize) -> Option<i32> {
+    let ring = &rings.rings[index];
+    if ring.bonds.iter().any(|bond| m.kekule().unresolved[*bond]) {
+        return None;
+    }
+    match rings.systems.iter().find(|system| system.rings.contains(&index)) {
+        Some(system) if system.rings.len() > 1 => huckel_in_system(m, ring, &system.atoms).electrons,
+        _ => huckel(m, ring).electrons,
+    }
+}
+
 /// Lo mismo, y además en qué se apoya.
 fn judge(m: &Molecule, rings: &crate::cycles::Perception, index: usize) -> (Aromatic, &'static str, Basis) {
     let ring = &rings.rings[index];
+    if ring.bonds.iter().any(|bond| m.kekule().unresolved[*bond]) {
+        return (
+            Aromatic::Unknown,
+            "el anillo está marcado como aromático y no se le encuentra reparto de dobles enlaces",
+            Basis::Unknown,
+        );
+    }
     let system = rings.systems.iter().find(|system| system.rings.contains(&index));
     let fused = system.is_some_and(|system| system.rings.len() > 1);
     if !fused {
@@ -447,7 +474,7 @@ fn contributes(m: &Molecule, atom: usize, inside: &std::collections::HashSet<usi
     if shell.lone.is_none() {
         return false;
     }
-    if m.neighbors(atom).iter().any(|n| m.bonds()[n.bond].order > 1) {
+    if m.neighbors(atom).iter().any(|n| m.order(n.bond) > 1) {
         return true; // Tiene un enlace múltiple, dentro o fuera.
     }
     let _ = inside;
@@ -776,5 +803,19 @@ mod tests {
         assert_eq!(answer.from_graph, 4);
         assert!(!answer.agree);
         assert!(!answer.notes.is_empty(), "y se explica");
+    }
+
+    /// EL-01: el francio y el radio son del bloque s, y se siguen por su grupo entero. Los
+    /// que no tienen un patrón fiable siguen sin contestarse.
+    #[test]
+    fn the_last_two_main_group_metals_are_counted_and_the_rest_is_not_guessed() {
+        for (group, want) in [([3, 11, 19, 37, 55, 87], 1), ([4, 12, 20, 38, 56, 88], 2)] {
+            for z in group {
+                assert_eq!(valence_electrons(z), Some(want), "Z = {z}");
+            }
+        }
+        for z in [0].into_iter().chain(21..=30).chain(39..=48).chain(57..=80).chain(89..=255) {
+            assert_eq!(valence_electrons(z), None, "Z = {z}");
+        }
     }
 }

@@ -26,18 +26,37 @@
 //! # Cuándo se permite un desempate técnico
 //!
 //! Sólo entre alternativas **químicamente equivalentes**, y eso no se supone:
-//! se comprueba con [`crate::symmetry::orbits`], que busca el automorfismo. Si
+//! se comprueba con [`crate::symmetry::Symmetry`], que busca **un mismo** automorfismo
+//! para todo el candidato: que cada átomo comparta órbita con el suyo no basta. Si
 //! dos candidatos son equivalentes, se queda el de la secuencia menor, que es
 //! determinista y da igual cuál sea. Si no lo son y los criterios no los
 //! separan, la respuesta es que **no se ha decidido**, no un candidato elegido
 //! por su orden de creación, su identificador interno o su posición en la
 //! pantalla.
+//!
+//! # Cómo se buscan las cadenas
+//!
+//! Lo que puede ser cadena —carbonos fuera de los anillos— es siempre un bosque, y
+//! los criterios anteriores a los localizadores son **sumas** a lo largo del camino:
+//! cuántos grupos, cuántos átomos, cuántos enlaces múltiples. El mejor camino en el
+//! orden lexicográfico de esas cuentas sale por programación dinámica en tiempo
+//! lineal, sin listar los demás; el orden lexicográfico no las mezcla en una
+//! puntuación. Si las cadenas caben en una lista corta se listan, para poder
+//! contar qué criterio descartó cuáles. [`Status`] dice siempre en qué se apoya la
+//! respuesta, y una búsqueda que no se completó nunca tiene ganador.
 
 use crate::graph::Molecule;
 use crate::groups::{self, Kind};
 
-/// Cuántas cadenas candidatas se enumeran como mucho.
+/// Cuántas cadenas devuelve como mucho [`chains`].
 const CHAINS: usize = 20_000;
+
+/// Hasta cuántas cadenas se listan enteras para contar cómo se eligió. Por encima se va
+/// derecho a las mejores.
+const LISTED: usize = 500;
+
+/// Cuántas cadenas **empatadas en lo mejor** se comparan como mucho.
+const BEST: usize = 4_096;
 
 /// La clase de un grupo característico en el orden de antigüedad de P-41.
 ///
@@ -73,14 +92,26 @@ pub fn class_of(kind: Kind) -> Option<Class> {
     Some(match kind {
         // 4, aniones; 6, cationes. Van por delante de los ácidos.
         Kind::Carboxylate => Class::new(4, 0),
+        Kind::CarbonateIon | Kind::CarbamateIon => Class::new(4, 1),
         Kind::Ammonium => Class::new(6, 0),
         // 7a, ácidos: carboxílico antes que sulfónico.
         Kind::CarboxylicAcid => Class::new(7, 0),
-        Kind::SulfonicAcid => Class::new(7, 1),
+        Kind::ThioAcid => Class::new(7, 1),
+        Kind::SulfonicAcid => Class::new(7, 2),
+        // 7b: los ácidos carbónicos van detrás de los ácidos con sufijo.
+        Kind::CarbonicAcid | Kind::CarbamicAcid => Class::new(7, 3),
         Kind::Anhydride => Class::new(8, 0),
+        // 9 a 11: ésteres, haluros y amidas, en el orden de sus ácidos.
         Kind::Ester | Kind::Lactone => Class::new(9, 0),
+        Kind::Thioester => Class::new(9, 1),
+        Kind::Carbonate | Kind::Carbamate | Kind::Haloformate => Class::new(9, 2),
+        Kind::Thiocarbonate | Kind::Thiocarbamate => Class::new(9, 3),
         Kind::AcylHalide => Class::new(10, 0),
         Kind::Amide | Kind::Lactam => Class::new(11, 0),
+        Kind::Thioamide => Class::new(11, 1),
+        Kind::Urea => Class::new(11, 2),
+        Kind::Thiourea => Class::new(11, 3),
+        Kind::Imide => Class::new(13, 0),
         Kind::Nitrile => Class::new(14, 0),
         Kind::Aldehyde => Class::new(15, 0),
         Kind::Ketone => Class::new(16, 0),
@@ -257,7 +288,7 @@ impl Test {
 /// La secuencia de heteroátomos de P-44.2.1(c) y P-44.4.1(f), con el
 /// nitrógeno entre el teluro y el fósforo. `None` para lo que no está en ella
 /// —el carbono y el hidrógeno no son heteroátomos—.
-fn in_sequence(z: u8) -> Option<usize> {
+pub(crate) fn in_sequence(z: u8) -> Option<usize> {
     const SEQUENCE: [u8; 22] = [
         9, 17, 35, 53, // F, Cl, Br, I
         8, 16, 34, 52, // O, S, Se, Te
@@ -314,6 +345,25 @@ pub struct Step {
     pub after: usize,
 }
 
+/// En qué se apoya una respuesta.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Status {
+    /// Un criterio dejó uno solo.
+    Decided,
+    /// Quedaron varios y está demostrado que son el mismo.
+    Symmetric,
+    /// Quedaron varios que los criterios que hay no separan y no son el mismo, o no se
+    /// pudo demostrar que lo fueran.
+    Undecided,
+    /// Hay demasiados candidatos y no se miraron todos: no hay ganador.
+    Incomplete,
+    /// El grupo principal no cuelga de un hidruro progenitor de carbono —una urea, un
+    /// carbonato—: estos criterios no son los suyos.
+    OutOfScope,
+    /// No había ningún candidato.
+    Empty,
+}
+
 /// El resultado de elegir, con el rastro de cómo se eligió.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Choice {
@@ -326,6 +376,14 @@ pub struct Choice {
     /// Si el empate se resolvió porque los candidatos son **equivalentes**
     /// —hay un automorfismo que lleva uno al otro— y entonces da igual cuál.
     pub tie_was_symmetry: bool,
+    /// En qué se apoya la respuesta.
+    pub status: Status,
+}
+
+impl Choice {
+    fn none(status: Status) -> Choice {
+        Choice { winner: None, steps: Vec::new(), tied: Vec::new(), tie_was_symmetry: false, status }
+    }
 }
 
 /// Un candidato a progenitor: sus átomos, y si es un sistema de anillos o una
@@ -356,42 +414,78 @@ pub fn choose(at: &Where, candidates: &[Candidate], order: &[Test]) -> Choice {
     let mut alive: Vec<Candidate> = candidates.to_vec();
     let mut steps = Vec::new();
     if alive.is_empty() {
-        return Choice { winner: None, steps, tied: Vec::new(), tie_was_symmetry: false };
+        return Choice::none(Status::Empty);
     }
     for test in order {
         if alive.len() == 1 {
             break;
         }
+        // Un criterio que no se sabe aplicar corta: los de detrás no lo suplen.
+        let Some(keys) = keys(at, &alive, *test) else { break };
         let before = alive.len();
-        let keys: Vec<Key> = alive.iter().map(|candidate| key(at, candidate, *test)).collect();
         let best = keys.iter().max().expect("hay candidatos").clone();
-        alive = alive
-            .iter()
-            .zip(&keys)
-            .filter(|(_, k)| **k == best)
-            .map(|(candidate, _)| candidate.clone())
-            .collect();
+        let mut keep = keys.iter().map(|k| *k == best);
+        alive.retain(|_| keep.next().unwrap_or(false));
         if alive.len() != before {
             steps.push(Step { test: *test, before, after: alive.len() });
         }
     }
     if alive.len() == 1 {
-        return Choice { winner: Some(alive.remove(0)), steps, tied: Vec::new(), tie_was_symmetry: false };
+        return Choice { winner: alive.pop(), steps, ..Choice::none(Status::Decided) };
     }
     // Empate: sólo se rompe si los candidatos son equivalentes de verdad.
-    let paths: Vec<Vec<usize>> = alive.iter().map(|candidate| candidate.atoms.clone()).collect();
-    if all_equivalent(at.m, &paths) {
-        let mut sorted = alive.clone();
-        sorted.sort_by(|a, b| a.atoms.cmp(&b.atoms));
-        return Choice { winner: Some(sorted.remove(0)), steps, tied: alive, tie_was_symmetry: true };
+    if all_equivalent(at.m, &alive) {
+        let winner = alive.iter().min_by(|a, b| a.atoms.cmp(&b.atoms)).cloned();
+        return Choice { winner, steps, tied: alive, tie_was_symmetry: true, status: Status::Symmetric };
     }
-    Choice { winner: None, steps, tied: alive, tie_was_symmetry: false }
+    Choice { steps, tied: alive, ..Choice::none(Status::Undecided) }
 }
 
 /// La clave de un candidato para un criterio. Mayor es mejor, siempre: los
 /// criterios de «localizadores más bajos» guardan el negativo, para que el
 /// sentido de la comparación no cambie de un criterio a otro.
 type Key = Vec<i64>;
+
+/// Las claves de todos los que quedan, o `None` si a alguno no se le sabe aplicar.
+fn keys(at: &Where, alive: &[Candidate], test: Test) -> Option<Vec<Key>> {
+    use crate::numbering::{ring_candidates, Low, Parent, What};
+    if test != Test::LowestPrincipalLocants {
+        return Some(alive.iter().map(|candidate| key(at, candidate, test)).collect());
+    }
+    // Los localizadores del sufijo salen de numerar cada candidato como mejor le vaya, y
+    // en un anillo sólo valen las numeraciones que respetan lo que va antes: los
+    // heteroátomos y el hidrógeno indicado.
+    let what = What { m: at.m, principal: at.principal, members: &[] };
+    let mut before: Option<[Key; 2]> = None;
+    let mut out = Vec::new();
+    for candidate in alive {
+        let mut ways = if candidate.ring {
+            // Un sistema fusionado tiene numeración fija, y no está aquí.
+            ring_candidates(at.m, &candidate.atoms)?
+        } else {
+            let mut back = candidate.atoms.clone();
+            back.reverse();
+            vec![candidate.atoms.clone(), back]
+        };
+        let parent = Parent::new(&what, &candidate.atoms);
+        let mut fixed: [Key; 2] = Default::default();
+        for (slot, low) in fixed.iter_mut().zip([Low::Heteroatoms, Low::IndicatedHydrogen]) {
+            let keys: Vec<Key> = ways.iter().map(|way| parent.key(way, low)).collect::<Option<_>>()?;
+            *slot = keys.iter().max()?.clone();
+            let mut keep = keys.iter().map(|k| k == slot);
+            ways.retain(|_| keep.next().unwrap_or(false));
+        }
+        // Si los heteroátomos no caen en los mismos sitios —una piridazina y una
+        // pirimidina—, los separa un criterio anterior que no está.
+        if before.get_or_insert_with(|| fixed.clone()) != &fixed {
+            return None;
+        }
+        let locants: Vec<Key> =
+            ways.iter().map(|way| parent.key(way, Low::Suffixes)).collect::<Option<_>>()?;
+        out.push(locants.into_iter().max()?);
+    }
+    Some(out)
+}
 
 fn key(at: &Where, candidate: &Candidate, test: Test) -> Key {
     let m = at.m;
@@ -435,45 +529,8 @@ fn key(at: &Where, candidate: &Candidate, test: Test) -> Key {
         }
         Test::MostMultipleBonds => vec![bonds_within(m, candidate, |order| order > 1) as i64],
         Test::MostDoubleBonds => vec![bonds_within(m, candidate, |order| order == 2) as i64],
-        Test::LowestPrincipalLocants => {
-            // Los localizadores que el grupo principal recibiría numerando
-            // desde el extremo que mejor salga, comparados como secuencia
-            // ordenada y en negativo para que mayor siga siendo mejor.
-            let forward: Vec<i64> = locants(atoms, at.principal);
-            let mut other = atoms.clone();
-            other.reverse();
-            let backward: Vec<i64> = locants(&other, at.principal);
-            let best = if lower(&forward, &backward) { forward } else { backward };
-            best.iter().map(|value| -value).collect()
-        }
+        Test::LowestPrincipalLocants => Vec::new(), // Lo contesta `keys`, que ve a todos.
     }
-}
-
-/// Los localizadores, en orden ascendente, que esos átomos tienen en la
-/// cadena numerada desde su primer extremo.
-fn locants(chain: &[usize], marked: &[usize]) -> Vec<i64> {
-    let mut out: Vec<i64> = chain
-        .iter()
-        .enumerate()
-        .filter(|(_, atom)| marked.contains(atom))
-        .map(|(index, _)| index as i64 + 1)
-        .collect();
-    out.sort_unstable();
-    out
-}
-
-/// Si la primera secuencia de localizadores es más baja que la segunda, en el
-/// primer punto de diferencia. **No** se comparan sumas.
-fn lower(a: &[i64], b: &[i64]) -> bool {
-    for (x, y) in a.iter().zip(b) {
-        if x != y {
-            return x < y;
-        }
-    }
-    // Si una secuencia es principio de la otra, la corta es la más baja: lo
-    // que falta no es un localizador bajo, es que no hay localizador. Cuántos
-    // hay ya lo decidió un criterio anterior.
-    a.len() <= b.len()
 }
 
 /// Cuántos enlaces del candidato cumplen la condición: los que tienen los dos
@@ -482,116 +539,374 @@ fn bonds_within(m: &Molecule, candidate: &Candidate, want: impl Fn(i32) -> bool)
     (0..m.bond_count())
         .filter(|bond| {
             let (a, b) = m.ends(*bond);
-            candidate.atoms.contains(&a) && candidate.atoms.contains(&b) && want(m.bonds()[*bond].order)
+            candidate.atoms.contains(&a) && candidate.atoms.contains(&b) && want(m.order(*bond))
         })
         .count()
 }
 
-/// Si todos los candidatos son equivalentes entre sí: hay un automorfismo del
-/// grafo que lleva cada uno al primero, átomo a átomo y en orden.
-fn all_equivalent(m: &Molecule, candidates: &[Vec<usize>]) -> bool {
-    let Some(first) = candidates.first() else { return true };
-    let orbits = crate::symmetry::orbits(m);
-    if !orbits.complete() {
+/// Si todos los candidatos son equivalentes entre sí: **un mismo** automorfismo del
+/// grafo lleva cada uno entero al primero —una cadena, en uno de sus dos sentidos; un
+/// sistema de anillos, como conjunto—.
+fn all_equivalent(m: &Molecule, candidates: &[Candidate]) -> bool {
+    use crate::symmetry::{classes, Same, Symmetry};
+    let Some((first, rest)) = candidates.split_first() else { return true };
+    if rest.iter().any(|other| other.ring != first.ring || other.atoms.len() != first.atoms.len()) {
         return false;
     }
-    candidates.iter().all(|other| {
-        other.len() == first.len()
-            && (other.iter().zip(first).all(|(a, b)| orbits.same(*a, *b))
-                || other.iter().rev().zip(first).all(|(a, b)| orbits.same(*a, *b)))
+    if !first.ring {
+        // Dos cadenas que pasan por clases distintas no son equivalentes, y verlo es
+        // barato.
+        let classes = classes(m);
+        let seen = |candidate: &Candidate| -> Vec<usize> {
+            let path: Vec<usize> = candidate.atoms.iter().map(|atom| classes.of_atom[*atom]).collect();
+            let back: Vec<usize> = path.iter().rev().copied().collect();
+            path.min(back)
+        };
+        let model = seen(first);
+        if rest.iter().any(|other| seen(other) != model) {
+            return false;
+        }
+        // Y en un bosque basta: dos átomos de la misma clase llevan ramas isomorfas en
+        // cada dirección, así que el camino se lleva paso a paso y las ramas detrás.
+        if crate::cycles::cyclomatic(m) == 0 {
+            return true;
+        }
+    }
+    let mut symmetry = Symmetry::new(m);
+    rest.iter().all(|other| {
+        let same = if first.ring {
+            symmetry.sets(&first.atoms, &other.atoms)
+        } else {
+            symmetry.paths(&first.atoms, &other.atoms, true)
+        };
+        same == Same::Proven
     })
 }
 
-/// Todas las cadenas candidatas de un esqueleto: los caminos entre átomos
-/// terminales. En un árbol son todos los caminos entre hojas; con anillos, se
-/// recorren sin repetir átomo.
+/// Las cadenas candidatas de un esqueleto: los caminos entre átomos terminales, de
+/// todos los fragmentos, y un átomo suelto como cadena de uno. En un árbol son todos
+/// los caminos entre hojas; con anillos, se recorren sin repetir átomo.
 ///
 /// `allowed` dice qué átomos pueden formar parte de la cadena: así se deja
 /// fuera lo que ya es de un anillo, o los hidrógenos.
+///
+/// Es una lista, y tiene un tope. Si no caben todas y el esqueleto es un bosque, la
+/// lista lleva **siempre** una de las más largas. Quien necesite la mejor según los
+/// criterios no la busque aquí: para eso está [`principal_chain`].
 pub fn chains(m: &Molecule, allowed: &dyn Fn(usize) -> bool) -> Vec<Vec<usize>> {
-    let atoms: Vec<usize> = (0..m.atom_count()).filter(|atom| allowed(*atom)).collect();
-    let ends: Vec<usize> = atoms
-        .iter()
-        .copied()
-        .filter(|atom| m.neighbors(*atom).iter().filter(|n| allowed(n.atom)).count() <= 1)
-        .collect();
-    let mut found = Vec::new();
-    // Un solo átomo que no se une a nada: es una cadena de uno.
-    if ends.len() == 1 && atoms.len() == 1 {
-        return vec![vec![atoms[0]]];
-    }
-    for (index, start) in ends.iter().enumerate() {
-        for goal in ends.iter().skip(index + 1) {
-            let mut path = vec![*start];
-            let mut seen = vec![false; m.atom_count()];
-            seen[*start] = true;
-            walk(m, allowed, *start, *goal, &mut path, &mut seen, &mut found);
-            if found.len() >= CHAINS {
-                return found;
+    let (mut found, complete) = list_chains(m, allowed, CHAINS);
+    if !complete {
+        let plain = Forest::new(m, allowed, &[]);
+        if let Some(longest) = plain.and_then(|forest| forest.best(1).0.pop()) {
+            let back: Vec<usize> = longest.iter().rev().copied().collect();
+            if !found.iter().any(|path| *path == longest || *path == back) {
+                found.push(longest);
             }
         }
-    }
-    if found.is_empty() && !atoms.is_empty() {
-        // Todo son anillos: no hay cadena con extremos.
-        return Vec::new();
     }
     found
 }
 
-#[allow(clippy::too_many_arguments)]
-fn walk(
-    m: &Molecule,
-    allowed: &dyn Fn(usize) -> bool,
-    at: usize,
-    goal: usize,
-    path: &mut Vec<usize>,
-    seen: &mut Vec<bool>,
-    found: &mut Vec<Vec<usize>>,
-) {
-    if at == goal {
-        found.push(path.clone());
-        return;
-    }
-    if found.len() >= CHAINS {
-        return;
-    }
-    for neighbor in m.neighbors(at) {
-        if seen[neighbor.atom] || !allowed(neighbor.atom) {
-            continue;
+/// Las cadenas, hasta un tope, y si están todas.
+fn list_chains(m: &Molecule, allowed: &dyn Fn(usize) -> bool, limit: usize) -> (Vec<Vec<usize>>, bool) {
+    let inside: Vec<bool> = (0..m.atom_count()).map(allowed).collect();
+    let near = |atom: usize| m.neighbors(atom).iter().map(|n| n.atom).filter(|other| inside[*other]);
+    let end: Vec<bool> = (0..m.atom_count()).map(|atom| inside[atom] && near(atom).count() <= 1).collect();
+    let mut found = Vec::new();
+    let mut seen = vec![false; m.atom_count()];
+    // Con anillos los caminos pueden ser exponenciales aunque lleguen pocos a un final:
+    // también se cuentan los pasos.
+    let mut steps = limit.saturating_mul(200);
+    for start in (0..m.atom_count()).filter(|atom| end[*atom]) {
+        let mut path = vec![start];
+        let mut cursor = vec![0usize];
+        seen[start] = true;
+        if near(start).next().is_none() {
+            if found.len() == limit {
+                return (found, false);
+            }
+            found.push(path.clone());
         }
-        seen[neighbor.atom] = true;
-        path.push(neighbor.atom);
-        walk(m, allowed, neighbor.atom, goal, path, seen, found);
-        path.pop();
-        seen[neighbor.atom] = false;
+        while let Some(at) = path.last().copied() {
+            let next = m.neighbors(at).get(*cursor.last().expect("van a la par"));
+            let Some(next) = next.map(|n| n.atom) else {
+                seen[at] = false;
+                path.pop();
+                cursor.pop();
+                continue;
+            };
+            *cursor.last_mut().expect("van a la par") += 1;
+            if !inside[next] || seen[next] {
+                continue;
+            }
+            if steps == 0 {
+                return (found, false);
+            }
+            steps -= 1;
+            path.push(next);
+            // Cada camino se ve desde sus dos extremos: se guarda una vez.
+            if end[next] && start < next {
+                if found.len() == limit {
+                    return (found, false);
+                }
+                found.push(path.clone());
+            }
+            seen[next] = true;
+            cursor.push(0);
+        }
     }
+    (found, true)
+}
+
+/// Las cuentas de un camino, en el orden en que mandan: grupos principales que lleva,
+/// cuántos tiene en el esqueleto, átomos, enlaces múltiples, dobles.
+///
+/// Se comparan término a término; no se suman entre sí.
+type Tally = [i64; 5];
+
+fn plus(a: Tally, b: Tally) -> Tally {
+    std::array::from_fn(|i| a[i] + b[i])
+}
+
+/// Un esqueleto sin anillos, preparado para buscar en él los mejores caminos.
+struct Forest<'a> {
+    m: &'a Molecule,
+    /// Los átomos, cada padre antes que sus hijos.
+    order: Vec<usize>,
+    parent: Vec<Option<(usize, usize)>>,
+    inside: Vec<bool>,
+    weight: Vec<Tally>,
+    site: Vec<bool>,
+}
+
+impl<'a> Forest<'a> {
+    /// `None` si lo permitido tiene algún ciclo.
+    fn new(m: &'a Molecule, allowed: &dyn Fn(usize) -> bool, principal: &[usize]) -> Option<Forest<'a>> {
+        let n = m.atom_count();
+        let inside: Vec<bool> = (0..n).map(allowed).collect();
+        let mut site = vec![false; n];
+        principal.iter().for_each(|atom| site[*atom] = true);
+        let mut forest =
+            Forest { m, order: Vec::new(), parent: vec![None; n], inside, weight: vec![[0; 5]; n], site };
+        let mut seen = vec![false; n];
+        for root in 0..n {
+            if seen[root] || !forest.inside[root] {
+                continue;
+            }
+            seen[root] = true;
+            let mut head = forest.order.len();
+            forest.order.push(root);
+            while head < forest.order.len() {
+                let atom = forest.order[head];
+                head += 1;
+                for near in m.neighbors(atom) {
+                    if !forest.inside[near.atom]
+                        || forest.parent[atom].is_some_and(|(_, bond)| bond == near.bond)
+                    {
+                        continue;
+                    }
+                    if std::mem::replace(&mut seen[near.atom], true) {
+                        return None;
+                    }
+                    forest.parent[near.atom] = Some((atom, near.bond));
+                    forest.order.push(near.atom);
+                }
+            }
+        }
+        for atom in 0..n {
+            // El grupo que está en el átomo y los que cuelgan de él. Los que están en
+            // el átomo de al lado del propio camino se descuentan en el enlace.
+            let own = i64::from(forest.site[atom]);
+            let beside = m.neighbors(atom).iter().filter(|near| forest.site[near.atom]).count() as i64;
+            forest.weight[atom] = [own + beside, own, 1, 0, 0];
+        }
+        Some(forest)
+    }
+
+    fn link(&self, a: usize, b: usize, bond: usize) -> Tally {
+        let order = self.m.order(bond);
+        let twice = i64::from(self.site[a]) + i64::from(self.site[b]);
+        [-twice, 0, 0, i64::from(order > 1), i64::from(order == 2)]
+    }
+
+    /// Los mejores caminos, hasta un tope, y si están todos.
+    ///
+    /// Alargar un camino nunca lo empeora —suma un átomo, y ningún grupo se resta más
+    /// veces de las que se sumó—, así que los mejores van de punta a punta.
+    fn best(&self, limit: usize) -> (Vec<Vec<usize>>, bool) {
+        let n = self.m.atom_count();
+        // Lo mejor que se puede bajar desde cada átomo, y por qué hijos.
+        let mut down: Vec<Tally> = self.weight.clone();
+        let mut by: Vec<Vec<(Tally, usize)>> = vec![Vec::new(); n];
+        let mut top: Option<Tally> = None;
+        for atom in self.order.iter().rev().copied() {
+            by[atom].sort_by(|a, b| b.cmp(a));
+            let through = match &by[atom][..] {
+                [] => self.weight[atom],
+                [one] => plus(self.weight[atom], one.0),
+                [one, two, ..] => plus(self.weight[atom], plus(one.0, two.0)),
+            };
+            if top.is_none_or(|best| through > best) {
+                top = Some(through);
+            }
+            if let Some((best, _)) = by[atom].first() {
+                down[atom] = plus(self.weight[atom], *best);
+            }
+            if let Some((parent, bond)) = self.parent[atom] {
+                by[parent].push((plus(down[atom], self.link(atom, parent, bond)), atom));
+            }
+        }
+        let Some(top) = top else { return (Vec::new(), true) };
+        let mut found = Vec::new();
+        for apex in self.order.iter().copied() {
+            let kids = &by[apex];
+            let mut pairs: Vec<(Option<usize>, Option<usize>)> = Vec::new();
+            match &kids[..] {
+                [] if self.weight[apex] == top => pairs.push((None, None)),
+                [one] if plus(self.weight[apex], one.0) == top => pairs.push((Some(one.1), None)),
+                [_, _, ..] => {
+                    // Ordenados de mejor a peor: en cuanto uno no llega, los de detrás
+                    // tampoco.
+                    for (i, one) in kids.iter().enumerate() {
+                        let reach = |two: &(Tally, usize)| plus(self.weight[apex], plus(one.0, two.0)) == top;
+                        let before = pairs.len();
+                        pairs.extend(
+                            kids[i + 1..]
+                                .iter()
+                                .take_while(|two| reach(two))
+                                .map(|two| (Some(one.1), Some(two.1))),
+                        );
+                        if pairs.len() == before || pairs.len() > limit {
+                            break;
+                        }
+                    }
+                }
+                _ => {}
+            }
+            for (left, right) in pairs {
+                let room = limit + 1 - found.len();
+                let lefts = self.descents(&by, left, room);
+                let rights = self.descents(&by, right, room);
+                for one in &lefts {
+                    for two in &rights {
+                        if found.len() == limit {
+                            return (found, false);
+                        }
+                        let mut path: Vec<usize> = one.iter().rev().copied().collect();
+                        path.push(apex);
+                        path.extend(two);
+                        found.push(path);
+                    }
+                }
+            }
+        }
+        (found, true)
+    }
+
+    /// Las mejores bajadas desde un átomo, hasta un tope. Una vacía si no hay átomo.
+    fn descents(&self, by: &[Vec<(Tally, usize)>], from: Option<usize>, limit: usize) -> Vec<Vec<usize>> {
+        let Some(from) = from else { return vec![Vec::new()] };
+        let mut done = Vec::new();
+        let mut open = vec![vec![from]];
+        while let Some(mut path) = open.pop() {
+            loop {
+                let kids = &by[*path.last().expect("no está vacía")];
+                let Some(best) = kids.first() else { break };
+                for other in kids[1..].iter().take_while(|kid| kid.0 == best.0) {
+                    if done.len() + open.len() < limit {
+                        let mut fork = path.clone();
+                        fork.push(other.1);
+                        open.push(fork);
+                    }
+                }
+                path.push(best.1);
+            }
+            done.push(path);
+            if done.len() >= limit {
+                break;
+            }
+        }
+        done
+    }
+}
+
+/// Si el grupo principal es de la familia del ácido carbónico: su carbono no lleva cadena,
+/// y el progenitor no es un hidrocarburo.
+fn is_carbonic(principal: &Principal) -> bool {
+    principal.kinds.iter().any(|kind| {
+        matches!(
+            kind,
+            Kind::CarbonicAcid
+                | Kind::CarbamicAcid
+                | Kind::CarbonateIon
+                | Kind::CarbamateIon
+                | Kind::Carbonate
+                | Kind::Carbamate
+                | Kind::Haloformate
+                | Kind::Thiocarbonate
+                | Kind::Thiocarbamate
+                | Kind::Urea
+                | Kind::Thiourea
+        )
+    })
+}
+
+/// Los carbonos que pueden ser de una cadena: fuera de los anillos, y sin el de un
+/// nitrilo que no sea el grupo principal, que se cita entero como «ciano».
+fn chain_atoms(m: &Molecule, principal: &Principal) -> Vec<bool> {
+    let mut free: Vec<bool> = m.atoms().iter().map(|atom| atom.z == 6).collect();
+    for (atom, ring) in m.rings().atom_in_ring.iter().enumerate() {
+        free[atom] &= !ring;
+    }
+    if !principal.kinds.contains(&Kind::Nitrile) {
+        for group in groups::find(m).iter().filter(|group| group.kind == Kind::Nitrile) {
+            free[group.center] = false;
+        }
+    }
+    free
+}
+
+/// Elige entre las cadenas y, si los hay, los sistemas de anillos.
+fn choose_parent(m: &Molecule, principal: &Principal, mut rings: Vec<Candidate>, order: &[Test]) -> Choice {
+    if is_carbonic(principal) {
+        return Choice::none(Status::OutOfScope);
+    }
+    let free = chain_atoms(m, principal);
+    let allowed = |atom: usize| free[atom];
+    let (listed, complete) = list_chains(m, &allowed, LISTED);
+    let (paths, complete) = if complete {
+        (listed, true)
+    } else {
+        // Las cadenas no llevan anillos, así que esto siempre es un bosque.
+        Forest::new(m, &allowed, &principal.sites).map_or((Vec::new(), false), |forest| forest.best(BEST))
+    };
+    rings.extend(paths.into_iter().map(Candidate::chain));
+    let choice = choose(&Where { m, principal: &principal.sites }, &rings, order);
+    // Si faltan cadenas por mirar y al final quedó alguna, pudo quedar otra mejor. Si ganó
+    // un anillo, no: las que faltan son iguales que las que perdieron.
+    let chain_left = choice.winner.iter().chain(&choice.tied).any(|candidate| !candidate.ring);
+    if !complete && chain_left {
+        return Choice { steps: choice.steps, tied: choice.tied, ..Choice::none(Status::Incomplete) };
+    }
+    choice
 }
 
 /// La cadena principal de una molécula acíclica, con el rastro de por qué es
 /// ésa.
 ///
 /// La cadena es de carbonos: la nomenclatura de reemplazo, la que mete
-/// heteroátomos en el esqueleto del progenitor, no está aquí.
+/// heteroátomos en el esqueleto del progenitor, no está aquí. Si se dejara entrar un
+/// heteroátomo, el oxígeno del propio carboxilo alargaría la cadena y el ácido
+/// butanoico tendría cinco átomos de cadena.
 ///
 /// Con anillos en la molécula, esto no contesta: para eso está
-/// [`principal_structure`], que los tiene en cuenta.
+/// [`principal_structure`], que los tiene en cuenta. Tampoco sin carbonos.
 pub fn principal_chain(m: &Molecule) -> Option<Choice> {
-    let rings = crate::cycles::perceive(m);
-    if !rings.rings.is_empty() {
+    if !m.rings().rings.is_empty() {
         return None;
     }
-    let principal = principal_group(m);
-    // La cadena de un hidruro progenitor de carbono es de **carbonos**. Un
-    // heteroátomo sólo entra en la cadena con la nomenclatura de reemplazo
-    // —la de los «oxa», «aza»—, que no está aquí: si se dejara entrar, el
-    // oxígeno del propio carboxilo alargaría la cadena y el ácido butanoico
-    // tendría cinco átomos de cadena.
-    let carbon = |atom: usize| m.atoms()[atom].z == 6;
-    let candidates: Vec<Candidate> = chains(m, &carbon).into_iter().map(Candidate::chain).collect();
-    if candidates.is_empty() {
-        return None;
-    }
-    Some(choose(&Where { m, principal: &principal.sites }, &candidates, &CHAIN_ORDER))
+    let choice = choose_parent(m, &principal_group(m), Vec::new(), &CHAIN_ORDER);
+    (choice.status != Status::Empty).then_some(choice)
 }
 
 /// La estructura progenitora de una molécula: un sistema de anillos o una
@@ -604,22 +919,14 @@ pub fn principal_chain(m: &Molecule) -> Option<Choice> {
 ///
 /// **Lo que esto no hace todavía**: los subcriterios de P-44.2.2 entre
 /// sistemas policíclicos del mismo tipo —espiro, fusionado, puenteado, von
-/// Baeyer, ensamblaje—, la nomenclatura de reemplazo, y los criterios de
-/// P-44.4.1 que van de (c) a (g) y de (i) a (l). Cuando los criterios que hay
-/// no deciden y los candidatos no son equivalentes, no se elige.
+/// Baeyer, ensamblaje—, la nomenclatura de reemplazo, los criterios de
+/// P-44.4.1 que van de (c) a (g) y de (i) a (l), y los de P-45, que cuentan
+/// sustituyentes. Cuando los criterios que hay no deciden y los candidatos no son
+/// equivalentes, no se elige. Una hoja con varios fragmentos se mira entera, como una
+/// sola pregunta.
 pub fn principal_structure(m: &Molecule) -> Choice {
-    let perceived = crate::cycles::perceive(m);
-    let principal = principal_group(m);
-    let in_ring: Vec<bool> = {
-        let mut flags = vec![false; m.atom_count()];
-        for ring in &perceived.rings {
-            for atom in &ring.atoms {
-                flags[*atom] = true;
-            }
-        }
-        flags
-    };
-    let mut candidates: Vec<Candidate> = perceived
+    let rings = m
+        .rings()
         .systems
         .iter()
         .map(|system| {
@@ -628,12 +935,7 @@ pub fn principal_structure(m: &Molecule) -> Choice {
             Candidate { atoms, ring: true, rings: system.rings.len() }
         })
         .collect();
-    // Las cadenas candidatas son de carbonos que no pertenezcan a un anillo:
-    // un anillo no es una cadena, y un átomo no puede estar en los dos
-    // progenitores a la vez.
-    let free = |atom: usize| m.atoms()[atom].z == 6 && !in_ring[atom];
-    candidates.extend(chains(m, &free).into_iter().map(Candidate::chain));
-    choose(&Where { m, principal: &principal.sites }, &candidates, &STRUCTURE_ORDER)
+    choose_parent(m, &principal_group(m), rings, &STRUCTURE_ORDER)
 }
 
 #[cfg(test)]
@@ -830,13 +1132,210 @@ mod tests {
         assert!(at(Test::MostDoubleBonds) < at(Test::LowestPrincipalLocants), "(b) antes que (h)");
     }
 
-    /// Las secuencias de localizadores se comparan término a término, no por
-    /// su suma: `{2,2,6}` y `{1,3,6}` suman lo mismo.
+    /// PA-04: las secuencias de localizadores que se comparan tienen siempre el mismo
+    /// largo, porque P-44.1.1 ya dejó sólo a los que llevan los mismos grupos. Qué hacer
+    /// con secuencias de distinto largo no llega a preguntarse.
     #[test]
-    fn locants_are_compared_term_by_term_and_not_added_up() {
-        assert!(lower(&[1, 3, 6], &[2, 2, 6]), "la menor es la que empieza más baja");
-        assert!(!lower(&[2, 2, 6], &[1, 3, 6]));
-        assert!(lower(&[1, 2], &[1, 2, 3]), "lo que falta no es un localizador bajo");
-        assert!(!lower(&[1, 2, 3], &[1, 2]));
+    fn the_locant_lists_compared_always_have_the_same_length() {
+        let mut dice = crate::testing::Dice::new(23);
+        let mut compared = 0;
+        for _ in 0..400 {
+            let m = random_tree(&mut dice, 14, true);
+            let principal = principal_group(&m);
+            let at = Where { m: &m, principal: &principal.sites };
+            let mut alive: Vec<Candidate> =
+                chains(&m, &|atom| m.atom(atom).z == 6).into_iter().map(Candidate::chain).collect();
+            for test in CHAIN_ORDER {
+                let all = keys(&at, &alive, test).expect("en una cadena se aplican todos");
+                if test == Test::LowestPrincipalLocants && alive.len() > 1 {
+                    assert!(all.iter().all(|k| k.len() == all[0].len()));
+                    compared += 1;
+                }
+                let best = all.iter().max().expect("hay").clone();
+                let mut keep = all.iter().map(|k| *k == best);
+                alive.retain(|_| keep.next().expect("a la par"));
+            }
+        }
+        assert!(compared > 50, "{compared}");
+    }
+
+    /// Un árbol al azar de carbonos, con hidroxilos y dobles enlaces si se piden.
+    fn random_tree(dice: &mut crate::testing::Dice, size: usize, dressed: bool) -> Molecule {
+        let mut atoms = vec![("C", 4, 0)];
+        let mut bonds = Vec::new();
+        // Puede no quedar sitio: un carbono con cuatro hidroxilos está completo.
+        while atoms.len() < size && atoms.iter().any(|atom| atom.0 == "C" && atom.1 > 0) {
+            let at = dice.below(atoms.len());
+            let oxygen = dressed && dice.below(5) == 0;
+            let order = if dressed && !oxygen && dice.below(6) == 0 { 2 } else { 1 };
+            if atoms[at].0 != "C" || atoms[at].1 < order {
+                continue;
+            }
+            atoms[at].1 -= order;
+            atoms.push(if oxygen { ("O", 1, 0) } else { ("C", 4 - order, 0) });
+            bonds.push((at as i64 + 1, atoms.len() as i64, order));
+        }
+        drawn(&atoms, &bonds)
+    }
+
+    /// La búsqueda directa contra listarlas todas: los mismos caminos, ni uno más ni uno
+    /// menos, en árboles al azar.
+    #[test]
+    fn the_direct_search_finds_exactly_the_best_listed_chains() {
+        let mut dice = crate::testing::Dice::new(41);
+        for round in 0..400 {
+            let size = 3 + dice.below(25);
+            let m = random_tree(&mut dice, size, round % 4 != 0);
+            let principal = principal_group(&m);
+            let free = chain_atoms(&m, &principal);
+            let allowed = |atom: usize| free[atom];
+            let (listed, complete) = list_chains(&m, &allowed, usize::MAX);
+            assert!(complete);
+            let at = Where { m: &m, principal: &principal.sites };
+            let tally = |path: &Vec<usize>| -> Vec<i64> {
+                let candidate = Candidate::chain(path.clone());
+                CHAIN_ORDER[..5].iter().flat_map(|test| key(&at, &candidate, *test)).collect()
+            };
+            let best = listed.iter().map(&tally).max().expect("hay carbonos");
+            let normal = |mut path: Vec<usize>| {
+                if path.first() > path.last() {
+                    path.reverse();
+                }
+                path
+            };
+            let mut want: Vec<_> =
+                listed.into_iter().filter(|path| tally(path) == best).map(normal).collect();
+            let (found, all) =
+                Forest::new(&m, &allowed, &principal.sites).expect("es un árbol").best(usize::MAX - 1);
+            assert!(all);
+            let mut found: Vec<_> = found.into_iter().map(normal).collect();
+            want.sort();
+            found.sort();
+            assert_eq!(found, want);
+        }
+    }
+
+    /// Átomos de la cadena más larga, por doble recorrido a lo ancho: no comparte nada
+    /// con la búsqueda.
+    fn diameter(m: &Molecule) -> usize {
+        let far = |from: usize| {
+            let far = crate::topology::distances(m, &[from], &crate::topology::Walk::anywhere());
+            let (at, most) = far.iter().enumerate().max_by_key(|(_, d)| **d).expect("hay");
+            (at, most.expect("conexo") as usize)
+        };
+        far(far(0).0).1 + 1
+    }
+
+    /// PA-01: los dos árboles que daban una cadena que no era la más larga.
+    #[test]
+    fn a_big_tree_gives_its_longest_chain_whatever_the_order_of_its_atoms() {
+        // 326 átomos: 110 de esqueleto con dos metilos en cada carbono interior.
+        let mut comb = vec![("C", 0, 0); 110];
+        comb[0].1 = 3;
+        comb[109].1 = 3;
+        let mut links: Vec<_> = (1..110).map(|i| (i, i + 1, 1)).collect();
+        for at in 2..110 {
+            for _ in 0..2 {
+                comb.push(("C", 3, 0));
+                links.push((at, comb.len() as i64, 1));
+            }
+        }
+        let comb = drawn(&comb, &links);
+        // 552 átomos: un árbol binario de profundidad ocho y dos brazos de veinte.
+        let mut bonds: Vec<(i64, i64, i32)> = (2..=511).map(|i| (i / 2, i, 1)).collect();
+        bonds.push((1, 512, 1));
+        for arm in 0..2 {
+            for i in 0..20 {
+                let atom = 513 + arm * 20 + i;
+                bonds.push((if i == 0 { 512 } else { atom - 1 }, atom, 1));
+            }
+        }
+        let mut cluster = vec![("C", 4, 0); 552];
+        for (a, b, _) in &bonds {
+            cluster[*a as usize - 1].1 -= 1;
+            cluster[*b as usize - 1].1 -= 1;
+        }
+        let cluster = drawn(&cluster, &bonds);
+        let mut dice = crate::testing::Dice::new(13);
+        for (m, atoms, longest) in [(comb, 326, 110), (cluster, 552, 41)] {
+            assert_eq!((m.atom_count(), diameter(&m)), (atoms, longest));
+            for _ in 0..5 {
+                let m = crate::testing::shuffled(&m, &mut dice).m;
+                let choice = principal_chain(&m).expect("hay cadena");
+                assert_eq!(choice.winner.expect("se decide").atoms.len(), longest, "{:?}", choice.status);
+                let listed = chains(&m, &|_| true);
+                assert_eq!(listed.iter().map(Vec::len).max(), Some(longest), "la lista también la lleva");
+            }
+        }
+    }
+
+    /// Con demasiados empatados no hay ganador, y se dice por qué.
+    #[test]
+    fn an_unfinished_search_never_has_a_winner() {
+        // Un árbol binario completo: 512 × 512 cadenas igual de largas.
+        let n = 2_047i64;
+        let mut atoms = vec![("C", 1, 0); n as usize];
+        atoms[0].1 = 2;
+        atoms[1_023..].iter_mut().for_each(|atom| atom.1 = 3);
+        let bonds: Vec<_> = (2..=n).map(|i| (i / 2, i, 1)).collect();
+        let choice = principal_chain(&drawn(&atoms, &bonds)).expect("contesta");
+        assert_eq!((choice.winner, choice.status), (None, Status::Incomplete));
+    }
+
+    /// PA-02 y PA-03: los fragmentos de un carbono cuentan, y el carbono de un «ciano» no.
+    #[test]
+    fn single_carbons_are_candidates_and_a_cyano_carbon_is_not() {
+        let carbons = |m: &Molecule| chains(m, &|atom| m.atom(atom).z == 6).len();
+        let ether = drawn(&[("C", 3, 0), ("O", 0, 0), ("C", 3, 0)], &[(1, 2, 1), (2, 3, 1)]);
+        assert_eq!(carbons(&ether), 2);
+        assert_eq!(principal_chain(&ether).expect("hay").status, Status::Symmetric);
+        let mixed = drawn(&[("C", 4, 0), ("C", 3, 0), ("C", 3, 0)], &[(2, 3, 1)]);
+        assert_eq!(carbons(&mixed), 2);
+        // Ácido 3-cianopropanoico: tres carbonos. Butanonitrilo: cuatro.
+        let acid = drawn(
+            &[("N", 0, 0), ("C", 0, 0), ("C", 2, 0), ("C", 2, 0), ("C", 0, 0), ("O", 0, 0), ("O", 1, 0)],
+            &[(1, 2, 3), (2, 3, 1), (3, 4, 1), (4, 5, 1), (5, 6, 2), (5, 7, 1)],
+        );
+        assert_eq!(principal_chain(&acid).expect("hay").winner.expect("una").atoms.len(), 3);
+        let nitrile = drawn(
+            &[("N", 0, 0), ("C", 0, 0), ("C", 2, 0), ("C", 2, 0), ("C", 3, 0)],
+            &[(1, 2, 3), (2, 3, 1), (3, 4, 1), (4, 5, 1)],
+        );
+        assert_eq!(principal_chain(&nitrile).expect("hay").winner.expect("una").atoms.len(), 4);
+        // Y de una urea no se inventa cadena.
+        let urea =
+            drawn(&[("C", 0, 0), ("O", 0, 0), ("N", 2, 0), ("N", 2, 0)], &[(1, 2, 2), (1, 3, 1), (1, 4, 1)]);
+        assert_eq!(principal_chain(&urea).expect("contesta").status, Status::OutOfScope);
+    }
+
+    /// NU-03: dos ciclohexanonas iguales son el mismo progenitor las una un puente o no, y
+    /// empiece donde empiece la lista de átomos de cada una.
+    #[test]
+    fn two_equal_rings_tie_by_symmetry_wherever_their_atoms_start() {
+        for joined in [true, false] {
+            let mut atoms = Vec::new();
+            let mut bonds = Vec::new();
+            for ring in 0..2i64 {
+                let base = ring * 6 + 1;
+                let (carbonyl, other) = if ring == 0 { (0, 3) } else { (3, 0) };
+                for i in 0..6 {
+                    let h = if i == carbonyl { 0 } else { 2 - i32::from(joined && i == other) };
+                    atoms.push(("C", h, 0));
+                    bonds.push((base + i, base + (i + 1) % 6, 1));
+                }
+                bonds.push((base + carbonyl, 13 + ring, 2));
+                if joined {
+                    bonds.push((base + other, 15, 1));
+                }
+            }
+            atoms.extend([("O", 0, 0), ("O", 0, 0)]);
+            if joined {
+                atoms.push(("C", 2, 0));
+            }
+            let m = drawn(&atoms, &bonds);
+            let choice = principal_structure(&m);
+            assert_eq!(choice.status, Status::Symmetric, "{joined}: {choice:?}");
+            assert!(choice.winner.expect("uno").ring);
+        }
     }
 }

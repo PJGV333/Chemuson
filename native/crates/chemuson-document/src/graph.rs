@@ -271,11 +271,21 @@ pub struct Bond {
     /// Doble enlace trazado por el usuario: su geometría declara E/Z.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub ez_from_drawing: bool,
+    /// De dónde sale la geometría de un doble enlace que nadie ha declarado: [`AUTOMATIC`] si la
+    /// puso el programa al colocar una estructura que llegó sin coordenadas. Sin nada, no consta.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ez_origin: Option<String>,
+    /// La proyección de cuya cadena es este enlace, si alguien lo ha dicho: [`crate::fischer::FISCHER`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub projection: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub interaction_kind: Option<String>,
     #[serde(flatten)]
     pub extra: Map<String, Value>,
 }
+
+/// Valor de [`Bond::ez_origin`]: las coordenadas las puso el programa y no dicen nada.
+pub const AUTOMATIC: &str = "automatic";
 
 fn single() -> i32 {
     1
@@ -307,6 +317,8 @@ impl Bond {
             pi_offset_sign: None,
             opacity: None,
             ez_from_drawing: false,
+            ez_origin: None,
+            projection: None,
             interaction_kind: None,
             extra: Map::new(),
         }
@@ -337,6 +349,21 @@ impl Bond {
             || self.stereo != BondStereo::None
         {
             self.ez_from_drawing = false;
+        }
+        if self.order != 1
+            || self.is_aromatic
+            || self.style != BondStyle::Plain
+            || self.stereo != BondStereo::None
+        {
+            self.projection = None;
+        }
+        // Lo declarado manda sobre de dónde vinieran las coordenadas.
+        if self.order != 2
+            || self.ez_from_drawing
+            || self.stereo != BondStereo::None
+            || self.stereo_ez.as_deref().is_some_and(|label| !label.is_empty())
+        {
+            self.ez_origin = None;
         }
         for text in
             [&mut self.stereo_ez, &mut self.stereo_axial, &mut self.stereo_endo_exo, &mut self.stereo_helical]

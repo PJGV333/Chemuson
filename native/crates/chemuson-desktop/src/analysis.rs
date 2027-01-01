@@ -2,8 +2,8 @@
 
 use std::collections::BTreeMap;
 
-use chemuson_chemistry::elemental::{self, Composition, Found};
-use chemuson_chemistry::naming::Name;
+use chemuson_chemistry::elemental::{self, Composition, Found, ELECTRON};
+use chemuson_chemistry::naming::{Report, NO_NAME};
 use chemuson_chemistry::{formats, stereo, Cancel};
 use chemuson_document::{AtomId, Point, Rect, RichText, Selection};
 use egui::{Align, Layout, Sense, Ui, Vec2};
@@ -14,19 +14,25 @@ use crate::inspector::title;
 use crate::theme::semibold;
 use crate::widgets::{row, section, tip};
 
-/// Documento, revisión y átomos a los que corresponde un resultado.
-type Key = (u64, u64, u64, Vec<AtomId>);
+/// Documento, dibujo y átomos a los que corresponde un resultado. El dibujo entero: mover un
+/// átomo al otro lado de un doble enlace o de una cuña da otro SMILES y otro nombre.
+type Key = (u64, (u64, u64, u64), Vec<AtomId>);
 
 #[derive(Default)]
 pub struct Analysis {
     key: Option<Key>,
     job: Option<Cancel>,
     result: Option<Result<Value, String>>,
+    /// De qué es `result`. Mientras se calcula el nuevo sigue a la vista el anterior, para que el
+    /// panel no parpadee, pero dicho y sin dejar copiarlo.
+    shown: Option<Key>,
+    /// Si algo de lo dibujado parece una proyección de Fischer y no se está leyendo como tal.
+    unread_projection: bool,
     /// El nombre se busca aparte: tarda más que todo lo demás junto y no
     /// debe retrasar la fórmula ni las masas.
     name_key: Option<Key>,
     name_job: Option<Cancel>,
-    name: Option<Result<Option<chemuson_chemistry::naming::Name>, String>>,
+    name: Option<Result<Report, String>>,
     molecules: usize,
     pub(crate) found: BTreeMap<String, String>,
 }
@@ -37,20 +43,62 @@ impl Analysis {
     }
 }
 
+/// Qué es lo que enseña un panel respecto de lo que hay dibujado ahora.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Freshness {
+    /// Nada que enseñar: no hay dibujo, o aún no hay resultado.
+    Empty,
+    /// El resultado, o el error, es de lo que hay dibujado.
+    Current,
+    /// Es del dibujo anterior y se está calculando el nuevo.
+    Previous,
+}
+
 impl App {
-    fn update_analysis(&mut self) {
-        let Some(tab) = self.tab() else { return };
+    /// De cuándo es lo que enseña el panel de análisis.
+    pub fn analysis_freshness(&self) -> Freshness {
+        let (Some(tab), Some(shown), Some(_)) = (self.tab(), &self.analysis.shown, &self.analysis.result)
+        else {
+            return Freshness::Empty;
+        };
+        let now = (tab.id, tab.editor.document.revisions().drawing());
+        if (shown.0, shown.1) == now && self.analysis.key.as_ref() == Some(shown) {
+            Freshness::Current
+        } else {
+            Freshness::Previous
+        }
+    }
+
+    /// El análisis de lo que hay dibujado ahora, si ya está.
+    pub(crate) fn current_analysis(&self) -> Option<&Value> {
+        let fresh = self.analysis_freshness() == Freshness::Current;
+        self.analysis.result.as_ref().filter(|_| fresh)?.as_ref().ok()
+    }
+}
+
+impl App {
+    pub(crate) fn update_analysis(&mut self) {
+        let Some(tab) = self.tab() else {
+            self.analysis.result = None;
+            return;
+        };
         let (document, selection) = (&tab.editor.document, &tab.editor.selection);
         if tab.editor.is_busy() {
             return;
         }
-        let r = document.revisions();
+        let drawing = document.revisions().drawing();
         let atoms = selection.covered_atoms(document.graph()).into_iter().collect();
-        let key = (tab.id, r.topology, r.stereo, atoms);
+        let key = (tab.id, drawing, atoms);
         if self.analysis.key.as_ref() == Some(&key) {
             return;
         }
         let graph = crate::chemistry::chosen(document, selection);
+        let projection = !chemuson_document::fischer::unread(&graph, None).is_empty();
+        // Lo de otro documento no se queda ni un momento.
+        if self.analysis.shown.as_ref().is_some_and(|shown| shown.0 != key.0) {
+            self.analysis.result = None;
+        }
+        self.analysis.unread_projection = projection;
         self.analysis.molecules = stereo::molecules_of(&graph, graph.atoms().map(|a| a.id)).len();
         self.analysis.key = Some(key.clone());
         if let Some(job) = self.analysis.job.take() {
@@ -67,6 +115,7 @@ impl App {
                 if app.analysis.key.as_ref() == Some(&key) {
                     app.analysis.job = None;
                     app.analysis.result = Some(result);
+                    app.analysis.shown = Some(key);
                 }
             },
         );
@@ -79,9 +128,9 @@ impl App {
         if tab.editor.is_busy() {
             return;
         }
-        let r = tab.editor.document.revisions();
+        let drawing = tab.editor.document.revisions().drawing();
         let atoms = tab.editor.selection.covered_atoms(tab.editor.document.graph()).into_iter().collect();
-        let key = (tab.id, r.topology, r.stereo, atoms);
+        let key = (tab.id, drawing, atoms);
         if self.analysis.name_key.as_ref() == Some(&key) {
             return;
         }
@@ -97,7 +146,7 @@ impl App {
         let job = self.work(
             "Buscando el nombre",
             move |service, cancel| {
-                chemuson_chemistry::naming::name(service, &graph, cancel).map_err(|e| e.to_string())
+                chemuson_chemistry::naming::describe(service, &graph, cancel).map_err(|e| e.to_string())
             },
             move |app, result| {
                 if app.analysis.name_key.as_ref() == Some(&key) {
@@ -153,19 +202,28 @@ pub(crate) mod rows {
     pub const WITHOUT_UNIT: [&str; 7] = [LOGP, DONORS, ACCEPTORS, ROTATABLE, RINGS, CSP3, LIPINSKI];
 }
 
-fn summary_text(value: &Value, composition: &Composition, name: Option<&Name>) -> String {
+/// Lo que copia «Copiar todo» y escribe «Escribir en la hoja». Un nombre que no dice la molécula
+/// entera no entra: fuera del panel perdería el aviso de que le falta algo.
+fn summary_text(value: &Value, composition: &Composition, report: Option<&Report>) -> String {
     // La fórmula va la primera: `write_analysis` le da formato de fórmula a
     // esa línea y deja el resto en texto llano.
     let mut lines = vec![format!("Fórmula: {}", value["formula"].as_str().unwrap_or_default())];
-    if let Some(name) = name {
-        lines.push(format!("Nombre: {}", name.text));
-        if !name.omits.is_empty() {
-            lines.push(format!("El nombre no dice {}.", name.omits.join(", ")));
-        }
+    if let Some(report) = report {
+        lines.push(match &report.name {
+            Some(name) => format!("Nombre: {}", name.text),
+            None => format!("{NO_NAME}."),
+        });
     }
-    lines.push(format!("Masa molar: {:.2} g/mol", weight_of(value, composition)));
-    if let Some(mass) = value["exact_mass"].as_f64() {
+    let (molar, exact) = masses_of(value);
+    if let Some(mass) = molar {
+        lines.push(format!("Masa molar: {mass:.2} g/mol"));
+    }
+    if let Some(mass) = exact {
         lines.push(format!("Masa monoisotópica: {mass:.4} Da"));
+    }
+    if molar.is_none() {
+        lines.push(UNDEFINED.to_owned());
+        return lines.join("\n");
     }
     let charged = value["charge"].as_i64().unwrap_or(0) != 0;
     let what = if charged { "Patrón isotópico (m/z)" } else { "Patrón isotópico (Da)" };
@@ -176,10 +234,15 @@ fn summary_text(value: &Value, composition: &Composition, name: Option<&Name>) -
     lines.join("\n")
 }
 
-/// Peso molecular. Con partes variables RDKit no lo calcula, así que se suma
-/// de la composición, donde esas partes pesan cero.
-fn weight_of(value: &Value, composition: &Composition) -> f64 {
-    value["descriptors"]["molecular_weight"].as_f64().unwrap_or_else(|| composition.weight())
+const UNDEFINED: &str = "Sin masa: el dibujo tiene partes sin definir.";
+
+/// La masa molar y la monoisotópica. Con partes variables —un grupo R— no hay ninguna de las
+/// dos: contarlas por cero daría un número con pinta de masa y que no lo es. La de un ion lleva
+/// descontados los electrones que le faltan, igual que su patrón isotópico.
+fn masses_of(value: &Value) -> (Option<f64>, Option<f64>) {
+    let Some(molar) = value["descriptors"]["molecular_weight"].as_f64() else { return (None, None) };
+    let electrons = value["charge"].as_f64().unwrap_or(0.0) * ELECTRON;
+    (Some(molar), value["exact_mass"].as_f64().map(|mass| mass - electrons))
 }
 
 fn peaks_text(value: &Value) -> String {
@@ -206,11 +269,10 @@ pub(crate) fn formula_job(formula: &str, color: egui::Color32, size: f32) -> egu
     job
 }
 
-/// El nombre sistemático, con lo que ese nombre no llegue a decir.
+/// El nombre sistemático, si dice la molécula entera.
 ///
-/// El motor da nombres de moléculas sencillas, hasta 120 átomos pesados y de
-/// una sola pieza. Cuando no sabe, lo dice; no se inventa un nombre ni se
-/// calla la parte que falta.
+/// Cuando no lo hay se dice por qué, y el resto del panel sigue igual. Lo que el motor haya llegado
+/// a juntar se enseña aparte, plegado y como diagnóstico: no se copia ni se escribe como un nombre.
 fn name_row(app: &mut App, ui: &mut Ui) {
     let p = app.palette;
     match app.analysis.name.clone() {
@@ -220,22 +282,28 @@ fn name_row(app: &mut App, ui: &mut Ui) {
         Some(Err(error)) => {
             ui.label(egui::RichText::new(format!("No se pudo buscar: {error}")).size(12.0).color(p.soft));
         }
-        Some(Ok(None)) => {
-            ui.label(
-                egui::RichText::new("Esta estructura no tiene un nombre que este motor sepa dar.")
-                    .size(12.0)
-                    .color(p.soft),
-            );
-        }
-        Some(Ok(Some(name))) => {
-            value_row(app, ui, "Nombre", &name.text);
-            if !name.omits.is_empty() {
-                ui.label(
-                    egui::RichText::new(format!("El nombre no dice {}.", name.omits.join(", ")))
-                        .size(11.5)
-                        .color(p.faint),
-                );
+        Some(Ok(report)) => {
+            let small = |text: String| egui::RichText::new(text).size(11.5).color(p.faint);
+            if let Some(name) = &report.name {
+                name_text(app, ui, &name.text);
+                if report.alternative {
+                    ui.label(small("Correcto, aunque la IUPAC prefiere otro para sus anillos.".into()));
+                }
+                return;
             }
+            ui.label(egui::RichText::new(format!("{NO_NAME}.")).size(12.0).color(p.soft));
+            egui::CollapsingHeader::new(small("Diagnóstico".into())).id_salt("diagnóstico del nombre").show(
+                ui,
+                |ui| {
+                    if let Some(why) = &report.why {
+                        ui.label(small(format!("Motivo: {why}.")));
+                    }
+                    if let Some(partial) = &report.partial {
+                        ui.label(small(format!("Parcial, no es el nombre: «{}».", partial.text)));
+                        ui.label(small(format!("No cuenta {}.", partial.omits.join(", "))));
+                    }
+                },
+            );
         }
     }
 }
@@ -267,11 +335,42 @@ fn value_row_as(app: &mut App, ui: &mut Ui, name: &str, shown: &str, formula: bo
         let at = egui::Align2::LEFT_CENTER
             .align_size_within_rect(galley.size(), rect.shrink2(Vec2::new(4.0, 0.0)));
         ui.painter().galley(at.min, galley, p.text);
-        if tip(response, &p, "Pulsa para copiar", shown, "").clicked() {
+        copies(app, response, name, shown);
+    });
+}
+
+/// Pulsar un valor lo copia, si sigue siendo el de lo que hay dibujado.
+fn copies(app: &mut App, response: egui::Response, name: &str, shown: &str) {
+    if tip(response, &app.palette, "Pulsa para copiar", shown, "").clicked() {
+        if app.analysis_freshness() == Freshness::Current {
             app.copy_text(shown.to_owned());
             app.say(format!("{name}: copiado"));
+        } else {
+            app.say("Ese valor es del dibujo anterior. Espera al nuevo.");
         }
+    }
+}
+
+/// El nombre, entero: si no cabe al lado de su rótulo se escribe debajo, en las líneas que haga
+/// falta. Cortado con puntos suspensivos no se distingue de uno que esté mal.
+fn name_text(app: &mut App, ui: &mut Ui, shown: &str) {
+    let p = app.palette;
+    let font = egui::FontId::proportional(13.0);
+    let short = ui.painter().layout_no_wrap(shown.to_owned(), font.clone(), p.text).size().x;
+    if short < ui.available_width() * 0.5 {
+        return value_row(app, ui, "Nombre", shown);
+    }
+    let width = ui.available_width();
+    let mut job = egui::text::LayoutJob::simple(shown.to_owned(), font, p.text, width - 8.0);
+    job.wrap.break_anywhere = true;
+    let galley = ui.painter().layout_job(job);
+    let (rect, response) = ui.allocate_exact_size(Vec2::new(width, galley.size().y + 8.0), Sense::click());
+    response.widget_info(|| {
+        egui::WidgetInfo::labeled(egui::Role::Button, true, format!("Copiar Nombre: {shown}"))
     });
+    crate::widgets::surface(ui, rect, &response, false, true, &p);
+    ui.painter().galley(rect.min + Vec2::new(4.0, 4.0), galley, p.text);
+    copies(app, response, "Nombre", shown);
 }
 
 pub fn show(app: &mut App, ui: &mut Ui) {
@@ -303,6 +402,10 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         }
         Some(Ok(value)) => value,
     };
+    let current = app.analysis_freshness() == Freshness::Current;
+    // El renglón está siempre: que aparezca el aviso no mueve lo de debajo.
+    let note = if current { "" } else { "Del dibujo anterior: recalculando…" };
+    ui.label(egui::RichText::new(note).size(11.5).color(p.accent));
     let composition: Composition = value["composition"]
         .as_object()
         .into_iter()
@@ -323,21 +426,29 @@ pub fn show(app: &mut App, ui: &mut Ui) {
     // La masa molar lleva unidad y la monoisotópica es otra cosa: la del
     // ion o la molécula con el isótopo más abundante de cada elemento. La
     // unidad va en el nombre para que al pulsar se copie sólo el número.
-    value_row(app, ui, rows::MOLAR_MASS, &format!("{:.2}", weight_of(&value, &composition)));
-    value_row(
-        app,
-        ui,
-        rows::MONOISOTOPIC,
-        &format!("{:.4}", value["exact_mass"].as_f64().unwrap_or_default()),
-    );
-    peaks(ui, app, &value);
+    let (molar, exact) = masses_of(&value);
+    for (name, shown) in [
+        (rows::MOLAR_MASS, molar.map(|mass| format!("{mass:.2}"))),
+        (rows::MONOISOTOPIC, exact.map(|mass| format!("{mass:.4}"))),
+    ] {
+        match shown {
+            Some(shown) => value_row(app, ui, name, &shown),
+            None => row(ui, &p, name, |ui| _ = ui.label("Sin definir")),
+        }
+    }
+    if molar.is_some() {
+        peaks(ui, app, &value);
+    }
     let named = match app.analysis.name.clone() {
-        Some(Ok(Some(name))) => Some(name),
+        Some(Ok(report)) => Some(report),
         _ => None,
     };
     let text = summary_text(&value, &composition, named.as_ref());
     ui.add_space(6.0);
     ui.horizontal(|ui| {
+        if !current {
+            ui.disable();
+        }
         if ui.button("Copiar todo").clicked() {
             app.copy_text(text.clone());
             app.say("Análisis copiado");
@@ -346,13 +457,28 @@ pub fn show(app: &mut App, ui: &mut Ui) {
             app.write_analysis(&text);
         }
     });
-    elemental_section(app, ui, &formula, &composition);
+    if molar.is_some() {
+        elemental_section(app, ui, &formula, &composition);
+    }
     variables(app, ui);
     section(ui, &p, "IDENTIFICADORES");
     for (name, key) in [("SMILES", "smiles"), ("InChI", "inchi"), ("InChIKey", "inchikey")] {
         match value[key].as_str().filter(|text| !text.is_empty()) {
             Some(text) => value_row(app, ui, name, text),
             None => row(ui, &p, name, |ui| _ = ui.label("No disponible")),
+        }
+    }
+    if app.analysis.unread_projection && current {
+        ui.add_space(4.0);
+        ui.label(
+            egui::RichText::new(
+                "Parece una proyección de Fischer. Tal como está no declara la configuración de esos centros.",
+            )
+            .size(12.0)
+            .color(p.soft),
+        );
+        if ui.button("Leer como Fischer").clicked() {
+            app.run(crate::commands::find("structure.fischer"));
         }
     }
     section(ui, &p, "PROPIEDADES CALCULADAS");
@@ -607,15 +733,27 @@ mod tests {
             "formula": "C24H12", "exact_mass": 300.0939, "charge": 0,
             "descriptors": {"molecular_weight": 300.355}, "peaks": [],
         });
-        let name = chemuson_chemistry::naming::Name {
-            text: "coronene".to_owned(),
-            omits: vec!["la carga"],
-            locants: Default::default(),
+        use chemuson_chemistry::naming::{Name, Report, Status};
+        let name = |omits| Name { text: "coronene".to_owned(), omits, locants: Default::default() };
+        let whole = Report {
+            status: Status::Complete,
+            name: Some(name(vec![])),
+            partial: None,
+            why: None,
+            alternative: false,
+            coverage: None,
+            principal: vec![],
+            parts: None,
         };
-        let text = super::summary_text(&value, &super::Composition::default(), Some(&name));
+        let text = super::summary_text(&value, &super::Composition::default(), Some(&whole));
         let lines: Vec<&str> = text.lines().collect();
         assert_eq!(lines[0], "Fórmula: C24H12");
         assert_eq!(lines[1], "Nombre: coronene");
-        assert_eq!(lines[2], "El nombre no dice la carga.");
+        // Uno que se deja algo no sale del panel, ni con su aviso.
+        let partial = Some(name(vec!["la carga"]));
+        let short = Report { status: Status::Partial, name: None, partial, ..whole };
+        let text = super::summary_text(&value, &super::Composition::default(), Some(&short));
+        assert!(!text.contains("coronene"), "{text}");
+        assert!(text.contains(chemuson_chemistry::naming::NO_NAME), "{text}");
     }
 }

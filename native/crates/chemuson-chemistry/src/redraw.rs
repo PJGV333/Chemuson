@@ -10,6 +10,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::f64::consts::{PI, TAU};
 use std::time::Duration;
 
+use chemuson_document::perception::{self, engine::stereo::Centre};
 use chemuson_document::stereo::is_directional;
 use chemuson_document::{AtomId, BondId, BondStereo, BondStyle, MolGraph};
 use chemuson_geometry::grid::{Box2, Grid};
@@ -58,41 +59,10 @@ pub fn is_projection(graph: &MolGraph, molecule: &BTreeSet<AtomId>) -> bool {
         .bonds()
         .filter(|b| molecule.contains(&b.a1_id) && rings.contains(&b.id))
         .any(|b| b.style == BondStyle::Bold);
-    thickened || is_fischer(graph, molecule)
-}
-
-/// Un centro de Fischer: cuatro enlaces en cruz, dos verticales y dos
-/// horizontales. En ese convenio los horizontales apuntan hacia quien mira,
-/// así que la cruz no es una casualidad del reparto: es la declaración.
-fn is_fischer_center(graph: &MolGraph, atom: AtomId) -> bool {
-    let Some(center) = graph.atom(atom) else { return false };
-    let mut vertical = 0;
-    let mut horizontal = 0;
-    let mut count = 0;
-    for (_, other) in graph.neighbors(atom) {
-        count += 1;
-        let (dx, dy) = (other.x - center.x, other.y - center.y);
-        let length = dx.hypot(dy);
-        if length < 1e-6 {
-            return false;
-        }
-        // Diez grados de margen: lo dibujado a mano no sale exacto.
-        let straight = 0.985;
-        if (dy / length).abs() > straight {
-            vertical += 1;
-        } else if (dx / length).abs() > straight {
-            horizontal += 1;
-        }
-    }
-    count == 4 && vertical == 2 && horizontal == 2
-}
-
-/// Dos centros en cruz unidos por la cadena vertical. Uno solo podría salir
-/// por casualidad; dos seguidos, no.
-fn is_fischer(graph: &MolGraph, molecule: &BTreeSet<AtomId>) -> bool {
-    let centers: BTreeSet<AtomId> =
-        molecule.iter().copied().filter(|atom| is_fischer_center(graph, *atom)).collect();
-    centers.iter().any(|atom| graph.neighbors(*atom).any(|(_, other)| centers.contains(&other.id)))
+    // Una declarada lo es aunque ahora esté torcida: redibujarla en zigzag la destruiría.
+    thickened
+        || chemuson_document::fischer::centres(graph).keys().any(|atom| molecule.contains(atom))
+        || !chemuson_document::fischer::declared(graph, molecule).is_empty()
 }
 
 /// Copia de una molécula sin etiquetas guardadas: manda lo dibujado.
@@ -106,7 +76,8 @@ fn drawing_of(graph: &MolGraph, molecule: &BTreeSet<AtomId>) -> MolGraph {
     for bond in graph.bonds().filter(|b| molecule.contains(&b.a1_id) && molecule.contains(&b.a2_id)) {
         let mut bond = bond.clone();
         bond.stereo_ez = None;
-        bond.ez_from_drawing = bond.order == 2 && bond.stereo != BondStereo::Either;
+        bond.ez_from_drawing =
+            bond.order == 2 && bond.stereo != BondStereo::Either && bond.ez_origin.is_none();
         part.put_bond(bond);
     }
     part
@@ -465,7 +436,9 @@ pub fn layouts(
     // Se comprueban por orden y sólo hasta tener suficientes.
     all.sort_by(|a, b| aim.rank(a).total_cmp(&aim.rank(b)));
     let mut good: Vec<Layout> = Vec::new();
-    for layout in all {
+    let senses = centres(&part);
+    let stacked = crate::prepare::stacks(&part);
+    for mut layout in all {
         if good.len() >= if aim == Aim::Tidy { 1 } else { 6 } {
             break;
         }
@@ -477,6 +450,18 @@ pub fn layouts(
             layout.positions.iter().all(close)
         };
         if good.iter().any(repeated) {
+            continue;
+        }
+        // RDKit no sabe nada de los ejes: se los reponemos, o el dibujo no vale.
+        let Some(wedges) = crate::chains::restore(&part, &apply(&part, &layout)) else { continue };
+        layout.wedges.extend(wedges);
+        // Dos átomos en el mismo punto se entienden como uno solo dibujado dos veces.
+        if !stacked && crate::prepare::stacks(&apply(&part, &layout)) {
+            continue;
+        }
+        layout.wedges.extend(crate::wedges::readable(&apply(&part, &layout)));
+        // Y nuestro lector tiene que decir lo mismo que decía, no sólo RDKit.
+        if !same_centres(&senses, &centres(&apply(&part, &layout))) {
             continue;
         }
         let after = stereo::derive(service, &apply(&part, &layout), cancel)?;
@@ -496,6 +481,18 @@ impl Aim {
             Aim::Another => layout.quality,
         }
     }
+}
+
+/// La configuración de cada centro que el dibujo declara, sin letras.
+fn centres(graph: &MolGraph) -> BTreeMap<AtomId, Centre> {
+    let m = perception::structural(graph);
+    let all = perception::layout(graph, &m).centres.into_iter().enumerate();
+    all.filter_map(|(atom, centre)| Some((m.atom_id(atom), centre.ok()?))).collect()
+}
+
+/// Si lo que estaba declarado sigue igual. Lo que no se leía puede empezar a leerse.
+fn same_centres(before: &BTreeMap<AtomId, Centre>, after: &BTreeMap<AtomId, Centre>) -> bool {
+    before.iter().all(|(atom, centre)| after.get(atom) == Some(centre))
 }
 
 fn same_identity(before: &stereo::Drawn, after: &stereo::Drawn) -> bool {

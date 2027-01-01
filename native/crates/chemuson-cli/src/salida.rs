@@ -6,7 +6,7 @@ use serde_json::{json, Value};
 
 /// Versión del contrato de salida. Cambia la primera cifra si algo que ya
 /// estaba deja de estar o cambia de significado; la segunda, si se añade.
-pub const API: &str = "1.1";
+pub const API: &str = "1.2";
 
 /// Lo que devuelve el programa al sistema. Están documentados: un guion no
 /// debe adivinarlos.
@@ -47,6 +47,15 @@ pub fn failed_with(code: Code, name: &'static str, message: impl Into<String>, d
 
 pub type Answer = Result<Value, Failure>;
 
+thread_local! {
+    static WARNINGS: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// Algo que quien pregunta tiene que saber aunque la orden salga bien. Va en `warnings`.
+pub fn warn(message: String) {
+    WARNINGS.with_borrow_mut(|all| all.push(message));
+}
+
 fn envelope(order: &str) -> Value {
     json!({"chemuson": {"api": API, "version": env!("CARGO_PKG_VERSION")}, "command": order})
 }
@@ -72,6 +81,13 @@ pub fn finish(order: &str, answer: Answer, pretty: bool, quiet: bool) -> Code {
             failure.code
         }
     };
+    let warnings = WARNINGS.take();
+    if !warnings.is_empty() {
+        if !quiet {
+            warnings.iter().for_each(|warning| eprintln!("{warning}"));
+        }
+        out["warnings"] = json!(warnings);
+    }
     let text = if pretty { serde_json::to_string_pretty(&out).unwrap_or_default() } else { out.to_string() };
     println!("{text}");
     code

@@ -1,7 +1,7 @@
 //! Qué nombra bien el motor de nombres, qué nombra mal y qué no nombra.
 //!
 //! Antes de tocar `chemuson-chemistry/naming` hay que saber dónde está. Esta
-//! batería lo mide: setenta compuestos de las familias corrientes,
+//! batería lo mide: setenta y tres compuestos de las familias corrientes,
 //! con el nombre que les corresponde al lado, y el veredicto de cada uno
 //! **medido**, no supuesto.
 //!
@@ -45,7 +45,9 @@ fn named(service: &Service, smiles: &str) -> Option<String> {
 enum Verdict {
     /// El motor da el nombre que toca.
     Right,
-    /// Da otro, y es éste: un nombre que describe otra molécula o ninguna.
+    /// Da otro, y es éste: un nombre que describe otra molécula o ninguna. Desde la campaña N.1 no
+    /// queda ninguno; el veredicto sigue aquí para el día en que vuelva a haberlo.
+    #[allow(dead_code)]
     Wrong(&'static str),
     /// Da otro, y la diferencia es de estilo: un localizador que la norma
     /// omite por innecesario. De qué molécula se habla no cambia.
@@ -57,7 +59,7 @@ enum Verdict {
 use Verdict::{Right, Silent, Style, Wrong};
 
 /// (SMILES, el nombre que le corresponde, lo que hace el motor hoy)
-const CASES: [(&str, &str, Verdict); 70] = [
+const CASES: [(&str, &str, Verdict); 73] = [
     // Hidrocarburos y ramificaciones.
     ("CCCC", "butane", Right),
     ("CCCCCCCC", "octane", Right),
@@ -84,7 +86,7 @@ const CASES: [(&str, &str, Verdict); 70] = [
     ("O=C1CCC(=O)C1", "cyclopentane-1,3-dione", Right),
     ("O=C1CCCCC1", "cyclohexan-1-one", Right),
     // La acetofenona: el motor no la nombra.
-    ("c1ccc(cc1)C(=O)C", "1-phenylethan-1-one", Silent),
+    ("c1ccc(cc1)C(=O)C", "1-phenylethan-1-one", Right),
     // Ácidos y derivados.
     ("CCC(=O)O", "propanoic acid", Right),
     ("CCC(C)C(=O)O", "2-methylbutanoic acid", Right),
@@ -105,9 +107,9 @@ const CASES: [(&str, &str, Verdict); 70] = [
     ("CC(=O)OC", "methyl ethanoate", Right),
     ("CCOC(=O)CC", "ethyl propanoate", Right),
     // El anhídrido acético sale nombrado como si fuera su anión.
-    ("CC(=O)OC(C)=O", "ethanoic anhydride", Wrong("ethanoate")),
+    ("CC(=O)OC(C)=O", "ethanoic anhydride", Right),
     // Los haluros de ácido no se nombran.
-    ("CC(=O)Cl", "ethanoyl chloride", Silent),
+    ("CC(=O)Cl", "ethanoyl chloride", Right),
     // Amidas, aminas y nitrilos.
     ("CC(N)=O", "ethanamide", Right),
     ("CCC(=O)N", "propanamide", Right),
@@ -122,14 +124,16 @@ const CASES: [(&str, &str, Verdict); 70] = [
     ("CCOCC", "ethoxyethane", Style("1-ethoxyethane")),
     // «Thiomethane» no es el nombre de nada: el sulfuro de dimetilo se nombra
     // por su sustituyente, y el propio motor avisa de que omite cuál es.
-    ("CSC", "methylsulfanylmethane", Wrong("thiomethane")),
-    ("CS(C)=O", "methylsulfinylmethane", Right),
+    // Un prefijo compuesto se encierra (P-16.5.1.1).
+    ("CSC", "(methylsulfanyl)methane", Right),
+    // El prefijo sale del ácido sulfínico: «metanosulfinilo» (P-65.3.2.3).
+    ("CS(C)=O", "(methanesulfinyl)methane", Right),
     // Halogenados.
     ("CCCl", "chloroethane", Style("1-chloroethane")),
     ("CCCBr", "1-bromopropane", Right),
     ("IC", "iodomethane", Right),
     ("Clc1ccccc1Cl", "1,2-dichlorobenzene", Right),
-    ("FC(F)(F)c1ccccc1", "(trifluoromethyl)benzene", Silent),
+    ("FC(F)(F)c1ccccc1", "(trifluoromethyl)benzene", Right),
     // Anillos y heterociclos.
     ("C1CC1", "cyclopropane", Right),
     ("C1CCCCC1", "cyclohexane", Right),
@@ -138,11 +142,16 @@ const CASES: [(&str, &str, Verdict); 70] = [
     ("Cc1ccccc1", "methylbenzene", Right),
     ("Cc1ccc(C)cc1", "1,4-dimethylbenzene", Right),
     ("c1ccncc1", "pyridine", Right),
-    ("c1cc[nH]c1", "pyrrole", Right),
+    // Con su hidrógeno indicado (P-22.2.1), como ya se escribía el indol.
+    ("c1cc[nH]c1", "1H-pyrrole", Right),
     ("C1CCNCC1", "piperidine", Right),
     ("C1CCOC1", "oxolane", Right),
     ("c1ccc2[nH]ccc2c1", "1H-indole", Right),
     ("c1ccc2ccccc2c1", "naphthalene", Right),
+    // Lo que el motor todavía no sabe decir, y calla.
+    ("C[N-]C", "N-methylmethanaminide", Silent),
+    ("[CH3]", "methyl", Silent),
+    ("C[N+]#N", "methanediazonium", Silent),
 ];
 
 /// El reparto exacto: cuántos nombra bien, cuántos mal y cuántos deja sin
@@ -168,8 +177,8 @@ fn the_engine_does_exactly_what_is_written_here() {
         }
     }
     assert!(surprises.is_empty(), "el motor ya no hace lo que dice la batería:\n{}", surprises.join("\n"));
-    assert_eq!(right, 63, "nombres correctos");
-    assert_eq!(wrong.len(), 2, "nombres equivocados: {wrong:?}");
+    assert_eq!(right, 68, "nombres correctos");
+    assert_eq!(wrong.len(), 0, "nombres equivocados: {wrong:?}");
     assert_eq!(style.len(), 2, "diferencias de estilo: {style:?}");
     assert_eq!(silent.len(), 3, "sin nombre: {silent:?}");
     assert_eq!(right + wrong.len() + style.len() + silent.len(), CASES.len(), "todos los casos contados");
@@ -194,13 +203,17 @@ fn the_name_does_not_depend_on_how_the_molecule_was_written() {
     }
 }
 
-/// Cuando el motor sabe que su nombre no cuenta toda la molécula, lo dice. Los
-/// dos casos que hay aquí son los dos que nombra mal, y el aviso es la pista.
+/// Un nombre que no cuenta toda la molécula no se da por nombre: se dice qué falta, y lo que se haya
+/// juntado queda como parcial. Antes salía en el sitio del nombre, con un aviso al lado.
 #[test]
-fn when_the_name_leaves_something_out_the_engine_says_so() {
+fn when_the_name_leaves_something_out_it_is_not_the_name() {
     let service = service();
-    let graph = formats::from_smiles(&service, "CSC").expect("SMILES");
-    let name = naming::name(&service, &graph, &Cancel::default()).expect("contestó").expect("hay nombre");
-    assert_eq!(name.text, "thiomethane");
-    assert!(!name.omits.is_empty(), "y avisa de que omite algo: {:?}", name.omits);
+    // Metilamina con nitrógeno 15: no se sabe escribir el isótopo en el sufijo.
+    let graph = formats::from_smiles(&service, "C[15NH2]").expect("SMILES");
+    let report = naming::describe(&service, &graph, &Cancel::default()).expect("contestó");
+    assert_eq!(report.status, naming::Status::Partial);
+    assert_eq!(report.name, None);
+    let partial = report.partial.expect("queda lo que se juntó");
+    assert_eq!((partial.text.as_str(), &partial.omits[..]), ("methanamine", &["los isótopos"][..]));
+    assert_eq!(naming::name(&service, &graph, &Cancel::default()).expect("contestó"), None);
 }
