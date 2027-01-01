@@ -150,6 +150,31 @@ medias: es lo que hoy no se puede decir con este motor.
 
 ## Fases sin empezar
 
-Nombres desde el motor (CPE-11D), propiedades fisicoquímicas (CPE-12, parcial: están los
-descriptores topológicos) y percepción incremental (CPE-13). El motor de nombres actual
-sigue siendo el de `chemuson-chemistry`, que no ha cambiado.
+Propiedades fisicoquímicas (CPE-12, parcial: están los descriptores topológicos) y percepción
+incremental (CPE-13).
+
+## Nombres
+
+Desde la campaña N.1 el nombre sale de la molécula entera con las prioridades del CPE ([NAMING.md](NAMING.md)).
+Lo que sigue sin saber decir, y calla:
+
+- radicales, carbenos, y átomos a los que les faltan enlaces;
+- cargas en un nitrógeno que va dentro de un sustituyente, y casi cualquier carga en carbono;
+- halógenos y azufres con valencias poco corrientes; alenos dentro de un anillo aromático;
+- sistemas fusionados que no están en la tabla (121) y no se dejan escribir como von Baeyer, y espiranos de más de
+  dos sistemas; los fullerenos;
+- isótopos del átomo que va en el sufijo, configuración axial, y mezclas o sales: se nombra una molécula;
+- más de 120 átomos pesados.
+
+Y lo que dice bien, pero no como la norma de 2013 prefiere: «ethan-1-ol», «ethanoic acid», «methylbenzene»,
+«1-ethoxyethane»; los fusionados fuera de la tabla, escritos como von Baeyer, y los tioácidos e imídicos, dichos como
+tiol u ol (los dos llevan `alternative`); las hidrazidas, como amidas con un amino en el nitrógeno; la ftalimida, como
+«2H-isoindole-1,3-dione» en vez de «1H-isoindole-1,3(2H)-dione» (P-66.2.1). No usa nomenclatura multiplicativa
+(P-15.3) ni cadenas de reemplazo «oxa» (P-15.4), y conserva el orden de las ramas donde la norma abre otro camino.
+
+Medido: de 2608 nombres que la norma marca como preferidos y OPSIN lee, 1087 salen idénticos, 1282 dicen la misma
+molécula de otra manera y 226 no salen. **Un nombre completo no es un nombre preferido**, y `alternative` no avisa de
+todos los casos: sólo del anillo y del ácido.
+
+Dos lecturas quedan sin zanjar: si un yodo sin masa va delante o detrás del ¹²⁵I (CPE y Blue Book no coinciden), y los
+repartos de dobles en anulenos fusionados, que la norma escribe sin decir cuál.

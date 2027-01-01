@@ -28,6 +28,12 @@ lo que ChemUSON nombra, 41 ausentes. **Ninguno equivocado sin aviso.**
 **No es un corpus independiente**: PubChem usa InChI, igual que ChemUSON, y con sus fallos se
 corrigió el programa.
 
+### Con los nombres de N.1
+Mismo piloto, mismo laboratorio: **38 correctos** (antes 20), 8 sin nombre (antes 46) y 56 por revisar (antes 36),
+porque hay más nombres que comparar. Sin contar el nombre, las clases no cambian. Hay 94 nombres, y los 94 se releen
+con OPSIN como la misma estructura; 0 incompletos dados por buenos. Los 8 sin nombre son sales, el tropilio, el agua
+pesada, la β-ciclodextrina y el cisplatino, entre otros.
+
 ## Escala, con una CLI simulada
 | Casos | Correr | Reanudar | Diario | Memoria |
 | --: | --: | --: | --: | --: |

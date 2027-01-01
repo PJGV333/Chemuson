@@ -208,3 +208,8 @@ arriba y ese documento no coincidan, vale ese documento.
 ## Campaña CPE-IV
 
 Terminada en la rama `feat/cpe-iv-advanced-stereochemistry`: [CAMPAIGN_IV.md](CAMPAIGN_IV.md).
+
+## Campaña N.1
+
+Integridad de los nombres, en la rama `fix/cpe-v1-validation-and-editor-consolidation`: [CAMPAIGN_N1.md](CAMPAIGN_N1.md)
+y [NAMING.md](NAMING.md). Lo que arriba se dice del motor de nombres describe el anterior.

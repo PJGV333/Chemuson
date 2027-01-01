@@ -295,7 +295,11 @@ más bajo el corto. Es convención de implementación y está dicha en el módul
 antes la elección del progenitor; si algún día se compara un conjunto con otro
 más largo, la respuesta sale de esta convención y no de la norma.
 
-## CPE-11D — El motor de nombres, medido (abierto)
+## CPE-11D — El motor de nombres, medido (cerrado en N.1)
+
+**Cerrado por la campaña N.1** ([CAMPAIGN_N1.md](CAMPAIGN_N1.md)): el motor se rehízo sobre el CPE. La batería tiene
+hoy setenta y tres casos: **68 correctos, 0 equivocados, 2 de estilo y 3 sin nombre**. También cierra la condición de
+CPE-11B clase D. Lo de abajo es la medida de antes, y se conserva.
 
 **Qué hay.** `chemuson-desktop/tests/nombres_bateria.rs`: sesenta y seis
 compuestos de las familias corrientes, con el nombre que les corresponde y el

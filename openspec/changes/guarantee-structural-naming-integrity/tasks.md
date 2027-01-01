@@ -1,13 +1,13 @@
 # Tareas
 - [x] N.1-A Reproducción por las seis rutas
 - [x] N.1-B Auditoría y mapa de llamadas
-- [ ] N.1-C Grupo principal y progenitor de toda la molécula
-- [ ] N.1-D Integración con el CPE
-- [ ] N.1-E Sustituyentes recursivos
-- [ ] N.1-F Cobertura estructural y estados
-- [ ] N.1-G Interfaz y CLI
-- [ ] N.1-H Numeración
-- [ ] N.1-I Batería de regresión
-- [ ] N.1-J Validación independiente
-- [ ] N.1-K Validación global y rendimiento
-- [ ] N.1-L Entrega
+- [x] N.1-C Grupo principal y progenitor de toda la molécula
+- [x] N.1-D Integración con el CPE
+- [x] N.1-E Sustituyentes recursivos
+- [x] N.1-F Cobertura estructural y estados
+- [x] N.1-G Interfaz y CLI
+- [x] N.1-H Numeración (la jerárquica, sólo diseñada)
+- [x] N.1-I Batería de regresión
+- [x] N.1-J Validación independiente
+- [x] N.1-K Validación global y rendimiento
+- [x] N.1-L Entrega
