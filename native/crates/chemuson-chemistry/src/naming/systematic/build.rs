@@ -187,6 +187,8 @@ pub struct Tail {
     pub quiet: Vec<usize>,
     /// Si escribe la configuración del doble que lleva a la terminación.
     pub cites: bool,
+    /// Los de esas uniones que, aun así, escribe otro: el trozo de al lado o el progenitor.
+    pub silent: Vec<(usize, usize)>,
     /// El nombre entero si el esqueleto es el benceno y sólo hay uno.
     pub on_benzene: Option<&'static str>,
 }
@@ -203,6 +205,7 @@ impl Tail {
             claims: Claims::default(),
             quiet: Vec::new(),
             cites: false,
+            silent: Vec::new(),
             on_benzene: None,
         }
     }
@@ -1453,11 +1456,14 @@ impl<'a> Builder<'a> {
                 Site::Atom(atom) => frame.label(*atom).cloned(),
                 Site::Bond(bond) => {
                     let (a, b) = self.m.ends(*bond);
+                    let told = |exit: (usize, usize)| {
+                        !tail.skip.contains(&exit) || (tail.cites && !tail.silent.contains(&exit))
+                    };
                     match (frame.label(a), frame.label(b)) {
                         (Some(one), Some(two)) => Some(one.min(two).clone()),
                         // El que lleva a la valencia libre lo escribe el trozo de fuera.
-                        (Some(one), None) if !tail.skip.contains(&(a, b)) || tail.cites => Some(one.clone()),
-                        (None, Some(two)) if !tail.skip.contains(&(b, a)) || tail.cites => Some(two.clone()),
+                        (Some(one), None) if told((a, b)) => Some(one.clone()),
+                        (None, Some(two)) if told((b, a)) => Some(two.clone()),
                         _ => None,
                     }
                 }
@@ -2035,6 +2041,7 @@ impl<'a> Builder<'a> {
             claims,
             quiet: Vec::new(),
             cites: true,
+            silent: Vec::new(),
             on_benzene: words.benzene.filter(|_| apart),
         };
         // «(Etanotioil)», «(ciclohexanocarbonil)»: sólo los acilos de una cadena y el benzoílo van sueltos.

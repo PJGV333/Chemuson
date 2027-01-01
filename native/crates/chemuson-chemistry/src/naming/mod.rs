@@ -39,6 +39,7 @@ use crate::{abbreviations, stereo};
 use composition::Component;
 pub use composition::Together;
 pub use spans::Span;
+pub use systematic::reading::Reading;
 use systematic::{Gap, Site};
 use view::{Named, Rings, Set, View};
 
@@ -250,6 +251,8 @@ pub struct Report {
     pub principal: Vec<AtomId>,
     /// Cómo se compone.
     pub parts: Option<Part>,
+    /// Lo que se leyó en el texto ya escrito, si se releyó.
+    pub reading: Option<Reading>,
 }
 
 impl Report {
@@ -263,6 +266,7 @@ impl Report {
             coverage: None,
             principal: Vec::new(),
             parts: None,
+            reading: None,
         }
     }
 
@@ -276,6 +280,22 @@ impl Report {
             ..Report::without(Status::Complete, "")
         }
     }
+}
+
+/// Relee `text` como si fuera el nombre de esta molécula, con la segunda comprobación y nada más: qué
+/// dice, y si sus localizadores son los del nombre que se construyó. Es para medir qué se detecta.
+pub fn reread(
+    service: &Service,
+    graph: &MolGraph,
+    text: &str,
+    cancel: &Cancel,
+) -> Result<Option<(Reading, Vec<String>)>, Fault> {
+    let Some(m) = spelled(graph) else { return Ok(None) };
+    let Ok(letters) = configurations(service, graph, &m, cancel)? else { return Ok(None) };
+    let reading = systematic::reading::read_back(&m, text, &letters);
+    let Ok(built) = systematic::build(&m, letters, &|| cancel.is_cancelled()) else { return Ok(None) };
+    let root = systematic::Part { text: text.into(), ..built.root };
+    Ok(Some((reading, systematic::reading::anchors(&m, &root))))
 }
 
 /// El nombre de una molécula si la dice **entera**, o `None`. Quien quiera saber por qué no lo hay,
@@ -464,7 +484,17 @@ fn unfilled(m: &Molecule, atom: usize) -> bool {
 }
 
 fn reported(m: &Molecule, built: systematic::Built) -> Report {
-    let complete = built.cover.complete();
+    let counted = built.cover.complete();
+    let reading = match built.misplaced.first() {
+        Some(why) => Reading::Differs(why.clone()),
+        None => built.reading,
+    };
+    // Un texto que no dice lo que el programa cree haber dicho no es un nombre, aunque la cuenta cuadre.
+    let misread = match &reading {
+        Reading::Differs(why) if counted => Some(format!("al releer el nombre escrito, {why}")),
+        _ => None,
+    };
+    let complete = counted && misread.is_none();
     let locants: BTreeMap<AtomId, String> =
         built.root.atoms.iter().map(|(atom, at)| (m.atom_id(*atom), at.clone())).collect();
     let mut wrong: Vec<AtomId> = built.cover.gaps.iter().flat_map(|gap| gap_atoms(m, gap)).collect();
@@ -477,6 +507,8 @@ fn reported(m: &Molecule, built: systematic::Built) -> Report {
         |gap: &Gap| matches!(gap, Gap::Charge(_) | Gap::Isotope(_) | Gap::Radical(_) | Gap::Configuration(_));
     let (status, why, name, partial) = if complete {
         (Status::Complete, None, Some(name), None)
+    } else if misread.is_some() {
+        (Status::Partial, misread, None, Some(name))
     } else if (0..m.atom_count()).any(|atom| unfilled(m, atom)) {
         let why = "contiene un átomo con menos enlaces de los que pide su valencia";
         (Status::Unsupported, Some(why.into()), None, None)
@@ -499,6 +531,7 @@ fn reported(m: &Molecule, built: systematic::Built) -> Report {
         coverage: Some(covered(&built.cover, wrong)),
         principal: built.decision.centers.iter().map(|atom| m.atom_id(*atom)).collect(),
         parts: Some(identified(m, &built.root)),
+        reading: Some(reading),
     }
 }
 

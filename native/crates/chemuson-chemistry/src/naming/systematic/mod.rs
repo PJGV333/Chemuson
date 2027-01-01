@@ -16,6 +16,7 @@ mod multiplied;
 mod oxoacids;
 mod parent;
 mod phane;
+pub mod reading;
 mod skeleton;
 mod spiro;
 mod substituents;
@@ -52,6 +53,9 @@ pub struct Built {
     pub cover: Cover,
     pub decision: Decision,
     pub root: Part,
+    /// Lo que se lee en el texto, y los localizadores que no cuadran con la estructura.
+    pub reading: reading::Reading,
+    pub misplaced: Vec<String>,
     /// Si es correcto pero la norma prefiere otro para alguno de sus anillos.
     pub alternative: bool,
     /// Si lo es porque lleva un ácido que aquí no se dice como ácido.
@@ -194,12 +198,15 @@ pub fn build(
     piece.told(&mut claims);
     let mut cover = cover::compare(m, &claims, &declared);
     piece.unwritten(&letters, &mut cover.gaps);
+    let root = part(&piece, String::new());
     Ok(Built {
         text: piece.text.clone(),
+        reading: reading::read_back(m, &piece.text, &letters),
+        misplaced: reading::anchors(m, &root),
         alternative: piece.is_alternative() || phane::preferred(m, &decision.centers),
         cover,
         decision,
-        root: part(&piece, String::new()),
+        root,
         unsaid_acid: unsaid_acid(m, &found) || shared_cation(m, &found),
         steps: builder.steps(),
     })

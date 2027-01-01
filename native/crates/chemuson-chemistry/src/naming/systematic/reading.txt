@@ -1,0 +1,584 @@
+# Lo que suma cada palabra de un nombre a la fórmula, para releer el texto (véase reading.rs).
+# palabra | lo que suma | otra lectura posible. «+» y «-» al final son la carga.
+# Un prefijo suma el grupo menos el hidrógeno al que sustituye; un sufijo, lo que cambia en el esqueleto.
+# Las que acaban en «e» valen también sin ella. «~» es un anillo con el máximo de dobles.
+# «@» es un hidruro de un solo átomo, que se repite en cadena: «trisilano».
+fluoro | F H-1
+chloro | Cl H-1
+bromo | Br H-1
+iodo | I H-1
+hydroxy | O
+oxo | O H-2
+oxido | O H-1 -
+sulfido | S H-1 -
+sulfanyl | S
+selanyl | Se
+tellanyl | Te
+sulfanylidene | S H-2
+selanylidene | Se H-2
+tellanylidene | Te H-2
+amino | N H
+imino | N H-1
+azido | N3 H-1
+nitro | N O2 H-1
+nitroso | N O H-1
+cyano | C N H-1
+isocyano | C N H-1
+isocyanato | C N O H-1
+cyanato | C N O H-1
+isothiocyanato | C N S H-1
+thiocyanato | C N S H-1
+selenocyanato | C N Se H-1
+isoselenocyanato | C N Se H-1
+carboxy | C O2
+carboxylato | C O2 H-1 -
+formyl | C O
+carbamoyl | C O N H
+carbamothioyl | C S N H
+carbamimidoyl | C N2 H2
+carbonimidoyl | C N H-1 | C N H
+sulfamoyl | S O2 N H
+sulfo | S O3
+sulfonato | S O3 H-1 -
+phosphono | P O3 H
+borono | B O2 H
+oxy | O | O H-2
+peroxy | O2 | O2 H-2
+hydroperoxy | O2
+carbonyl | C O | C O H-2
+carbonothioyl | C S | C S H-2
+sulfonyl | S O2 | S O2 H-2
+sulfinyl | S O | S O H-2
+sulfonimidoyl | S O N H | S O N H-1
+methoxy | C O H2
+ethoxy | C2 O H4
+propoxy | C3 O H6
+butoxy | C4 O H8
+phenoxy | C6 H4 O
+acetyl | C2 H2 O
+acetamido | C2 H3 N O
+formamido | C H N O
+benzamido | C7 H5 N O
+benzoyl | C7 H4 O
+amido | O N H-3
+carboxamido | C O N H-1
+sulfonamido | S O2 N H-1
+sulfinamido | S O N H-1
+benzyl | C7 H6
+benzylidene | C7 H4
+methylene | C | C H2
+methylidene | C
+phenylene | C6 H2 | C6 H4
+biphenyl | ~C12 H10
+terphenyl | ~C18 H14
+quaterphenyl | ~C24 H18
+phenyl | C6 H4
+anilino | C6 H5 N
+azaniumyl | N H2 +
+azanidyl | N -
+azaniumylidene | N +
+hydro | H
+dehydro | H-1
+yl | H-2
+ylidene | H-4
+ylidyne | H-6
+ene | H-2
+yne | H-4
+ol | O
+thiol | S
+selenol | Se
+tellurol | Te
+peroxol | O2
+olate | O H-1 -
+thiolate | S H-1 -
+one | O H-2
+thione | S H-2
+selone | Se H-2
+al | O H-2
+thial | S H-2
+amine | N H
+aminium | N H2 +
+imine | N H-1
+iminium | N +
+amide | O N H-1 | N H O-1
+thioamide | S N H-1
+imidamide | N2
+nitrile | N H-3
+oic | O2 H-2
+oate | O2 H-2 | O2 H-3 -
+thioic | O S H-2
+thioate | O S H-2 | O S H-3 -
+dithioic | S2 H-2
+dithioate | S2 H-2 | S2 H-3 -
+peroxoic | O3 H-2
+imidic | O N H-1
+imidate | O N H-1
+imidoyl | N H-3
+oyl | O H-4
+thioyl | S H-4
+ohydrazide | O N2
+ic | 0
+acid | 0
+carboxylic | C O2
+carboxylate | C O2 | C O2 H-1 -
+carboxamide | C O N H
+carbothioamide | C S N H
+carboximidamide | C N2 H2
+carboximidic | C O N H
+carboximidate | C O N H
+carbothioic | C O S
+carbothioate | C O S | C O S H-1 -
+carbodithioic | C S2
+carbodithioate | C S2 | C S2 H-1 -
+carbonitrile | C N H-1
+carbaldehyde | C O
+carbohydrazide | C O N2 H2
+carboximidoyl | C N H-1
+carbothioyl | C S H-2
+sulfonic | S O3
+sulfonate | S O3 | S O3 H-1 -
+sulfinic | S O2
+sulfinate | S O2 | S O2 H-1 -
+sulfenic | S O
+sulfonamide | S O2 N H
+sulfinamide | S O N H
+sulfonohydrazide | S O2 N2 H2
+sulfonimidamide | S O N2 H2
+phosphonic | P O3 H | P O3 H3
+phosphonate | P O3 H | P O3 - | P O3 H-1 -- | P O3 H3 | P O3 H2 - | P O3 H --
+phosphinic | P O2 H | P O2 H3
+phosphinate | P O2 H | P O2 - | P O2 H3 | P O2 H2 -
+boronic | B O2 H | B O2 H3
+ium | H +
+ylium | H-1 +
+ide | H-1 -
+uide | H -
+oxide | O | O H-1 -
+sulfide | S
+fluoride | F H | F H-1 | F O-1 H-1
+chloride | Cl H | Cl H-1 | Cl O-1 H-1
+bromide | Br H | Br H-1 | Br O-1 H-1
+iodide | I H | I H-1 | I O-1 H-1
+azide | N3 H | N3 O-1 H-1
+cyanide | C N H | C N O-1 H-1
+isocyanate | C N O H | C N H-1
+cyanate | C N O H
+isothiocyanate | C N S H | C N S O-1 H-1
+thiocyanate | C N S H
+anhydride | O-1 H-2
+tert | 0
+hydrogen | 0
+acetic | C2 H4 O2
+acetate | C2 H4 O2 | C2 H3 O2 -
+acetamide | C2 H5 N O
+acetonitrile | C2 H3 N
+acetaldehyde | C2 H4 O
+acetohydrazide | C2 H6 N2 O
+formic | C H2 O2
+formate | C H2 O2 | C H O2 -
+formamide | C H3 N O
+formaldehyde | C H2 O
+formohydrazide | C H4 N2 O
+oxalic | C2 H2 O4
+oxalate | C2 H2 O4 | C2 H O4 - | C2 O4 --
+benzoic | C7 H6 O2
+benzoate | C7 H6 O2 | C7 H5 O2 -
+benzamide | C7 H7 N O
+benzonitrile | C7 H5 N
+benzaldehyde | C7 H6 O
+benzohydrazide | C7 H8 N2 O
+carbonic | C H2 O3
+carbonate | C H2 O3 | C H O3 - | C O3 --
+carbamic | C H3 N O2
+carbamate | C H3 N O2 | C H2 N O2 -
+carbamothioate | C H3 N O S
+carbamodithioate | C H3 N S2 | C H2 N S2 -
+urea | C H4 N2 O
+thiourea | C H4 N2 S
+guanidine | C H5 N3
+cyanamide | C H2 N2
+phosphoric | P O4 H3
+phosphate | P O4 H3 | P O4 H2 - | P O4 H -- | P O4 ---
+phosphorous | P O3 H3
+phosphite | P O3 H3
+sulfuric | S O4 H2
+sulfate | S O4 H2 | S O4 H - | S O4 --
+nitric | N O3 H
+nitrate | N O3 H
+nitrite | N O2 H
+boric | B O3 H3
+aniline | C6 H7 N
+phenol | C6 H6 O
+phenolate | C6 H5 O -
+benzene | ~C6 H6
+hydrazine | N2 H4
+diazene | N2 H2
+hydroxylamine | N H3 O
+silane | @Si H4
+germane | @Ge H4
+stannane | @Sn H4
+plumbane | @Pb H4
+phosphane | @P H3
+arsane | @As H3
+stibane | @Sb H3
+bismuthane | @Bi H3
+borane | @B H3
+azane | @N H3
+oxidane | @O H2
+sulfane | @S H2
+selane | @Se H2
+tellane | @Te H2
+azanium | N H4 +
+phosphanium | P H4 +
+sulfanium | S H3 +
+oxidanium | O H3 +
+silyl | Si H2
+germyl | Ge H2
+stannyl | Sn H2
+oxa | O C-1 H-2
+thia | S C-1 H-2
+selena | Se C-1 H-2
+tellura | Te C-1 H-2
+aza | N C-1 H-1
+azonia | N C-1 +
+phospha | P C-1 H-1
+arsa | As C-1 H-1
+bora | B C-1 H-1
+sila | Si C-1
+germa | Ge C-1
+stanna | Sn C-1
+furan | ~C4 H4 O
+thiophene | ~C4 H4 S
+selenophene | ~C4 H4 Se
+pyrrole | ~C4 H5 N
+pyrazole | ~C3 H4 N2
+imidazole | ~C3 H4 N2
+oxazole | ~C3 H3 N O
+isoxazole | ~C3 H3 N O
+thiazole | ~C3 H3 N S
+isothiazole | ~C3 H3 N S
+selenazole | ~C3 H3 N Se
+triazole | ~C2 H3 N3
+tetrazole | ~C H2 N4
+oxadiazole | ~C2 H2 N2 O
+thiadiazole | ~C2 H2 N2 S
+dioxole | ~C3 H4 O2
+dithiole | ~C3 H4 S2
+oxathiole | ~C3 H4 O S
+pyridine | ~C5 H5 N
+pyridazine | ~C4 H4 N2
+pyrimidine | ~C4 H4 N2
+pyrazine | ~C4 H4 N2
+triazine | ~C3 H3 N3
+tetrazine | ~C2 H2 N4
+pyran | ~C5 H6 O
+thiopyran | ~C5 H6 S
+selenopyran | ~C5 H6 Se
+oxazine | ~C4 H5 N O
+thiazine | ~C4 H5 N S
+dioxine | ~C4 H4 O2
+dithiine | ~C4 H4 S2
+oxathiine | ~C4 H4 O S
+oxepine | ~C6 H6 O
+thiepine | ~C6 H6 S
+azepine | ~C6 H7 N
+diazepine | ~C5 H6 N2
+oxazepine | ~C5 H5 N O
+thiazepine | ~C5 H5 N S
+azocine | ~C7 H7 N
+oxirane | C2 H4 O
+thiirane | C2 H4 S
+aziridine | C2 H5 N
+oxetane | C3 H6 O
+thietane | C3 H6 S
+azetidine | C3 H7 N
+oxolane | C4 H8 O
+thiolane | C4 H8 S
+pyrrolidine | C4 H9 N
+imidazolidine | C3 H8 N2
+pyrazolidine | C3 H8 N2
+oxazolidine | C3 H7 N O
+isoxazolidine | C3 H7 N O
+thiazolidine | C3 H7 N S
+dioxolane | C3 H6 O2
+dithiolane | C3 H6 S2
+oxathiolane | C3 H6 O S
+dioxaborolane | C2 H5 B O2
+piperidine | C5 H11 N
+piperazine | C4 H10 N2
+morpholine | C4 H9 N O
+thiomorpholine | C4 H9 N S
+oxane | C5 H10 O
+thiane | C5 H10 S
+dioxane | C4 H8 O2
+dithiane | C4 H8 S2
+oxathiane | C4 H8 O S
+trioxane | C3 H6 O3
+trithiane | C3 H6 S3
+diazinane | C4 H10 N2
+triazinane | C3 H9 N3
+oxazinane | C4 H9 N O
+thiazinane | C4 H9 N S
+oxepane | C6 H12 O
+thiepane | C6 H12 S
+azepane | C6 H13 N
+diazepane | C5 H12 N2
+azocane | C7 H15 N
+oxocane | C7 H14 O
+naphthalene | ~C10 H8
+anthracene | ~C14 H10
+phenanthrene | ~C14 H10
+pyrene | ~C16 H10
+chrysene | ~C18 H12
+tetracene | ~C18 H12
+tetraphene | ~C18 H12
+triphenylene | ~C18 H12
+pentacene | ~C22 H14
+picene | ~C22 H14
+perylene | ~C20 H12
+fluoranthene | ~C16 H10
+coronene | ~C24 H12
+fluorene | ~C13 H10
+indene | ~C9 H8
+azulene | ~C10 H8
+pentalene | ~C8 H6
+phenalene | ~C13 H10
+acenaphthylene | ~C12 H8
+biphenylene | ~C12 H8
+indole | ~C8 H7 N
+isoindole | ~C8 H7 N
+indolizine | ~C8 H7 N
+indazole | ~C7 H6 N2
+quinoline | ~C9 H7 N
+isoquinoline | ~C9 H7 N
+quinolizine | ~C9 H9 N
+quinoxaline | ~C8 H6 N2
+quinazoline | ~C8 H6 N2
+cinnoline | ~C8 H6 N2
+phthalazine | ~C8 H6 N2
+naphthyridine | ~C8 H6 N2
+pteridine | ~C6 H4 N4
+purine | ~C5 H4 N4
+carbazole | ~C12 H9 N
+acridine | ~C13 H9 N
+phenanthridine | ~C13 H9 N
+phenazine | ~C12 H8 N2
+phenanthroline | ~C12 H8 N2
+xanthene | ~C13 H10 O
+thioxanthene | ~C13 H10 S
+phenoxazine | ~C12 H9 N O
+phenothiazine | ~C12 H9 N S
+phenoxathiine | ~C12 H8 O S
+thianthrene | ~C12 H8 S2
+oxanthrene | ~C12 H8 O2
+perimidine | ~C11 H8 N2
+pyrrolizine | ~C7 H7 N
+adamantane | C10 H16
+# Delante de un anillo con el que se fusiona: aquí sólo cuentan los átomos.
+benzo | ~C6 H6 | C4 H2
+naphtho | ~C10 H8
+anthra | ~C14 H10
+phenanthro | ~C14 H10
+indeno | ~C9 H8
+fluoreno | ~C13 H10
+furo | ~C4 H4 O
+thieno | ~C4 H4 S
+selenopheno | ~C4 H4 Se
+pyrrolo | ~C4 H5 N
+pyrazolo | ~C3 H4 N2
+imidazo | ~C3 H4 N2
+oxazolo | ~C3 H3 N O
+isoxazolo | ~C3 H3 N O
+thiazolo | ~C3 H3 N S
+isothiazolo | ~C3 H3 N S
+triazolo | ~C2 H3 N3
+tetrazolo | ~C H2 N4
+thiadiazolo | ~C2 H2 N2 S
+oxadiazolo | ~C2 H2 N2 O
+dioxolo | ~C3 H4 O2
+pyrido | ~C5 H5 N
+pyridazino | ~C4 H4 N2
+pyrimido | ~C4 H4 N2
+pyrazino | ~C4 H4 N2
+pyrano | ~C5 H6 O
+thiopyrano | ~C5 H6 S
+dioxino | ~C4 H4 O2
+indolo | ~C8 H7 N
+isoindolo | ~C8 H7 N
+quinolino | ~C9 H7 N
+isoquinolino | ~C9 H7 N
+indolizino | ~C8 H7 N
+quinoxalino | ~C8 H6 N2
+azepino | ~C6 H7 N
+oxepino | ~C6 H6 O
+chromeno | ~C9 H8 O
+# Progenitores funcionales y clases menos corrientes.
+phosphonous | P O2 H3 | P O2 H
+phosphinous | P O H3 | P O H
+phosphoramidic | P O3 N H4
+phosphoramidate | P O3 N H4
+phosphorodiamidic | P O2 N2 H5
+phosphorodiamidate | P O2 N2 H5
+phosphoryl | P O | P O H | P O H-3 | P O H2
+phosphorothioyl | P S | P S H | P S H-3 | P S H2
+phosphorothioate | P O3 S H3
+boronate | B O2 H | B O2 H3
+acetylene | C2 H2
+formonitrile | C H N
+carbamimidic | C N2 H4 O
+carbamimidate | C N2 H4 O
+carbamimidothioic | C N2 H4 S
+carbamimidothioate | C N2 H4 S
+carbamothioic | C H3 N O S
+carbamodithioic | C H3 N S2
+carbonochloridic | C Cl O2 H
+carbonochloridate | C Cl O2 H
+carbonochloridoyl | C Cl O H-1
+hydrazide | O N2 | N2 H2 O-1
+hydrazonic | O N2
+hydrazonamide | N3 H
+hydrazonoyl | N2 H-2
+carbohydrazonamide | C N3 H3
+carbohydrazonoyl | C N2
+nitramide | N2 O2 H2
+nitrilo | N H-3
+epoxy | O H-2
+epithio | S H-2
+epimino | N H-1
+nitrous | N O2 H
+thiocarbonyl | C S
+disulfide | S2 H2
+methylidyne | C H-2
+ethylene | C2 H2
+cubane | C8 H8
+phosphinine | ~C5 H5 P
+phosphole | ~C4 H5 P
+dicarbonic | C2 H2 O5
+dicarbonate | C2 H2 O5
+carbonimidic | C H3 N O2
+carbonimidate | C H3 N O2
+sulfurous | S O3 H2
+sulfite | S O3 H2
+sulfamic | S O3 N H3
+sulfamate | S O3 N H3
+sulfamide | S O2 N2 H4
+sulfuryl | S O2 H2 | S O2 H-2
+thionyl | S O H2 | S O H-2
+carbodiimide | C N2 H2
+oxamide | C2 H4 N2 O2
+oxalyl | C2 O2 H-2 | C2 O2 H2
+carbanide | C H3 -
+sulfanide | S H -
+selanide | Se H -
+amidine | N2
+selenoyl | Se H-4
+selenoate | O Se H-2
+selenoic | O Se H-2
+carboselenoic | C O Se
+selenoamide | Se N H-1
+carboselenoamide | C Se N H
+thiohydrazide | S N2
+carbothiohydrazide | C S N2 H2
+chromane | C9 H10 O
+octalene | ~C14 H12
+disiloxane | Si2 O H6
+trisiloxane | Si3 O2 H8
+disilazane | Si2 N H7
+disilathiane | Si2 S H6
+diphosphoxane | P2 O H4
+triphosphoxane | P3 O2 H5
+dithioxane | S2 O H2
+diboroxane | B2 O H4
+selenonic | Se O3
+seleninic | Se O2
+tellurinic | Te O2
+telluronic | Te O3
+seleninyl | Se O | Se O H-2
+selenonyl | Se O2 | Se O2 H-2
+seleninamide | Se O N H
+selenonamide | Se O2 N H
+tellurinyl | Te O | Te O H-2
+arsonic | As O3 H | As O3 H3
+arsinic | As O2 H | As O2 H3
+arsoric | As O4 H3
+arsorous | As O3 H3
+stibonic | Sb O3 H3
+stibinic | Sb O2 H3
+arsonate | As O3 H3
+arsinate | As O2 H3
+phosphonothioic | P O2 S H3
+phosphonothioate | P O2 S H3
+phosphonodithioate | P O S2 H3
+phosphinothioic | P O S H3
+phosphinothioate | P O S H3
+phosphinodithioic | P S2 H3
+phosphinodithioate | P S2 H3
+phosphorodithioate | P O2 S2 H3
+phosphorodithioic | P O2 S2 H3
+phosphorothioic | P O3 S H3
+phosphoramidothioate | P O2 S N H4
+phosphorochloridate | P O3 Cl H2
+phosphorochloridic | P O3 Cl H2
+phosphonochloridic | P O2 Cl H2
+phosphonochloridate | P O2 Cl H2
+phosphinimidic | P O N H4
+phosphinimidate | P O N H4
+phosphorimidic | P O3 N H4
+phosphonimidic | P O2 N H4
+boronothioic | B O S H3
+borinic | B O H3 | B O H
+borinate | B O H3
+seleninothioic | Se O S
+arsinothioate | As O S H3
+toluene | C7 H8
+anisole | C7 H8 O
+xylene | C8 H10
+styrene | C8 H8
+tellurophene | ~C4 H4 Te
+telluropyran | ~C5 H6 Te
+aceanthrylene | ~C16 H10
+acephenanthrylene | ~C16 H10
+thiocarboxy | C O S
+dithiocarboxy | C S2
+carboximidothioate | C S N H
+carboximidothioic | C S N H
+imidothioic | S N H-1
+imidothioate | S N H-1
+selenothioic | S Se H-2
+dithioyl | 0
+imidohydrazide | N3 H
+carboximidohydrazide | C N3 H3
+thioanhydride | S O-2 H-2
+selenoanhydride | Se O-2 H-2
+peroxyanhydride | H-2
+naphthylene | C10 H4
+trinaphthylene | ~C30 H18
+diselenoxane | Se2 O H2
+peroxoselenoate | O2 Se H-2
+benz | ~C6 H6 | C4 H2
+azonio | N +
+diazonio | N2 H-1 +
+diazo | N2 H-2
+diazonium | N2 H-1 +
+phosphinoylium | P O H2 +
+azo | N2 | N2 H-2
+phenoxide | C6 H5 O -
+distannoxane | Sn2 O H6
+phosphinite | P O H3
+phosphoramidite | P O2 N H4
+phosphoramidodithioate | P O S2 N H4
+carbonothioate | C O2 S H2
+carbonodithioate | C O S2 H2
+arsonous | As O2 H3
+epidioxy | O2 H-2
+azano | N H-1
+sulfinooxy | S O3
+borate | B O3 H3 | B O3 H2 - | B O3 H -- | B O3 ---
+aminoxide | N O H2 -
+aminoxyl | N O H2
+oxyl | O
+peroxyl | O2
+fluorane | F H
+chlorane | Cl H
+bromane | Br H
+iodane | I H

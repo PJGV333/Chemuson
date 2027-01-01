@@ -102,8 +102,12 @@ impl Builder<'_> {
                 if atoms.iter().collect::<BTreeSet<_>>().len() != atoms.len() {
                     continue;
                 }
+                // Las configuraciones que ya escriben los progenitores.
+                let mut told = Vec::new();
+                some.iter().for_each(|at| same[*at].2.told(&mut told));
+                let cited: BTreeSet<Site> = told.iter().flat_map(|one| one.sites.iter().copied()).collect();
                 let exits: Vec<Exit> = some.iter().map(|at| same[*at].1).collect();
-                let Some((linker, order)) = self.linker(&exits)? else { continue };
+                let Some((linker, order)) = self.linker(&exits, &cited)? else { continue };
                 let pieces: Vec<&Piece> = order.iter().map(|at| &same[some[*at]].2).collect();
                 if let Some(piece) = repeated(linker, &pieces, &units[same[0].0]) {
                     let word = |one: &Piece| (super::words::alphabetical(&one.text), one.text.clone());
@@ -140,7 +144,11 @@ impl Builder<'_> {
     }
 
     /// El nombre de la unión y el orden en que toca a cada salida, si es simétrica.
-    pub(super) fn linker(&self, exits: &[Exit]) -> Named<Option<(Piece, Vec<usize>)>> {
+    pub(super) fn linker(
+        &self,
+        exits: &[Exit],
+        cited: &BTreeSet<Site>,
+    ) -> Named<Option<(Piece, Vec<usize>)>> {
         // Los átomos de los caminos entre salidas.
         let outside: BTreeSet<usize> = exits.iter().map(|(unit, _)| *unit).collect();
         if exits.iter().any(|(_, first)| outside.contains(first)) {
@@ -175,10 +183,12 @@ impl Builder<'_> {
         }
         if segments.len() == 1 {
             let joints: Vec<Exit> = joints[0].iter().map(|one| (one.0, one.1)).collect();
-            return Ok(self.segment(&segments[0], &joints, false)?.map(|(piece, order)| {
-                let at = |exit: &Exit| exits.iter().position(|one| one.0 == exit.1 && one.1 == exit.0);
-                (piece, order.iter().filter_map(at).collect())
-            }));
+            return Ok(self.segment(&segments[0], &joints, &self.by_parent(&joints, cited), false)?.map(
+                |(piece, order)| {
+                    let at = |exit: &Exit| exits.iter().position(|one| one.0 == exit.1 && one.1 == exit.0);
+                    (piece, order.iter().filter_map(at).collect())
+                },
+            ));
         }
         // El centro: el trozo con tantas salidas como progenitores desde el que los brazos son iguales.
         for (center, segment) in segments.iter().enumerate() {
@@ -187,7 +197,7 @@ impl Builder<'_> {
             }
             let mut arms = Vec::new();
             for joint in &joints[center] {
-                match self.arm(&segments, &joints, center, *joint)? {
+                match self.arm(&segments, &joints, (center, *joint), cited)? {
                     Some(arm) => arms.push(arm),
                     None => break,
                 }
@@ -197,7 +207,7 @@ impl Builder<'_> {
                 continue;
             }
             let out: Vec<Exit> = joints[center].iter().map(|one| (one.0, one.1)).collect();
-            let Some((middle, order)) = self.segment(segment, &out, false)? else { continue };
+            let Some((middle, order)) = self.segment(segment, &out, &[], false)? else { continue };
             let lone = arms[0].2;
             let count = arms.len();
             let arm = &arms[0].0;
@@ -498,8 +508,8 @@ impl Builder<'_> {
         &self,
         segments: &[Segment],
         joints: &[Vec<(usize, usize, Option<usize>)>],
-        center: usize,
-        first: (usize, usize, Option<usize>),
+        (center, first): (usize, (usize, usize, Option<usize>)),
+        cited: &BTreeSet<Site>,
     ) -> Named<Option<(Piece, Vec<Exit>, bool)>> {
         let (mut from, mut joint) = (center, first);
         let (mut text, mut depth, mut parts) = (String::new(), 0, Vec::new());
@@ -512,7 +522,12 @@ impl Builder<'_> {
             }
             let mut ways = vec![(joint.1, joint.0)];
             ways.extend(out.iter().map(|one| (one.0, one.1)));
-            let Some((mut piece, said)) = self.segment(&segments[index], &ways, true)? else {
+            // La configuración de una unión la escribe una vez el de dentro, y la del progenitor, él.
+            let inner = next.2.is_some().then_some((next.0, next.1));
+            let mut silent = self.by_parent(&ways[1..], cited);
+            silent.extend(ways[..1].iter().filter(|one| Some(**one) != inner));
+            silent.retain(|one| Some(*one) != inner);
+            let Some((mut piece, said)) = self.segment(&segments[index], &ways, &silent, true)? else {
                 return Ok(None);
             };
             // El enlace de dentro ya lo cuenta el trozo de antes.
@@ -542,9 +557,22 @@ impl Builder<'_> {
         Ok(None)
     }
 
+    /// Las salidas cuya configuración ya escribe el progenitor.
+    fn by_parent(&self, exits: &[Exit], cited: &BTreeSet<Site>) -> Vec<Exit> {
+        let told =
+            |one: &Exit| self.m.bond_between(one.0, one.1).is_some_and(|b| cited.contains(&Site::Bond(b)));
+        exits.iter().copied().filter(told).collect()
+    }
+
     /// El nombre de un trozo con sus valencias libres y el orden en que las dice. Si es de un brazo, sólo
     /// cuenta la unión del lado de dentro y dice primero ese localizador: «etano-2,1-diil».
-    fn segment(&self, segment: &Segment, joints: &[Exit], arm: bool) -> Named<Option<(Piece, Vec<Exit>)>> {
+    fn segment(
+        &self,
+        segment: &Segment,
+        joints: &[Exit],
+        silent: &[Exit],
+        arm: bool,
+    ) -> Named<Option<(Piece, Vec<Exit>)>> {
         let order = |one: &Exit| {
             self.links(one.0).into_iter().find(|(other, _)| *other == one.1).map_or(0, |(_, order)| order)
         };
@@ -638,6 +666,7 @@ impl Builder<'_> {
             skip,
             claims,
             cites: true,
+            silent: silent.to_vec(),
             ..Tail::none()
         };
         // La valencia de fuera, la más baja si se puede elegir.

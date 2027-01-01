@@ -83,7 +83,7 @@ Las siguientes son **capturas de referencia de la interfaz**, conservadas en la 
 5. Abre el visor 3D para explorar la geometría de una estructura compatible.
 6. Guarda el documento (`Ctrl+S`) en formato `.cmsn` o exporta una figura.
 
-**Guías:** [Manual de usuario](docs/MANUAL_USUARIO.md) · [Nomenclatura ChemName](docs/chemname.md) · [Química computacional 3D](docs/geometry3d_compchem.md)
+**Guías:** [Manual de usuario](docs/MANUAL_USUARIO.md) · [Nomenclatura ChemName](docs/chemname.md) · [Química computacional 3D](docs/geometry3d_compchem.md) · [Compilar y cuánto ocupa](docs/COMPILAR_Y_ESPACIO.md)
 
 ## Alcance y limitaciones
 

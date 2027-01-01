@@ -55,6 +55,40 @@ marcados, hidrógenos dibujados, guardar y abrir, MOL, SDF, CML, copiar, deshace
 marcas aromáticas: una λ⁵-fosfinina se queda sin nombre (`ambiguous`), otra que ya no lo tenía cambia de motivo, y un
 arino no admite la marca. El espejo y quitar un átomo sí se notan.
 
+## Qué ve cada capa
+
+Un nombre pasa por dos comprobaciones dentro del programa, y fuera de él por una tercera.
+
+1. **Las declaraciones.** Cada trozo dice qué átomos, enlaces, cargas, isótopos y configuraciones cuenta, y eso se
+   compara con la molécula. No mira el texto: si un trozo declara un deuterio y luego no lo escribe, no se entera.
+2. **La relectura** (`systematic/reading.rs`). Parte sólo de la cadena que se va a enseñar. La corta en palabras con
+   su propia tabla (`reading.txt`), suma átomos, carga, isótopos y letras de configuración, y compara con la molécula.
+   Después mira cada localizador: que haya lo que dice en ese átomo, que los multiplicadores tengan tantos
+   localizadores como dicen y que el átomo cargado tenga los enlaces que pide «-ilio», «-io», «-uro» o «-uiuro».
+   Si no cuadra, el nombre se da por parcial y se dice por qué. Si no conoce una palabra, **no dice nada**: no lo
+   presenta como comprobado (`Report.reading`).
+3. **OPSIN y RDKit**, sólo en las pruebas: reconstruyen la estructura.
+
+La relectura no es un intérprete de la IUPAC: no reconstruye la conectividad. Dos isómeros con las mismas palabras y los
+mismos localizadores en trozos que no sabe situar le parecen iguales.
+
+`nombres_texto.rs` estropea los 1080 nombres del corpus de una sola cosa cada vez y cuenta lo que se nota:
+
+| Cambio | Se nota |
+|---|---|
+| sin una configuración · R por S · E por Z · R por r | 198 de 198 |
+| sin un isótopo · otro isótopo | 32 de 32 |
+| un sustituyente menos | 219 de 222 |
+| otro grupo | 143 de 145 |
+| otro multiplicador | 211 de 216 |
+| otro localizador de sufijo | 81 de 85 |
+| otro localizador de prefijo | 182 de 192 |
+| otra carga | 85 de 91 |
+
+Lo que se escapa: los localizadores de la mitad repetida de un nombre multiplicativo y de los ácidos de un anhídrido, los
+anillos con nombre λ que la tabla no sabe contar, y los cationes de nombre conservado («pirilio»). En unos 21 000 nombres
+sin estropear no da ninguna falsa alarma: avisa en seis, que ya eran parciales porque no escriben un isótopo.
+
 ## Rehacerlo
 `examples/nombrar`, `metamorfosis`, `idayvuelta` y `etapas` de `chemuson-desktop`; los guiones, en
 `13-independent-validation/guiones`. OPSIN y RDKit de Python no son dependencias del programa.

@@ -265,7 +265,7 @@ impl Builder<'_> {
             return Ok(None);
         }
         let exits: Vec<Exit> = members.iter().map(|one| one.1).collect();
-        let Some((linker, order)) = self.linker(&exits)? else { return Ok(None) };
+        let Some((linker, order)) = self.linker(&exits, &Default::default())? else { return Ok(None) };
         let mut anions: Vec<Piece> = Vec::new();
         for (group, exit) in &members {
             self.links.borrow_mut().insert(*exit);
@@ -612,6 +612,8 @@ impl Builder<'_> {
                     true => super::words::times_complex(count),
                     false => super::words::times(count),
                 };
+                let times =
+                    if count > 1 && inside.starts_with("tert-") { format!("{times}-") } else { times };
                 let at: Vec<Label> = same.iter().map(|(at, _)| at.clone()).collect();
                 format!("{}-{times}{inside}", super::words::listed(&at))
             });
@@ -1235,6 +1237,8 @@ impl Builder<'_> {
                     false => super::words::times(count),
                 };
                 let at = if lettered { format!("{}-", super::words::listed(&labels)) } else { String::new() };
+                let times =
+                    if count > 1 && inside.starts_with("tert-") { format!("{times}-") } else { times };
                 format!("{at}{times}{inside}")
             });
             piece.text = format!("{} {}", written.collect::<Vec<_>>().join(" "), piece.text);

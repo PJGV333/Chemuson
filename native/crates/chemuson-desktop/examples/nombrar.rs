@@ -27,7 +27,8 @@ fn one(service: &Service, line: &str, how: naming::Together) -> Value {
             json!({"smiles": smiles, "name": name.map(|name| &name.text),
                    "omits": name.map(|name| &name.omits), "status": report.status.name(),
                    "why": report.why, "partial": report.partial.map(|name| name.text),
-                   "preference": report.preference.name(), "ms": ms})
+                   "preference": report.preference.name(), "ms": ms,
+                   "reading": report.reading.map(|one| format!("{one:?}"))})
         }
         Err(error) => json!({"smiles": smiles, "error": error.to_string(), "ms": ms}),
     }

@@ -754,6 +754,7 @@ mod tests {
             coverage: None,
             principal: vec![],
             parts: None,
+            reading: None,
         };
         let text = super::summary_text(&value, &super::Composition::default(), Some(&whole));
         let lines: Vec<&str> = text.lines().collect();
