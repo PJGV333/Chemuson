@@ -190,7 +190,9 @@ fn a_structure_without_a_name_is_left_without_numbers() {
     // una por separado: se numeran las que sepa y se dice cuántas no.
     let mut b = bench();
     b.draw("CCO");
-    b.draw("c1cc2ccc3ccc4ccc5ccc6ccc1c1c2c3c4c5c61");
+    // Un complejo metálico: la nomenclatura de coordinación no está. (Antes se usaba el coroneno, que
+    // ahora tiene nombre y números.)
+    b.draw("C[Fe]C");
     // Lo recién insertado queda seleccionado, y numerar respeta la selección:
     // para numerar toda la hoja hay que seleccionarla entera.
     b.run("edit.select_all");

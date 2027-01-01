@@ -329,3 +329,155 @@ hidruros y cadenas de reemplazo	ClCC[SiH2]C[SiH2]C[SiH2]C[SiH2]C	10-chloro-2,4,6
 hidruros y cadenas de reemplazo	C[Si]([N+](=O)[O-])(C)C	trimethyl(nitro)silane
 hidruros y cadenas de reemplazo	Cl[Si]([SiH2][SiH2][SiH2][Si](C)(C)C)(Cl)Cl	1,1,1-trichloro-5,5,5-trimethylpentasilane
 hidruros y cadenas de reemplazo	C[Si](N)(C)C	1,1,1-trimethylsilanamine
+fusion	N1=C2C3=C(N=NC3=N1)N=N2	1,2,3,4,5,6-hexaazacyclopenta[cd]pentalene
+fusion	O1C=NC2=C1C1=C(C=3C=CC=CC32)CC=C1	8H-cyclopenta[3,4]naphtho[1,2-d][1,3]oxazole
+fusion	O1COC2=C1C=CO2	2H-furo[2,3-d][1,3]dioxole
+fusion	O1CC=C2OC=CC=C21	2H-furo[3,2-b]pyran
+fusion	O1C=2C(=CC=C1)C=CC2	cyclopenta[b]pyran
+fusion	C1=C2C=CC=CC2=C2C3=C(C4=C(SC=C4)C2=C1)C=CC1=CC=CC=C13	naphtho[2',1':3,4]phenanthro[1,2-b]thiophene
+fusion	C1=CC=NC=2C=CC3=C(C12)C1=CC=CC=C1C=C3	naphtho[1,2-f]quinoline
+fusion	N1=CC=NC2=CC=3NC=4C=CC=CC4C3C=C21	6H-pyrazino[2,3-b]carbazole
+fusion	O1C=CC=C2C1=C1C(=C3N=NC=C3O1)C=CS2	pyrano[2'',3'':6',7']thiepino[4',5':4,5]furo[3,2-c]pyrazole
+fusion	N1=CC=C2C3=C4C(=CC=C13)C=CC=C4C=C2	naphtho[2,1,8-def]quinoline
+fusion	[Se]1C=2C(C=C1)=C[Se]C2	selenopheno[3,4-b]selenophene
+fusion	O1S(C2=C3C1=CC=CC3=CC=C2)(=O)=O	2H-2λ⁶-naphtho[1,8-cd][1,2]oxathiole-2,2-dione
+fusion	C1=CC=C2C=CC=3C(=C12)C=C1N=C2C(=CC13)C1=CC3=CC=CC3=CC1=C2	as-indaceno[2,3-b]-s-indaceno[1,2-e]pyridine
+fusion	C1=NN=C2C1=C1C(=NC=3C=CC=CC13)C=CO2	pyrazolo[4',3':6,7]oxepino[4,5-b]indole
+fusion	C1=NC=CC=2C1=NC=1C2C=CC1	cyclopenta[4,5]pyrrolo[2,3-c]pyridine
+fusion	O1C=C(OC=C2C1=CC=CO2)C=2OC=C1C(OC2)=CC=CO1	3,3'-bipyrano[3,2-e][1,4]dioxepine
+fusion	C=1C=2C(C=CC1)=C1N(C=3C2C=C2C3C=C3C=C4C=CC=CC4=NC3=C2)CC=C1	7H-pyrrolo[2'',1'':1',2']isoquinolino[4',3':4,5]cyclopenta[1,2-b]acridine
+fusion	S1C=NC2=C1N=C[Se]2	[1,3]selenazolo[5,4-d][1,3]thiazole
+fusion	C1=CC=CC=2OCC3=C(C21)C=CC=C3	6H-dibenzo[b,d]pyran
+fusion	CC=1C=C(C=CC1N)C1=CC(=C(C=C1)N)C	3,3'-dimethyl[1,1'-biphenyl]-4,4'-diamine
+fusion	C1SCC=2C1=CSC2	1H,3H-thieno[3,4-c]thiophene
+fusion	N1=CC=CC2=C1C=NOC2	5H-pyrido[2,3-d][1,2]oxazine
+fusion	O1C2=C(C=CC1)[PH2]=CC=C2	2H-5λ⁵-phosphinino[3,2-b]pyran
+fusion	N=1SC=C2C1C=C1C(=C2)C=CS1	thieno[3,2-f][2,1]benzothiazole
+fusion	O1C=C2C=3C(=CCOC13)C=C2	6H-1,7-dioxacyclopenta[cd]indene
+fusion	O1C=CC2=C1N=CC=1C2=CC=C2C3=CC=CC=C3NC12	10H-furo[3',2':5,6]pyrido[3,4-a]carbazole
+fusion	C1=[SiH]C=C2C1=CC=C2	cyclopenta[c]silole
+fusion	C1=CC=CC2=CC3=C4C=C5C(=CC4=C3C=C21)C=CC=C5	dibenzo[b,h]biphenylene
+fusion	S1C=CNC=2C1=CC=1C=CC=NC1C2	4H-[1,4]thiazino[2,3-g]quinoline
+azucares	O=C[C@H](O)[C@H](O)[C@H](O)[C@H](O)CO	D-allose
+azucares	O=C[C@H](O)[C@@H](O)[C@H](O)[C@H](O)CO	D-glucose
+azucares	O=C[C@H](O)[C@H](O)[C@@H](O)[C@H](O)CO	D-gulose
+azucares	O=C[C@H](O)[C@@H](O)[C@@H](O)[C@H](O)CO	D-galactose
+azucares	O=C[C@H](O)[C@H](O)[C@H](O)CO	D-ribose
+azucares	O=C[C@H](O)[C@@H](O)[C@H](O)CO	D-xylose
+azucares	O=C[C@H](O)[C@H](O)CO	D-erythrose
+azucares	O[C@@H]1[C@H](O)[C@H](O)[C@H](O)[C@H](O1)CO	α-D-allopyranose
+azucares	O[C@@H]1[C@@H](O)[C@H](O)[C@H](O)[C@H](O1)CO	α-D-altropyranose
+azucares	O[C@@H]1[C@H](O)[C@@H](O)[C@H](O)[C@H](O1)CO	α-D-glucopyranose
+azucares	O[C@@H]1[C@@H](O)[C@@H](O)[C@H](O)[C@H](O1)CO	α-D-mannopyranose
+azucares	O[C@@H]1[C@H](O)[C@H](O)[C@@H](O)[C@H](O1)CO	α-D-gulopyranose
+azucares	O[C@@H]1[C@@H](O)[C@H](O)[C@@H](O)[C@H](O1)CO	α-D-idopyranose
+azucares	O[C@@H]1[C@H](O)[C@@H](O)[C@@H](O)[C@H](O1)CO	α-D-galactopyranose
+azucares	O[C@@H]1[C@@H](O)[C@@H](O)[C@@H](O)[C@H](O1)CO	α-D-talopyranose
+azucares	O[C@@H]1[C@H](O)[C@H](O)[C@H](O)CO1	α-D-ribopyranose
+azucares	O[C@@H]1[C@@H](O)[C@H](O)[C@H](O)CO1	α-D-arabinopyranose
+azucares	O[C@@H]1[C@H](O)[C@@H](O)[C@H](O)CO1	α-D-xylopyranose
+azucares	O[C@@H]1[C@@H](O)[C@@H](O)[C@H](O)CO1	α-D-lyxopyranose
+azucares	O[C@@H]1[C@H](O)[C@H](O)CO1	α-D-erythrofuranose
+azucares	OC[C@@]1(O)[C@H](O)[C@H](O)[C@H](O)CO1	α-D-psicopyranose
+azucares	OC[C@@]1(O)[C@@H](O)[C@H](O)[C@H](O)CO1	α-D-fructopyranose
+azucares	OC[C@@]1(O)[C@H](O)[C@@H](O)[C@H](O)CO1	α-D-sorbopyranose
+azucares	OC[C@@]1(O)[C@@H](O)[C@@H](O)[C@H](O)CO1	α-D-tagatopyranose
+azucares	O[C@@H]1[C@H](O)[C@@H](O)[C@@H](O)[C@H](O1)C	α-D-fucopyranose
+azucares	O[C@@H]1[C@H](O)[C@@H](O)[C@H](O)[C@H](O1)C	α-D-quinovopyranose
+azucares	OC1[C@H](O)[C@H](O)[C@H](O1)[C@H](O)CO	D-allofuranose
+azucares	OC1[C@@H](O)[C@H](O)[C@H](O1)[C@H](O)CO	D-altrofuranose
+azucares	OC1[C@H](O)[C@@H](O)[C@H](O1)[C@H](O)CO	D-glucofuranose
+azucares	OC1[C@@H](O)[C@@H](O)[C@H](O1)[C@H](O)CO	D-mannofuranose
+azucares	OC1[C@H](O)[C@H](O)[C@@H](O1)[C@H](O)CO	D-gulofuranose
+azucares	OC1[C@@H](O)[C@H](O)[C@@H](O1)[C@H](O)CO	D-idofuranose
+azucares	OC1[C@H](O)[C@@H](O)[C@@H](O1)[C@H](O)CO	D-galactofuranose
+azucares	OC1[C@@H](O)[C@@H](O)[C@@H](O1)[C@H](O)CO	D-talofuranose
+azucares	OC1[C@H](O)[C@H](O)[C@H](O1)CO	D-ribofuranose
+azucares	OC1[C@@H](O)[C@H](O)[C@H](O1)CO	D-arabinofuranose
+azucares	OC1[C@H](O)[C@@H](O)[C@H](O1)CO	D-xylofuranose
+azucares	OC1[C@@H](O)[C@@H](O)[C@H](O1)CO	D-lyxofuranose
+azucares	OC1[C@@H](O)[C@H](O)CO1	D-threofuranose
+azucares	OCC1(O)[C@H](O)[C@H](O)[C@H](O1)CO	D-psicofuranose
+azucares	OCC1(O)[C@@H](O)[C@H](O)[C@H](O1)CO	D-fructofuranose
+azucares	OCC1(O)[C@H](O)[C@@H](O)[C@H](O1)CO	D-sorbofuranose
+azucares	OCC1(O)[C@@H](O)[C@@H](O)[C@H](O1)CO	D-tagatofuranose
+azucares	OC1[C@@H](O)[C@@H](O)[C@H](O)[C@H](O1)C	D-rhamnopyranose
+azucares	OCC(=O)[C@H](O)[C@H](O)[C@H](O)CO	D-psicose
+anillos variados	OCCCC1=NC2=CC=CC=C2C=C1CC(=O)O	[2-(3-hydroxypropyl)quinolin-3-yl]acetic acid
+anillos variados	C1(=CC=CC=C1)[Se][Se][Se]C1=CC=CC=C1	diphenyltriselane
+anillos variados	C1=CC=CC=2C3=CC=CC=C3C12	biphenylene
+anillos variados	C1(=CC=CC=C1)CC#N	phenylacetonitrile
+anillos variados	C1(=CC=CC=C1)[As](S)C1=CC=CC=C1	diphenylarsinothious acid
+anillos variados	C1CCCC12NCCOC2	9-oxa-6-azaspiro[4.5]decane
+anillos variados	C[C@@]12CCCC[C@@H]2CC2=CC=CC=C2C1	(4aR,9aR)-4a-methyl-1,2,3,4,4a,9,9a,10-octahydroanthracene
+anillos variados	C1(=CC=CC=C1)[As](O)C1=CC=CC=C1	diphenylarsinous acid
+anillos variados	C(#N)C(CCSC)NC(=O)NC	N-[1-cyano-3-(methylsulfanyl)propyl]-N'-methylurea
+anillos variados	C1(=CC=C(C=C1)[SiH](C)C)[SiH](C)C	(1,4-phenylene)bis(dimethylsilane)
+anillos variados	C1C=CC2=C1C=CC=CC=C2	1H-cyclopenta[8]annulene
+anillos variados	C1(=CC=CC=C1)NC(=O)NN	N-phenylhydrazinecarboxamide
+anillos variados	C(CN=CC1=C(C=CC=C1)O)N=CC1=C(C=CC=C1)O	2,2'-[ethane-1,2-diylbis(azanylylidenemethanylylidene)]diphenol
+anillos variados	C1CCCC12CCNCC2	8-azaspiro[4.5]decane
+anillos variados	NC1=C(OC2=C(NC)C=CC=C2)C=CC(=C1)C	2-(2-amino-4-methylphenoxy)-N-methylaniline
+anillos variados	ClC1=C(OCC(=O)O)C=CC(=C1Cl)C(C(CC)=C)=O	[2,3-dichloro-4-(2-methylidenebutanoyl)phenoxy]acetic acid
+anillos variados	C1(C(C=CC2=CC3=CC=CC=C3C=C12)=O)=O	anthracene-1,2-dione
+anillos variados	OCCC1=C(C=CC=C1)O	2-(2-hydroxyethyl)phenol
+anillos variados	ClC1=CC=C(C=C1)C=NC1=CC=C(N)C=C1	4-{[(4-chlorophenyl)methylidene]amino}aniline
+anillos variados	C1(=CC=CC=C1)P(=O)(Cl)Cl	phenylphosphonic dichloride
+anillos variados	O(/C=C/C1=CC=C(C=C1)[C@@H](C(=O)O)C)/C=C/C1=CC=C(C=C1)[C@@H](C(=O)O)C	(2S,2'S)-2,2'-{oxybis[(1E)-ethene-2,1-diyl-4,1-phenylene]}dipropanoic acid
+anillos variados	C(CCC(=O)OC)(=O)OC1=CC=C(C=C1)OC(CC(=O)OCC)=O	4-[(3-ethoxy-3-oxopropanoyl)oxy]phenyl methyl butanedioate
+anillos variados	C(C)(=O)OC1=C(C=CC=C1)CCOC(C)=O	2-[2-(acetyloxy)ethyl]phenyl acetate
+anillos variados	S1C=CC=C1	thiophene
+anillos variados	S1(C=CC=C1)=O	1H-1λ⁴-thiophen-1-one
+anillos variados	C(C=NNC1=CC=CC=C1)=NNC1=CC=CC=C1	1,1'-ethanediylidenebis(2-phenylhydrazine)
+anillos variados	C1CCCC2CC3CCCCC3CC12	tetradecahydroanthracene
+anillos variados	C(CCC(=O)OCC(=O)OC)(=O)OC1=CC(=CC=C1)C(=O)OC	3-(methoxycarbonyl)phenyl 2-methoxy-2-oxoethyl butanedioate
+anillos variados	C1(=CC=CC=C1)NS(=O)(=O)CCC(=O)OC	methyl 3-(phenylsulfamoyl)propanoate
+anillos variados	C1(=CC=CC=C1)[Se]([Se](=O)(=O)C1=CC=C2C=CC=NC2=C1)(=O)=O	1-phenyl-2-(quinolin-7-yl)-1λ⁶,2λ⁶-diselane-1,1,2,2-tetrone
+anillos variados	[Se](O[Se]C1=CC=C(C=C1)O)C1=CC=C(C=C1)O	4,4'-diselenoxanediyldiphenol
+anillos variados	BrCC(=O)C1=CC=C(C=C1)Cl	2-bromo-1-(4-chlorophenyl)ethan-1-one
+anillos variados	C1=CC=CC2=NC=C3C=CC=CC3=C12	phenanthridine
+anillos variados	C1(=CC=CC=C1)CC(=O)O	phenylacetic acid
+anillos variados	O(C1=CC(=C(C=C1)C(C)Cl)C(C)Cl)C1=CC(=C(C=C1)C(C)Cl)C(C)Cl	1,1'-oxybis[3,4-bis(1-chloroethyl)benzene]
+anillos variados	C1CCC[C@@H]2C[C@@H]3CCCC[C@@H]3C[C@H]12	(4aR,8aR,9aS,10aS)-tetradecahydroanthracene
+anillos variados	C(C)SC=C(SCCC)SCCC	1-{[2-(ethylsulfanyl)-1-(propylsulfanyl)ethen-1-yl]sulfanyl}propane
+anillos variados	CC1=C(C=C(C=C1)C(C)C)O	2-methyl-5-(propan-2-yl)phenol
+anillos variados	CN=C(N(C1=CC=CC=C1)C1=CC=CC=C1)OCC	ethyl N'-methyl-N,N-diphenylcarbamimidate
+anillos variados	C1=C(C=CC2=CC=CC=C12)N=NC1=CC=CC=C1	(naphthalen-2-yl)(phenyl)diazene
+anillos variados	[Te]1C=CC=C1	tellurophene
+anillos variados	CN=C(N(C1=CC=CC=C1)C1=CC=CC=C1)C1=CC=CC=C1	N'-methyl-N,N-diphenylbenzenecarboximidamide
+anillos variados	C1(=CC=CC=C1)C(C)=O	1-phenylethan-1-one
+anillos variados	C(=O)(O)C1=CC=C(C=C1)C(C=1C=C(C(=O)O)C=CC1)(C=1C=C(C(=O)O)C=CC1)C1=CC=C(C=C1)C(=O)O	3,3'-[bis(4-carboxyphenyl)methylene]dibenzoic acid
+anillos variados	C1C[SiH2]CCC12C=CCCC2	3-silaspiro[5.5]undec-7-ene
+anillos variados	[PH3](P)CCCC(C(=O)O)CCCP[PH4]	5-(1λ⁵-diphosphan-1-yl)-2-[3-(2λ⁵-diphosphan-1-yl)propyl]pentanoic acid
+anillos variados	COS(OS(=N)OC)=N	1,3-dimethoxy-1λ⁴,3λ⁴-dithioxane-1,3-diimine
+anillos variados	CSOSC1=CC=CC=C1	methyl(phenyl)dithioxane
+anillos variados	OC(C(=O)C1=CC=CC=C1)C1=CC=CC=C1	2-hydroxy-1,2-diphenylethan-1-one
+anillos variados	O(C1=CC=CC=C1)S(=S)C1=CC=C(C2=CC=CC=C12)C(=O)OC	methyl 4-(phenoxysulfinothioyl)naphthalene-1-carboxylate
+anillos variados	C=1C=2C(N=CC1)=C1N=CC=CC1=COC=COC=COC=COC2	[1,4,7,10]tetraoxacyclohexadecino[13,12-b:14,15-b']dipyridine
+anillos variados	C1(CCCC12CC(CCC2)=O)=O	spiro[4.5]decane-1,7-dione
+anillos variados	C1=CC=CC2=CC3=CC=CC=C3C=C12	anthracene
+anillos variados	C1(=CC=CC=C1)P(O)S	phenylphosphonothious acid
+anillos variados	C(=O)(O)C1=CC=C(C=C1)CC(OCC(Cl)C1=CC=C(C(=O)O)C=C1)Cl	4-{2-[2-(4-carboxyphenyl)-1-chloroethoxy]-1-chloroethyl}benzoic acid
+anillos variados	OCCC1=CC=C(C=C1)CCCO	3-[4-(2-hydroxyethyl)phenyl]propan-1-ol
+anillos variados	CN=P(O)(C1=CC=CC=C1)C1=CC=CC=C1	N-methyl-P,P-diphenylphosphinimidic acid
+anillos variados	C1(=CC=CC=C1)P(OC)C1=CC=CC=C1	methyl diphenylphosphinite
+anillos variados	C1(=CC=CC=C1)N=NNC1=CC=CC=C1	1,3-diphenyltriaz-1-ene
+anillos variados	C[P@](CCC)C1=CC=CC=C1	(R)-methyl(phenyl)(propyl)phosphane
+anillos variados	ClC=1C(=CC2=CC=CC=C2C1)S(=O)(=O)NC1=C(C=CC=C1)Cl	3-chloro-N-(2-chlorophenyl)naphthalene-2-sulfonamide
+anillos variados	C1=CC=CC2=C1C=CC=CC=C2	benzo[8]annulene
+anillos variados	C1(=CC=CC=C1)[Bi]1(OC(O1)=O)(C1=CC=CC=C1)C1=CC=CC=C1	2,2,2-triphenyl-1,3,2λ⁵-dioxabismetan-4-one
+anillos variados	C1CCCC12C=CCCC2	spiro[4.5]dec-6-ene
+anillos variados	[N+](=O)([O-])C1=C(C(=CC(=C1)[N+](=O)[O-])[N+](=O)[O-])O	2,4,6-trinitrophenol
+anillos variados	[SiH2]1[SiH2]C#C[SiH2][SiH2]C=C1	3,4-didehydro-1,2,5,6-tetrahydro-1,2,5,6-tetrasilocine
+anillos variados	CNNC(=NNC)C=1SC=CC1	N',N''-dimethylthiophene-2-carbohydrazonohydrazide
+anillos variados	C1(=CC=CC2=CC=C3C=C4C=CC=CC4=CC3=C12)C1=NC(=CC=C1)C1=CC=CC2=CC=C3C=C4C=CC=CC4=CC3=C12	2,6-di(tetraphen-1-yl)pyridine
+anillos variados	ClC1=CC(=C(C=C1)O)CCC1=CC(=C(C=C1)Cl)O	4-chloro-2-[2-(4-chloro-3-hydroxyphenyl)ethyl]phenol
+anillos variados	C1(=CC=CC=C1)[13CH2]NN	[phenyl(13C)methyl]hydrazine
+anillos variados	C[As](O)(=O)C1=CC=CC=C1	methyl(phenyl)arsinic acid
+anillos variados	C1CCC[Si]12CCCCC2	5-silaspiro[4.5]decane
+anillos variados	C1=C(C=CC2=CC=CC=C12)[15N]=NC1=CC=CC=C1	1-(naphthalen-2-yl)-2-phenyl(1-15N)diazene
+anillos variados	Cl[Bi]1(OC(C2=C1C=CC=C2)(C(F)(F)F)C(F)(F)F)(C2=CC=C(C=C2)C)C2=CC=C(C=C2)C	1-chloro-1,1-bis(4-methylphenyl)-3,3-bis(trifluoromethyl)-1,3-dihydro-2,1λ⁵-benzoxabismole
+anillos variados	[SH2]1C=CC=CC=C1	1H-1λ⁴-thiepine
+anillos variados	C1(=CC=CC=C1)N=NC1=C(C2=C(C(=CC=C2C=C1)N=NC1=CC=CC=C1)O)O	2,7-bis(phenyldiazenyl)naphthalene-1,8-diol
+anillos variados	COC(C(=O)OC1=CC=C(C=C1)OC(C(=O)OC)=S)=S	4-{[methoxy(oxo)ethanethioyl]oxy}phenyl methoxy(sulfanylidene)acetate
+anillos variados	CC1=CC=C(C=C1)COC1=CC=CC=C1	1-methyl-4-(phenoxymethyl)benzene

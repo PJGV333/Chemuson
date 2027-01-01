@@ -85,6 +85,8 @@ pub struct Label {
     skeletal: bool,
     number: usize,
     letter: String,
+    /// Los enlaces que separan a un átomo interior del que le da el número: «3a^1» (P-25.3.3.3).
+    inner: usize,
     /// Las primas de la posición: la segunda mitad de un bifenilo.
     primes: usize,
     /// Las de la N, si hay más de una en el mismo sitio.
@@ -108,9 +110,23 @@ impl Label {
             skeletal: true,
             number: digits.parse().unwrap_or(0),
             letter: text[digits.len()..].to_owned(),
-            primes: 0,
-            own: 0,
+            ..Label::default()
         }
+    }
+
+    /// El carbono de fusión número `letters` detrás de ese número: `4b`.
+    pub fn fusion(number: usize, letters: usize) -> Label {
+        let mut letter = String::new();
+        let mut left = letters;
+        while left > 0 {
+            letter.insert(0, (b'a' + ((left - 1) % 26) as u8) as char);
+            left = (left - 1) / 26;
+        }
+        Label { letter, ..Label::new(number) }
+    }
+
+    pub fn inside(&self, bonds: usize) -> Label {
+        Label { inner: bonds, ..self.clone() }
     }
 
     /// Una letra de un grupo que no se numera: la O de un ácido.
@@ -155,7 +171,15 @@ impl Label {
 
     /// Si detrás de éste va aquél, sin nada en medio.
     pub fn next_is(&self, other: &Label) -> bool {
-        self.letter.is_empty() && other.letter.is_empty() && self.number + 1 == other.number
+        self.letter.is_empty()
+            && other.letter.is_empty()
+            && self.inner + other.inner == 0
+            && self.number + 1 == other.number
+    }
+
+    /// Si es de un carbono de fusión.
+    pub fn is_fusion(&self) -> bool {
+        self.skeletal && self.number > 0 && (!self.letter.is_empty() || self.inner > 0)
     }
 
     pub fn is_one(&self) -> bool {
@@ -173,6 +197,9 @@ impl fmt::Display for Label {
             write!(f, "{}", self.number)?;
         }
         f.write_str(&self.letter)?;
+        if self.inner > 0 {
+            write!(f, "^{{{}}}", self.inner)?;
+        }
         f.write_str(&"'".repeat(self.primes))
     }
 }
@@ -266,6 +293,11 @@ pub fn descriptors(text: &str) -> Vec<char> {
             }
             let Some(place) = one.strip_suffix(['R', 'S', 'E', 'Z', 'r', 's', 'M', 'P']) else {
                 return false;
+            };
+            // Un carbono interior lleva además los enlaces que lo separan del contorno: «3a^{1}R».
+            let place = match place.split_once("^{") {
+                Some((place, rest)) if rest.trim_end_matches('\'').ends_with('}') => place,
+                _ => place,
             };
             let after = place.trim_end_matches('\'').trim_start_matches(|c: char| c.is_ascii_digit());
             let numbered = place.starts_with(|c: char| c.is_ascii_digit());

@@ -1,10 +1,10 @@
 //! Los nombres que la IUPAC conserva y que ninguna regla deduce.
 //!
-//! El catálogo va por clave InChI, que es la identidad de la molécula, no por
-//! posiciones ni por orden de dibujo. Esta prueba vuelve a calcular cada
-//! clave desde su estructura: una clave copiada a mano que no corresponda
-//! hace fallar la prueba, y dos nombres distintos con la misma clave —que es
-//! lo que pasa si alguien escribe mal un SMILES— también.
+//! Hasta la campaña N.2 iban en una tabla por clave InChI, y una de sus
+//! entradas estaba mal: al benzo[a]antraceno, que es el tetrafeno, se le
+//! llamaba criseno, y el SMILES de esta prueba repetía el error. Ahora los
+//! da el motor mirando el grafo. Las claves siguen sirviendo aquí para que
+//! dos filas no puedan ser la misma molécula.
 #![cfg(feature = "rdkit")]
 
 use chemuson_chemistry::{formats, naming, worker, Service};
@@ -14,11 +14,12 @@ fn service() -> Service {
 }
 
 /// Estructura y nombre de cada entrada del catálogo.
-const CASES: [(&str, &str); 23] = [
+const CASES: [(&str, &str); 24] = [
     ("c1ccc2cc3ccccc3cc2c1", "anthracene"),
     ("c1ccc2c(c1)ccc1ccccc12", "phenanthrene"),
     ("c1cc2ccc3cccc4ccc(c1)c2c34", "pyrene"),
-    ("c1ccc2c(c1)ccc1cc3ccccc3cc12", "chrysene"),
+    ("c1ccc2c(c1)ccc1c2ccc2ccccc21", "chrysene"),
+    ("c1ccc2c(c1)ccc1cc3ccccc3cc12", "tetraphene"),
     ("c1cc2ccc3ccc4ccc5ccc6ccc1c1c2c3c4c5c61", "coronene"),
     ("C1c2ccccc2-c2ccccc21", "9H-fluorene"),
     ("c1ccc(-c2ccccc2)cc1", "1,1'-biphenyl"),
@@ -53,11 +54,7 @@ fn every_retained_name_belongs_to_its_structure() {
         seen.push((key.clone(), name));
         let cancel = chemuson_chemistry::client::Cancel::default();
         let got = naming::name(&service, &graph, &cancel).expect("el motor contestó");
-        assert_eq!(
-            got.map(|n| n.text).as_deref(),
-            Some(name),
-            "{smiles}: el catálogo no reconoce su propia estructura (clave {key})"
-        );
+        assert_eq!(got.map(|n| n.text).as_deref(), Some(name), "{smiles}: ése no es su nombre (clave {key})");
     }
 }
 

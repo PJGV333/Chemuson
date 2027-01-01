@@ -602,12 +602,10 @@ impl<'a> Builder<'a> {
     fn capable(&self, atom: usize, inside: &[usize]) -> bool {
         let degree = self.m.neighbors(atom).iter().filter(|n| self.together(atom, n.atom)).count();
         debug_assert!(inside.contains(&atom));
-        match (self.z(atom), self.charge(atom)) {
-            (6 | 14, _) => true,
-            (7 | 15, 0) => degree == 2,
-            (7 | 15 | 8 | 16, 1) => true,
-            _ => false,
-        }
+        let plain = Told::charged(self.z(atom), self.charge(atom)).valence;
+        // Un carbocatión del anillo cuenta como si tuviera su doble: la carga se dice con la terminación.
+        let bonds = if self.z(atom) == 6 { 4 } else { self.nonstandard(atom).unwrap_or(plain) };
+        (degree as i32) < bonds
     }
 
     /// El hidrógeno indicado, el añadido y los «hidro» (P-14.7, P-31.1.4).
@@ -630,10 +628,14 @@ impl<'a> Builder<'a> {
             Fail::Unsupported("un sistema de anillos con dobles que este motor no sabe repartir");
         let atoms: Vec<usize> = frame.atoms.iter().map(|(atom, _)| *atom).collect();
         let label = |atom: usize| frame.label(atom).cloned().unwrap_or_default();
-        let doubled = |atom: usize| {
-            self.links(atom).iter().any(|(b, o)| *o == 2 && atoms.contains(b) && self.together(atom, *b))
+        // Cuántos enlaces de más tiene dentro del anillo: uno es lo normal; dos, que le falta un hidrógeno.
+        let more = |atom: usize| -> i32 {
+            let links = self.links(atom);
+            let inside = links.iter().filter(|(b, _)| atoms.contains(b) && self.together(atom, *b));
+            inside.map(|(_, order)| order - 1).sum()
         };
-        let shared: Vec<usize> = atoms.iter().copied().filter(|atom| doubled(*atom)).collect();
+        let mut shared: Vec<usize> = atoms.iter().copied().filter(|atom| more(*atom) > 0).collect();
+        let stripped: Vec<usize> = shared.iter().copied().filter(|atom| more(*atom) > 1).collect();
         let capable: Vec<usize> =
             atoms.iter().copied().filter(|a| Some(*a) != spiro && self.capable(*a, &atoms)).collect();
         let lambda = self.lambda(frame);
@@ -665,9 +667,21 @@ impl<'a> Builder<'a> {
                 need += 2;
             }
         }
-        // De ellas, las que la molécula tiene sin doble.
-        chosen.retain(|(out, _)| out.iter().all(|atom| plain.contains(atom)));
-        let pulled: Vec<usize> = if tail.pulls { tail.at.clone() } else { Vec::new() };
+        // De ellas, las que la molécula tiene sin doble. Si le faltan hidrógenos, puede faltarle también
+        // ése: «1,2-didehidro-1H-perimidina» (P-31.1.4.2.4).
+        chosen.retain(|(out, _)| {
+            let lost = out.iter().filter(|atom| !plain.contains(atom)).count();
+            lost == 0 || (stripped.len() + lost) % 2 == 0 && !stripped.is_empty()
+        });
+        let dehydro = |indicated: &[usize]| -> Vec<usize> {
+            let lost = indicated.iter().copied().filter(|atom| !plain.contains(atom));
+            stripped.iter().copied().chain(lost).collect()
+        };
+        chosen.retain(|(out, _)| dehydro(out).len() % 2 == 0);
+        let mut pulled: Vec<usize> = if tail.pulls { tail.at.clone() } else { Vec::new() };
+        // «1,1-diona»: dos veces en el mismo átomo, y es uno.
+        pulled.sort_unstable();
+        pulled.dedup();
         let mut options = Vec::new();
         for (indicated, _) in chosen {
             let apart: Vec<usize> =
@@ -687,7 +701,7 @@ impl<'a> Builder<'a> {
                         };
                         let rest: Vec<usize> =
                             left.iter().copied().filter(|atom| !added.contains(atom)).collect();
-                        options.push((size, at(&indicated), at(&added), at(&rest)));
+                        options.push((size, at(&dehydro(&indicated)), at(&indicated), at(&added), at(&rest)));
                     }
                 }
                 if found {
@@ -695,13 +709,22 @@ impl<'a> Builder<'a> {
                 }
             }
         }
-        let (_, indicated, added, hydro) = options.into_iter().min().ok_or(WHY)?;
+        let (_, removed, indicated, added, hydro) = options.into_iter().min().ok_or(WHY)?;
         let stem = if spiro.is_some() {
             named(name)
         } else {
-            with_front(named(name), &indicated, &hydro, hydro.len() == capable.len())
+            let every = hydro.len() == capable.len();
+            let stem = with_front(named(name), &indicated, &hydro, every);
+            match removed.len() {
+                0 => stem,
+                count => joined(&format!("{}-{}dehydro", listed(&removed), times(count)), &stem),
+            }
         };
-        let mut unsaturated = [hydro.clone(), added.clone()].concat();
+        if !removed.is_empty() && spiro.is_some() {
+            return Err(WHY);
+        }
+        shared.extend(stripped);
+        let mut unsaturated = [hydro.clone(), added.clone(), removed].concat();
         unsaturated.sort();
         let located = !unsaturated.is_empty() || !indicated.is_empty();
         Ok((
@@ -712,15 +735,18 @@ impl<'a> Builder<'a> {
 
     /// Los átomos del esqueleto con más enlaces de los suyos: «1λ⁶».
     fn lambda(&self, frame: &Frame) -> Vec<(Label, i32)> {
-        let mut out = Vec::new();
-        for (atom, at) in &frame.atoms {
-            let bound = self.links(*atom).iter().map(|(_, order)| order).sum::<i32>() + self.hydrogens(*atom);
-            let z = self.z(*atom);
-            if matches!(z, 15 | 16 | 34) && self.charge(*atom) == 0 && bound > Told::new(z).valence {
-                out.push((at.clone(), bound));
-            }
+        let all = frame.atoms.iter().filter_map(|(atom, at)| Some((at.clone(), self.nonstandard(*atom)?)));
+        all.collect()
+    }
+
+    /// El número de enlaces de un átomo, si no es el normal (P-14.1).
+    fn nonstandard(&self, atom: usize) -> Option<i32> {
+        let z = self.z(atom);
+        if !matches!(z, 15..=17 | 33..=35 | 51..=53 | 83) || self.charge(atom) != 0 {
+            return None;
         }
-        out
+        let bound = self.links(atom).iter().map(|(_, order)| order).sum::<i32>() + self.hydrogens(atom);
+        (bound > Told::new(z).valence).then_some(bound)
     }
 
     // ── El nombre de un esqueleto ──────────────────────────────────────
@@ -810,7 +836,7 @@ impl<'a> Builder<'a> {
             told.tagged = self.m.isotopic_hydrogens(*atom);
             let many = self.hydrogens(*atom) > 1;
             isotopes.extend(told.tagged.iter().map(|mass| Nuclide::new(1, "H", *mass, at.clone(), many)));
-            told.shared = bonds.shared.contains(atom);
+            told.shared = bonds.shared.iter().filter(|one| *one == atom).count() as i32;
             claims.atoms.push((*atom, told));
         }
         for (index, (a, _)) in frame.atoms.iter().enumerate() {
@@ -1051,7 +1077,7 @@ impl<'a> Builder<'a> {
         }
         // «[1,1'-bifenil]-4-ol»: el nombre con localizadores propios se encierra.
         let stem =
-            if stem.contains("-bi") && locants.is_some() { format!("[{stem}]") } else { stem.to_owned() };
+            if stem.contains("'-bi") && locants.is_some() { format!("[{stem}]") } else { stem.to_owned() };
         suffixed(&stem, locants, at.len(), word)
     }
 
@@ -1633,7 +1659,6 @@ impl<'a> Builder<'a> {
             claims,
             cites: true,
             on_benzene: words.benzene.filter(|_| apart),
-            ..Tail::none()
         };
         // «(Etanotioil)», «(ciclohexanocarbonil)»: sólo los acilos de una cadena y el benzoílo van sueltos.
         let simple = words.benzene.is_some();

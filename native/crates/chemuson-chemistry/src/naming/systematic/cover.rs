@@ -18,8 +18,8 @@ pub struct Told {
     pub isotope: Option<i32>,
     /// Cuántos enlaces le tocan: los que no se cuentan son hidrógenos.
     pub valence: i32,
-    /// Si le toca un doble del sistema conjugado de su anillo.
-    pub shared: bool,
+    /// Cuántos enlaces de más le tocan en el sistema conjugado de su anillo: uno, o dos si es «didehidro».
+    pub shared: i32,
     /// Las masas de sus hidrógenos isotópicos, en orden: «(2,2-2H2)» son dos.
     pub tagged: Vec<i32>,
 }
@@ -37,7 +37,7 @@ impl Told {
             8 | 16 | 34 | 52 => 2 + charge,
             _ => 1 + charge,
         };
-        Told { z, charge, isotope: None, valence, shared: false, tagged: Vec::new() }
+        Told { z, charge, isotope: None, valence, shared: 0, tagged: Vec::new() }
     }
 
     pub fn valence(self, valence: i32) -> Told {
@@ -135,7 +135,7 @@ pub fn compare(m: &Molecule, claims: &[&Claims], declared: &BTreeSet<Site>) -> C
         match orders.get(&bond) {
             None => out.gaps.push(Gap::MissingBond(bond)),
             Some(Order::Of(order)) if *order != m.order(bond) => out.gaps.push(Gap::BondOrder(bond)),
-            Some(Order::Conjugated) if !matches!(m.order(bond), 1 | 2) => out.gaps.push(Gap::BondOrder(bond)),
+            Some(Order::Conjugated) if !matches!(m.order(bond), 1..=3) => out.gaps.push(Gap::BondOrder(bond)),
             Some(_) => out.covered_bonds += 1,
         }
     }
@@ -154,14 +154,14 @@ pub fn compare(m: &Molecule, claims: &[&Claims], declared: &BTreeSet<Site>) -> C
             out.covered_atoms += tagged.len();
             out.covered_bonds += tagged.len();
         }
-        let mut used = i32::from(what.shared);
-        let mut doubled = false;
+        let mut used = what.shared;
+        let mut doubled = 0;
         for near in m.neighbors(atom) {
             match orders.get(&near.bond) {
                 Some(Order::Of(order)) => used += order,
                 Some(Order::Conjugated) => {
                     used += 1;
-                    doubled |= m.order(near.bond) == 2;
+                    doubled += m.order(near.bond) - 1;
                 }
                 None => {}
             }

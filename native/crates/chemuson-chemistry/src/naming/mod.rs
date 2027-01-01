@@ -13,6 +13,7 @@ mod cyclic;
 mod linear;
 mod pyrene;
 mod render;
+mod saccharide;
 mod special;
 mod substituents;
 mod systematic;
@@ -262,11 +263,6 @@ pub fn describe(service: &Service, graph: &MolGraph, cancel: &Cancel) -> Result<
     if graph.components().len() != 1 {
         return Ok(Report::without(Status::Unsupported, "son varias moléculas, y se nombra una"));
     }
-    if (10..=12).contains(&heavy) && graph.atoms().filter(|atom| atom.element == "O").count() >= 5 {
-        if let Some(name) = special::sugar(&inchikey(service, &graph, cancel)?) {
-            return Ok(Report::retained(name));
-        }
-    }
     let view = View::new(&graph, false);
     if let Some(name) = coordination::name(&view) {
         let omits = omitted(&view, &name, &stereo::derive(service, &graph, cancel)?);
@@ -282,13 +278,21 @@ pub fn describe(service: &Service, graph: &MolGraph, cancel: &Cancel) -> Result<
             return Ok(Report { partial, ..Report::without(Status::Ambiguous, why) });
         }
     };
-    let built = systematic::build(&m, letters);
-    // Los que la IUPAC conserva y ninguna regla deduce, cuando la regla no llega o da un rodeo.
-    if !matches!(&built, Ok(built) if !built.alternative) {
-        if let Some(name) = special::retained(&inchikey(service, &graph, cancel)?) {
-            return Ok(Report::retained(name));
-        }
+    if let Some(sugar) = saccharide::name(&m, &layout(&graph, &m), &letters) {
+        let atoms: Vec<(AtomId, String)> =
+            sugar.numbers.into_iter().map(|(atom, at)| (m.atom_id(atom), at)).collect();
+        let locants = atoms.iter().cloned().collect();
+        let part = Part { text: sugar.text.clone(), at: String::new(), atoms, parts: Vec::new() };
+        return Ok(Report {
+            name: Some(Name { text: sugar.text, omits: Vec::new(), locants }),
+            why: None,
+            coverage: Some(covered(&sugar.cover, Vec::new())),
+            principal: sugar.principal.iter().map(|atom| m.atom_id(*atom)).collect(),
+            parts: Some(part),
+            ..Report::without(Status::Complete, "")
+        });
     }
+    let built = systematic::build(&m, letters);
     let built = match built {
         Ok(built) => built,
         Err(systematic::Refusal::Limit) => {
@@ -344,15 +348,19 @@ fn reported(m: &Molecule, built: systematic::Built) -> Report {
         partial,
         why,
         alternative: built.alternative || built.unsaid_acid,
-        coverage: Some(Coverage {
-            atoms: built.cover.atoms,
-            covered_atoms: built.cover.covered_atoms,
-            bonds: built.cover.bonds,
-            covered_bonds: built.cover.covered_bonds,
-            wrong,
-        }),
+        coverage: Some(covered(&built.cover, wrong)),
         principal: built.decision.centers.iter().map(|atom| m.atom_id(*atom)).collect(),
         parts: Some(identified(m, &built.root)),
+    }
+}
+
+fn covered(cover: &systematic::Cover, wrong: Vec<AtomId>) -> Coverage {
+    Coverage {
+        atoms: cover.atoms,
+        covered_atoms: cover.covered_atoms,
+        bonds: cover.bonds,
+        covered_bonds: cover.covered_bonds,
+        wrong,
     }
 }
 
@@ -473,11 +481,6 @@ fn partial_name(service: &Service, graph: &MolGraph, cancel: &Cancel) -> Result<
     }
     let locants = view.numbering().into_iter().map(|(id, at)| (id, at.to_string())).collect();
     Ok(Some(Name { text, omits, locants }))
-}
-
-fn inchikey(service: &Service, graph: &MolGraph, cancel: &Cancel) -> Result<String, Fault> {
-    let answer = service.request_with(&payload(graph, "graph_to_inchi"), LIMIT_TIME, cancel, |_| {})?;
-    Ok(answer["inchikey"].as_str().unwrap_or_default().to_owned())
 }
 
 /// Lo que hay en la molécula y el nombre no dice.

@@ -11,6 +11,8 @@ use chemuson_cpe::hydrides::{kind, Kind};
 use chemuson_cpe::Molecule;
 
 use super::build::lonely;
+use super::fusion::Namer;
+use super::layout::{Fused, Numbering};
 use super::words::{listed, number, root, times, Label};
 
 /// Cómo se nombra lo que no lleva sustituyentes.
@@ -149,7 +151,7 @@ pub fn chain_frames(m: &Molecule, atoms: &[usize]) -> Vec<Frame> {
 }
 
 /// El prefijo de sustitución de cada elemento, en el orden de P-22.2.2.1.1.
-const REPLACEMENT: [(u8, &str); 14] = [
+pub const REPLACEMENT: [(u8, &str); 14] = [
     (8, "oxa"),
     (16, "thia"),
     (34, "selena"),
@@ -180,7 +182,7 @@ pub fn ring_frames(m: &Molecule, atoms: &[usize]) -> Vec<Frame> {
     match rings {
         1 => monocycle(&near),
         _ => {
-            let known = fused(&near);
+            let known = fused(m, &near);
             if !known.is_empty() {
                 return known;
             }
@@ -200,11 +202,11 @@ pub fn ring_frames(m: &Molecule, atoms: &[usize]) -> Vec<Frame> {
 }
 
 /// El sistema con índices propios: lo que se recorre muchas veces.
-struct Web {
-    atoms: Vec<usize>,
-    z: Vec<u8>,
-    near: Vec<Vec<usize>>,
-    edges: usize,
+pub struct Web {
+    pub atoms: Vec<usize>,
+    pub z: Vec<u8>,
+    pub near: Vec<Vec<usize>>,
+    pub edges: usize,
 }
 
 impl Web {
@@ -272,7 +274,7 @@ fn lowest<K: Ord, T>(items: Vec<(K, T)>) -> Vec<T> {
     out
 }
 
-fn monocycle(web: &Web) -> Vec<Frame> {
+pub fn monocycle(web: &Web) -> Vec<Frame> {
     let size = web.len();
     let mut round = vec![0];
     while round.len() < size {
@@ -346,6 +348,9 @@ fn hantzsch_widman(web: &Web, order: &[usize]) -> Option<Hydride> {
         (6, [(7, 2)], [1, 4]) => return mancude("pyrazine", "piperazine"),
         (6, [(8, 1)], _) => return mancude("pyran", "oxane"),
         (6, [(16, 1)], _) => return mancude("thiopyran", "thiane"),
+        (6, [(34, 1)], _) => return mancude("selenopyran", "selenane"),
+        (6, [(52, 1)], _) => return mancude("telluropyran", "tellurane"),
+        (5, [(52, 1)], _) => return mancude("tellurophene", "tellurolane"),
         (6, [(8, 1), (7, 1)], [1, 4]) => return mancude("1,4-oxazine", "morpholine"),
         (6, [(16, 1), (7, 1)], [1, 4]) => return mancude("1,4-thiazine", "thiomorpholine"),
         _ => {}
@@ -394,35 +399,45 @@ fn hantzsch_widman(web: &Web, order: &[usize]) -> Option<Hydride> {
 }
 
 /// Un sistema de la tabla: sus localizadores, elementos y uniones.
-struct Template {
-    name: &'static str,
-    labels: Vec<Label>,
-    z: Vec<u8>,
-    near: Vec<Vec<usize>>,
+pub struct Template {
+    pub name: &'static str,
+    /// Si su numeración es la tradicional y no la de las reglas.
+    pub special: bool,
+    pub labels: Vec<Label>,
+    pub z: Vec<u8>,
+    pub near: Vec<Vec<usize>>,
     edges: usize,
 }
 
-fn templates() -> &'static [Template] {
+pub fn templates() -> &'static [Template] {
     static ALL: OnceLock<Vec<Template>> = OnceLock::new();
     ALL.get_or_init(|| {
         include_str!("rings.txt").lines().filter(|line| !line.starts_with('#')).filter_map(read).collect()
     })
 }
 
-fn read(line: &'static str) -> Option<Template> {
+pub fn read(line: &'static str) -> Option<Template> {
     let (name, walks) = line.split_once('|')?;
-    let mut out =
-        Template { name: name.trim(), labels: Vec::new(), z: Vec::new(), near: Vec::new(), edges: 0 };
+    let mut out = Template {
+        name: name.trim().trim_start_matches(['!', '~']),
+        special: name.starts_with('!'),
+        labels: Vec::new(),
+        z: Vec::new(),
+        near: Vec::new(),
+        edges: 0,
+    };
     for walk in walks.split(';') {
         let mut before: Option<usize> = None;
         for token in walk.split_whitespace() {
-            let digits = token.trim_start_matches(|c: char| c.is_ascii_uppercase());
+            let digits = token.trim_start_matches(|c: char| c.is_ascii_alphabetic());
             let label = Label::read(digits);
             let at = out.labels.iter().position(|one| *one == label).unwrap_or_else(|| {
                 out.z.push(match &token[..token.len() - digits.len()] {
                     "N" => 7,
                     "O" => 8,
                     "S" => 16,
+                    "Se" => 34,
+                    "Te" => 52,
                     _ => 6,
                 });
                 out.labels.push(label);
@@ -439,35 +454,61 @@ fn read(line: &'static str) -> Option<Template> {
     Some(out)
 }
 
-fn fused(web: &Web) -> Vec<Frame> {
-    let count = |z: &[u8]| {
-        let mut sorted = z.to_vec();
-        sorted.sort_unstable();
-        sorted
-    };
-    let own = count(&web.z);
-    for template in templates() {
-        if template.labels.len() != web.len() || template.edges != web.edges || count(&template.z) != own {
-            continue;
-        }
-        let mut found = Vec::new();
-        place(template, web, &mut Vec::new(), &mut found);
-        if !found.is_empty() {
-            let hydride = Hydride::Mancude { name: template.name.into(), saturated: None };
-            let frames = found.into_iter().map(|order| {
-                let labels = template.labels.iter().cloned();
-                let atoms = order.iter().map(|at| web.atoms[*at]).zip(labels).collect();
-                Frame { atoms, hydride: hydride.clone(), ring: true, uniform: false, alternative: false }
-            });
-            return frames.collect();
-        }
+impl Template {
+    /// Si puede ser este sistema: los mismos átomos y enlaces, contados.
+    pub fn may_be(&self, web: &Web) -> bool {
+        let count = |z: &[u8]| {
+            let mut sorted = z.to_vec();
+            sorted.sort_unstable();
+            sorted
+        };
+        self.labels.len() == web.len() && self.edges == web.edges && count(&self.z) == count(&web.z)
     }
-    Vec::new()
+}
+
+/// Un sistema fusionado con sus numeraciones (P-25). Hacen falta dos anillos de cinco o más
+/// (P-52.2.4.1); los heteroátomos que no dejan nombrarlo se dicen por reemplazo (P-52.2.4.4.2).
+fn fused(m: &Molecule, web: &Web) -> Vec<Frame> {
+    let place = |atom: &usize| web.atoms.iter().position(|one| one == atom);
+    let rings: Vec<Vec<usize>> =
+        m.rings().rings.iter().filter_map(|ring| ring.atoms.iter().map(place).collect()).collect();
+    if rings.len() != web.edges + 1 - web.len() || rings.iter().filter(|ring| ring.len() > 4).count() < 2 {
+        return Vec::new();
+    }
+    let named = |z: Vec<u8>| {
+        let system = Fused::new(z, web.near.clone(), rings.clone())?;
+        Namer::new(&system).name()
+    };
+    let (name, ways) = match named(web.z.clone()) {
+        Some(found) => found,
+        None if web.z.iter().all(|z| *z == 6) => return Vec::new(),
+        None => {
+            let Some((name, ways)) = named(vec![6; web.len()]) else { return Vec::new() };
+            let of = |way: &Numbering, z: u8| way.of((0..web.len()).filter(|a| web.z[*a] == z));
+            let key = |way: &Numbering| {
+                let each: Vec<Vec<Label>> = REPLACEMENT.iter().map(|(z, _)| of(way, *z)).collect();
+                (way.of((0..web.len()).filter(|a| web.z[*a] != 6)), each)
+            };
+            let ways = lowest(ways.into_iter().map(|way| (key(&way), way)).collect());
+            let Some(first) = ways.first() else { return Vec::new() };
+            let words = REPLACEMENT.iter().map(|(z, word)| (of(first, *z), word));
+            let words = words.filter(|(at, _)| !at.is_empty());
+            let words: Vec<String> =
+                words.map(|(at, word)| format!("{}-{}{word}", listed(&at), times(at.len()))).collect();
+            (format!("{}{name}", words.join("-")), ways)
+        }
+    };
+    let hydride = Hydride::Mancude { name, saturated: None };
+    let frames = ways.into_iter().map(|way| {
+        let atoms = way.labels.into_iter().map(|(at, label)| (web.atoms[at], label)).collect();
+        Frame { atoms, hydride: hydride.clone(), ring: true, uniform: false, alternative: false }
+    });
+    frames.collect()
 }
 
 /// Todas las maneras de poner la plantilla encima. Los átomos de la plantilla se siguen por su
 /// recorrido, así que cada uno tiene ya un vecino puesto y hay muy poco donde elegir.
-fn place(template: &Template, web: &Web, placed: &mut Vec<usize>, found: &mut Vec<Vec<usize>>) {
+pub fn place(template: &Template, web: &Web, placed: &mut Vec<usize>, found: &mut Vec<Vec<usize>>) {
     let at = placed.len();
     if at == template.labels.len() {
         found.push(placed.clone());
@@ -886,7 +927,10 @@ mod tests {
     #[test]
     fn the_table_is_read_whole_and_every_skeleton_is_a_ring_system() {
         let all = templates();
-        assert!(all.len() > 110, "{}", all.len());
+        // Los que se deducen ya no están aquí: los comprueba `fusion` contra `fused_check.txt`.
+        let rows =
+            include_str!("rings.txt").lines().filter(|line| line.contains('|') && !line.starts_with('#'));
+        assert_eq!(all.len(), rows.count());
         for one in all {
             assert!(one.edges > one.labels.len(), "{}", one.name);
             assert!(one.near.iter().all(|near| (2..=3).contains(&near.len())), "{}", one.name);

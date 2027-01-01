@@ -672,7 +672,7 @@ fn repeated(linker: Piece, units: &[&Piece], unit: &Unit<'_>) -> Option<Piece> {
 fn is_descriptor(mark: &str) -> bool {
     let (at, letter) = mark.split_at(mark.len().saturating_sub(1));
     matches!(letter, "R" | "S" | "r" | "s" | "E" | "Z" | "M" | "P")
-        && at.chars().all(|c| c.is_ascii_alphanumeric() && !c.is_ascii_uppercase())
+        && at.chars().all(|c| (c.is_ascii_alphanumeric() && !c.is_ascii_uppercase()) || "^{}".contains(c))
 }
 
 /// Todos, los que cuelgan del mismo átomo y las parejas, de más a menos.

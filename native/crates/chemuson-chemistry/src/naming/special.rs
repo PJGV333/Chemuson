@@ -60,65 +60,6 @@ const SPECS: [Spec; 6] = [
     Spec { name: "cholestane", text: include_str!("../../assets/naming/cholestane_core.mol") },
 ];
 
-/// Azúcares cuya configuración se comprueba con su InChIKey.
-const SUGARS: [(&str, &str); 4] = [
-    ("WQZGKKKJIJFFOK-DVKNGEFBSA-N", "alpha-D-glucopyranose"),
-    ("WQZGKKKJIJFFOK-VFUOTHLCSA-N", "beta-D-glucopyranose"),
-    ("RFSUNEUAIZKAJO-ARQDHWQXSA-N", "beta-D-fructofuranose"),
-    ("HMFHBZSHGGEWLO-SOOFDHNKSA-N", "D-ribofuranose"),
-];
-
-pub fn sugar(inchikey: &str) -> Option<&'static str> {
-    SUGARS.iter().find(|(key, _)| *key == inchikey).map(|(_, name)| *name)
-}
-
-/// Nombres retenidos por la IUPAC, reconocidos por identidad estructural.
-///
-/// Son los que no se construyen: la IUPAC los conserva y ningún motor los
-/// deduce de las reglas de sustitución. Van por clave InChI —la identidad de
-/// la molécula— y no por posiciones ni por orden de dibujo, así que un
-/// coroneno dibujado de cualquier manera es el mismo coroneno.
-///
-/// Sólo se consultan cuando el motor no ha sabido dar nombre: donde hay un
-/// nombre sistemático correcto, se prefiere el sistemático.
-///
-/// Cada clave está comprobada en `nombres_retenidos.rs`, que la vuelve a
-/// calcular desde la estructura: una clave copiada a mano que no corresponda
-/// hace fallar la prueba.
-const RETAINED: [(&str, &str); 23] = [
-    // Hidrocarburos aromáticos policíclicos.
-    ("MWPLVEDNUUSJAV-UHFFFAOYSA-N", "anthracene"),
-    ("YNPNZTXNASCQKK-UHFFFAOYSA-N", "phenanthrene"),
-    ("BBEAQIROQSPTKN-UHFFFAOYSA-N", "pyrene"),
-    ("DXBHBZVCASKNBY-UHFFFAOYSA-N", "chrysene"),
-    ("VPUGDVKSAQVFFS-UHFFFAOYSA-N", "coronene"),
-    ("NIHNNTQXNPWCJQ-UHFFFAOYSA-N", "9H-fluorene"),
-    ("ZUOUZKKEUPVFJK-UHFFFAOYSA-N", "1,1'-biphenyl"),
-    // Heterociclos aromáticos.
-    ("SMWDFEZZVXVKRB-UHFFFAOYSA-N", "quinoline"),
-    ("AWJUIBRHMBBTKR-UHFFFAOYSA-N", "isoquinoline"),
-    ("SIKJAQJRHWYJAI-UHFFFAOYSA-N", "1H-indole"),
-    ("UJOBWOGCFQCDNV-UHFFFAOYSA-N", "9H-carbazole"),
-    ("KDCGOANMDULRCW-UHFFFAOYSA-N", "9H-purine"),
-    ("PBMFSQRYOILNGV-UHFFFAOYSA-N", "pyridazine"),
-    ("KYQCOXFCLRTKLS-UHFFFAOYSA-N", "pyrazine"),
-    // Heterociclos saturados.
-    ("WYURNTSHIVDZCO-UHFFFAOYSA-N", "oxolane"),
-    ("DHXVGJBLRPWPCS-UHFFFAOYSA-N", "oxane"),
-    ("RWRDLPDLKQPQOW-UHFFFAOYSA-N", "pyrrolidine"),
-    ("NQRYJNQNLNOLGT-UHFFFAOYSA-N", "piperidine"),
-    ("RYHBNJHYFVUHQT-UHFFFAOYSA-N", "1,4-dioxane"),
-    ("YNAVUWVOSKDBBP-UHFFFAOYSA-N", "morpholine"),
-    ("RAOIDOHSFRTOEL-UHFFFAOYSA-N", "thiolane"),
-    ("YPWFISCTZQNZAU-UHFFFAOYSA-N", "thiane"),
-    // Y el que el propietario nombró el primero.
-    ("XSQUKJJJFZCRTK-UHFFFAOYSA-N", "urea"),
-];
-
-pub fn retained(inchikey: &str) -> Option<&'static str> {
-    RETAINED.iter().find(|(key, _)| *key == inchikey).map(|(_, name)| *name)
-}
-
 type Mapping = Vec<AtomId>;
 
 /// Todas las formas de encajar la plantilla en `among`.
