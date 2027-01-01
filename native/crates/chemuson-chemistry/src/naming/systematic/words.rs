@@ -118,6 +118,18 @@ impl Label {
         Label { skeletal: true, letter: letter.to_owned(), ..Label::default() }
     }
 
+    /// El mismo localizador en otra copia del progenitor: «4'», «N1'»; una N sin número sigue la cuenta
+    /// de las de su grupo: «N,N'», y en una hidracida «N',N'''» (P-16.9).
+    pub fn repeated(&self, copy: usize, step: usize) -> Label {
+        let mut out = self.clone();
+        if self.is_nitrogen() && self.number == 0 {
+            out.own += copy * step.max(1);
+        } else {
+            out.primes += copy;
+        }
+        out
+    }
+
     pub fn primed(mut self) -> Label {
         self.primes += 1;
         self

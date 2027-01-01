@@ -7,8 +7,10 @@
 use std::collections::BTreeMap;
 use std::sync::OnceLock;
 
+use chemuson_cpe::hydrides::{kind, Kind};
 use chemuson_cpe::Molecule;
 
+use super::build::lonely;
 use super::words::{listed, number, root, times, Label};
 
 /// Cómo se nombra lo que no lleva sustituyentes.
@@ -75,6 +77,74 @@ impl Frame {
 
     pub fn whole(path: &[usize], name: &'static str) -> Frame {
         Frame { hydride: Hydride::Whole { name }, ..Frame::chain(path) }
+    }
+
+    /// Una cadena de reemplazo: «2,5,8,11-tetraoxadodecano».
+    pub fn is_replaced(&self) -> bool {
+        !self.ring && self.numbered_name()
+    }
+
+    /// Una cadena de carbonos.
+    pub fn is_carbon_chain(&self) -> bool {
+        !self.ring && matches!(&self.hydride, Hydride::Endings { before, .. } if before.is_empty())
+    }
+}
+
+/// Las numeraciones de una cadena cualquiera: de carbono, de un heteroátomo, de dos que se alternan
+/// (P-21.2.2, P-21.2.3.1) o de reemplazo, que trae la suya fijada (P-15.4.3.2).
+pub fn chain_frames(m: &Molecule, atoms: &[usize]) -> Vec<Frame> {
+    let back: Vec<usize> = atoms.iter().rev().copied().collect();
+    let both = |before: String, length: usize| {
+        let hydride = Hydride::Endings { before, length };
+        let one = Frame { hydride: hydride.clone(), ..Frame::chain(atoms) };
+        vec![one, Frame { hydride, ..Frame::chain(&back) }]
+    };
+    let term = |z: u8| REPLACEMENT.iter().find(|(one, _)| *one == z).map_or("", |(_, word)| *word);
+    match kind(m, atoms) {
+        Kind::Carbon => both(String::new(), atoms.len()),
+        Kind::Same(z) if atoms.len() == 1 => {
+            lonely(z, 0).map(|name| vec![Frame::whole(atoms, name)]).unwrap_or_default()
+        }
+        Kind::Same(7) if atoms.len() == 2 => {
+            let double = m.bond_between(atoms[0], atoms[1]).is_some_and(|bond| m.order(bond) == 2);
+            let name = if double { "diazene" } else { "hydrazine" };
+            vec![Frame::whole(atoms, name), Frame::whole(&back, name)]
+        }
+        Kind::Same(z) => {
+            let stem = match z {
+                7 => "az",
+                8 => "oxid",
+                14 => "sil",
+                15 => "phosph",
+                16 => "sulf",
+                32 => "germ",
+                33 => "ars",
+                34 => "sel",
+                50 => "stann",
+                51 => "stib",
+                52 => "tell",
+                82 => "plumb",
+                83 => "bismuth",
+                _ => return Vec::new(),
+            };
+            both(format!("{}{stem}", times(atoms.len())), 0)
+        }
+        Kind::Alternating(outer, middle) => {
+            let (outer, middle) = (term(outer), term(middle).trim_end_matches('a'));
+            let outer = if middle.starts_with('o') { outer.trim_end_matches('a') } else { outer };
+            both(format!("{}{outer}{middle}", times(atoms.len().div_ceil(2))), 0)
+        }
+        Kind::Replaced => {
+            let web = Web::new(m, atoms);
+            let order: Vec<usize> = (0..atoms.len()).collect();
+            let back: Vec<usize> = order.iter().rev().copied().collect();
+            let ways = lowest(vec![(web.hetero(&order), order), (web.hetero(&back), back)]);
+            let named = ways.iter().map(|order| {
+                let hydride = Hydride::Endings { before: web.replaced(order), length: order.len() };
+                Frame { ring: false, ..web.frame(order, hydride) }
+            });
+            named.collect()
+        }
     }
 }
 

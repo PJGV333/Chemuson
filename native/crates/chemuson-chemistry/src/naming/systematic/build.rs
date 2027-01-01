@@ -11,13 +11,14 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::rc::Rc;
 
 use chemuson_cpe::characteristic::{chain_carbons, Characteristic};
+use chemuson_cpe::hydrides::{length_order, Pool};
 use chemuson_cpe::Molecule;
 
 use chemuson_cpe::characteristic::{doubled_by, Doubled, Family, Joined, Swap};
 
 use super::affixes::{words, Ending};
 use super::cover::{Claims, Gap, Order, Site, Told};
-use super::skeleton::{assembly, benzene, endings, ring_frames, Frame, Hydride};
+use super::skeleton::{assembly, benzene, chain_frames, endings, ring_frames, Frame, Hydride};
 use super::words::{
     alphabetical, descriptors, enclosed, joined, listed, misread, paired, suffixed, times, times_complex,
     Label,
@@ -48,6 +49,8 @@ pub struct Piece {
     pub parts: Vec<(Label, Rc<Piece>)>,
     /// Si algo del nombre es correcto sin ser lo que la norma prefiere.
     pub alternative: bool,
+    /// El texto con cada descriptor una vez, si el nombre los repite por copias: «(2S,2'S)-».
+    pub once: Option<String>,
 }
 
 impl Piece {
@@ -60,6 +63,7 @@ impl Piece {
             claims,
             parts: Vec::new(),
             alternative: false,
+            once: None,
         }
     }
 
@@ -86,7 +90,7 @@ impl Piece {
         let own = self.claims.sites.iter().filter_map(|site| letters.get(site));
         expected.extend(own.filter_map(|letter| letter.chars().last()));
         expected.sort_unstable();
-        if descriptors(&self.text) != expected {
+        if descriptors(self.once.as_ref().unwrap_or(&self.text)) != expected {
             gaps.extend(self.claims.sites.first().map(|site| Gap::Configuration(*site)));
         }
         self.parts.iter().for_each(|(_, part)| part.unwritten(letters, gaps));
@@ -119,6 +123,8 @@ pub struct Key {
     tail: Vec<Label>,
     unsaturated: Vec<Label>,
     doubles: Vec<Label>,
+    /// La unión de un nombre multiplicativo va por delante de los prefijos (P-15.3.2.4.2).
+    joint: Vec<Label>,
     /// Cuántos, y dónde. El número de una N sólo cuenta si lo demás empata: «N4,2-dimetil», y no
     /// «N2,4-» (P-62.2.4.1.2).
     prefixes: (Reverse<usize>, Vec<Label>, Vec<Label>),
@@ -204,10 +210,14 @@ pub struct Builder<'a> {
     pub letters: BTreeMap<Site, String>,
     /// Los carbonos que pueden ser de la cadena de un sustituyente.
     free: Vec<bool>,
+    /// Los que pueden ser de una cadena con heteroátomos.
+    pub pool: Pool,
     systems: Vec<Vec<usize>>,
     frames: RefCell<HashMap<usize, Rc<Vec<Frame>>>>,
     kinds: RefCell<HashMap<usize, Rc<Kinds>>>,
     memo: Memo,
+    /// Las uniones que se están nombrando como de un progenitor repetido.
+    pub links: RefCell<BTreeSet<(usize, usize)>>,
     steps: Cell<usize>,
 }
 
@@ -233,10 +243,12 @@ impl<'a> Builder<'a> {
             m,
             letters,
             free: chain_carbons(m, found, &[]),
+            pool: Pool::new(m, found, &[]),
             systems: chemuson_cpe::characteristic::ring_systems(m).into_iter().map(|one| one.atoms).collect(),
             frames: RefCell::default(),
             kinds: RefCell::default(),
             memo: RefCell::default(),
+            links: RefCell::default(),
             steps: Cell::new(0),
         }
     }
@@ -506,7 +518,7 @@ impl<'a> Builder<'a> {
         }
         let carbon = frame.atoms.iter().all(|(atom, _)| self.z(*atom) == 6);
         let simple = (before.is_empty() && length == 3) || (before == "cyclo" && carbon);
-        let implied = (before.is_empty() && length < 3) || (alone && written.len() == 1 && simple);
+        let implied = (!frame.ring && frame.atoms.len() < 3) || (alone && written.len() == 1 && simple);
         let orders = if shared.is_empty() {
             multiple.iter().map(|(a, b, order)| (*a, *b, Order::Of(*order))).collect()
         } else {
@@ -927,6 +939,10 @@ impl<'a> Builder<'a> {
             tail: at,
             unsaturated: bonds.unsaturated,
             doubles: bonds.doubles,
+            joint: {
+                let marked = parts.iter().filter(|(_, part)| part.text == super::multiplied::MARK);
+                marked.map(|(at, _)| at.clone()).collect()
+            },
             prefixes: (Reverse(parts.len()), plain, lows),
             cited,
             lambda: nonstandard,
@@ -950,7 +966,7 @@ impl<'a> Builder<'a> {
                 && text.contains(|c: char| c.is_ascii_digit() || matches!(c, '-' | '('));
         let atoms = frame.atoms.clone();
         let alternative = frame.alternative;
-        Ok((key, Piece { text, depth, compound, atoms, claims, parts, alternative }))
+        Ok((key, Piece { text, depth, compound, atoms, claims, parts, alternative, once: None }))
     }
 
     /// La raíz con la terminación.
@@ -967,7 +983,7 @@ impl<'a> Builder<'a> {
             return stem.to_owned();
         }
         let mono = frame.atoms.len() == 1;
-        let chain = !frame.ring && matches!(frame.hydride, Hydride::Endings { .. });
+        let chain = frame.is_carbon_chain();
         let full = bonds.unsaturated.is_empty();
         let short = stem.strip_suffix("ane").filter(|_| full);
         let word = tail.word.as_str();
@@ -1003,7 +1019,8 @@ impl<'a> Builder<'a> {
             }
         }
         let locants = match tail.locate {
-            Locate::Never => None,
+            // «3,6,9,12-tetraoxatetradecano-1,14-dioico»: con numeración fija se dice siempre.
+            Locate::Never => frame.is_replaced().then_some(at),
             Locate::Always | Locate::Needed if mono => None,
             Locate::Always | Locate::Needed => (!implied).then_some(at),
             Locate::Free => {
@@ -1166,7 +1183,8 @@ impl<'a> Builder<'a> {
         let named = frame.numbered_name();
         // Una valencia libre en el extremo no se escribe: «etilo», «ciclohexilo».
         let simple = matches!(&frame.hydride, Hydride::Endings { before, .. } if before == "cyclo")
-            || (!frame.ring && frame.label(tail.at.first().copied().unwrap_or(0)).is_some_and(Label::is_one));
+            || (frame.is_carbon_chain()
+                && frame.label(tail.at.first().copied().unwrap_or(0)).is_some_and(Label::is_one));
         let unspoken = tail.locate == Locate::Free && (simple || frame.is_benzene());
         let filled = !parts.is_empty()
             && parts.windows(2).all(|pair| pair[0].1.text == pair[1].1.text)
@@ -1201,35 +1219,45 @@ impl<'a> Builder<'a> {
             && matches!(&frame.hydride, Hydride::Mancude { saturated, .. } if !bonds.shared.is_empty() || saturated.is_none());
         let uniform = chain || (frame.ring && plain && !named && !prefix && self.same_kind(frame, &atoms));
         // Dos posiciones y un solo reparto posible: P-14.3.4.4.
-        let forced = frame.atoms.len() == 2 && places.len() == 2 && (in_nitrogens == 0 || on_frame == 0) && {
-            let mut held: Vec<(String, i32)> = parts
-                .iter()
-                .filter(|(at, _)| !at.is_nitrogen())
-                .map(|(_, one)| {
-                    (
-                        one.text.clone(),
-                        if one.text.ends_with("ylidene") || matches!(&*one.text, "oxo" | "imino") {
-                            2
-                        } else if one.text.ends_with("ylidyne") {
-                            3
-                        } else {
-                            1
-                        },
-                    )
-                })
-                .collect();
-            if outer > 0 {
-                let order = |atom: usize| -> i32 {
-                    let out = self.links(atom).into_iter();
-                    out.filter(|(o, _)| tail.skip.contains(&(atom, *o))).map(|(_, order)| order).sum()
-                };
-                held.extend(tail.at.iter().map(|atom| ("*".to_owned(), order(*atom))));
-            }
-            let same = pair(&places[0], &places[1]);
-            // En la hidrazina, un doble hacia fuera se lee igual como «=N–» que como «–NH–»: se dice.
-            let hazy = outer > 0 && self.z(places[0].0) == 7 && held.iter().any(|(_, order)| *order > 1);
-            !hazy && self.ways(&held, [places[0].1, places[1].1], same) == 1
-        };
+        let pairwise = frame.atoms.len() == 2 || (!frame.ring && !frame.is_carbon_chain() && !named);
+        let forced = pairwise
+            && self.lambda(frame).is_empty()
+            && places.len() == 2
+            && (in_nitrogens == 0 || on_frame == 0)
+            && {
+                let mut held: Vec<(String, i32)> = parts
+                    .iter()
+                    .filter(|(at, _)| !at.is_nitrogen())
+                    .map(|(_, one)| {
+                        (
+                            one.text.clone(),
+                            if one.text.ends_with("ylidene") || matches!(&*one.text, "oxo" | "imino") {
+                                2
+                            } else if one.text.ends_with("ylidyne") {
+                                3
+                            } else {
+                                1
+                            },
+                        )
+                    })
+                    .collect();
+                if outer > 0 {
+                    let once: BTreeSet<usize> = tail.at.iter().copied().collect();
+                    for atom in once {
+                        let each =
+                            self.links(atom).into_iter().filter(|(o, _)| tail.skip.contains(&(atom, *o)));
+                        held.extend(each.map(|(_, order)| ("*".to_owned(), order)));
+                    }
+                }
+                let same = pair(&places[0], &places[1]);
+                // En la hidrazina, un doble hacia fuera se lee igual como «=N–» que como «–NH–»: se dice.
+                let doubles = held.iter().filter(|(_, order)| *order > 1).count();
+                let hazy = self.z(places[0].0) == 7 && doubles > 0 && doubles < held.len()
+                    || outer == 1 && doubles == 1;
+                // «Etano-1,1,2-triil»: con dos en la misma posición se escriben todos.
+                let doubled = tail.at.iter().collect::<BTreeSet<_>>().len() < tail.at.len();
+                !hazy && !doubled && self.ways(&held, [places[0].1, places[1].1], same) == 1
+            };
         let free = only || (single && uniform) || forced;
         Omission { parts: free || (mono && in_nitrogens == 0), tail: free || mono, nitrogens: false }
     }
@@ -1265,6 +1293,9 @@ impl<'a> Builder<'a> {
     /// El sustituyente que empieza en `s`, visto desde `p`. `framed` dice si `p` es de un esqueleto
     /// numerado, que es quien escribe la configuración de un doble hacia fuera.
     pub fn branch(&self, p: usize, s: usize, framed: bool) -> Named<Rc<Piece>> {
+        if self.links.borrow().contains(&(p, s)) {
+            return Ok(Rc::new(Piece::simple(super::multiplied::MARK, Claims::default())));
+        }
         if let Some(known) = self.memo.borrow().get(&(p, s, framed)) {
             return known.clone();
         }
@@ -1331,6 +1362,16 @@ impl<'a> Builder<'a> {
             }
             return Ok(frames);
         }
+        // «Disilanilo», «disiloxan-1-ilo», y las de reemplazo: la que mande entre las que pasan por él.
+        let mut chains = self.pool.hetero(self.m, p, s);
+        chains.extend(self.pool.replaced(self.m, p, s));
+        if !chains.is_empty() {
+            self.spend(1 + chains.len() / 8)?;
+            let most = chains.iter().map(|path| length_order(self.m, path)).max();
+            chains.retain(|path| Some(length_order(self.m, path)) == most);
+            let frames = self.longest(chains).iter().flat_map(|path| chain_frames(self.m, path)).collect();
+            return Ok(frames);
+        }
         if let Some(name) = lonely(self.z(s), self.charge(s)) {
             return Ok(vec![Frame::whole(&[s], name)]);
         }
@@ -1369,6 +1410,46 @@ impl<'a> Builder<'a> {
         };
         let best = paths.iter().map(key).max();
         paths.into_iter().filter(|path| Some(key(path)) == best).collect()
+    }
+
+    /// Las cadenas más largas que contienen un tramo entero, sin salir por los átomos de `outside`, en los
+    /// dos sentidos.
+    pub fn longest_through(&self, run: &[usize], outside: &[usize]) -> Named<Vec<Vec<usize>>> {
+        let (first, last) = (run[0], run[run.len() - 1]);
+        let grown = |from: usize, taken: &[usize]| -> Named<Vec<Vec<usize>>> {
+            let (mut done, mut open) = (Vec::new(), vec![vec![from]]);
+            while let Some(path) = open.pop() {
+                self.spend(1)?;
+                let near = self.links(path[path.len() - 1]).into_iter().map(|(other, _)| other);
+                let fits = |other: &usize| {
+                    self.free[*other]
+                        && !outside.contains(other)
+                        && !path.contains(other)
+                        && (!taken.contains(other) || *other == from)
+                };
+                let next: Vec<usize> = near.filter(fits).collect();
+                if next.is_empty() {
+                    done.push(path);
+                } else {
+                    open.extend(next.into_iter().map(|other| [&path[..], &[other]].concat()));
+                }
+            }
+            Ok(done)
+        };
+        let mut paths = Vec::new();
+        for left in grown(first, run)? {
+            let taken = [run, &left].concat();
+            for right in grown(last, &taken)? {
+                let start = left.iter().rev().chain(&run[1..]);
+                paths.push(start.chain(&right[1..]).copied().collect::<Vec<_>>());
+            }
+        }
+        let mut out = self.longest(paths);
+        let back: Vec<Vec<usize>> = out.iter().map(|path| path.iter().rev().copied().collect()).collect();
+        out.extend(back);
+        out.sort_unstable();
+        out.dedup();
+        Ok(out)
     }
 
     /// Los caminos de carbonos que salen de `s` hasta un final, sin pasar por `p`.
@@ -1689,7 +1770,8 @@ pub fn compose(
         // «Di» delante de un isótopo tampoco se entiende.
         let twin = many > 1 && paired(&part.text);
         let doubtful = twin || misread(&part.text) || part.text.starts_with('(');
-        let apart = !part.compound && ((!shown && index > 0 && !halogens) || (many > 1 && doubtful));
+        let first = index == 0 || text == super::multiplied::MARK;
+        let apart = !part.compound && ((!shown && !first && !halogens) || (many > 1 && doubtful));
         // «Bis» es para lo que lleva algo puesto; lo demás es «di», aunque vaya encerrado (P-14.2.3).
         let substituted = twin || (part.compound && part.is_substituted());
         let (body, inner) = if apart { (enclosed(&part.text, part.depth), 1) } else { part.cited() };
@@ -1737,16 +1819,22 @@ fn with_lambda(name: &str, lambda: &[(Label, i32)], mono: bool) -> String {
     if mono {
         return format!("{}-{name}", power(lambda[0].1));
     }
-    let own = name.split_once('-').filter(|(at, _)| at.chars().all(|c| c.is_ascii_digit() || c == ','));
-    if let Some((own, rest)) = own {
-        let numbers: Vec<&str> = own.split(',').collect();
-        if lambda.iter().all(|(at, _)| numbers.contains(&at.to_string().as_str())) {
-            let written = numbers.iter().map(|number| {
-                let found = lambda.iter().find(|(at, _)| at.to_string() == **number);
-                format!("{number}{}", found.map(|(_, bound)| power(*bound)).unwrap_or_default())
-            });
-            return format!("{}-{rest}", written.collect::<Vec<_>>().join(","));
+    // Cada una detrás de su localizador: «3,6-dioxa-1λ5,8λ5-difosfaoctano».
+    let mut left: Vec<&(Label, i32)> = lambda.iter().collect();
+    let parts = name.split('-').map(|part| {
+        if part.is_empty() || !part.chars().all(|c| c.is_ascii_digit() || c == ',') {
+            return part.to_owned();
         }
+        let numbers =
+            part.split(',').map(|number| match left.iter().position(|(at, _)| at.to_string() == number) {
+                Some(at) => format!("{number}{}", power(left.remove(at).1)),
+                None => number.to_owned(),
+            });
+        numbers.collect::<Vec<_>>().join(",")
+    });
+    let inside = parts.collect::<Vec<_>>().join("-");
+    if left.is_empty() {
+        return inside;
     }
     let written = lambda.iter().map(|(at, bound)| format!("{at}{}", power(*bound)));
     format!("{}-{name}", written.collect::<Vec<_>>().join(","))

@@ -26,6 +26,7 @@ pub mod descriptors;
 pub mod examples;
 pub mod graph;
 pub mod groups;
+pub mod hydrides;
 pub mod kekule;
 pub mod matrices;
 pub mod numbering;

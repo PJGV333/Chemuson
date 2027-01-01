@@ -8,10 +8,11 @@ use chemuson_cpe::characteristic::{
 use chemuson_cpe::priorities::Candidate;
 
 use super::affixes::{self, Ending, Words};
-use super::build::{lonely, Builder, Fail, Key, Locate, Named, Nitrogen, Piece, Tail};
+use super::build::{Builder, Fail, Key, Locate, Named, Nitrogen, Piece, Tail};
 use super::cover::{Claims, Order, Site, Told};
+use super::multiplied::{Exit, Unit, MARK};
 use super::oxoacids::infix;
-use super::skeleton::Frame;
+use super::skeleton::{chain_frames, Frame};
 use super::words::Label;
 
 /// Lo que se decidió, para poder contarlo.
@@ -93,6 +94,21 @@ struct Members {
     halide: Option<String>,
 }
 
+/// Varios alcoholes iguales: «dimetil», «bis(2-cloroetil)», «di(dodecil)».
+pub(super) fn alike(one: &Piece, many: usize) -> String {
+    use super::words::{enclosed, misread, times, times_complex};
+    match (many, one.compound) {
+        (1, _) => one.text.clone(),
+        (many, true) => {
+            let times = if one.parts.is_empty() { times(many) } else { times_complex(many) };
+            format!("{times}{}", enclosed(&one.text, one.depth))
+        }
+        (many, false) if misread(&one.text) => format!("{}({})", times(many), one.text),
+        (many, false) if one.text.starts_with("tert-") => format!("{}-{}", times(many), one.text),
+        (many, false) => format!("{}{}", times(many), one.text),
+    }
+}
+
 /// Los alcoholes de los ésteres, con la posición del carboxilo de cada uno.
 type Alkyls = Vec<(Label, std::rc::Rc<Piece>)>;
 
@@ -107,7 +123,7 @@ impl Builder<'_> {
             // esqueleto, y el sufijo es el del grupo más antiguo que ese esqueleto lleve.
             let near: Vec<Characteristic> = found
                 .iter()
-                .filter(|group| rings.iter().any(|ring| group.on(ring, false)))
+                .filter(|group| rings.iter().any(|ring| group.on(self.m, ring, false)))
                 .cloned()
                 .collect();
             senior = principal(&near);
@@ -115,11 +131,6 @@ impl Builder<'_> {
         if let Some(first) = senior.first() {
             if first.function.is_carbonic() || first.function == Function::Anhydride {
                 return self.functional(&senior);
-            }
-        }
-        if senior.is_empty() && cation.is_none() {
-            if let Some(named) = self.heteroatomic() {
-                return named;
             }
         }
         let extra = self.extras();
@@ -130,7 +141,7 @@ impl Builder<'_> {
         }
         let mut candidates = parents.candidates;
         if let Some(rings) = cation {
-            let on = |one: &Candidate| senior.iter().filter(|group| group.on(one, false)).count();
+            let on = |one: &Candidate| senior.iter().filter(|group| group.on(self.m, one, false)).count();
             let most = rings.iter().map(on).max().unwrap_or(0);
             candidates = rings.into_iter().filter(|one| on(one) == most).collect();
         }
@@ -141,7 +152,7 @@ impl Builder<'_> {
         let mut failed = Fail::Unsupported("una molécula sin un esqueleto que este motor sepa nombrar");
         for candidate in &candidates {
             let groups: Vec<&Characteristic> =
-                senior.iter().filter(|group| group.on(candidate, parents.outside)).collect();
+                senior.iter().filter(|group| group.on(self.m, candidate, parents.outside)).collect();
             for frame in self.numbered(candidate, &extra) {
                 match self.with_groups(&frame, &groups, parents.outside) {
                     Ok((key, piece)) => {
@@ -160,10 +171,228 @@ impl Builder<'_> {
             }
         }
         let (_, mut piece, decision) = best.ok_or(failed)?;
+        if let Some(whole) = self.polyol(found, &senior, &decision)? {
+            return Ok((whole, decision));
+        }
+        if let Some(whole) = self.repeated_parents(&candidates, &senior, &extra, parents.outside)? {
+            return Ok((whole, decision));
+        }
         if let Some(kept) = kept_whole(&piece.text) {
             piece.text = kept.into();
         }
         Ok((piece, decision))
+    }
+
+    /// Varios ésteres de un mismo alcohol polivalente: «diacetato de etano-1,2-diilo» (P-65.6.3.3.3).
+    fn polyol(
+        &self,
+        found: &[Characteristic],
+        senior: &[Characteristic],
+        decision: &Decision,
+    ) -> Named<Option<Piece>> {
+        let esters = senior.iter().filter(|one| one.function == Function::Ester);
+        let esters: Vec<(&Characteristic, Exit)> = esters
+            .filter_map(|one| {
+                let bridge = *one.atoms.last()?;
+                let (far, _) = *self.others(bridge, one.center).first()?;
+                (self.z(bridge) == 8 && self.others(bridge, one.center).len() == 1)
+                    .then_some((one, (bridge, far)))
+            })
+            .collect();
+        let [center] = decision.centers[..] else { return Ok(None) };
+        let Some(main) = esters.iter().find(|(one, _)| one.center == center) else { return Ok(None) };
+        // El alcohol: lo que se alcanza desde su carbono sin pasar por el O de ningún éster.
+        let mut reach = std::collections::BTreeSet::from([main.1 .1]);
+        let mut open = vec![main.1 .1];
+        while let Some(atom) = open.pop() {
+            for (other, _) in self.links(atom) {
+                if !esters.iter().any(|(_, exit)| exit.0 == other) && reach.insert(other) {
+                    open.push(other);
+                }
+            }
+        }
+        let members: Vec<&(&Characteristic, Exit)> = esters
+            .iter()
+            .filter(|(one, exit)| reach.contains(&exit.1) && !reach.contains(&one.center))
+            .collect();
+        if members.len() < 2 {
+            return Ok(None);
+        }
+        let exits: Vec<Exit> = members.iter().map(|one| one.1).collect();
+        let Some((linker, order)) = self.linker(&exits)? else { return Ok(None) };
+        let mut anions: Vec<Piece> = Vec::new();
+        for (group, exit) in &members {
+            self.links.borrow_mut().insert(*exit);
+            let named = self.anion(found, group);
+            self.links.borrow_mut().remove(exit);
+            match named {
+                Ok(mut piece) => {
+                    let Some(text) = piece.text.strip_prefix(&format!("{MARK} ")) else { return Ok(None) };
+                    piece.text = text.to_owned();
+                    piece.parts.retain(|(_, part)| part.text != MARK);
+                    anions.push(piece);
+                }
+                Err(Fail::Limit) => return Err(Fail::Limit),
+                Err(_) => return Ok(None),
+            }
+        }
+        let same = anions.windows(2).all(|pair| pair[0].text == pair[1].text);
+        let words = if same {
+            let one = &anions[0];
+            // «Bis(cloroacetato)», «di[(9Z)-octadec-9-enoato]», «diacetato».
+            let plain = one.parts.is_empty() && one.text.chars().all(|c| c.is_ascii_lowercase());
+            alike(&Piece { compound: !plain, ..one.clone() }, anions.len())
+        } else {
+            let at = |exit: &Exit| linker.atoms.iter().find(|one| one.0 == exit.1).map(|one| one.1.clone());
+            let Some(labels) = exits.iter().map(at).collect::<Option<Vec<Label>>>() else { return Ok(None) };
+            let Some(words) = self.mixed(&linker, &labels, &anions) else { return Ok(None) };
+            words
+        };
+        let text = format!("{} {words}", linker.text);
+        let atoms = linker.atoms.clone();
+        let mut parts = vec![(Label::default(), std::rc::Rc::new(Piece { atoms: Vec::new(), ..linker }))];
+        let anions: Vec<_> =
+            anions.into_iter().map(|one| (Label::default(), std::rc::Rc::new(one))).collect();
+        parts.extend(order.iter().map(|at| anions[*at].clone()));
+        let whole = self.plain(text, Claims::default());
+        Ok(Some(Piece { parts, atoms, compound: true, ..whole }))
+    }
+
+    /// «1,2-diacetato 3-propanoato»: cada anión con su posición, por orden alfabético, y con los
+    /// localizadores más bajos para el primero si el alcohol se puede contar al revés.
+    fn mixed(&self, linker: &Piece, labels: &[Label], anions: &[Piece]) -> Option<String> {
+        let count = linker.atoms.len();
+        let carbon = linker.atoms.iter().all(|(atom, _)| self.z(*atom) == 6 && !self.ring(*atom));
+        let turned = |label: &Label| {
+            let place = linker.atoms.iter().position(|(_, one)| one == label)?;
+            linker.atoms.get(count - 1 - place).map(|one| one.1.clone())
+        };
+        let back: Option<Vec<Label>> = labels.iter().map(turned).collect();
+        let sorted = |labels: &[Label]| {
+            let mut all = labels.to_vec();
+            all.sort();
+            all
+        };
+        let fixed = linker.parts.iter().all(|(at, _)| turned(at).as_ref() == Some(at));
+        let back = back.filter(|back| carbon && fixed && sorted(back) == sorted(labels));
+        let benzene = linker.text.ends_with("phenylene") && linker.parts.is_empty();
+        // «Metileno acetato formiato»: sin localizadores, lo que empiece por una cifra no se sabría leer.
+        let simple = anions.iter().all(|one| one.text.chars().all(|c| c.is_ascii_lowercase()));
+        if count == 1 && !simple {
+            return None;
+        }
+        let even = simple && anions.len() == 2 && (count == 1 || benzene || back.is_some());
+        let written = |labels: &[Label]| {
+            let mut each: Vec<(String, &Piece, &Label)> = Vec::new();
+            for (one, at) in anions.iter().zip(labels) {
+                each.push((super::words::alphabetical(&one.text), one, at));
+            }
+            each.sort_by(|one, two| (&one.0, &one.1.text, one.2).cmp(&(&two.0, &two.1.text, two.2)));
+            let cited: Vec<Label> = each.iter().map(|one| one.2.clone()).collect();
+            let words = each.chunk_by(|one, two| one.1.text == two.1.text).map(|same| {
+                let one = same[0].1;
+                let plain = one.parts.is_empty() && one.text.chars().all(|c| c.is_ascii_lowercase());
+                let word = match (plain, same.len() > 1 || !even) {
+                    (false, true) => alike(&Piece { compound: true, ..one.clone() }, same.len()),
+                    _ => alike(one, same.len()),
+                };
+                let at: Vec<Label> = same.iter().map(|one| one.2.clone()).collect();
+                match (even, plain || same.len() > 1) {
+                    (true, _) => word,
+                    (false, true) => format!("{}-{word}", super::words::listed(&at)),
+                    (false, false) => {
+                        format!(
+                            "{}-{}",
+                            super::words::listed(&at),
+                            super::words::enclosed(&one.text, one.depth)
+                        )
+                    }
+                }
+            });
+            (cited, words.collect::<Vec<_>>().join(" "))
+        };
+        let ways = std::iter::once(labels.to_vec()).chain(back).map(|labels| written(&labels));
+        ways.min().map(|one| one.1)
+    }
+
+    /// El anión de un solo éster, con su alcohol delante.
+    fn anion(&self, found: &[Characteristic], group: &Characteristic) -> Named<Piece> {
+        let one = [group.clone()];
+        let parents = senior_parents(self.m, found, &one, Vec::new());
+        let mut best: Option<(Key, Piece)> = None;
+        for candidate in &parents.candidates {
+            for frame in self.numbered(candidate, &[]) {
+                let named = self.with_groups(&frame, &[group], parents.outside)?;
+                if best.as_ref().is_none_or(|old| named.0 < old.0) {
+                    best = Some(named);
+                }
+            }
+        }
+        best.map(|one| one.1).ok_or(LOST)
+    }
+
+    /// Los progenitores empatados, por si son varias copias del mismo unidas por algo simétrico.
+    fn repeated_parents(
+        &self,
+        candidates: &[Candidate],
+        senior: &[Characteristic],
+        extra: &[(Candidate, Vec<Frame>)],
+        outside: bool,
+    ) -> Named<Option<Piece>> {
+        // Cada juego de grupos principales, una vez: con el esqueleto que mejor lo nombra.
+        let mut sets: Vec<(Vec<usize>, &Candidate, Key)> = Vec::new();
+        for candidate in candidates {
+            // Un alcano sin grupo no se multiplica (P-51.3.1).
+            let groups: Vec<&Characteristic> =
+                senior.iter().filter(|group| group.on(self.m, candidate, outside)).collect();
+            let carbon = candidate.atoms.iter().all(|atom| self.z(*atom) == 6);
+            if !candidate.ring && carbon && groups.is_empty() {
+                return Ok(None);
+            }
+            let centers: Vec<usize> = match groups.is_empty() {
+                true => candidate.atoms.clone(),
+                false => groups.iter().map(|group| group.center).collect(),
+            };
+            for frame in self.numbered(candidate, extra) {
+                let Ok((key, _)) = self.with_groups(&frame, &groups, outside) else { continue };
+                match sets.iter_mut().find(|one| one.0 == centers) {
+                    Some(one) if key < one.2 => (one.1, one.2) = (candidate, key),
+                    Some(_) => {}
+                    None => sets.push((centers.clone(), candidate, key)),
+                }
+            }
+        }
+        if sets.len() < 2 {
+            return Ok(None);
+        }
+        let units: Vec<Unit> = sets
+            .iter()
+            .map(|(_, candidate, _)| {
+                let groups: Vec<&Characteristic> =
+                    senior.iter().filter(|group| group.on(self.m, candidate, outside)).collect();
+                let mut atoms = candidate.atoms.clone();
+                atoms.extend(groups.iter().flat_map(|group| group.atoms.iter().copied()));
+                atoms.sort_unstable();
+                atoms.dedup();
+                let nitrogens = groups
+                    .first()
+                    .map_or(0, |group| group.atoms.iter().filter(|atom| self.z(**atom) == 7).count());
+                let make = move || {
+                    let named = self.numbered(candidate, extra).into_iter();
+                    let named = named.map(|frame| self.with_groups(&frame, &groups, outside));
+                    let (_, piece) = named
+                        .collect::<Named<Vec<_>>>()?
+                        .into_iter()
+                        .min_by(|one, two| one.0.cmp(&two.0))
+                        .ok_or(LOST)?;
+                    Ok(piece)
+                };
+                // «Bis(silano)», porque «disilano» es otra cosa (P-15.3.2.3).
+                let simple = candidate.ring || self.z(candidate.atoms[0]) == 6;
+                Unit { atoms, nitrogens, simple, make: Box::new(make) }
+            })
+            .collect();
+        self.multiplied(&units)
     }
 
     /// Los anillos con más cationes en su esqueleto, si hay alguno que no compense un vecino.
@@ -195,8 +424,7 @@ impl Builder<'_> {
 
     fn numbered(&self, one: &Candidate, extra: &[(Candidate, Vec<Frame>)]) -> Vec<Frame> {
         if !one.ring {
-            let back: Vec<usize> = one.atoms.iter().rev().copied().collect();
-            return vec![Frame::chain(&one.atoms), Frame::chain(&back)];
+            return chain_frames(self.m, &one.atoms);
         }
         // Un anillo que es la mitad de un bifenilo se nombra con la otra mitad (P-28.2).
         let whole = extra.iter().find(|(both, _)| one.atoms.iter().all(|atom| both.atoms.contains(atom)));
@@ -205,43 +433,6 @@ impl Builder<'_> {
             (None, Some(system)) => self.system_frames(system).to_vec(),
             _ => Vec::new(),
         }
-    }
-
-    /// Sin grupo principal, un heteroátomo que pueda ser progenitor va antes que el carbono
-    /// (P-44.1.2): fosfanos, silanos, hidracinas, diacenos.
-    fn heteroatomic(&self) -> Option<Named<(Piece, Decision)>> {
-        let mut options: Vec<Frame> = Vec::new();
-        let free = |atom: usize| !self.ring(atom) && self.charge(atom) == 0;
-        let count = self.m.atom_count();
-        for a in (0..count).filter(|a| self.z(*a) == 7 && free(*a)) {
-            for (b, order) in self.links(a) {
-                let single =
-                    |atom: usize, other: usize| self.others(atom, other).iter().all(|(_, o)| *o == 1);
-                if self.z(b) != 7 || !free(b) || order > 2 || (order == 2 && !(single(a, b) && single(b, a)))
-                {
-                    continue;
-                }
-                // Un nitroso o un nitro no son diacenos ni hidracinas.
-                if [a, b].iter().any(|n| self.links(*n).iter().any(|(o, k)| self.z(*o) == 8 && *k == 2)) {
-                    continue;
-                }
-                options.push(Frame::whole(&[a, b], if order == 1 { "hydrazine" } else { "diazene" }));
-            }
-        }
-        for z in [15, 33, 51, 83, 14, 32, 50, 82, 5] {
-            if options.is_empty() {
-                let these = (0..count).filter(|atom| self.z(*atom) == z && free(*atom));
-                options.extend(these.filter_map(|atom| lonely(z, 0).map(|name| Frame::whole(&[atom], name))));
-            }
-        }
-        if options.is_empty() {
-            return None;
-        }
-        let options = options.into_iter().map(|frame| (frame, Tail::none())).collect();
-        // Si por ahí no sale, queda el camino del carbono.
-        let (_, piece) = self.best(options).ok()?;
-        let parent = piece.atoms.iter().map(|(atom, _)| *atom).collect();
-        Some(Ok((piece, Decision { function: None, centers: Vec::new(), parent })))
     }
 
     /// Con dos grupos en la misma posición, cuál es el primero lo deciden los localizadores de sus
@@ -298,24 +489,7 @@ impl Builder<'_> {
         let mut alkyls = alkyls;
         let same = alkyls.windows(2).all(|pair| pair[0].1.text == pair[1].1.text);
         let front = if same {
-            let one = &alkyls[0].1;
-            let text = match (alkyls.len(), one.compound) {
-                (1, _) => one.text.clone(),
-                (many, true) => {
-                    let inside = super::words::enclosed(&one.text, one.depth);
-                    let substituted = !one.parts.is_empty();
-                    let times = if substituted { super::words::times_complex } else { super::words::times };
-                    format!("{}{inside}", times(many))
-                }
-                (many, false) if super::words::misread(&one.text) => {
-                    format!("{}({})", super::words::times(many), one.text)
-                }
-                (many, false) if one.text.starts_with("tert-") => {
-                    format!("{}-{}", super::words::times(many), one.text)
-                }
-                (many, false) => format!("{}{}", super::words::times(many), one.text),
-            };
-            text
+            alike(&alkyls[0].1, alkyls.len())
         } else {
             alkyls.sort_by_key(|(at, one)| (super::words::alphabetical(&one.text), at.clone()));
             // «1,1-dietil 3-metil»: los iguales van juntos.
@@ -350,7 +524,7 @@ impl Builder<'_> {
     ) -> Named<(Tail, Alkyls, Option<String>)> {
         let swap = groups[0].swap;
         let Words { inner, outer, benzene: on_benzene } = words(function, &swap);
-        let within = groups[0].inside && !frame.ring && !outside;
+        let within = groups[0].inside && !frame.ring && !outside && frame.has(groups[0].center);
         let double = matches!(function, Function::Ketone | Function::Imine | Function::Iminium);
         let mut tail = Tail {
             on_benzene,
@@ -575,7 +749,29 @@ impl Builder<'_> {
                 }
             }
         }
-        best.map(|(_, piece, decision)| (piece, decision)).ok_or(failed)
+        let (_, piece, decision) = best.ok_or(failed)?;
+        // «[Azanodiilbis(metileno)]bis(ácido fosfónico)», «N,N''-metilenodiurea».
+        let units: Vec<Unit> = senior
+            .iter()
+            .filter(|group| group.function.is_oxoacid() || group.function.is_carbonic())
+            .map(|group| {
+                let make = move || {
+                    if group.function.is_oxoacid() {
+                        return self.oxoacid(group);
+                    }
+                    let options = self.carbonic(group)?.into_iter();
+                    let options = options.map(|(cited, piece)| ((cited, piece.text.clone()), piece));
+                    options.min_by(|one, two| one.0.cmp(&two.0)).map(|one| one.1).ok_or(LOST)
+                };
+                let nitrogens = group.atoms.iter().filter(|atom| self.z(**atom) == 7).count();
+                let simple = !group.function.is_oxoacid();
+                Unit { atoms: group.atoms.clone(), nitrogens, simple, make: Box::new(make) }
+            })
+            .collect();
+        match self.multiplied(&units)? {
+            Some(whole) => Ok((whole, decision)),
+            None => Ok((piece, decision)),
+        }
     }
 
     /// «Acético propanoico anhídrido», con el calcógeno que une los dos lados (P-65.7).
