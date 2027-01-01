@@ -1061,3 +1061,57 @@ N.3 yodo hipervalente	OC(=O)c1ccc(cc1)I(Cl)Cl	4-(dichloro-λ³-iodanyl)benzoic a
 N.3 yodo hipervalente	OC(=O)c1ccc(cc1)I=O	4-iodosylbenzoic acid
 N.3 yodo hipervalente	c1ccccc1I=NS(=O)(=O)C	[(methanesulfonyl)imino](phenyl)-λ³-iodane
 N.3 yodo hipervalente	FC(F)(F)C(=O)OI(OC(=O)C(F)(F)F)c1ccccc1	phenyl-λ³-iodanediyl bis(trifluoroacetate)
+N.3 peroxoles	CO[O-]	methaneperoxolate
+N.3 peroxoles	CCS[O-]	ethane(SO-thioperoxolate)
+N.3 peroxoles	[O-]OCCO[O-]	ethane-1,2-bis(peroxolate)
+N.3 peroxoles	c1cc(S[S-])ccc1S[S-]	benzene-1,4-bis(dithioperoxolate)
+N.3 peroxoles	c1cc(O[S-])ccc1O[S-]	benzene-1,4-bis(OS-thioperoxolate)
+N.3 peroxoles	CCSS	ethanedithioperoxol
+N.3 peroxoles	CSO	methane-SO-thioperoxol
+N.3 peroxoles	CC(C)SO	propane-2-SO-thioperoxol
+N.3 peroxoles	c1ccccc1OS	benzene-OS-thioperoxol
+N.3 peroxoles	SSCCSS	ethane-1,2-bis(dithioperoxol)
+N.3 peroxoles	SSc1ccc(SO)cc1	4-disulfanylbenzene-1-SO-thioperoxol
+N.3 peroxoles	OOCCSS	2-disulfanylethane-1-peroxol
+N.3 peroxoles	C1CCCCN1SS	piperidine-1-dithioperoxol
+N.3 peroxoles	c1ccccc1C(=O)SSSS	phenyl(tetrasulfanyl)methanone
+N.3 peroxoles	CC(=O)SSSC	1-(methyltrisulfanyl)ethan-1-one
+N.3 peroxoles	OC(=O)CSSSSC	(methyltetrasulfanyl)acetic acid
+N.3 peroxoles	CC(=O)[Se][Se][Se]C	1-(methyltriselanyl)ethan-1-one
+N.3 peroxoles	OC(=O)COOOC	(methyltrioxidanyl)acetic acid
+N.3 peroxoles	CCC(=O)SSSSSC(C)=O	1-(acetylpentasulfanyl)propan-1-one
+N.3 peroxoles	OC(=O)CSSSS(=O)(=O)C	[(methanesulfonyl)trisulfanyl]acetic acid
+N.3 peroxoles	CC(SS)CO	2-disulfanylpropan-1-ol
+N.3 triazanos	N(NN)NC(C1=CC=CC=C1)=O	N-(triazan-1-yl)benzamide
+N.3 triazanos	CNN(NC)C(=O)O	1,3-dimethyltriazane-2-carboxylic acid
+N.3 triazanos	N(NNC(C1=CC=CC=C1)=O)NC(C1=CC=CC=C1)=O	N,N'-(hydrazine-1,2-diyl)dibenzamide
+N.3 triazanos	NNNC(=O)N	triazane-1-carboxamide
+N.3 triazanos	NNNC(=O)OCC	ethyl triazane-1-carboxylate
+N.3 triazanos	CNNNS(=O)(=O)O	3-methyltriazane-1-sulfonic acid
+N.3 triazanos	NNNCC(=O)O	(triazan-1-yl)acetic acid
+N.3 triazanos	NNNC(=O)CCC	N-hydrazinylbutanamide
+N.3 triazanos	CC(=O)NN(C)N	N-(1-methylhydrazin-1-yl)acetamide
+N.3 triazanos	CC(=O)N(N)N	N,N-diaminoacetamide
+N.3 triazanos	NNNN	tetraazane
+N.3 triazanos	CN(C)N(N(C)C)N(C)C	2-(dimethylamino)-1,1,3,3-tetramethyltriazane
+N.3 triazanos	NNC(=O)NNC(=O)NN	hydrazine-1,2-dicarbohydrazide
+N.3 triazanos	CC(=O)NN(C(C)=O)C(C)=O	N,N'-diacetylacetohydrazide
+N.3 triazanos	CC(=O)NN(N)C	N-(1-methylhydrazin-1-yl)acetamide
+N.3 triazanos	O=C(NNNC(=O)N)N	triazane-1,3-dicarboxamide
+N.3 triazanos	NN(C(N)=O)N	triazane-2-carboxamide
+N.3 triazanos	CN=NNC(=O)N	3-methyltriaz-2-ene-1-carboxamide
+N.3 triazanos	CCS(=O)(=O)NNN	N-hydrazinylethanesulfonamide
+N.3 triazanos	C1CCCCN1NNC(C)=O	N'-(piperidin-1-yl)acetohydrazide
+N.3 hidrógeno indicado	OC(=O)C1(C(O)=O)Cc2ccccc2C1	1,3-dihydro-2H-indene-2,2-dicarboxylic acid
+N.3 hidrógeno indicado	OC(=O)C1Cc2ccccc2C1	2,3-dihydro-1H-indene-2-carboxylic acid
+N.3 hidrógeno indicado	C=1C=CC2CCC=CC12	3a,5-dihydro-4H-indene
+N.3 hidrógeno indicado	O1C2=C(C(CC1)=O)C=C1C(OCCC1=O)=C2	2,3,7,8-tetrahydro-4H,6H-benzo[1,2-b:5,4-b']dipyran-4,6-dione
+N.3 hidrógeno indicado	C1(OC(C23C1(CCC2)C3)=O)=O	5,6-dihydro-1H,3H,4H-3a,6a-methanocyclopenta[c]furan-1,3-dione
+N.3 hidrógeno indicado	C1=C2C(COC1)C(C(C1OC=CC=C12)=O)=O	4,4a-dihydro-2H,5H-benzo[1,2-b:4,3-c']dipyran-5,6(6aH)-dione
+N.3 hidrógeno indicado	C1C=CN2C=3C(C(C=CC13)=O)=CC(C2)=O	1H,5H-pyrido[3,2,1-ij]quinoline-6,8-dione
+N.3 hidrógeno indicado	C1CCC23C(C=CC(CC12)C3=O)=O	1,2,3,7,8,8a-hexahydro-4H-3a,7-methanoazulene-4,9-dione
+N.3 hidrógeno indicado	OC1(O)Cc2ccccc2C1	1,3-dihydro-2H-indene-2,2-diol
+N.3 hidrógeno indicado	O=C1CSc2cc3C(=O)CCOc3cc2C1	2,3-dihydrothiopyrano[2,3-g][1]benzopyran-4,8(7H,9H)-dione
+N.3 hidrógeno indicado	O=C1CCc2cc3OCCc3cc2O1	2,3,7,8-tetrahydro-6H-furo[2,3-g][1]benzopyran-6-one
+N.3 hidrógeno indicado	CC(C)=NNNc1ccc(cc1)C(O)=O	4-[3-(propan-2-ylidene)triazan-1-yl]benzoic acid
+N.3 hidrógeno indicado	CCOC(=O)CNNNN	ethyl (tetraazan-1-yl)acetate

@@ -77,7 +77,8 @@ fn simple(function: Function, swap: &Swap) -> Words {
         (Function::Olate, Joined::Selenium, _) => of("selenolate", None),
         (Function::Olate, Joined::Tellurium, _) => of("tellurolate", None),
         (Function::Olate, _, _) => of("olate", Some("phenoxide")),
-        (Function::Peroxol, _, _) => of("peroxol", None),
+        (Function::Peroxol, far, near) => of(peroxol(near, far), None),
+        (Function::Peroxolate, far, near) => Words::both(&format!("{}ate", peroxol(near, far)), None),
         (Function::Amine | Function::AmineOxide, _, _) => of("amine", Some("aniline")),
         (Function::Imine | Function::ImineOxide, _, _) => of("imine", None),
         (Function::Aminium, _, _) => of("aminium", Some("anilinium")),
@@ -90,6 +91,29 @@ fn simple(function: Function, swap: &Swap) -> Words {
         (Function::Aminyl, _, _) => of("aminyl", None),
         (Function::Iminyl, _, _) => of("iminyl", None),
         _ => of("", None),
+    }
+}
+
+/// Los sufijos de la tabla 6.1, con lo que va junto al esqueleto delante.
+fn peroxol(near: Doubled, far: Joined) -> &'static str {
+    use {Doubled as D, Joined as J};
+    match (near, far) {
+        (D::Sulfur, J::Sulfur) => "dithioperoxol",
+        (D::Selenium, J::Selenium) => "diselenoperoxol",
+        (D::Tellurium, J::Tellurium) => "ditelluroperoxol",
+        (D::Sulfur, J::Oxygen) => "SO-thioperoxol",
+        (D::Selenium, J::Oxygen) => "SeO-selenoperoxol",
+        (D::Tellurium, J::Oxygen) => "TeO-telluroperoxol",
+        (D::Oxygen, J::Sulfur) => "OS-thioperoxol",
+        (D::Oxygen, J::Selenium) => "OSe-selenoperoxol",
+        (D::Oxygen, J::Tellurium) => "OTe-telluroperoxol",
+        (D::Selenium, J::Sulfur) => "SeS-selenothioperoxol",
+        (D::Tellurium, J::Sulfur) => "TeS-tellurothioperoxol",
+        (D::Sulfur, J::Selenium) => "SSe-selenothioperoxol",
+        (D::Sulfur, J::Tellurium) => "STe-tellurothioperoxol",
+        (D::Tellurium, J::Selenium) => "TeSe-selenotelluroperoxol",
+        (D::Selenium, J::Tellurium) => "SeTe-selenotelluroperoxol",
+        _ => "peroxol",
     }
 }
 
@@ -109,7 +133,7 @@ fn kept_whole(text: &str) -> Option<&'static str> {
 
 /// Si su sufijo es un solo átomo que cuelga, y no un ácido.
 fn lone_atom(function: Function) -> bool {
-    matches!(function, Function::Olate | Function::Aminide | Function::Iminide)
+    matches!(function, Function::Olate | Function::Peroxolate | Function::Aminide | Function::Iminide)
 }
 
 const LOST: Fail = Fail::Unsupported("un grupo principal que no se sabe colgar de su esqueleto");
@@ -778,11 +802,12 @@ impl Builder<'_> {
                 tail.claims.atoms.push((n, Told::new(7)));
                 return Ok(own);
             }
-            Function::Peroxol => {
+            Function::Peroxol | Function::Peroxolate => {
                 let far = group.atoms[1];
+                let charge = if group.function == Function::Peroxol { 0 } else { -1 };
                 tail.skip.push((center, far));
                 tail.claims.bonds.push((center, far, Order::Of(1)));
-                tail.claims.atoms.push((far, Told::new(8)));
+                tail.claims.atoms.push((far, Told::charged(self.z(far), charge)));
                 return Ok(own);
             }
             Function::AmineOxide | Function::ImineOxide => {

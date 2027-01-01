@@ -125,6 +125,10 @@ impl Builder<'_> {
             (1, -1, []) => self.plain("oxido", claims),
             (1, 0, [(r, 1)]) => {
                 let r = *r;
+                let run = self.run(p, s);
+                if run.len() > 2 {
+                    return self.same(&run, "oxidanyl", claims);
+                }
                 if self.z(r) == 8 && !self.ring(r) && self.charge(r) == 0 {
                     return self.peroxy(s, r, claims);
                 }
@@ -167,6 +171,36 @@ impl Builder<'_> {
         }
     }
 
+    /// Los calcógenos iguales que van seguidos desde `s`, sin volver por `p`.
+    fn run(&self, p: usize, s: usize) -> Vec<usize> {
+        let (mut run, mut from) = (vec![s], p);
+        loop {
+            let last = run[run.len() - 1];
+            let [(next, 1)] = self.others(last, from)[..] else { return run };
+            let plain = self.z(next) == self.z(s) && !self.ring(next) && self.charge(next) == 0;
+            let single = self.others(next, last).iter().all(|(_, order)| *order == 1);
+            let more = self.others(next, last).len() > 1 || self.nonstandard(next).is_some();
+            if !plain || !single || more || self.heavy(s).or(self.heavy(next)).is_some() {
+                return run;
+            }
+            from = last;
+            run.push(next);
+        }
+    }
+
+    /// «Disulfanilo», «triselanilo», «trioxidanilo», con lo que lleven al final (P-68.4.1).
+    fn same(&self, run: &[usize], word: &str, mut claims: Claims) -> Named<Piece> {
+        for pair in run.windows(2) {
+            let more = self.linked(pair[0], pair[1], Told::new(self.z(pair[1])));
+            claims.atoms.extend(more.atoms);
+            claims.bonds.extend(more.bonds);
+        }
+        let (last, before) = (run[run.len() - 1], run[run.len() - 2]);
+        let far = self.others(last, before);
+        let far = far.iter().map(|(far, _)| self.branch(last, *far, false)).collect::<Named<Vec<_>>>()?;
+        Ok(self.before(far, &format!("{}{word}", super::words::times(run.len())), claims))
+    }
+
     fn sulfur(&self, p: usize, s: usize) -> Named<Piece> {
         let (degree, charge, others) = (self.degree(p, s), self.charge(s), self.others(s, p));
         let z = self.z(s);
@@ -198,18 +232,9 @@ impl Builder<'_> {
                 self.plain(word, claims)
             }
             (1, 0, 0, [(r, 1)]) => {
-                if z == 16
-                    && self.z(*r) == 16
-                    && !self.ring(*r)
-                    && self.heavy(s).or(self.heavy(*r)).is_none()
-                    && self.others(*r, s).iter().all(|(_, o)| *o == 1)
-                {
-                    let more = self.linked(s, *r, Told::new(16));
-                    claims.atoms.extend(more.atoms);
-                    claims.bonds.extend(more.bonds);
-                    let far = self.others(*r, s);
-                    let far = far.iter().map(|(far, _)| self.branch(*r, *far, false));
-                    return Ok(self.before(far.collect::<Named<Vec<_>>>()?, "disulfanyl", claims));
+                let run = self.run(p, s);
+                if run.len() > 1 {
+                    return self.same(&run, &word("anyl"), claims);
                 }
                 let inner = self.branch(s, *r, false)?;
                 // «Tiocianato», que es el éster del ácido tiociánico (P-65.2.2).
@@ -409,6 +434,11 @@ impl Builder<'_> {
             if let ([c], true) = (&acids[..], far.iter().all(|(_, k)| *k == 1)) {
                 return self.acyl(p, *c, Ending::Hydrazido, &[*r, s]);
             }
+        }
+        // Tres o más seguidos son un triazano: «(triazan-1-il)acético» (P-68.3.1.4.1).
+        let nitrogens = |path: &Vec<usize>| path.len() > 2 && path.iter().all(|a| z(*a) == 7);
+        if twin.is_some() && self.pool.hetero(self.m, p, s).iter().any(nitrogens) {
+            return self.rooted(p, s, framed);
         }
         if let Some((_, order)) = twin {
             let name = if *order == 1 { "hydrazine" } else { "diazene" };

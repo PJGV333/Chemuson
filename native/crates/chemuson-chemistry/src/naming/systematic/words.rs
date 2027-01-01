@@ -304,6 +304,8 @@ pub fn suffixed(stem: &str, at: Option<&[Label]>, count: usize, word: &str) -> S
     };
     match at {
         Some(labels) => format!("{stem}-{}-{word}", listed(labels)),
+        // «Metano-SO-tioperoxol»: los símbolos de los átomos van entre guiones.
+        None if word.starts_with(|c: char| c.is_ascii_uppercase()) => format!("{stem}-{word}"),
         None => format!("{stem}{word}"),
     }
 }

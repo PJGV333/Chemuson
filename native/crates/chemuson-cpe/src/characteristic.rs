@@ -71,6 +71,8 @@ pub enum Function {
     Alcohol,
     /// –OOH: «peroxol».
     Peroxol,
+    /// «Metanoperoxolato», «etano(SO-tioperoxolato)» (P-72.2.2.2.2).
+    Peroxolate,
     Amine,
     Imine,
     /// La familia del ácido carbónico: su carbono no lleva esqueleto y el progenitor es él mismo.
@@ -107,6 +109,7 @@ impl Function {
             Function::Carboxylate => (4, 0),
             Function::Anion => (4, 1),
             Function::Olate => (4, 3),
+            Function::Peroxolate => (4, 7),
             Function::Aminide => (4, 4),
             Function::Iminide => (4, 5),
             Function::AmineOxide => (5, 0),
@@ -430,8 +433,17 @@ impl Near<'_> {
 
     /// El nitrógeno que cuelga de éste, visto desde `from`.
     fn hydrazine(&self, atom: usize, from: usize) -> Option<usize> {
+        // Con un tercer nitrógeno ya es un triazano, que es un hidruro: «N-(triazan-1-il)benzamida».
+        let longer = |n: usize| {
+            let links = self.links(n);
+            links.iter().any(|(o, order)| {
+                *o != atom && *order == 1 && self.z(*o) == 7 && !self.ring(*o) && self.second_nitrogen(*o)
+            })
+        };
         let links = self.links(atom);
-        let mut far = links.iter().filter(|(o, order)| *o != from && *order == 1 && self.second_nitrogen(*o));
+        let mut far = links
+            .iter()
+            .filter(|(o, order)| *o != from && *order == 1 && self.second_nitrogen(*o) && !longer(*o));
         match (far.next(), far.next()) {
             (Some((one, _)), None) => Some(*one),
             _ => None,
@@ -449,9 +461,11 @@ impl Near<'_> {
             return self.charged(atom, 0) && links.iter().all(|(_, order)| *order == 1);
         }
         let plain = |n: usize| {
-            self.links(n)
-                .iter()
-                .all(|(o, order)| *order == 1 && self.z(*o) != 8 || (*order == 2 && self.z(*o) == 6))
+            self.links(n).iter().all(|(o, order)| match order {
+                1 => self.z(*o) != 8,
+                2 => self.z(*o) == 6 || (self.z(*o) == 7 && self.charged(*o, 0)),
+                _ => false,
+            })
         };
         let far = |n: usize| {
             self.z(n) == 7
@@ -462,7 +476,18 @@ impl Near<'_> {
         };
         let here = self.charged(atom, 0) || (self.charged(atom, -1) && !self.m.atom(atom).radical);
         let twins = links.iter().filter(|(o, order)| *o != from && *order == 1 && far(*o)).count();
-        self.azo(atom) || (self.z(atom) == 7 && here && plain(atom) && twins == 1)
+        self.azo(atom) || (self.z(atom) == 7 && here && plain(atom) && twins > 0)
+    }
+
+    /// El calcógeno al que está unido éste, si los dos son un «-peroxolato» de un carbono o de un anillo.
+    fn peroxolate(&self, far: usize) -> Option<usize> {
+        let [(inner, 1)] = self.links(far)[..] else { return None };
+        let right = self.joined(far).is_some()
+            && self.joined(inner).is_some()
+            && self.charged(far, -1)
+            && !self.ring(inner);
+        let root = self.beyond(inner, far).filter(|_| right)?;
+        (self.ring(root) || (self.z(root) == 6 && !self.is_acyl(root))).then_some(inner)
     }
 
     /// De dos hidracinas iguales de un carbonilo, la que lleva más cosas puestas.
@@ -817,6 +842,9 @@ fn ionic(near: &Near, atom: usize) -> Option<Characteristic> {
                 && !near.ring(two))
     };
     if links.iter().any(|(other, order)| borrowed(atom, *other, *order)) {
+        return None;
+    }
+    if near.peroxolate(atom).is_some() {
         return None;
     }
     let group = |function, hangs: Vec<usize>| {
@@ -1433,15 +1461,32 @@ fn lone(near: &Near, atom: usize) -> Option<Characteristic> {
     };
     let mut atoms = vec![atom];
     let joined = near.joined(atom);
+    let mut double = Doubled::Oxygen;
     let (function, single) = match (near.z(atom), charge, &links[..]) {
         (8 | 16 | 34 | 52, 0, [_]) if near.hydrogens(atom) == 1 => (Function::Alcohol, joined?),
         (8 | 16 | 34 | 52, -1, [_]) => (Function::Olate, joined?),
-        (8, 0, [(a, _), (b, _)]) => {
-            let far = [*a, *b]
-                .into_iter()
-                .find(|far| near.z(*far) == 8 && near.links(*far).len() == 1 && near.hydrogens(*far) == 1)?;
+        // «Peroxol» y sus análogos, «ditioperoxol», «SO-tioperoxol» (P-63.4.2). Lo que hay en cada sitio
+        // se guarda como si fuera un doble, el de dentro, y un sencillo, el de fuera.
+        (8 | 16 | 34 | 52, 0, [(a, _), (b, _)]) => {
+            let end = |far: &usize| {
+                if near.peroxolate(*far) == Some(atom) {
+                    return true;
+                }
+                near.joined(*far).is_some()
+                    && near.charged(*far, 0)
+                    && near.links(*far).len() == 1
+                    && near.hydrogens(*far) == 1
+            };
+            let far = [*a, *b].into_iter().find(end)?;
             atoms.push(far);
-            (Function::Peroxol, Joined::Peroxy)
+            double = match joined? {
+                Joined::Sulfur => Doubled::Sulfur,
+                Joined::Selenium => Doubled::Selenium,
+                Joined::Tellurium => Doubled::Tellurium,
+                _ => Doubled::Oxygen,
+            };
+            let charged = near.peroxolate(far).is_some();
+            (if charged { Function::Peroxolate } else { Function::Peroxol }, near.joined(far)?)
         }
         // Con otro nitrógeno al lado es una hidracina, que es un hidruro por sí misma (P-68.3).
         (7, 0, _) if !links.iter().any(|(o, _)| near.second_nitrogen(*o) || near.azo(*o)) => {
@@ -1463,7 +1508,7 @@ fn lone(near: &Near, atom: usize) -> Option<Characteristic> {
         .filter(|other| holds(*other))
         .filter(|c| !near.links(*c).iter().any(|(n, order)| *order == 3 && near.z(*n) == 7))
         .collect();
-    let swap = Swap { single, ..Swap::default() };
+    let swap = Swap { single, double, ..Swap::default() };
     (!hangs.is_empty()).then_some(Characteristic {
         function,
         swap,

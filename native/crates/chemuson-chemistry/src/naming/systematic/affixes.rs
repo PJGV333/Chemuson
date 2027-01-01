@@ -194,6 +194,13 @@ fn carboxylic(body: &str, ending: Ending, end: &str) -> Words {
 /// Si repetida o sola pide paréntesis, porque su «di» o su «tio» se leerían de otra manera:
 /// «bis(tioico)», «(ditioico)» (P-65.1.5.1).
 pub fn guarded(word: &str, count: usize) -> bool {
+    // «Etanoditioperoxol», pero «bis(ditioperoxol)».
+    if let Some(front) = word.strip_suffix("peroxol") {
+        return count > 1 && !front.is_empty();
+    }
+    if word.ends_with("peroxolate") {
+        return count > 1 || word.len() > "peroxolate".len();
+    }
     let twice = ["dithio", "diseleno", "ditelluro"].iter().any(|start| word.starts_with(start));
     let once = ["thio", "seleno", "telluro"].iter().any(|start| word.starts_with(start));
     let suffix = !matches!(word, "thiol" | "thiolate" | "thione" | "thioamide" | "selenoamide");
