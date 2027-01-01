@@ -583,6 +583,11 @@ fluorane | F H
 chlorane | Cl H
 bromane | Br H
 iodane | I H
+# El átomo suelto, con su electrón desapareado, y el prefijo.
+fluoranyl | F | F H-1
+chloranyl | Cl | Cl H-1
+bromanyl | Br | Br H-1
+iodanyl | I | I H-1
 ovalene | ~C32 H14
 pyranthrene | ~C30 H16
 rubicene | ~C26 H14

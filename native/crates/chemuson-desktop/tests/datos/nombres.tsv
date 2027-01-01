@@ -1383,3 +1383,5 @@ N.3 corchetes del conjunto con carga (P-28.2)	c1ccncc1-c1cc[n+](C)cc1	1'-methyl[
 N.3 muchas copias	CC(C(=O)NC(C)(C)CS(=O)(=O)O)C(C(=O)NC(C)(C)CS(=O)(=O)O)C(C(=O)NC(C)(C)CS(=O)(=O)O)C(C(=O)NC(C)(C)CS(=O)(=O)O)C(C(=O)NC(C)(C)CS(=O)(=O)O)C	2,2',2'',2''',2''''-[heptane-2,3,4,5,6-pentaylpentakis(carbonylazanediyl)]pentakis(2-methylpropane-1-sulfonic acid)
 N.3 éster multiplicado	CCOC(=O)/C(=C(/NN/C(=C(\N=O)/C(=O)OCC)/C)\C)/N=O	diethyl (2Z,2'Z)-3,3'-(hydrazine-1,2-diyl)bis[2-nitrosobut-2-enoate]
 N.3 puentes dibujados uno encima de otro	C1[C@@H]2[C@H]3C=C([C@@H]2[C@@H]4[C@@H]1[C@@H]3[C@@H](C4=O)Br)Br	(1S,2S,4S,5S,6R,8R,9R)-4,11-dibromotetracyclo[6.3.0.0^{2,6}.0^{5,9}]undec-10-en-3-one
+N.3 átomos de halógeno (P-71.2)	[Cl]	chloranyl
+N.3 átomos de halógeno (P-71.2)	[I]	iodanyl
