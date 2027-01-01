@@ -128,8 +128,8 @@ fn words() -> &'static HashMap<String, Word> {
                 Some(sum)
             });
             let mut sums: Vec<Sum> = sums.collect();
-            // Un «-ato» es de un éster o de un anión.
-            if name.ends_with("ate") {
+            // Un «-ato» o un «-ito» es de un éster o de un anión.
+            if name.ends_with("ate") || name.ends_with("ite") {
                 let anions: Vec<Sum> = sums
                     .iter()
                     .filter(|sum| sum.charge == 0)
@@ -952,10 +952,11 @@ pub fn anchors(m: &Molecule, root: &Part) -> Vec<String> {
     // «Fenilsulfanilio», «etanaminio»: sin localizador, pero con una sola carga no hay duda de dónde está.
     let charges: Vec<usize> = (0..m.atom_count()).filter(|at| m.atom(*at).charge != 0).collect();
     if let ([only], false) = (&charges[..], root.text.contains(['λ', ' '])) {
-        // «Pirilio» se conserva, y «acetilio» o «propanamidilio» pierden otra cosa.
-        let kept = ["pyrylium", "oylium", "onylium", "sulfinylium", "seleninylium", "tellurinylium"]
-            .iter()
-            .any(|one| root.text.ends_with(one));
+        // «Pirilio» y «xantilio» se conservan, y «acetilio» o «propanamidilio» pierden otra cosa.
+        let kept =
+            ["pyrylium", "xanthylium", "oylium", "onylium", "sulfinylium", "seleninylium", "tellurinylium"]
+                .iter()
+                .any(|one| root.text.ends_with(one));
         let ending = if root.text.ends_with("ylium") { "ylium" } else { "ium" };
         if root.text.ends_with("ium") && !kept {
             wrong.extend(charged(m, *only, ending, None, 1));

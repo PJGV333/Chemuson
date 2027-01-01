@@ -648,3 +648,11 @@ phosphanthrene | ~C12 H8 P2
 arsanthrene | ~C12 H8 As2
 silanthrene | ~C12 H8 Si2
 boranthrene | ~C12 H8 B2
+pyrylium | C5 H5 O +
+thiopyrylium | C5 H5 S +
+selenopyrylium | C5 H5 Se +
+telluropyrylium | C5 H5 Te +
+xanthylium | C13 H9 O +
+thioxanthylium | C13 H9 S +
+selenoxanthylium | C13 H9 Se +
+telluroxanthylium | C13 H9 Te +
