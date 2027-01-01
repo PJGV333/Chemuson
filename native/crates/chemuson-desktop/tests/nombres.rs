@@ -91,7 +91,7 @@ fn the_engine_says_when_it_cannot_name_or_cannot_say_it_all() {
     assert_eq!((charged.text.as_str(), charged.omits.len()), ("ethanaminium", 0));
 
     // Y donde no se sabe decir, no hay nombre.
-    assert!(named("CC[NH-]").is_none());
+    assert!(named("CC[Mg]Br").is_none());
 }
 
 /// D3: el panel nombra lo que el propietario dibuja, y lo que escribe en la

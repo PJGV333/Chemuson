@@ -65,6 +65,8 @@ pub fn length_order(m: &Molecule, atoms: &[usize]) -> (usize, usize, Vec<usize>)
 pub struct Pool {
     hetero: Vec<bool>,
     carbon: Vec<bool>,
+    /// Los que tienen carga o electrones desapareados: uno solo ya es progenitor.
+    centers: Vec<bool>,
     /// Si hay heteroátomos de sobra para un nombre de reemplazo.
     enough: bool,
 }
@@ -73,6 +75,7 @@ struct Chains<'a> {
     m: &'a Molecule,
     hetero: Vec<bool>,
     carbon: Vec<bool>,
+    centers: Vec<bool>,
     steps: usize,
 }
 
@@ -97,7 +100,13 @@ pub fn acyclic(
 
 impl Pool {
     pub fn new(m: &Molecule, found: &[Characteristic], principal: &[Characteristic]) -> Pool {
-        let mut hetero: Vec<bool> = (0..m.atom_count()).map(|atom| eligible(m, atom)).collect();
+        let mut centers = vec![false; m.atom_count()];
+        let own = |one: &&Characteristic| one.function.is_center() || one.function == Function::SkeletalOxide;
+        for group in found.iter().filter(own) {
+            centers[group.center] = m.atom(group.center).z != 6 && !m.rings().atom_in_ring[group.center];
+        }
+        let fits = |atom: usize| centers[atom] || eligible(m, atom, &centers);
+        let mut hetero: Vec<bool> = (0..m.atom_count()).map(fits).collect();
         for group in found {
             // El centro de un oxoácido es del ácido, y lo que forma el sufijo no es del esqueleto; las
             // aminas de dentro de una cadena sí (P-51.4.1.2).
@@ -110,7 +119,7 @@ impl Pool {
         }
         let inner = |atom: &usize| hetero[*atom] && (m.neighbors(*atom).len() > 1 || closes(m.atom(*atom).z));
         let enough = (0..m.atom_count()).filter(inner).count() >= UNITS;
-        Pool { carbon: chain_carbons(m, found, principal), hetero, enough }
+        Pool { carbon: chain_carbons(m, found, principal), hetero, centers, enough }
     }
 
     /// Las cadenas de reemplazo de un sustituyente: las que pasan por `s` sin volver por `p`.
@@ -141,7 +150,13 @@ impl Pool {
 
 impl<'a> Chains<'a> {
     fn new(m: &'a Molecule, pool: &Pool) -> Chains<'a> {
-        Chains { m, hetero: pool.hetero.clone(), carbon: pool.carbon.clone(), steps: 0 }
+        Chains {
+            m,
+            hetero: pool.hetero.clone(),
+            carbon: pool.carbon.clone(),
+            centers: pool.centers.clone(),
+            steps: 0,
+        }
     }
 
     fn z(&self, atom: usize) -> u8 {
@@ -187,7 +202,9 @@ impl<'a> Chains<'a> {
         let ends = self.ends(&step);
         let found = self.paths(&ends, &step);
         let fits = |path: &Vec<usize>| match (self.z(path[0]), path.len()) {
+            (_, 1) if self.centers[path[0]] => true,
             (7, count) => count > 1,
+            (16 | 34 | 52, 1) => sulfane(self.m, path[0]),
             (8 | 16 | 34 | 52, count) => count > 2 || (count == 2 && wanted(path)),
             _ => true,
         };
@@ -337,6 +354,17 @@ impl<'a> Chains<'a> {
     }
 }
 
+/// Un azufre con más enlaces de los suyos que no es un sulfóxido ni una sulfona, que se dicen con
+/// «sulfinil» y «sulfonil» (P-63.6): «tetrametoxi-λ⁴-sulfano», «dimetil(metilideno)-λ⁴-sulfano».
+fn sulfane(m: &Molecule, atom: usize) -> bool {
+    let near = m.neighbors(atom);
+    let doubles: Vec<usize> = near.iter().filter(|n| m.order(n.bond) == 2).map(|n| n.atom).collect();
+    let singles = near.len() - doubles.len();
+    let oxo = |x: &usize| matches!(m.atom(*x).z, 8 | 16 | 34 | 52) && m.neighbors(*x).len() == 1;
+    let many = singles + 2 * doubles.len() > 2;
+    many && !(singles <= 2 && !doubles.is_empty() && doubles.iter().all(oxo))
+}
+
 /// Lo que puede cerrar una cadena de reemplazo (P-15.4.3.1).
 fn closes(z: u8) -> bool {
     !matches!(z, 7 | 8 | 16 | 34 | 52)
@@ -344,7 +372,7 @@ fn closes(z: u8) -> bool {
 
 /// Un heteroátomo neutro fuera de los anillos que puede ser de un hidruro: no el de un nitro, una azida,
 /// un nitrilo o un isocianato, que se dicen enteros.
-fn eligible(m: &Molecule, atom: usize) -> bool {
+fn eligible(m: &Molecule, atom: usize, centers: &[bool]) -> bool {
     let seen = m.atom(atom);
     if !REPLACING.contains(&seen.z) || seen.charge != 0 || seen.radical || m.rings().atom_in_ring[atom] {
         return false;
@@ -352,7 +380,8 @@ fn eligible(m: &Molecule, atom: usize) -> bool {
     let near = m.neighbors(atom);
     let doubles: Vec<usize> = near.iter().filter(|n| m.order(n.bond) == 2).map(|n| n.atom).collect();
     let organic = matches!(seen.z, 7 | 8 | 16 | 34 | 52);
-    if near.iter().any(|n| m.order(n.bond) > 2 || (organic && m.atom(n.atom).charge != 0)) {
+    if near.iter().any(|n| m.order(n.bond) > 2 || (organic && m.atom(n.atom).charge != 0 && !centers[n.atom]))
+    {
         return false;
     }
     match seen.z {

@@ -184,7 +184,11 @@ pub fn guarded(word: &str, count: usize) -> bool {
     let twice = ["dithio", "diseleno", "ditelluro"].iter().any(|start| word.starts_with(start));
     let once = ["thio", "seleno", "telluro"].iter().any(|start| word.starts_with(start));
     let suffix = !matches!(word, "thiol" | "thiolate" | "thione" | "thioamide" | "selenoamide");
-    suffix && (twice || (once && count > 1))
+    // Los sufijos que ya llevan otro dentro: «bis(olato)», «bis(aminio)», «bis(ilio)» (P-70.3.2).
+    let cumulative = ["ylium", "aminium", "iminium", "diazonium", "aminylium"].contains(&word)
+        || ["olate", "thiolate", "selenolate", "tellurolate", "aminide", "iminide", "aminyl", "iminyl"]
+            .contains(&word);
+    (suffix && (twice || (once && count > 1))) || (cumulative && count > 1)
 }
 
 #[cfg(test)]

@@ -172,11 +172,11 @@ fn old_locants_do_not_outlive_the_name_they_came_from() {
     b.draw(MAN_01);
     b.run("number.chemical");
     assert_eq!(b.written().len(), 1);
-    // El mismo dibujo con una carga que el motor no sabe decir.
+    // El mismo dibujo con una carga que no le cabe a ese nitrógeno.
     let tab = b.h.app.tab().expect("hay documento");
     let nitrogen = tab.editor.document.graph().atoms().find(|atom| atom.element == "N").map(|atom| atom.id);
     let id = nitrogen.expect("tiene un nitrógeno");
-    b.h.app.editor(|editor| editor.edit(|document, _| document.edit_atom(id, |atom| atom.charge = -1)));
+    b.h.app.editor(|editor| editor.edit(|document, _| document.edit_atom(id, |atom| atom.charge = -3)));
     b.settle();
     b.run("number.chemical");
     assert_eq!(b.written(), []);

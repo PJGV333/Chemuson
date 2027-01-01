@@ -86,13 +86,20 @@ impl Builder<'_> {
             35 => ("bromo", 35),
             _ => ("iodo", 53),
         };
-        if !self.end(s) || self.charge(s) != 0 || self.degree(p, s) != 1 {
+        if self.charge(s) > 0 || (self.charge(s) == 0 && !self.end(s)) {
+            // «Dicloro-λ³-yodanilo».
+            return self.rooted(p, s, false);
+        }
+        if self.charge(s) != 0 || self.degree(p, s) != 1 {
             return Err(Fail::Unsupported("un halógeno con más de un enlace"));
         }
         Ok(self.marked(s, self.plain(word, self.linked(p, s, Told::new(z)))))
     }
 
     fn oxygen(&self, p: usize, s: usize) -> Named<Piece> {
+        if self.charge(s) > 0 {
+            return self.rooted(p, s, false);
+        }
         let mut claims = self.linked(p, s, Told::charged(8, self.charge(s)));
         let others = self.others(s, p);
         let piece = match (self.degree(p, s), self.charge(s), &others[..]) {
@@ -189,12 +196,14 @@ impl Builder<'_> {
                     claims.atoms.extend(inner.claims.atoms.iter().cloned());
                     claims.bonds.extend(inner.claims.bonds.iter().cloned());
                     let word = if z == 16 { "thiocyanato" } else { "selenocyanato" };
-                    return Ok(self.plain(word, claims));
+                    return Ok(Piece { compound: true, ..self.plain(word, claims) });
                 }
                 let word = self.isotopic(s, &word("anyl"), &mut claims);
                 return Ok(self.before(vec![inner], &word, claims));
             }
             (1, 0, 1 | 2, [(r, 1)]) => return self.beyond_sulfur(p, s, *r),
+            // «Dimetil(oxo)-λ⁶-sulfanilideno».
+            (_, 0, _, _) => return self.rooted(p, s, false),
             _ => return Err(UNKNOWN),
         };
         Ok(self.marked(s, piece))
@@ -282,8 +291,35 @@ impl Builder<'_> {
                 return Ok(self.plain("isocyano", claims));
             }
         }
+        // «Diazo», «diazonio» (P-61.4, P-73.2.2.3).
+        if let (1, [(r, order)]) = (charge, &others[..]) {
+            let word = match (degree, *order, self.charge(*r)) {
+                (2, 2, -1) => Some("diazo"),
+                (1, 3, 0) => Some("diazonio"),
+                _ => None,
+            };
+            if let Some(word) = word.filter(|_| z(*r) == 7 && self.end(*r)) {
+                also(*r, Told::charged(7, self.charge(*r)), *order);
+                return Ok(self.plain(word, claims));
+            }
+        }
+        let single = others.iter().all(|(_, order)| *order == 1);
+        let word = match (degree, charge) {
+            (1, -1) => Some("azanidyl"),
+            (2, 1) => Some("azaniumylidene"),
+            _ => None,
+        };
+        if let Some(word) = word.filter(|_| single) {
+            let parts = others.iter().map(|(r, _)| self.branch(s, *r, false)).collect::<Named<Vec<_>>>()?;
+            if degree == 2 && !framed {
+                let cited = self.m.bond_between(p, s).map(Site::Bond);
+                claims.sites.extend(cited.filter(|site| self.letters.contains_key(site)));
+            }
+            return Ok(self.with_letters(self.before(parts, word, claims)));
+        }
         if charge != 0 {
-            return Err(Fail::Unsupported("un nitrógeno cargado en un sustituyente"));
+            let whole = self.rooted(p, s, framed);
+            return whole.map_err(|_| Fail::Unsupported("un nitrógeno cargado en un sustituyente"));
         }
         if let (1, [(r, 2)]) = (degree, &others[..]) {
             let r = *r;
@@ -406,10 +442,8 @@ impl Builder<'_> {
     fn carbon(&self, p: usize, s: usize, framed: bool) -> Named<Piece> {
         let others = self.others(s, p);
         let mut claims = self.linked(p, s, Told::new(6));
-        if self.charge(s) != 0 {
-            return Err(Fail::Unsupported("un carbono cargado"));
-        }
-        if self.degree(p, s) != 1 {
+        // «Propan-2-ilio» dentro de otro: la carga la dice el esqueleto.
+        if self.charge(s) != 0 || self.degree(p, s) != 1 {
             return self.rooted(p, s, framed);
         }
         if let [(n, 3)] = others[..] {

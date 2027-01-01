@@ -20,6 +20,8 @@ pub struct Told {
     pub valence: i32,
     /// Cuántos enlaces de más le tocan en el sistema conjugado de su anillo: uno, o dos si es «didehidro».
     pub shared: i32,
+    /// Si su palabra admite electrones desapareados: los dice «-ilo», y «-ilio» no los niega en un N⁺.
+    pub open: bool,
     /// Las masas de sus hidrógenos isotópicos, en orden: «(2,2-2H2)» son dos.
     pub tagged: Vec<i32>,
 }
@@ -37,7 +39,7 @@ impl Told {
             8 | 16 | 34 | 52 => 2 + charge,
             _ => 1 + charge,
         };
-        Told { z, charge, isotope: None, valence, shared: 0, tagged: Vec::new() }
+        Told { z, charge, isotope: None, valence, shared: 0, open: false, tagged: Vec::new() }
     }
 
     pub fn valence(self, valence: i32) -> Told {
@@ -174,7 +176,7 @@ pub fn compare(m: &Molecule, claims: &[&Claims], declared: &BTreeSet<Site>) -> C
                 seen.isotope.filter(|mass| *mass != 0) == what.isotope && tagged == what.tagged,
                 Gap::Isotope(atom),
             ),
-            (!seen.radical, Gap::Radical(atom)),
+            (!seen.radical || what.open, Gap::Radical(atom)),
             (doubled == what.shared && what.valence - used == hydrogens, Gap::Hydrogens(atom)),
         ];
         out.gaps.extend(checks.into_iter().filter(|(good, _)| !good).map(|(_, gap)| gap));

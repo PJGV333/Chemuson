@@ -469,7 +469,7 @@ impl Builder<'_> {
                     16 => "sulfane",
                     34 => "selane",
                     52 => "tellane",
-                    _ => match lonely(z, 0) {
+                    _ => match lonely(z) {
                         Some(name) => name,
                         None => return Ok(None),
                     },

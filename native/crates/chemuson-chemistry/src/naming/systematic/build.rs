@@ -12,6 +12,7 @@ use std::rc::Rc;
 
 use chemuson_cpe::characteristic::{chain_carbons, Characteristic};
 use chemuson_cpe::hydrides::{length_order, Pool};
+use chemuson_cpe::ions::{center, standard, Center, Kind};
 use chemuson_cpe::Molecule;
 
 use chemuson_cpe::characteristic::{doubled_by, Doubled, Family, Joined, Swap};
@@ -118,8 +119,9 @@ type Heavier = (Reverse<u8>, Reverse<i32>, Label);
 /// texto va al final para que un empate no dependa de cómo se dibujó la molécula.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Key {
-    cations: Vec<Label>,
+    /// Los centros con carga o radical, todos, y luego los de la clase que manda: P-73.5.2, P-75.2.
     indicated: Vec<Label>,
+    ions: (Vec<Label>, Vec<Label>),
     tail: Vec<Label>,
     unsaturated: Vec<Label>,
     doubles: Vec<Label>,
@@ -139,6 +141,14 @@ pub struct Key {
     /// `true` para E, S, P y s, que ceden el localizador bajo a Z, R, M y r: P-14.4 (j).
     configuration: Vec<(Option<Label>, bool)>,
     pub text: String,
+}
+
+impl Key {
+    /// El nitrógeno de un óxido cuenta como los demás centros: cuanto más bajo, mejor.
+    pub fn oxide(&mut self, at: Label, text: &str) {
+        self.ions = (vec![at.clone()], vec![at]);
+        self.text = text.to_owned();
+    }
 }
 
 /// Cuándo se escribe el localizador de la terminación.
@@ -173,6 +183,8 @@ pub struct Tail {
     pub skip: Vec<(usize, usize)>,
     pub nitrogens: Vec<Nitrogen>,
     pub claims: Claims,
+    /// Los átomos del esqueleto cuya carga ya dice la palabra: el carbono de «-oilio».
+    pub quiet: Vec<usize>,
     /// Si escribe la configuración del doble que lleva a la terminación.
     pub cites: bool,
     /// El nombre entero si el esqueleto es el benceno y sólo hay uno.
@@ -189,6 +201,7 @@ impl Tail {
             skip: Vec::new(),
             nitrogens: Vec::new(),
             claims: Claims::default(),
+            quiet: Vec::new(),
             cites: false,
             on_benzene: None,
         }
@@ -648,9 +661,14 @@ impl<'a> Builder<'a> {
     fn capable(&self, atom: usize, inside: &[usize]) -> bool {
         let degree = self.m.neighbors(atom).iter().filter(|n| self.together(atom, n.atom)).count();
         debug_assert!(inside.contains(&atom));
-        let plain = Told::charged(self.z(atom), self.charge(atom)).valence;
-        // Un carbocatión del anillo cuenta como si tuviera su doble: la carga se dice con la terminación.
-        let bonds = if self.z(atom) == 6 { 4 } else { self.nonstandard(atom).unwrap_or(plain) };
+        // La carga y el radical se dicen con la terminación: lo que cuenta es su hidruro.
+        let double = self.links(atom).iter().any(|(b, order)| *order > 1 && self.together(atom, *b));
+        let bonds = match (center(self.m, atom), self.nonstandard(atom)) {
+            (Some(Center { lambda: Some(_), valence, .. }), _) => valence,
+            (Some(Center { kind: Kind::Ium | Kind::Uide, valence, .. }), _) if double => valence,
+            (_, Some(bound)) => bound,
+            _ => standard(self.z(atom)).unwrap_or(0),
+        };
         (degree as i32) < bonds
     }
 
@@ -728,7 +746,15 @@ impl<'a> Builder<'a> {
             stripped.iter().copied().chain(lost).collect()
         };
         chosen.retain(|(out, _)| dehydro(out).len() % 2 == 0);
-        let mut pulled: Vec<usize> = if tail.pulls { tail.at.clone() } else { Vec::new() };
+        // Un carbono de fusión con la terminación puesta tampoco tiene doble: «naftalen-4a(2H)-amina».
+        let mut pulled: Vec<usize> =
+            tail.at.iter().copied().filter(|atom| tail.pulls || label(*atom).is_fusion()).collect();
+        // Un centro al que no le queda nada fuera del anillo es como una «-ona»: «piridin-1(2H)-uro».
+        pulled.extend(plain.iter().copied().filter(|atom| {
+            let bare = self.hydrogens(*atom) == 0 && self.links(*atom).iter().all(|(o, _)| frame.has(*o));
+            bare && center(self.m, *atom)
+                .is_some_and(|c| c.lambda.is_none() && c.kind != Kind::Ium && c.kind != Kind::Uide)
+        }));
         // «1,1-diona»: dos veces en el mismo átomo, y es uno.
         pulled.sort_unstable();
         pulled.dedup();
@@ -759,11 +785,18 @@ impl<'a> Builder<'a> {
                 }
             }
         }
-        let (_, removed, indicated, added, hydro) = options.into_iter().min().ok_or(WHY)?;
+        // Con un solo grupo, el indicado que no pida añadir ninguno: «3H-indol-3-ona». Con varios, el más
+        // bajo del hidruro: «1H-isoindol-1,3(2H)-diona» (P-31.1.4.2.4, P-31.1.4.3.4).
+        let several = pulled.len() > 1;
+        let (_, removed, indicated, added, hydro) = options
+            .into_iter()
+            .min_by(|a, b| if several { (&a.1, &a.2, a).cmp(&(&b.1, &b.2, b)) } else { a.cmp(b) })
+            .ok_or(WHY)?;
         let stem = if apart {
             named(name)
         } else {
-            let every = hydro.len() == capable.len();
+            // Sin ningún doble que quede no hay nada que distinguir: «octahidro-1H-indol».
+            let every = shared.is_empty() && stripped.is_empty();
             let stem = with_front(named(name), &indicated, &hydro, every);
             match removed.len() {
                 0 => stem,
@@ -803,7 +836,10 @@ impl<'a> Builder<'a> {
     /// El número de enlaces de un átomo, si no es el normal (P-14.1).
     pub fn nonstandard(&self, atom: usize) -> Option<i32> {
         let z = self.z(atom);
-        if !matches!(z, 15..=17 | 33..=35 | 51..=53 | 83) || self.charge(atom) != 0 {
+        if self.charge(atom) != 0 {
+            return center(self.m, atom)?.lambda;
+        }
+        if !matches!(z, 15..=17 | 33..=35 | 51..=53 | 83) {
             return None;
         }
         let bound = self.links(atom).iter().map(|(_, order)| order).sum::<i32>() + self.hydrogens(atom);
@@ -864,30 +900,31 @@ impl<'a> Builder<'a> {
                 }
             }
         }
-        let bare = parts.is_empty() && tail.word.is_empty() && !self.is_marked(frame, tail);
+        let ionic = frame.atoms.iter().any(|(atom, _)| center(self.m, *atom).is_some());
+        let bare = parts.is_empty() && tail.word.is_empty() && !ionic && !self.is_marked(frame, tail);
         let bonds = self.unsaturation(frame, tail, bare)?;
         let mut claims = tail.claims.clone();
         // Cargas, valencias fuera de lo normal e isótopos del propio esqueleto.
-        let mut cations = Vec::new();
+        let mut ions: Vec<(Kind, Label)> = Vec::new();
         let mut isotopes: Vec<Nuclide> = Vec::new();
         let lambda = self.lambda(frame);
         for (atom, at) in &frame.atoms {
             let seen = self.m.atom(*atom);
-            let mut told = Told::charged(seen.z, 0);
-            match (seen.z, seen.charge) {
-                (_, 0) => {}
-                (5, -1) if mono => told = Told::charged(5, -1),
-                (7 | 8 | 15 | 16, 1) => {
-                    cations.push(at.clone());
-                    told = Told::charged(seen.z, 1);
+            let mut told = match self.told_ion(*atom) {
+                Some((told, center)) => {
+                    if !tail.quiet.contains(atom) {
+                        ions.extend(std::iter::repeat_n((center.kind, at.clone()), center.times));
+                    }
+                    told
                 }
-                _ => {
+                None if seen.charge == 0 => Told::new(seen.z),
+                None => {
                     return Err(Fail::Unsupported(
                         "un átomo del esqueleto con una carga que no se sabe decir",
                     ))
                 }
-            }
-            if let Some((_, bound)) = lambda.iter().find(|(one, _)| one == at) {
+            };
+            if let Some((_, bound)) = lambda.iter().find(|(one, _)| one == at && told.charge == 0) {
                 told = told.valence(*bound);
             }
             if let Some(mass) = seen.isotope.filter(|mass| *mass != 0) {
@@ -967,13 +1004,52 @@ impl<'a> Builder<'a> {
             .filter(|_| frame.is_benzene() && tail.at.len() == 1 && tail.locate != Locate::Free);
         let mut at: Vec<Label> = tail.at.iter().map(|atom| label(*atom)).collect();
         at.sort();
-        let omit = self.omission(frame, tail, &parts, &bonds, !isotopes.is_empty() || !cations.is_empty());
+        ions.sort();
+        let radical = ions.iter().any(|(kind, _)| kind.is_radical());
+        if radical && tail.locate == Locate::Free {
+            return Err(Fail::Unsupported("un radical en un sustituyente"));
+        }
+        let key_ions = {
+            let mut all: Vec<Label> = ions.iter().map(|one| one.1.clone()).collect();
+            all.sort();
+            let last = ions.last().map(|one| one.0);
+            let first = ions.iter().filter(|one| Some(one.0) == last).map(|one| one.1.clone()).collect();
+            (all, first)
+        };
+        let marked = !isotopes.is_empty() || !ions.is_empty();
+        let mut omit = self.omission(frame, tail, &parts, &bonds, marked);
         let body = match retained {
             Some(word) => word.to_owned(),
             None => {
-                if !cations.is_empty() {
-                    let some = (!mono).then_some(&cations[..]);
-                    stem = suffixed(&stem, some, cations.len(), "ium");
+                if !ions.is_empty() {
+                    // Todo ocupado por lo mismo: «pentametilhidracinio», «heptametiltrisilan-2-ilio».
+                    let (one, two) = (ions.len() == 1 && tail.word.is_empty(), frame.atoms.len() == 2);
+                    let full = frame.atoms.iter().all(|(atom, _)| self.hydrogens(*atom) == 0);
+                    let alike = parts.windows(2).all(|pair| pair[0].1.text == pair[1].1.text);
+                    let atoms: Vec<usize> = frame.atoms.iter().map(|(atom, _)| *atom).collect();
+                    // «Bencenuro», «ciclohexanuro»: todas las posiciones son la misma.
+                    let plain = bonds.unsaturated.is_empty() && bonds.indicated.is_empty();
+                    let even = parts.is_empty()
+                        && frame.ring
+                        && plain
+                        && !frame.numbered_name()
+                        && self.same_kind(frame, &atoms);
+                    let silent = one && (two && alike && (parts.is_empty() || full) || even)
+                        || two && ions.len() == 2 && parts.is_empty() && full && ions[0].1 != ions[1].1;
+                    let kinds = ions.iter().all(|one| one.0 == ions[0].0);
+                    let worn = frame.atoms.iter().all(|(_, at)| parts.iter().any(|(on, _)| on == at));
+                    let even = two || frame.atoms.iter().all(|(atom, _)| self.z(*atom) == 14);
+                    omit.parts |= full && alike && kinds && worn && even && !frame.is_replaced();
+                    // Una sola posición donde poner nada: «fenildisulfanilio» (P-14.3.4.6).
+                    let open = |atom: usize| {
+                        self.hydrogens(atom) > 0 || self.links(atom).iter().any(|(o, _)| !frame.has(*o))
+                    };
+                    let only = !frame.ring && frame.atoms.iter().filter(|(a, _)| open(*a)).count() == 1;
+                    omit.parts |= only;
+                    let edge = [0, frame.atoms.len() - 1].iter().any(|i| frame.atoms[*i].1 == ions[0].1);
+                    let chalcogens = frame.atoms.iter().all(|(a, _)| matches!(self.z(*a), 8 | 16 | 34 | 52));
+                    let silent = silent || (only && edge && ions.len() == 1 && chalcogens);
+                    stem = self.charged_stem(frame, tail, &stem, &ions, &bonds, silent);
                 }
                 self.ended(frame, tail, &stem, &at, &bonds, omit.tail)
             }
@@ -1004,6 +1080,12 @@ impl<'a> Builder<'a> {
         let (prefix, cited, mut depth) =
             compose(&parts, |at| if at.is_nitrogen() { !omit.nitrogens } else { !omit.parts });
         let mut text = joined(&prefix, &body);
+        if frame.atoms.iter().all(|(atom, _)| self.z(*atom) == 8) && parts.len() == 1 && frame.atoms.len() < 3
+        {
+            if let Some(short) = self.oxyl(&parts[0].1, &text, mono) {
+                text = short;
+            }
+        }
         // La configuración de este trozo.
         let (marks, sites) = self.marks(frame, tail);
         claims.sites.extend(sites);
@@ -1021,7 +1103,7 @@ impl<'a> Builder<'a> {
         plain.sort();
         let yields = |letter: &str| letter.starts_with(['E', 'S', 'P', 's']);
         let key = Key {
-            cations,
+            ions: key_ions,
             indicated: bonds.indicated,
             tail: at,
             unsaturated: bonds.unsaturated,
@@ -1056,6 +1138,115 @@ impl<'a> Builder<'a> {
         Ok((key, Piece { text, depth, compound, atoms, claims, parts, alternative, once: None }))
     }
 
+    /// Lo que es un átomo con carga o con electrones desapareados, y lo que cuenta su sufijo.
+    pub fn told_ion(&self, atom: usize) -> Option<(Told, Center)> {
+        let (found, seen) = (center(self.m, atom)?, self.m.atom(atom));
+        let base = found.lambda.or(standard(seen.z))?;
+        let times = found.times as i32;
+        let (valence, charge) = match found.kind {
+            Kind::Ium => (base + times, times),
+            Kind::Ylium => (base - times, times),
+            Kind::Ide => (base - times, -times),
+            Kind::Uide => (base + times, -times),
+            Kind::Yl => (base - 1, 0),
+            Kind::Ylidene => (base - 2, 0),
+            Kind::Ylidyne => (base - 3, 0),
+        };
+        let open = found.kind.is_radical() || (found.kind == Kind::Ylium && seen.z != 6);
+        let told = Told { open, ..Told::charged(seen.z, charge).valence(valence) };
+        Some((told, found))
+    }
+
+    /// «Metoxilo», «(cloroacetil)oxilo», «dimetilaminoxilo», «terc-butilperoxilo» (P-71.3.4, P-73.2.3.3).
+    fn oxyl(&self, part: &Piece, text: &str, mono: bool) -> Option<String> {
+        let (long, short) = if mono { ("oxidanyl", "oxyl") } else { ("dioxidanyl", "peroxyl") };
+        let front = ["ium", ""].iter().find_map(|end| {
+            let front = text.strip_suffix(&format!("{long}{end}"))?;
+            Some((front, format!("{short}{end}")))
+        });
+        let (front, word) = front.filter(|(front, _)| !front.is_empty())?;
+        if !mono {
+            return Some(format!("{front}{word}"));
+        }
+        let alkyl =
+            ["methyl", "ethyl", "propyl", "butyl", "phenyl"].iter().any(|end| part.text.ends_with(end));
+        if alkyl && !part.atoms.is_empty() && part.text.ends_with("yl") {
+            return Some(format!("{}{word}", &part.text[..part.text.len() - 2]));
+        }
+        if let Some(amine) = part.text.strip_suffix("amino") {
+            return Some(format!("{amine}amin{word}"));
+        }
+        Some(format!("{front}{word}"))
+    }
+
+    /// La raíz con los sufijos de sus centros, en el orden de P-70.3.3.1.
+    fn charged_stem(
+        &self,
+        frame: &Frame,
+        tail: &Tail,
+        stem: &str,
+        ions: &[(Kind, Label)],
+        bonds: &Bonds,
+        silent: bool,
+    ) -> String {
+        let word = |kind: Kind| match kind {
+            Kind::Ium => "ium",
+            Kind::Ylium => "ylium",
+            Kind::Ide => "ide",
+            Kind::Uide => "uide",
+            Kind::Yl => "yl",
+            Kind::Ylidene => "ylidene",
+            Kind::Ylidyne => "ylidyne",
+        };
+        let mono = frame.atoms.len() == 1;
+        let (last, ending) = (ions[ions.len() - 1].0, tail.word.is_empty());
+        if let ([(kind, at)], true) = (ions, ending) {
+            let removed = matches!(kind, Kind::Ylium) || kind.is_radical();
+            let hetero =
+                frame.atoms.iter().find(|(_, label)| label == at).is_some_and(|(a, _)| self.z(*a) != 6);
+            // «Pirilio», «xantilio»: P-73.3.2.
+            if *kind == Kind::Ylium && hetero && bonds.indicated.is_empty() && bonds.added.is_empty() {
+                let plain = stem.split_once('-').filter(|(front, _)| front.contains('λ')).map(|one| one.1);
+                let kept = match plain {
+                    Some("pyran" | "thiopyran" | "selenopyran" | "telluropyran") => plain,
+                    Some("xanthene" | "thioxanthene" | "selenoxanthene" | "telluroxanthene") => plain,
+                    _ => None,
+                };
+                if let Some(kept) = kept {
+                    return format!("{}ylium", kept.trim_end_matches("ene").trim_end_matches("an"));
+                }
+            }
+            if removed && frame.is_benzene() && *kind == Kind::Yl {
+                return "phenyl".to_owned();
+            }
+            // «Metilio», «propilo», «ciclobutilio»: P-71.2.1.1, P-73.2.2.1.1.
+            let cyclo = matches!(&frame.hydride, Hydride::Endings { before, .. } if before == "cyclo");
+            let group = mono && matches!(self.z(frame.atoms[0].0), 6 | 14 | 32 | 50 | 82);
+            let short = stem.strip_suffix("ane").filter(|_| bonds.unsaturated.is_empty());
+            let fits = group || (frame.is_carbon_chain() && at.is_one()) || cyclo;
+            if let Some(short) = short.filter(|_| removed && fits) {
+                return format!("{short}{}", word(*kind));
+            }
+        }
+        let mut stem = stem.to_owned();
+        for same in ions.chunk_by(|one, two| one.0 == two.0) {
+            let kind = same[0].0;
+            let labels: Vec<Label> = same.iter().map(|one| one.1.clone()).collect();
+            let shown = !(mono || silent);
+            stem = suffixed(&stem, shown.then_some(&labels[..]), labels.len(), word(kind));
+            // «Piridin-1(2H)-uro»: el hidrógeno añadido va con el último si no hay otra terminación.
+            if kind == last && ending && shown && !bonds.added.is_empty() {
+                let added = bonds.added.iter().map(Label::to_string).collect::<Vec<_>>().join("H,");
+                let place = format!("-{}-", listed(&labels));
+                if let Some(found) = stem.rfind(&place) {
+                    let at = found + place.len() - 1;
+                    stem = format!("{}({added}H){}", &stem[..at], &stem[at..]);
+                }
+            }
+        }
+        stem
+    }
+
     /// La raíz con la terminación.
     fn ended(
         &self,
@@ -1071,7 +1262,25 @@ impl<'a> Builder<'a> {
         }
         let mono = frame.atoms.len() == 1;
         let chain = frame.is_carbon_chain();
-        let full = bonds.unsaturated.is_empty();
+        let ionic = frame.atoms.iter().any(|(atom, _)| self.told_ion(*atom).is_some())
+            && frame
+                .atoms
+                .iter()
+                .any(|(atom, _)| !tail.quiet.contains(atom) && self.told_ion(*atom).is_some());
+        let full = bonds.unsaturated.is_empty() && !ionic;
+        // «Metóxido», «etóxido», «butóxido»: P-72.2.2.2.2.
+        if tail.word == "olate" && chain && full && at.len() == 1 && (mono || at[0].is_one()) {
+            let root = match frame.atoms.len() {
+                1 => "meth",
+                2 => "eth",
+                3 => "prop",
+                4 => "but",
+                _ => "",
+            };
+            if !root.is_empty() {
+                return format!("{root}oxide");
+            }
+        }
         let short = stem.strip_suffix("ane").filter(|_| full);
         let word = tail.word.as_str();
         // Los ácidos de uno y dos carbonos y lo que deriva de ellos conservan su nombre (P-65.1.1.1).
@@ -1085,6 +1294,7 @@ impl<'a> Builder<'a> {
                 "oic acid" => (root, "ic acid"),
                 "oate" => (root, "ate"),
                 "oyl" => (root, "yl"),
+                "oylium" => (root, "ylium"),
                 "amide" if root == "oxal" => ("ox", "amide"),
                 "amide" | "amido" => (root, word),
                 "nitrile" => (root, "onitrile"),
@@ -1107,7 +1317,7 @@ impl<'a> Builder<'a> {
         }
         let locants = match tail.locate {
             // «3,6,9,12-tetraoxatetradecano-1,14-dioico»: con numeración fija se dice siempre.
-            Locate::Never => frame.is_replaced().then_some(at),
+            Locate::Never => (frame.is_replaced() || ionic).then_some(at),
             Locate::Always | Locate::Needed if mono => None,
             Locate::Always | Locate::Needed => (!implied).then_some(at),
             Locate::Free => {
@@ -1260,6 +1470,9 @@ impl<'a> Builder<'a> {
         let on_nitrogens = parts.iter().filter(|(at, _)| at.is_nitrogen()).count();
         let on_frame = parts.len() - on_nitrogens;
         let outer = if inner { 0 } else { tail.at.len() };
+        if mono && (in_nitrogens == 0 || (on_nitrogens == 0 && tail.nitrogens.len() > 1)) && !marked {
+            return Omission { parts: true, tail: true, nitrogens: true };
+        }
         if marked {
             return Omission { parts: mono && in_nitrogens == 0, tail: false, nitrogens: false };
         }
@@ -1281,6 +1494,10 @@ impl<'a> Builder<'a> {
             && (mono || parts.len() > 1);
         let everywhere: Vec<usize> = frame.atoms.iter().map(|(atom, _)| *atom).collect();
         let even = mono || frame.atoms.len() == 2 || (frame.ring && self.same_kind(frame, &everywhere));
+        // «1-(4-clorofenil)-2-fenildiaceno 1-óxido»: la clase de detrás nombra una de las dos posiciones.
+        if !tail.quiet.is_empty() && tail.word.is_empty() && !filled {
+            return Omission { parts: false, tail: false, nitrogens: false };
+        }
         if filled && (outer == 0 || (outer == 1 && (even || unspoken))) {
             return Omission { parts: true, tail: true, nitrogens: true };
         }
@@ -1449,7 +1666,8 @@ impl<'a> Builder<'a> {
             let frames = self.longest(chains).iter().flat_map(|path| chain_frames(self.m, path)).collect();
             return Ok(frames);
         }
-        if let Some(name) = lonely(self.z(s), self.charge(s)) {
+        let known = !matches!(self.z(s), 7..=9) || self.charge(s) != 0;
+        if let Some(name) = lonely(self.z(s)).filter(|_| known) {
             return Ok(vec![Frame::whole(&[s], name)]);
         }
         if self.z(s) != 6 {
@@ -1708,6 +1926,7 @@ impl<'a> Builder<'a> {
             skip,
             nitrogens,
             claims,
+            quiet: Vec::new(),
             cites: true,
             on_benzene: words.benzene.filter(|_| apart),
         };
@@ -1807,18 +2026,27 @@ pub fn nuclides(all: Vec<Nuclide>) -> String {
 }
 
 /// Los hidruros de un solo átomo que no es carbono.
-pub fn lonely(z: u8, charge: i32) -> Option<&'static str> {
-    Some(match (z, charge) {
-        (5, 0) => "borane",
-        (5, -1) => "boranuide",
-        (14, 0) => "silane",
-        (15, 0 | 1) => "phosphane",
-        (33, 0) => "arsane",
-        (51, 0) => "stibane",
-        (83, 0) => "bismuthane",
-        (82, 0) => "plumbane",
-        (32, 0) => "germane",
-        (50, 0) => "stannane",
+pub fn lonely(z: u8) -> Option<&'static str> {
+    Some(match z {
+        5 => "borane",
+        13 => "alumane",
+        7 => "azane",
+        8 => "oxidane",
+        9 => "fluorane",
+        14 => "silane",
+        15 => "phosphane",
+        16 => "sulfane",
+        17 => "chlorane",
+        32 => "germane",
+        33 => "arsane",
+        34 => "selane",
+        35 => "bromane",
+        50 => "stannane",
+        51 => "stibane",
+        52 => "tellane",
+        53 => "iodane",
+        82 => "plumbane",
+        83 => "bismuthane",
         _ => return None,
     })
 }
@@ -1835,9 +2063,6 @@ pub fn compose(
         entry.0.push(at.clone());
     }
     let (mut text, mut cited, mut depth) = (String::new(), Vec::new(), 0);
-    // «Bromoclorometano»: entre halógenos no hay a quién confundir.
-    let halogens =
-        parts.iter().all(|(_, part)| matches!(&*part.text, "fluoro" | "chloro" | "bromo" | "iodo"));
     for (index, (labels, part)) in groups.values_mut().enumerate() {
         labels.sort();
         let shown = labels.iter().all(&located);
@@ -1847,7 +2072,7 @@ pub fn compose(
         let twin = many > 1 && paired(&part.text);
         let doubtful = twin || misread(&part.text) || part.text.starts_with('(');
         let first = index == 0 || text == super::multiplied::MARK;
-        let apart = !part.compound && ((!shown && !first && !halogens) || (many > 1 && doubtful));
+        let apart = !part.compound && ((!shown && !first) || (many > 1 && doubtful));
         // «Bis» es para lo que lleva algo puesto; lo demás es «di», aunque vaya encerrado (P-14.2.3).
         let substituted = twin || (part.compound && part.is_substituted());
         let (body, inner) = if apart { (enclosed(&part.text, part.depth), 1) } else { part.cited() };
@@ -1907,9 +2132,12 @@ pub fn with_front(stem: String, indicated: &[Label], hydro: &[Label], every: boo
 
 fn power(bound: i32) -> String {
     match bound {
+        2 => "λ²".to_owned(),
+        3 => "λ³".to_owned(),
         4 => "λ⁴".to_owned(),
         5 => "λ⁵".to_owned(),
         6 => "λ⁶".to_owned(),
+        7 => "λ⁷".to_owned(),
         other => format!("λ^{other}"),
     }
 }

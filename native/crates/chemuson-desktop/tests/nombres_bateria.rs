@@ -57,7 +57,7 @@ enum Verdict {
 use Verdict::{Right, Silent, Style, Wrong};
 
 /// (SMILES, el nombre que le corresponde, lo que hace el motor hoy)
-const CASES: [(&str, &str, Verdict); 73] = [
+const CASES: [(&str, &str, Verdict); 75] = [
     // Hidrocarburos y ramificaciones.
     ("CCCC", "butane", Right),
     ("CCCCCCCC", "octane", Right),
@@ -146,10 +146,13 @@ const CASES: [(&str, &str, Verdict); 73] = [
     ("C1CCOC1", "oxolane", Right),
     ("c1ccc2[nH]ccc2c1", "1H-indole", Right),
     ("c1ccc2ccccc2c1", "naphthalene", Right),
-    // Lo que el motor todavía no sabe decir, y calla.
-    ("C[N-]C", "N-methylmethanaminide", Silent),
-    ("[CH3]", "methyl", Silent),
-    ("C[N+]#N", "methanediazonium", Silent),
+    // Iones y radicales (P-71 a P-73).
+    ("C[N-]C", "N-methylmethanaminide", Right),
+    ("[CH3]", "methyl", Right),
+    ("C[N+]#N", "methanediazonium", Right),
+    // Lo que el motor todavía no sabe decir, y calla: los enlaces con un metal (P-69).
+    ("C[Mg]Br", "bromido(methyl)magnesium", Silent),
+    ("C[Zn]C", "dimethylzinc", Silent),
 ];
 
 /// El reparto exacto: cuántos nombra bien, cuántos mal y cuántos deja sin
@@ -175,10 +178,10 @@ fn the_engine_does_exactly_what_is_written_here() {
         }
     }
     assert!(surprises.is_empty(), "el motor ya no hace lo que dice la batería:\n{}", surprises.join("\n"));
-    assert_eq!(right, 70, "nombres correctos");
+    assert_eq!(right, 73, "nombres correctos");
     assert_eq!(wrong.len(), 0, "nombres equivocados: {wrong:?}");
     assert_eq!(style.len(), 0, "diferencias de estilo: {style:?}");
-    assert_eq!(silent.len(), 3, "sin nombre: {silent:?}");
+    assert_eq!(silent.len(), 2, "sin nombre: {silent:?}");
     assert_eq!(right + wrong.len() + style.len() + silent.len(), CASES.len(), "todos los casos contados");
 }
 

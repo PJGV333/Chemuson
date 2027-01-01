@@ -10,8 +10,11 @@
 //! una cadena elegida antes: buscar el grupo principal dentro de la cadena más larga es lo que hacía
 //! que un alcohol en una rama corta desapareciera del nombre.
 
+use std::cmp::Reverse;
+
 use crate::graph::Molecule;
 use crate::hydrides;
+use crate::ions;
 use crate::priorities::{chains, choose, Candidate, Class, Status, Test, Where, STRUCTURE_ORDER};
 
 /// Lo que puede dar sufijo, o dar nombre él solo.
@@ -20,10 +23,30 @@ use crate::priorities::{chains, choose, Candidate, Class, Status, Test, Where, S
 /// dice [`Swap`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Function {
+    /// Un centro del propio esqueleto: le falta hidrógeno o tiene carga (P-71 a P-73). No es un sufijo
+    /// que cuelgue, pero manda como si lo fuera.
+    Radical,
+    AcylRadical,
+    Aminyl,
+    Iminyl,
+    Anion,
     Carboxylate,
     Olate,
+    Aminide,
+    Iminide,
+    /// R3N–O, dibujado con cargas: «N-óxido» (P-62.5). Cuenta como ion dipolar.
+    AmineOxide,
+    /// El de una imina, que es una nitrona (P-74.2.2.1.9).
+    ImineOxide,
+    /// El de un nitrógeno del esqueleto: «piridina 1-óxido», «difenildiaceno óxido».
+    SkeletalOxide,
+    Cation,
+    Acylium,
+    /// –N₂⁺
+    Diazonium,
     Aminium,
     Iminium,
+    Aminylium,
     Acid,
     Anhydride,
     Ester,
@@ -44,6 +67,7 @@ pub enum Function {
     CarbonicHalide,
     Urea,
     Guanidine,
+    Guanidinium,
     /// Los oxoácidos de un átomo que no es carbono (P-67.1), que también son su propio progenitor.
     OxoAnion,
     OxoAcid,
@@ -57,10 +81,25 @@ impl Function {
     /// Su clase de P-41 y su sitio dentro de ella: menor es más antigua.
     pub fn class(self) -> Class {
         let (number, within) = match self {
+            Function::Radical => (1, 0),
+            Function::AcylRadical => (1, 1),
+            Function::Aminyl => (1, 2),
+            Function::Iminyl => (1, 3),
             Function::Carboxylate => (4, 0),
+            Function::Anion => (4, 1),
             Function::Olate => (4, 3),
-            Function::Aminium => (6, 0),
-            Function::Iminium => (6, 1),
+            Function::Aminide => (4, 4),
+            Function::Iminide => (4, 5),
+            Function::AmineOxide => (5, 0),
+            Function::ImineOxide => (5, 1),
+            Function::SkeletalOxide => (5, 2),
+            Function::Acylium => (6, 0),
+            Function::Diazonium => (6, 1),
+            Function::Aminium => (6, 2),
+            Function::Iminium => (6, 3),
+            Function::Aminylium => (6, 4),
+            Function::Cation => (6, 5),
+            Function::Guanidinium => (6, 6),
             Function::Acid => (7, 0),
             Function::CarbonicAcid => (7, 3),
             Function::OxoAnion => (4, 2),
@@ -89,6 +128,16 @@ impl Function {
         Class { number, within }
     }
 
+    /// Si es un átomo del esqueleto y no un grupo que cuelgue de él.
+    pub fn is_center(self) -> bool {
+        matches!(self, Function::Radical | Function::Anion | Function::Cation)
+    }
+
+    /// Un óxido de nitrógeno, que se dice detrás y una vez (P-62.5).
+    pub fn is_oxide(self) -> bool {
+        matches!(self, Function::AmineOxide | Function::ImineOxide | Function::SkeletalOxide)
+    }
+
     /// Si el progenitor es el propio grupo, y no un hidruro que lo lleve.
     pub fn is_carbonic(self) -> bool {
         matches!(
@@ -98,6 +147,7 @@ impl Function {
                 | Function::CarbonicHalide
                 | Function::Urea
                 | Function::Guanidine
+                | Function::Guanidinium
         ) || self.is_oxoacid()
     }
 
@@ -222,6 +272,9 @@ impl Characteristic {
     ///
     /// De una cadena sin carbonos cuelga siempre: «disiloxanocarboxílico».
     pub fn on(&self, m: &Molecule, one: &Candidate, outside: bool) -> bool {
+        if self.function.is_center() || self.function == Function::SkeletalOxide {
+            return one.atoms.contains(&self.center);
+        }
         let carbon = one.atoms.iter().any(|atom| m.atom(*atom).z == 6);
         if self.inside && !one.ring && !outside && carbon {
             one.atoms.contains(&self.center)
@@ -253,9 +306,15 @@ impl Near<'_> {
         self.m.rings().atom_in_ring[atom]
     }
 
+    /// Si es neutro y le faltan enlaces.
+    fn open(&self, atom: usize) -> bool {
+        let seen = self.m.atom(atom);
+        seen.radical || (seen.charge == 0 && ions::center(self.m, atom).is_some_and(|c| c.kind.is_radical()))
+    }
+
     /// Sin carga ni radical, o con la carga que se pida.
     fn charged(&self, atom: usize, charge: i32) -> bool {
-        self.m.atom(atom).charge == charge && !self.m.atom(atom).radical
+        self.m.atom(atom).charge == charge && !self.open(atom)
     }
 
     /// Un átomo en punta y neutro.
@@ -456,8 +515,12 @@ impl Near<'_> {
             matches!(self.z(far), 6 | 14 | 32 | 50 | 82) || (self.ring(far) && matches!(self.z(far), 5 | 15))
         };
         if joined == Joined::Oxygen && self.z(far) == 8 && !self.ring(far) {
-            if self.end(far) {
-                return Some((Function::Acid, Joined::Peroxy, vec![y, far]));
+            if self.links(far).len() == 1 {
+                return match self.m.atom(far).charge {
+                    0 if self.end(far) => Some((Function::Acid, Joined::Peroxy, vec![y, far])),
+                    -1 => Some((Function::Carboxylate, Joined::Peroxy, vec![y, far])),
+                    _ => None,
+                };
             }
             self.beyond(far, y).filter(|last| holds(*last) && !self.is_acyl(*last))?;
             return Some((Function::Ester, Joined::Peroxy, vec![y, far]));
@@ -485,20 +548,28 @@ pub fn find(m: &Molecule) -> Vec<Characteristic> {
     for atom in (0..m.atom_count()).filter(|atom| matches!(near.z(*atom), 16 | 34 | 52)) {
         if near.ring(atom) {
             // Los óxidos de un azufre de anillo son pseudocetonas: P-64.4.
-            let oxygens = near.links(atom).into_iter().filter(|(x, _)| near.z(*x) == 8);
-            found.extend(oxygens.filter_map(|(x, order)| doubled(&near, atom, x, order)));
+            let doubles = near.links(atom).into_iter();
+            found.extend(doubles.filter_map(|(x, order)| doubled(&near, atom, x, order)));
         } else {
             let whole = sulfur(&near, atom).or_else(|| own_parent(&near, atom));
-            if whole.is_none() && near.in_chalcogens(atom) {
-                // «1λ4,2λ4-disulfano-1,2-diona» (P-64.4).
+            let imino = |(x, order): &(usize, i32)| *order == 2 && near.z(*x) == 7;
+            if whole.is_none() && (near.in_chalcogens(atom) || near.links(atom).iter().any(imino)) {
+                // «1λ4,2λ4-disulfano-1,2-diona», «λ6-sulfanona» con un imino (P-64.4, P-62.3.1.3).
                 let doubles = near.links(atom).into_iter();
                 found.extend(doubles.filter_map(|(x, order)| doubled(&near, atom, x, order)));
             }
             found.extend(whole);
         }
     }
+    // «1,3,2λ5-dioxafosfepan-2-ona».
+    for atom in (0..m.atom_count()).filter(|atom| matches!(near.z(*atom), 14 | 15 | 33 | 51 | 83)) {
+        if near.ring(atom) && near.charged(atom, 0) {
+            let doubles = near.links(atom).into_iter();
+            found.extend(doubles.filter_map(|(x, order)| doubled(&near, atom, x, order)));
+        }
+    }
     for atom in (0..m.atom_count())
-        .filter(|atom| matches!(near.z(*atom), 5 | 7 | 14 | 15 | 33 | 51) && !near.ring(*atom))
+        .filter(|atom| matches!(near.z(*atom), 5 | 7 | 14 | 15 | 33 | 51 | 83) && !near.ring(*atom))
     {
         let whole = own_parent(&near, atom);
         if whole.is_none() && !matches!(near.z(atom), 5 | 7) && near.charged(atom, 0) {
@@ -508,14 +579,130 @@ pub fn find(m: &Molecule) -> Vec<Characteristic> {
         }
         found.extend(whole);
     }
+    found.extend((0..m.atom_count()).filter_map(|atom| ionic(&near, atom)));
+    found.extend((0..m.atom_count()).filter_map(|atom| oxide(&near, atom)));
     // Lo que ya es de otro grupo no vuelve a serlo: el N de una amida no es una amina.
     let mut taken = vec![false; m.atom_count()];
     found.iter().flat_map(|group| &group.atoms).for_each(|atom| taken[*atom] = true);
     for atom in (0..m.atom_count()).filter(|atom| !taken[*atom] && !near.ring(*atom)) {
         found.extend(lone(&near, atom));
     }
+    // Un O⁻ que no es de ninguno: «terc-butiltrioxidanuro».
+    for atom in (0..m.atom_count()).filter(|atom| near.charged(*atom, -1) && near.joined(*atom).is_some()) {
+        let links = near.links(atom);
+        let free = !found.iter().any(|one| one.atoms.contains(&atom) || one.center == atom);
+        let chained = |(o, order): &(usize, i32)| {
+            *order == 1 && near.z(*o) == near.z(atom) && near.charged(*o, 0) && !near.ring(*o)
+        };
+        if free && links.iter().all(chained) {
+            found.push(skeletal(Function::Anion, atom));
+        }
+    }
     found.sort_by_key(|group| (group.center, group.function));
     found
+}
+
+fn skeletal(function: Function, atom: usize) -> Characteristic {
+    let swap = Swap::default();
+    Characteristic { function, swap, center: atom, inside: false, hangs: vec![atom], atoms: Vec::new() }
+}
+
+/// Un átomo con carga o con electrones desapareados: del esqueleto, o con sufijo propio si es el de un
+/// grupo que lo tiene (P-71.3, P-72.2.2.2.3, P-73.1.2, P-73.2.3).
+fn ionic(near: &Near, atom: usize) -> Option<Characteristic> {
+    let found = ions::center(near.m, atom)?;
+    let kind = found.kind;
+    let of = match kind {
+        _ if kind.is_radical() => Function::Radical,
+        _ if kind.is_anion() => Function::Anion,
+        _ => Function::Cation,
+    };
+    let links = near.links(atom);
+    let charge = |one: usize| near.m.atom(one).charge;
+    // Las cargas que se escriben por la valencia —nitro, óxidos, azidas, diazo— son de su grupo.
+    let borrowed = |one: usize, two: usize, order: i32| {
+        charge(one) * charge(two) < 0
+            && (order > 1
+                || [one, two].iter().any(|a| charge(*a) < 0 && near.links(*a).len() == 1 && near.z(*a) != 6))
+            && !(near.z(one) == 7 && near.z(two) == 7 && order == 1 && !near.ring(one) && !near.ring(two))
+    };
+    if links.iter().any(|(other, order)| borrowed(atom, *other, *order)) {
+        return None;
+    }
+    let group = |function, hangs: Vec<usize>| {
+        let swap = Swap::default();
+        let atoms = vec![atom];
+        Some(Characteristic { function, swap, center: atom, inside: false, hangs, atoms })
+    };
+    match near.z(atom) {
+        6 if !near.ring(atom) && of != Function::Anion && links.len() <= 2 => {
+            let acyl = links
+                .iter()
+                .find(|(o, order)| *order == 2 && matches!(near.z(*o), 8 | 16 | 34 | 52) && near.end(*o));
+            let rest: Vec<usize> =
+                links.iter().filter(|(o, _)| Some(*o) != acyl.map(|a| a.0)).map(|one| one.0).collect();
+            let plain = links.iter().filter(|(_, order)| *order > 1).count() == 1
+                && rest.iter().all(|o| near.z(*o) == 6);
+            match acyl.filter(|_| plain && matches!(kind, ions::Kind::Yl | ions::Kind::Ylium)) {
+                Some((x, _)) => Some(Characteristic {
+                    function: if kind == ions::Kind::Yl { Function::AcylRadical } else { Function::Acylium },
+                    swap: Swap { double: near.doubled(*x)?, ..Swap::default() },
+                    center: atom,
+                    inside: true,
+                    hangs: rest,
+                    atoms: vec![atom, *x],
+                }),
+                None => Some(skeletal(of, atom)),
+            }
+        }
+        7 if !near.ring(atom) => {
+            // «N-metilmetanaminuro», «silanaminuro»: de carbonos sin otro grupo, o del grupo 14. Con un
+            // acilo o un heteroátomo es «acetilazanuro» (P-72.2.2.2.4).
+            let holds = |c: usize| match near.z(c) {
+                6 => !near.links(c).iter().any(|(x, order)| *x != atom && *order > 1 && near.z(*x) != 6),
+                5 | 14 | 32 | 50 | 82 => true,
+                z => z == 15 && found.times == 1,
+            };
+            let amine = found.times == 1 && !links.is_empty() && links.iter().all(|(c, _)| holds(*c));
+            let order = links.iter().map(|one| one.1).max().unwrap_or(0);
+            let group = |function| {
+                let hangs: Vec<usize> = links.iter().filter(|one| one.1 == order).map(|one| one.0).collect();
+                group(function, hangs)
+            };
+            let fits = |order: i32| order == 2 || links.iter().all(|(c, _)| near.z(*c) != 15);
+            match (kind, order) {
+                (ions::Kind::Ide, 1) if amine && fits(1) => group(Function::Aminide),
+                (ions::Kind::Ide, 2) if amine => group(Function::Iminide),
+                (ions::Kind::Yl, 1) if amine && fits(1) => group(Function::Aminyl),
+                (ions::Kind::Yl, 2) if amine => group(Function::Iminyl),
+                (ions::Kind::Ylium, 1) if amine && fits(1) => group(Function::Aminylium),
+                (ions::Kind::Ium, _) => {
+                    let end = links.iter().find(|(n, order)| *order == 3 && near.z(*n) == 7 && near.end(*n));
+                    if let (Some((n, _)), [_, _]) = (end, &links[..]) {
+                        let (c, _) = *links.iter().find(|(c, _)| c != n)?;
+                        return (near.z(c) == 6).then(|| Characteristic {
+                            function: Function::Diazonium,
+                            swap: Swap::default(),
+                            center: atom,
+                            inside: false,
+                            hangs: vec![c],
+                            atoms: vec![atom, *n],
+                        });
+                    }
+                    // «-aminio» e «-iminio» si cuelga de carbonos; si no, el azano o la hidracina.
+                    let several = links.iter().filter(|(_, order)| *order > 1).count() > 1;
+                    let triple = links.iter().any(|(_, order)| *order > 2);
+                    let other = links.iter().any(|(o, _)| !matches!(near.z(*o), 1 | 6));
+                    (other && !several && !triple).then(|| skeletal(of, atom))
+                }
+                // «Metilazanodiuro» y los demás van sobre el azano.
+                _ => Some(skeletal(of, atom)),
+            }
+        }
+        // El O⁻ y el S⁻ son de su ácido o de su alcohol.
+        8 | 16 | 34 | 52 if of == Function::Anion && !near.ring(atom) && kind == ions::Kind::Ide => None,
+        _ => Some(skeletal(of, atom)),
+    }
 }
 
 fn carbon(near: &Near, c: usize) -> Vec<Characteristic> {
@@ -546,6 +733,17 @@ fn carbon(near: &Near, c: usize) -> Vec<Characteristic> {
     let (mut hets, mut rest): (Vec<usize>, Vec<usize>) =
         links.iter().map(|(other, _)| *other).filter(|other| *other != x).partition(|other| hetero(*other));
     // Un iminio: su nitrógeno cargado no es de ningún ácido.
+    let amines = hets.len() == 2 && rest.is_empty() && hets.iter().all(|n| near.plain_nitrogen(*n));
+    let hydrazine = hets.iter().any(|n| near.hydrazine(*n, c).is_some());
+    let onium = near.z(x) == 7
+        && !near.ring(x)
+        && ions::center(near.m, x).is_some_and(|one| one.kind == ions::Kind::Ium)
+        && near.links(x).iter().all(|(o, order)| *o == c || (near.z(*o) == 6 && *order == 1));
+    if amines && onium && !hydrazine {
+        let atoms = vec![c, x, hets[0], hets[1]];
+        let (function, swap) = (Function::Guanidinium, Swap { double: Doubled::Imido, ..Swap::default() });
+        return vec![Characteristic { function, swap, center: c, inside: true, hangs: rest, atoms }];
+    }
     let Some(double) = near.doubled(x) else { return doubled(near, c, x, 2).into_iter().collect() };
     // Un cianuro de acilo: su carbono hace de halógeno (P-65.5.2).
     if hets.is_empty() && matches!(double, Doubled::Oxygen | Doubled::Sulfur | Doubled::Selenium) {
@@ -849,12 +1047,54 @@ fn own_parent(near: &Near, center: usize) -> Option<Characteristic> {
     Some(Characteristic { function, swap, center, inside: false, hangs: Vec::new(), atoms })
 }
 
+/// El oxígeno de un óxido de amina, si es lo único que no es carbono, hidrógeno o halógeno.
+fn amine_oxygen(near: &Near, links: &[(usize, i32)]) -> Option<usize> {
+    let oxido = |atom: usize| near.z(atom) == 8 && near.charged(atom, -1) && near.links(atom).len() == 1;
+    let (oxygens, rest): (Vec<usize>, Vec<usize>) = links.iter().map(|one| one.0).partition(|a| oxido(*a));
+    let plain = rest.iter().all(|other| matches!(near.z(*other), 1 | 6 | 9 | 17 | 35 | 53));
+    match oxygens[..] {
+        [oxygen] if plain => Some(oxygen),
+        _ => None,
+    }
+}
+
+/// El óxido de una imina, o el de un nitrógeno de un anillo o de un diaceno.
+fn oxide(near: &Near, n: usize) -> Option<Characteristic> {
+    if near.z(n) != 7 || !near.charged(n, 1) {
+        return None;
+    }
+    let links = near.links(n);
+    let oxido = |atom: usize| near.z(atom) == 8 && near.charged(atom, -1) && near.links(atom).len() == 1;
+    let oxygen = links.iter().find(|(o, order)| *order == 1 && oxido(*o))?.0;
+    let rest: Vec<(usize, i32)> = links.iter().copied().filter(|one| one.0 != oxygen).collect();
+    if rest.iter().any(|(o, _)| !near.charged(*o, 0) || near.z(*o) == 8 && !near.ring(n)) {
+        return None;
+    }
+    let make = |function, hangs, atoms| {
+        let swap = Swap::default();
+        Some(Characteristic { function, swap, center: n, inside: false, hangs, atoms })
+    };
+    if near.ring(n) {
+        return make(Function::SkeletalOxide, vec![n], vec![oxygen]);
+    }
+    let double = rest.iter().find(|one| one.1 == 2)?.0;
+    let [other] = rest.iter().filter(|one| one.0 != double).collect::<Vec<_>>()[..] else { return None };
+    if near.z(other.0) != 6 {
+        return None;
+    }
+    match near.z(double) {
+        6 => make(Function::ImineOxide, vec![double], vec![n, oxygen]),
+        7 if !near.ring(double) => make(Function::SkeletalOxide, vec![n], vec![oxygen]),
+        _ => None,
+    }
+}
+
 /// Los que son un solo heteroátomo colgando del esqueleto.
 fn lone(near: &Near, atom: usize) -> Option<Characteristic> {
     let links = near.links(atom);
     let single = links.iter().all(|(_, order)| *order == 1);
     let charge = near.m.atom(atom).charge;
-    if !single || near.m.atom(atom).radical {
+    if !single || near.open(atom) {
         return None;
     }
     // De un carbono, o de cualquier átomo neutro de un anillo: «piperidin-1-ol», «-1-amina».
@@ -877,6 +1117,10 @@ fn lone(near: &Near, atom: usize) -> Option<Characteristic> {
         // Con otro nitrógeno al lado es una hidracina, que es un hidruro por sí misma (P-68.3).
         (7, 0, _) if !links.iter().any(|(o, _)| near.second_nitrogen(*o) || near.azo(*o)) => {
             (Function::Amine, Joined::Oxygen)
+        }
+        (7, 1, _) if amine_oxygen(near, &links).is_some() => {
+            atoms.extend(amine_oxygen(near, &links));
+            (Function::AmineOxide, Joined::Oxygen)
         }
         (7, 1, _) if links.iter().all(|(o, _)| matches!(near.z(*o), 1 | 6)) => {
             (Function::Aminium, Joined::Oxygen)
@@ -942,6 +1186,23 @@ pub fn ring_systems(m: &Molecule) -> Vec<Candidate> {
 pub fn principal(found: &[Characteristic]) -> Vec<Characteristic> {
     let order = |group: &Characteristic| (group.function.class(), group.swap.rank());
     let Some(first) = found.iter().min_by_key(|group| order(group)) else { return Vec::new() };
+    let number = first.function.class().number;
+    if matches!(number, 1 | 4 | 6) {
+        // Los centros del esqueleto y los sufijos de la misma clase cuentan juntos (P-72.7, P-73.7).
+        let peers = || found.iter().filter(|one| one.function.class().number == number);
+        let centers: Vec<Characteristic> = peers().filter(|one| one.function.is_center()).cloned().collect();
+        if !centers.is_empty() {
+            let suffix = peers().filter(|one| !one.function.is_center()).min_by_key(|one| order(one));
+            let Some(suffix) = suffix else { return centers };
+            let like = |one: &&Characteristic| one.function == suffix.function && one.swap == suffix.swap;
+            let suffixes = peers().filter(like).cloned();
+            return if suffix.function.is_carbonic() {
+                suffixes.collect()
+            } else {
+                centers.into_iter().chain(suffixes).collect()
+            };
+        }
+    }
     let same = |group: &&Characteristic| group.function == first.function && group.swap == first.swap;
     found.iter().filter(same).cloned().collect()
 }
@@ -1022,6 +1283,31 @@ fn by_class(m: &Molecule, all: &mut Vec<Candidate>) {
     all.retain(|one| Some(hydrides::length_order(m, &one.atoms)) == most);
 }
 
+/// Entre los que llevan los mismos centros: los de «-uro» antes que los sufijos, los de «-ilio» antes que
+/// los de «-io», y luego el elemento más antiguo (P-71.7, P-72.7, P-73.7). Menor es mejor.
+fn ionic_rank(
+    m: &Molecule,
+    principal: &[Characteristic],
+    one: &Candidate,
+    outside: bool,
+) -> (Reverse<usize>, Reverse<usize>, Vec<usize>) {
+    use ions::Kind;
+    let on: Vec<&Characteristic> = principal.iter().filter(|group| group.on(m, one, outside)).collect();
+    let centers = || {
+        let skeletal = on.iter().filter(|group| group.function.is_center());
+        skeletal.filter_map(|group| ions::center(m, group.center))
+    };
+    let first = centers().filter(|c| match c.kind {
+        Kind::Ylium => c.lambda.is_none(),
+        Kind::Ium | Kind::Ylidene | Kind::Ylidyne => false,
+        _ => true,
+    });
+    let second = centers().filter(|c| c.kind == Kind::Uide).count();
+    let mut elements: Vec<usize> = on.iter().map(|group| hydrides::senior_atom(m, &[group.center])).collect();
+    elements.sort_unstable();
+    (Reverse(first.count()), Reverse(second), elements)
+}
+
 fn gather(
     m: &Molecule,
     found: &[Characteristic],
@@ -1047,6 +1333,12 @@ fn gather(
         all = extra.to_vec();
     }
     all.retain(|one| count(one) == carried);
+    if principal.iter().any(|group| group.function.is_center()) {
+        let rank = |one: &Candidate| ionic_rank(m, principal, one, outside);
+        if let Some(best) = all.iter().map(rank).min() {
+            all.retain(|one| rank(one) == best);
+        }
+    }
     if carried > 0 || principal.is_empty() {
         by_class(m, &mut all);
     }

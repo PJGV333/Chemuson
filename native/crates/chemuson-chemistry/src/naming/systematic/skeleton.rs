@@ -99,7 +99,22 @@ impl Frame {
     }
 
     pub fn whole(path: &[usize], name: &'static str) -> Frame {
-        Frame { hydride: Hydride::Whole { name }, ..Frame::chain(path) }
+        let mut frame = Frame { hydride: Hydride::Whole { name }, ..Frame::chain(path) };
+        // Un solo átomo que no es carbono se cita con su letra: «S,S-dietil-N-fenil-λ⁴-sulfanimina».
+        let letter = match name {
+            "phosphane" => "P",
+            "arsane" => "As",
+            "stibane" => "Sb",
+            "bismuthane" => "Bi",
+            "sulfane" => "S",
+            "selane" => "Se",
+            "tellane" => "Te",
+            _ => "",
+        };
+        if let ([one], false) = (&mut frame.atoms[..], letter.is_empty()) {
+            one.1 = Label::lettered(letter);
+        }
+        frame
     }
 
     /// Una cadena de reemplazo: «2,5,8,11-tetraoxadodecano».
@@ -126,7 +141,7 @@ pub fn chain_frames(m: &Molecule, atoms: &[usize]) -> Vec<Frame> {
     match kind(m, atoms) {
         Kind::Carbon => both(String::new(), atoms.len()),
         Kind::Same(z) if atoms.len() == 1 => {
-            lonely(z, 0).map(|name| vec![Frame::whole(atoms, name)]).unwrap_or_default()
+            lonely(z).map(|name| vec![Frame::whole(atoms, name)]).unwrap_or_default()
         }
         Kind::Same(7) if atoms.len() == 2 => {
             let double = m.bond_between(atoms[0], atoms[1]).is_some_and(|bond| m.order(bond) == 2);
@@ -593,6 +608,10 @@ pub fn von_baeyer(web: &Web) -> Vec<Frame> {
         if plain && order.len() == 10 && descriptor == "tricyclo[3.3.1.1^{3,7}]" {
             // Conserva su nombre: es un hidruro retenido de P-23.7.
             frames.push(web.frame(&order, Hydride::Endings { before: "adamant".into(), length: 0 }));
+            continue;
+        }
+        if plain && order.len() == 8 && descriptor == "pentacyclo[4.2.0.0^{2,5}.0^{3,8}.0^{4,7}]" {
+            frames.push(web.frame(&order, Hydride::Endings { before: "cub".into(), length: 0 }));
             continue;
         }
         let before = format!("{}{descriptor}", web.replaced(&order));
