@@ -25,8 +25,22 @@ codegen-units = 1
 strip = "symbols"
 
 # Dibujar sin optimizar haría lentas las pruebas de interacción.
+#
+# Sin información de depuración: hay más de cien ejecutables de prueba y cada uno la repetía entera.
+# Con ella, una compilación de las pruebas ocupaba 51 GiB y volver a enlazarlas tras cambiar una
+# línea, 44 s; sin ella, 5,5 GiB y 6 s. Un fallo sigue diciendo su archivo y su línea, y la traza, los nombres
+# de las funciones. Para un depurador: `cargo test --profile depurar`.
 [profile.dev]
 opt-level = 1
+debug = 0
 
 [profile.dev.package."*"]
 opt-level = 2
+
+# Para `gdb`, `lldb` o un perfilador. Va a `target/depurar`, que se borra aparte.
+[profile.depurar]
+inherits = "dev"
+debug = "full"
+
+[profile.depurar.package."*"]
+debug = "line-tables-only"
