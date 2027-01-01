@@ -130,12 +130,20 @@ fn words() -> &'static HashMap<String, Word> {
             let mut sums: Vec<Sum> = sums.collect();
             // Un «-ato» o un «-ito» es de un éster o de un anión.
             if name.ends_with("ate") || name.ends_with("ite") {
+                // Los de un ácido de fósforo o de arsénico pierden más de uno: «fosfito de etilo», con dos cargas.
+                let many = |sum: &Sum| match sum.atoms[1] {
+                    0 if name.ends_with("inate") || name.ends_with("inite") => 1,
+                    0 if name.ends_with("onate") || name.ends_with("onite") => 2,
+                    0 => sum.atoms[0].clamp(1, 3),
+                    _ => 1,
+                };
                 let anions: Vec<Sum> = sums
                     .iter()
                     .filter(|sum| sum.charge == 0)
-                    .map(|sum| {
-                        let mut anion = Sum { charge: -1, ..sum.clone() };
-                        anion.atoms[0] -= 1;
+                    .flat_map(|sum| (1..=many(sum)).map(move |lost| (sum, lost)))
+                    .map(|(sum, lost)| {
+                        let mut anion = Sum { charge: -lost, ..sum.clone() };
+                        anion.atoms[0] -= lost;
                         anion
                     })
                     .collect();
@@ -508,13 +516,20 @@ fn entries(items: Pieces, at: usize, offset: usize) -> Vec<(usize, usize, Sum, b
                 let (item, next) = to(end);
                 out.push((item, next, sum, false));
             }
+            for (end, sum) in alternating(rest) {
+                let (item, next) = to(end);
+                out.push((item, next, sum, false));
+            }
             for end in 1..=rest.len() {
                 let here = &rest[..end];
                 if let Some(word) = words().get(here) {
                     let (item, next) = to(end);
                     out.extend(word.sums.iter().map(|sum| (item, next, sum.clone(), word.chained)));
                 }
-                if let Some(length) = stems().get(here) {
+                // «Heptano-2,3,4,5,6-pentailo» son cinco valencias; el radical de cinco carbonos es «pentilo».
+                let counts =
+                    rest[end..].starts_with("ayl") || here.ends_with('a') && rest[end..].starts_with("yl");
+                if let Some(length) = stems().get(here).filter(|_| !counts) {
                     let mut sum = Sum::default();
                     (sum.atoms[0], sum.atoms[1]) = (2 * length + 2, *length);
                     // «Metanonaftaleno»: un puente.
@@ -641,7 +656,9 @@ fn monocycles(text: &str, last: bool) -> Vec<(usize, Sum)> {
         if hetero.len() > 6 {
             continue;
         }
-        for (count, word) in [(1, ""), (2, "di"), (3, "tri"), (4, "tetr"), (5, "pent")] {
+        for (count, word) in
+            [(1, ""), (2, "di"), (3, "tri"), (4, "tetr"), (5, "pent"), (6, "hex"), (7, "hept")]
+        {
             let Some(after) = rest.strip_prefix(word) else { continue };
             let after = match after.strip_prefix('a') {
                 Some(tail) if count > 3 && !tail.starts_with('z') => tail,
@@ -654,6 +671,35 @@ fn monocycles(text: &str, last: bool) -> Vec<(usize, Sum)> {
                     open.push((text.len() - tail.len(), all.clone()));
                     if let Some(tail) = tail.strip_prefix('a') {
                         open.push((text.len() - tail.len(), all));
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
+/// «Tristannoxano», «triselenatiano»: una cadena de dos elementos que se alternan, con uno más del primero
+/// (P-21.2.3.1).
+fn alternating(text: &str) -> Vec<(usize, Sum)> {
+    let mut out = Vec::new();
+    for end in 2..text.len().min(20) {
+        let Some(count) = text.get(..end).and_then(|word| multipliers().get(word)).copied() else { continue };
+        for (outer, first, valence) in HETERO {
+            let Some(rest) = text[end..].strip_prefix(outer) else { continue };
+            for rest in [Some(rest), rest.strip_prefix('a')].into_iter().flatten() {
+                for (inner, second, other) in HETERO {
+                    let Some(rest) = rest.strip_prefix(inner).and_then(|rest| rest.strip_prefix("an")) else {
+                        continue;
+                    };
+                    let mut sum = Sum::default();
+                    sum.atoms[first] += count;
+                    sum.atoms[second] += count - 1;
+                    sum.atoms[0] = count * valence + (count - 1) * other - 4 * (count - 1);
+                    let long = text.len() - rest.len();
+                    out.push((long, sum.clone()));
+                    if rest.starts_with('e') {
+                        out.push((long + 1, sum));
                     }
                 }
             }
@@ -851,13 +897,23 @@ pub fn read_back(m: &Molecule, text: &str, declared: &BTreeMap<Site, String>) ->
         ["ylbis", "yltris", "yltetrakis", "yldi", "yltri", "enebis", "enedi", "oxybis", "oxydi", "ylenedi"]
             .iter()
             .any(|one| plain.contains(one))
+            || plain.contains("akis(")
             || [')', ']', '}'].iter().any(|end| {
                 ["bis", "tris", "di", "tri"].iter().any(|times| plain.contains(&format!("{end}{times}")))
             });
     let loose = |sum: &Sum| sum.loose || lambda || open || linked || (sum.mancude && (sum.asks || fused));
     let heavy = |sum: &Sum| sum.atoms[1..] == wanted.atoms[1..] && sum.charge == wanted.charge;
     let marked = |sum: &Sum| sum.letters == wanted.letters && sum.isotopes == wanted.isotopes;
-    let exact = |sum: &&Sum| heavy(sum) && marked(sum) && sum.atoms[0] == wanted.atoms[0];
+    // «Octahidroquinoxalina-1,4-dicarboxilato»: dos sufijos en sitios sin hidrógeno piden justo otros dos.
+    let paired = plain.contains("hydro")
+        && ["-di", "-bis("].iter().any(|one| {
+            let at = plain.find(one);
+            at.is_some_and(|at| {
+                plain[..at].ends_with(|c: char| c.is_ascii_alphanumeric()) && plain[..at].contains(',')
+            })
+        });
+    let pair = |sum: &Sum| paired && sum.mancude && sum.atoms[0] + 2 == wanted.atoms[0];
+    let exact = |sum: &&Sum| heavy(sum) && marked(sum) && (sum.atoms[0] == wanted.atoms[0] || pair(sum));
     if sums.iter().any(|sum| exact(&sum)) {
         return Reading::Agrees { hydrogens: true };
     }
@@ -979,10 +1035,11 @@ pub fn anchors(m: &Molecule, root: &Part) -> Vec<String> {
                     .strip_prefix('(')
                     .and_then(|rest| rest.split_once(")-"))
                     .map_or(&one.text[..], |it| it.1);
-                let unit = bare.split_once('-').map_or(bare, |(_, rest)| rest);
-                let unit = unit.trim_start_matches('-');
+                let unit = bare.rsplit_once("--").or(bare.split_once('-')).map_or(bare, |(_, rest)| rest);
+                // La clase va aparte: «bis(… acid)», y en el anhídrido, «… anhydride».
+                let unit = unit.trim_start_matches('-').trim_end_matches(" acid");
                 if copies
-                    && !one.text.contains(' ')
+                    && !unit.contains(' ')
                     && unit.contains(|c: char| c.is_ascii_digit())
                     && !part.text.contains(unit)
                 {
