@@ -189,7 +189,7 @@ fn a_declaration_out_of_date_is_told_and_can_be_dropped() {
 fn a_complex_says_its_ligands_and_only_the_state_it_can_know() {
     let mut b = bench("N1CCN->[Pt]<-1(Cl)Cl");
     assert_eq!(b.name().as_deref(), Some("dichlorido(ethane-1,2-diamine)platinum(II)"));
-    assert!(b.shows("Copiar Pt: ligandos: 2 monodentados, 1 bidentado"));
+    assert!(b.shows("Pt: ligandos, 2 monodentados, 1 bidentado"));
     assert!(b.shows("Copiar Pt: oxidación: II"));
     let mut b = bench("O=[N][Fe](=C=O)(=C=O)=C=O");
     assert_eq!(b.name(), None);

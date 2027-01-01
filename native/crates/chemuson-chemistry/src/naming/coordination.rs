@@ -334,6 +334,12 @@ fn written(
         "ammonia" => return plain("ammine"),
         "carbon monoxide" if carbon => return plain("carbonyl"),
         "cyanide" if carbon => return plain("cyanido"),
+        "azanetriide" => return plain("nitrido"),
+        // Sin decir el átomo se entiende el carbono (IR-9.2.4.1): por el otro lado hay que decirlo.
+        "carbon monoxide" => return Ok(Ok(Written { text: "carbon monoxide-κO".into(), complex: true })),
+        "cyanide" => return Ok(Ok(Written { text: "cyanido-κN".into(), complex: true })),
+        // Un isocianuro sólo puede unirse por su carbono.
+        _ if carbon && isocyanide(m, ligand) => {}
         _ if carbon => {
             return refused("se une a un carbono que no es de un carbonilo ni de un cianuro".into())
         }
@@ -356,6 +362,14 @@ fn written(
     };
     let simple = charge < 0 && kappa.is_empty() && composition::repeated(&name.text, 2).starts_with("di");
     Ok(Ok(Written { text: format!("{text}{kappa}"), complex: !simple }))
+}
+
+/// Si se une por el carbono de un isocianuro y no tiene otro átomo por el que pudiera hacerlo.
+fn isocyanide(m: &Molecule, ligand: &Bound) -> bool {
+    let [site] = &ligand.sites[..] else { return false };
+    let inside: Vec<_> = m.neighbors(site[0]).iter().filter(|n| ligand.atoms.contains(&n.atom)).collect();
+    let hetero = ligand.atoms.iter().filter(|atom| !matches!(m.atom(**atom).z, 1 | 6 | 9 | 17 | 35 | 53));
+    matches!(inside[..], [n] if m.atom(n.atom).z == 7 && m.order(n.bond) == 3) && hetero.count() == 1
 }
 
 /// Por qué átomos se une (IR-9.2.4). No hace falta decirlo si se une por todos los que puede, y un
@@ -396,8 +410,8 @@ fn kappa(
         return Some(String::new());
     }
     if bound.iter().any(|atom| !donors.contains(atom)) {
-        // Un haluro o un boro: un solo átomo, y no hay otro por el que pudiera ser.
-        return (bound.len() == 1 && donors.is_empty()).then(String::new);
+        // Un haluro, un boro o un isocianuro: un solo átomo, y no hay otro por el que pudiera ser.
+        return (bound.len() == 1 && (donors.is_empty() || isocyanide(m, ligand))).then(String::new);
     }
     // Iguales en el ligando suelto: al unirse por uno dejan de serlo.
     let classes = orbits(alone);

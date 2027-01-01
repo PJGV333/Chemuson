@@ -82,7 +82,7 @@ fn centres(graph: &MolGraph) -> Vec<Centre> {
         }
         Centre {
             element: m.atom(one.metal).element.clone(),
-            ligands: all.join(", "),
+            ligands: format!("ligandos, {}", all.join(", ")),
             oxidation: one.oxidation.map(naming::roman).map_err(|why| why.why()),
         }
     };
@@ -101,7 +101,7 @@ fn coordination_section(app: &mut App, ui: &mut Ui) {
     section(ui, &p, "COORDINACIÓN");
     let centres = std::mem::take(&mut app.analysis.spheres);
     for one in &centres {
-        value_row(app, ui, &format!("{}: ligandos", one.element), &one.ligands);
+        ui.label(format!("{}: {}", one.element, one.ligands));
         let name = format!("{}: oxidación", one.element);
         match &one.oxidation {
             Ok(state) => value_row(app, ui, &name, state),
