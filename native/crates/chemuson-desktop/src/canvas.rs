@@ -8,13 +8,14 @@ use chemuson_editor::editor::Handle;
 use chemuson_editor::{Button, Editor, Key, Mark, Modifiers, Tint, Tool};
 use chemuson_render::raster::{self, View};
 use chemuson_render::scene::Bitmap;
-use chemuson_render::Scene;
+use chemuson_render::{ObjectRef, Scene};
 use egui::{
     pos2, vec2, Color32, CursorIcon, Event, FontId, PointerButton, Pos2, Rect, Sense, Shape, Stroke,
     StrokeKind, Ui,
 };
 use resvg::tiny_skia as sk;
 
+use crate::guide::Shown;
 use crate::prefs::Wheel;
 use crate::raster::{picture_shape, threads_for, Picture};
 use crate::theme::Palette;
@@ -28,6 +29,7 @@ struct Key2 {
     scale: f32,
     dark: bool,
     marks: u64,
+    guide: u64,
 }
 
 #[derive(Default)]
@@ -38,6 +40,8 @@ pub struct Canvas {
     pressed: Option<PointerButton>,
     last_click: Option<(f64, Pos2, u32)>,
     pub rect: Option<Rect>,
+    /// El ratón está sobre la hoja: lo que el editor cree señalado, lo está.
+    pub pointed: bool,
     /// Lo que tarda en dibujarse la hoja, en milisegundos.
     pub draw_ms: f64,
     /// Lo que ocupa el dibujo, recordado mientras no cambie el contenido.
@@ -47,6 +51,8 @@ pub struct Canvas {
 pub struct Outcome {
     /// Texto que el editor no ha usado: puede ser un atajo de herramienta.
     pub typed: String,
+    /// Dónde se ha pulsado mientras se numera a mano.
+    pub picked: Vec<Point>,
 }
 
 fn keys(m: egui::Modifiers) -> Modifiers {
@@ -93,6 +99,7 @@ impl Canvas {
         p: &Palette,
         wheel: Wheel,
         keyboard: bool,
+        guide: &Shown,
     ) -> Outcome {
         let (rect, response) = ui.allocate_exact_size(ui.available_size(), Sense::click_and_drag());
         response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Canvas, true, "Hoja de dibujo"));
@@ -100,13 +107,15 @@ impl Canvas {
         editor.resize(f64::from(rect.width()), f64::from(rect.height()));
         let bars = self.scrollbars(ui, editor, rect);
         let over = response.contains_pointer() && !bars.busy;
-        let typed = self.input(ui, editor, rect, over, wheel, keyboard);
-        self.paint(ui, editor, rect, p);
+        self.pointed = over;
+        let mut picked = guide.picking.then(Vec::new);
+        let typed = self.input(ui, editor, rect, over, (wheel, keyboard), &mut picked);
+        self.paint(ui, editor, rect, p, guide);
         bars.paint(ui, rect, p);
         if over || self.pressed.is_some() {
             ui.ctx().set_cursor_icon(cursor(editor, self.pressed.is_some()));
         }
-        Outcome { typed }
+        Outcome { typed, picked: picked.unwrap_or_default() }
     }
 
     /// Barras de desplazamiento del lienzo, una por eje y sólo cuando hay
@@ -201,8 +210,8 @@ impl Canvas {
         editor: &mut Editor,
         rect: Rect,
         over: bool,
-        wheel: Wheel,
-        keyboard: bool,
+        (wheel, keyboard): (Wheel, bool),
+        picked: &mut Option<Vec<Point>>,
     ) -> String {
         let mut typed = String::new();
         let (events, now, held) = ui.input(|i| (i.events.clone(), i.time, i.modifiers));
@@ -214,6 +223,10 @@ impl Canvas {
                 Event::PointerMoved(p) if over || self.pressed.is_some() => editor.motion(at(p), keys(held)),
                 Event::PointerButton { pos, button, pressed: true, modifiers } if over => {
                     if self.pressed.is_some() {
+                        continue;
+                    }
+                    if let (Some(picked), PointerButton::Primary) = (picked.as_mut(), button) {
+                        picked.push(editor.view.to_scene(at(pos)));
                         continue;
                     }
                     let clicks = match self.last_click {
@@ -288,7 +301,7 @@ impl Canvas {
         typed
     }
 
-    fn paint(&mut self, ui: &mut Ui, editor: &mut Editor, rect: Rect, p: &Palette) {
+    fn paint(&mut self, ui: &mut Ui, editor: &mut Editor, rect: Rect, p: &Palette, guide: &Shown) {
         let scale = ui.ctx().pixels_per_point();
         let snap = |v: f32| (v * scale).round() as i32;
         let size = (snap(rect.max.x) - snap(rect.min.x), snap(rect.max.y) - snap(rect.min.y));
@@ -296,8 +309,9 @@ impl Canvas {
             return;
         }
         // Los resaltados van debajo de la tinta y no se suman entre sí.
+        let marks = guide.marks.iter().cloned().chain(editor.overlay());
         let (under, over): (Vec<Mark>, Vec<Mark>) =
-            editor.overlay().into_iter().partition(|m| matches!(m, Mark::Band { .. } | Mark::Disc { .. }));
+            marks.partition(|m| matches!(m, Mark::Band { .. } | Mark::Disc { .. }));
         let mut hash = DefaultHasher::new();
         for mark in &under {
             let (values, tint) = match mark {
@@ -310,6 +324,7 @@ impl Canvas {
         }
         let key = Key2 {
             marks: hash.finish(),
+            guide: guide.stamp,
             uid: editor.document.uid(),
             content: editor.document.revisions().content,
             view: editor.view,
@@ -322,7 +337,14 @@ impl Canvas {
             _ => {
                 let started = std::time::Instant::now();
                 self.revision += 1;
-                let scene = editor.scene();
+                let mut scene = editor.scene();
+                if guide.instead {
+                    // Los del documento se apartan mientras tanto: dos números por átomo no se leen.
+                    let whole = Arc::make_mut(&mut scene);
+                    whole.nodes.retain(|node| !matches!(node.object, ObjectRef::Number(_)));
+                    whole.nodes.extend(guide.nodes.iter().cloned());
+                    whole.sort();
+                }
                 let view = View { origin: key.view.origin, scale: key.view.scale * f64::from(scale) };
                 let picture = Arc::new(sheet(
                     &editor.document,

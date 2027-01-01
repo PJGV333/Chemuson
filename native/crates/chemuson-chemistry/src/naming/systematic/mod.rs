@@ -39,6 +39,8 @@ pub struct Part {
     pub at: String,
     /// Sus átomos numerados, con la numeración **de este trozo**.
     pub atoms: Vec<(usize, String)>,
+    /// Los átomos de los que habla, él o lo que lleva dentro.
+    pub covers: BTreeSet<usize>,
     pub parts: Vec<Part>,
 }
 
@@ -65,11 +67,15 @@ pub enum Refusal {
 }
 
 fn part(piece: &Piece, at: String) -> Part {
+    let parts: Vec<Part> = piece.parts.iter().map(|(at, one)| part(one, at.to_string())).collect();
+    let own = piece.claims.atoms.iter().map(|(atom, _)| *atom);
+    let inside = parts.iter().flat_map(|one| one.covers.iter().copied());
     Part {
         text: piece.text.clone(),
         at,
         atoms: piece.atoms.iter().map(|(atom, label)| (*atom, label.to_string())).collect(),
-        parts: piece.parts.iter().map(|(at, one)| part(one, at.to_string())).collect(),
+        covers: own.chain(inside).collect(),
+        parts,
     }
 }
 

@@ -210,11 +210,13 @@ fn copy_into(source: &Document, selection: &Selection, target: &mut Document, dx
     }
     // Lo copiado se lleva su número escrito, como ya se llevaba el suyo
     // calculado.
-    for (id, number) in source.atom_numbers() {
-        if let Some(new) = atoms.get(id) {
-            target.set_atom_number(*new, Some(number.clone()));
-        }
-    }
+    let moved = |id: &AtomId| atoms.get(id).copied();
+    let numbers = source.atom_numbers().iter().filter_map(|(id, text)| Some((moved(id)?, text.clone())));
+    let marks = source.number_marks().iter().filter_map(|(id, mark)| Some((moved(id)?, *mark)));
+    let mut all = (target.atom_numbers().clone(), target.number_marks().clone());
+    all.0.extend(numbers);
+    all.1.extend(marks);
+    target.put_numbers(all.0, all.1);
     let (reviews, contradictions) = stereo::pending_for_copy(graph, target.graph(), source.stereo(), &atoms);
     let undecided = |id: &BondId| {
         source.stereo().pending_ez.contains(id)

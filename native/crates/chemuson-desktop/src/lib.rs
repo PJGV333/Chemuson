@@ -14,6 +14,7 @@ pub mod dialogs;
 pub mod elemental;
 pub mod elements;
 pub mod files;
+pub mod guide;
 pub mod harness;
 pub mod icons;
 pub mod inspector;

@@ -62,9 +62,16 @@ pub fn show(app: &mut App, ui: &mut Ui) {
     }
     egui::CentralPanel::no_frame().show(ui, |ui| {
         app.prepare(ui.available_size());
+        if keyboard {
+            app.pick_keys(ui);
+        }
+        let shown = app.guide_shown();
         let (wheel, index) = (app.prefs.wheel, app.active);
         let Some(tab) = app.tabs.get_mut(index) else { return };
-        let outcome = tab.canvas.show(ui, &mut tab.editor, &p, wheel, keyboard);
+        let outcome = tab.canvas.show(ui, &mut tab.editor, &p, wheel, keyboard, &shown);
+        for at in outcome.picked {
+            app.pick_number(at);
+        }
         app.handle_requests();
         if let [letter] = outcome.typed.chars().collect::<Vec<_>>()[..] {
             if let Some(tool) = tool_for(letter, &app.last) {

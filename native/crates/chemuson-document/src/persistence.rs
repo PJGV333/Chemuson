@@ -13,6 +13,7 @@ use serde_json::{json, Map, Value};
 use crate::annotation::*;
 use crate::document::{Document, StereoState};
 use crate::graph::{Atom, AtomId, Bond, BondStereo, BondStyle, MolGraph};
+use crate::numbering::Mark;
 use crate::richtext::{apply_qfont, normalize_color, qfont_string, RichText, TextStyle};
 use crate::settings::Settings;
 use crate::stereo::legacy_reviews;
@@ -217,6 +218,15 @@ pub fn to_value(document: &Document) -> Value {
         document.atom_numbers().iter().map(|(id, text)| (id.to_string(), text.clone().into())).collect();
     if !numbers.is_empty() {
         canvas.insert("atom_numbers".into(), numbers.into());
+    }
+    // La cifra va en texto: un número de JSON no guarda sesenta y cuatro bits en todas partes.
+    let marks: Map<String, Value> = document
+        .number_marks()
+        .iter()
+        .map(|(id, mark)| (id.to_string(), serde_json::json!([mark.level, format!("{:016x}", mark.of)])))
+        .collect();
+    if !marks.is_empty() {
+        canvas.insert("atom_number_marks".into(), marks.into());
     }
     if let Some(geometry) = document.geometry3d() {
         canvas.insert("geometry3d".into(), geometry.clone());
@@ -557,6 +567,15 @@ pub fn from_value(value: Value) -> Result<Document, LoadError> {
         .filter_map(|(id, text)| Some((id.parse().ok()?, text.as_str()?.to_owned())))
         .filter(|(id, text)| !text.is_empty() && document.graph().atom(*id).is_some())
         .collect();
+    let marks: BTreeMap<AtomId, Mark> = take_object(&mut canvas, "atom_number_marks")
+        .into_iter()
+        .filter_map(|(id, mark)| {
+            let level = u8::try_from(mark.get(0)?.as_u64()?).ok()?;
+            let of = u64::from_str_radix(mark.get(1)?.as_str()?, 16).ok()?;
+            Some((id.parse().ok()?, Mark { level, of }))
+        })
+        .filter(|(id, _)| numbers.contains_key(id))
+        .collect();
     let geometry3d = canvas.remove("geometry3d").filter(Value::is_object);
 
     let convention = root.remove("stereo_convention");
@@ -581,7 +600,7 @@ pub fn from_value(value: Value) -> Result<Document, LoadError> {
         pending_ez,
         needs_ez_scan: !ez_current,
     };
-    document.load_shared(settings, anchors, numbers, stereo, geometry3d);
+    document.load_shared(settings, anchors, (numbers, marks), stereo, geometry3d);
     document.extra_root = root;
     document.extra_model = model;
     document.extra_canvas = canvas;

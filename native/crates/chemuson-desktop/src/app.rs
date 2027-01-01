@@ -57,6 +57,8 @@ pub struct App {
     pub board: crate::clipboard::Board,
     pub jobs: crate::jobs::Jobs,
     pub analysis: crate::analysis::Analysis,
+    /// La numeración que se ve encima del dibujo sin estar en él.
+    pub guide: crate::guide::Guide,
     /// La ventana de análisis elemental, que vive aunque se cierre.
     pub elemental: crate::elemental::Elemental,
     /// La muestra del aspecto del trazo, con la clave de lo que enseña.
@@ -112,6 +114,7 @@ impl App {
             board: Default::default(),
             jobs: Default::default(),
             analysis: Default::default(),
+            guide: Default::default(),
             elemental: Default::default(),
             sample: None,
             viewer: Default::default(),

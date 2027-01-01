@@ -285,7 +285,9 @@ fn name_row(app: &mut App, ui: &mut Ui) {
         Some(Ok(report)) => {
             let small = |text: String| egui::RichText::new(text).size(11.5).color(p.faint);
             if let Some(name) = &report.name {
-                name_text(app, ui, &name.text);
+                if !crate::guide::stands_for(app, ui, &name.text) {
+                    name_text(app, ui, &name.text);
+                }
                 let note = match report.preference {
                     Preference::ByRules => None,
                     Preference::Pending => {
@@ -428,6 +430,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
     let formula = value["formula"].as_str().unwrap_or_default().to_owned();
     section(ui, &p, "NOMBRE");
     name_row(app, ui);
+    crate::guide::show(app, ui);
     section(ui, &p, "FÓRMULA Y MASA");
     value_row_as(app, ui, "Fórmula", &formula, true);
     // La masa molar lleva unidad y la monoisotópica es otra cosa: la del

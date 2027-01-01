@@ -15,6 +15,7 @@ mod linear;
 mod pyrene;
 mod render;
 mod saccharide;
+mod spans;
 mod special;
 mod substituents;
 mod systematic;
@@ -22,7 +23,7 @@ mod urea;
 mod view;
 
 use std::cell::RefCell;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
 use chemuson_cpe::stereo::{Assignment, Verdict};
@@ -36,6 +37,7 @@ use crate::prepare::payload;
 use crate::{abbreviations, stereo};
 use composition::Component;
 pub use composition::Together;
+pub use spans::Span;
 use systematic::{Gap, Site};
 use view::{Named, Rings, Set, View};
 
@@ -188,6 +190,9 @@ pub struct Part {
     /// El localizador que ocupa en el trozo que lo lleva.
     pub at: String,
     pub atoms: Vec<(AtomId, String)>,
+    /// Todos los átomos de los que habla, con los de los trozos que lleva: el nitrógeno de «amino» no
+    /// tiene número y es suyo.
+    pub covers: BTreeSet<AtomId>,
     pub parts: Vec<Part>,
 }
 
@@ -361,7 +366,13 @@ fn single(service: &Service, graph: &MolGraph, cancel: &Cancel) -> Result<Compon
                 covered_bonds: bonds,
                 wrong: Vec::new(),
             }),
-            parts: Some(Part { text: name.clone(), at: String::new(), atoms: Vec::new(), parts: Vec::new() }),
+            parts: Some(Part {
+                text: name.clone(),
+                at: String::new(),
+                atoms: Vec::new(),
+                covers: m.atoms().iter().map(|atom| atom.id).collect(),
+                parts: Vec::new(),
+            }),
             ..Report::retained(&name)
         };
         return Ok(Component { report, charge, organic: false, rank: (u8::MAX, 0) });
@@ -392,7 +403,8 @@ fn molecule(service: &Service, graph: &MolGraph, m: &Molecule, cancel: &Cancel) 
         let atoms: Vec<(AtomId, String)> =
             sugar.numbers.into_iter().map(|(atom, at)| (m.atom_id(atom), at)).collect();
         let locants = atoms.iter().cloned().collect();
-        let part = Part { text: sugar.text.clone(), at: String::new(), atoms, parts: Vec::new() };
+        let covers = m.atoms().iter().map(|atom| atom.id).collect();
+        let part = Part { text: sugar.text.clone(), at: String::new(), atoms, covers, parts: Vec::new() };
         return Ok(Report {
             name: Some(Name { text: sugar.text, omits: Vec::new(), locants }),
             why: None,
@@ -484,6 +496,7 @@ fn identified(m: &Molecule, part: &systematic::Part) -> Part {
         text: part.text.clone(),
         at: part.at.clone(),
         atoms: part.atoms.iter().map(|(atom, at)| (m.atom_id(*atom), at.clone())).collect(),
+        covers: part.covers.iter().map(|atom| m.atom_id(*atom)).collect(),
         parts: part.parts.iter().map(|one| identified(m, one)).collect(),
     }
 }

@@ -14,6 +14,16 @@ fn whole<S: serde::Serializer>(value: &f64, out: S) -> Result<S::Ok, S::Error> {
     }
 }
 
+pub const NUMBER_SIZE: f64 = 6.5;
+
+fn is_default_size(value: &f64) -> bool {
+    *value == NUMBER_SIZE
+}
+
+fn is_zero(value: &f64) -> bool {
+    *value == 0.0
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
@@ -39,6 +49,16 @@ pub struct Settings {
     /// Sólo se guarda si se usa: la versión anterior no conoce el campo.
     #[serde(skip_serializing_if = "Numbering::is_off")]
     pub numbering: Numbering,
+    /// Cuerpo de los números de los átomos, en puntos.
+    #[serde(skip_serializing_if = "is_default_size")]
+    pub number_size: f64,
+    /// Lo que se separan de más de los átomos y los enlaces.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub number_gap: f64,
+    /// Color de cada nivel del nombre, `#rrggbb`; pasado el último se empieza otra vez. Sin ninguno,
+    /// todos en negro.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub number_colors: Vec<String>,
     pub name_advanced_enabled: bool,
     pub name_rdkit_isolated: bool,
     #[serde(flatten)]
@@ -64,6 +84,9 @@ impl Default for Settings {
             font_underline: false,
             canvas_opacity: 1.0,
             numbering: Numbering::Off,
+            number_size: NUMBER_SIZE,
+            number_gap: 0.0,
+            number_colors: Vec::new(),
             name_advanced_enabled: true,
             name_rdkit_isolated: true,
             extra: Map::new(),

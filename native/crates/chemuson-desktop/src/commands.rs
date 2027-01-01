@@ -11,6 +11,8 @@ use crate::dialogs::Dialog;
 use crate::prefs::Panel;
 use chemuson_document::numbering::Numbering;
 
+use crate::guide::Mode;
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Need {
     Nothing,
@@ -462,6 +464,39 @@ pub static COMMANDS: &[Command] = &[
         |a| a.set_numbering(Numbering::Atoms),
         |a| a.setting(|s| s.numbering == Numbering::Atoms),
     ),
+    toggle(
+        "guide.parent",
+        "Ver la numeración del nombre",
+        "Los localizadores del progenitor encima del dibujo, sin escribirlos en él.",
+        "",
+        |a| a.toggle_guide(Mode::Parent),
+        |a| a.guide.on && a.guide.mode == Mode::Parent,
+    ),
+    toggle(
+        "guide.levels",
+        "Ver la numeración por niveles",
+        "Cada trozo del nombre con su propia numeración y su color: el progenitor, lo que cuelga de él y lo que cuelga de eso. No cambia el documento.",
+        "",
+        |a| a.toggle_guide(Mode::Levels),
+        |a| a.guide.on && a.guide.mode == Mode::Levels,
+    ),
+    toggle(
+        "guide.custom",
+        "Numerar a mano",
+        "Pulsa los átomos en el orden que quieras. Intro lo fija en el dibujo, Retroceso quita el último y Escape lo deja.",
+        "",
+        |a| a.toggle_guide(Mode::Custom),
+        |a| a.guide.is_picking(),
+    ),
+    command(
+        "guide.fix",
+        "Fijar la numeración a la vista",
+        "Escribe en el documento los números que se están viendo: desde entonces se guardan y se exportan.",
+        "",
+        "",
+        Content,
+        |a| a.fix_guide(),
+    ),
     command(
         "number.chemical",
         "Numerar por el nombre (IUPAC)",
@@ -846,6 +881,11 @@ pub static MENUS: &[(&str, &[Entry])] = &[
                     Run("number.atoms"),
                     Run("number.structures"),
                     Run("number.both"),
+                    Line,
+                    Run("guide.parent"),
+                    Run("guide.levels"),
+                    Run("guide.custom"),
+                    Run("guide.fix"),
                     Line,
                     Run("number.chemical"),
                     Run("number.written_off"),

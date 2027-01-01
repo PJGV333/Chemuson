@@ -7,7 +7,7 @@ use serde_json::{Map, Value};
 
 use crate::annotation::{Annotation, AnnotationId, AnnotationKind, Point};
 use crate::graph::{Atom, AtomId, Bond, BondId, MolGraph};
-use crate::numbering::Numbers;
+use crate::numbering::{imprint, Mark, Numbers};
 use crate::settings::Settings;
 
 /// Conjunto de objetos de un documento, por ejemplo una selección.
@@ -152,7 +152,10 @@ fn shared_touches(before: Option<&Shared>, after: Option<&Shared>) -> Touches {
         stereo: false,
         // El estado de la revisión pendiente es información deducida, no dibujo.
         descriptors: a.stereo != b.stereo,
-        appearance: a.settings != b.settings || a.label_anchors != b.label_anchors || a.numbers != b.numbers,
+        appearance: a.settings != b.settings
+            || a.label_anchors != b.label_anchors
+            || a.numbers != b.numbers
+            || a.marks != b.marks,
     }
 }
 
@@ -250,6 +253,8 @@ struct Shared {
     /// Número escrito de cada átomo: el que puso el motor de nombres o el
     /// que escribió quien dibuja. Vacío mientras se numere por posición.
     numbers: BTreeMap<AtomId, String>,
+    /// De esos, los que salieron del nombre, y de qué molécula.
+    marks: BTreeMap<AtomId, Mark>,
     stereo: StereoState,
     geometry3d: Option<Value>,
 }
@@ -396,6 +401,7 @@ impl Document {
                 settings: Settings::default(),
                 label_anchors: BTreeMap::new(),
                 numbers: BTreeMap::new(),
+                marks: BTreeMap::new(),
                 stereo: StereoState::default(),
                 geometry3d: None,
             },
@@ -445,6 +451,19 @@ impl Document {
     /// Números escritos, si los hay. Mandan sobre los calculados.
     pub fn atom_numbers(&self) -> &BTreeMap<AtomId, String> {
         &self.shared.numbers
+    }
+    /// De los escritos, los que puso el motor de nombres.
+    pub fn number_marks(&self) -> &BTreeMap<AtomId, Mark> {
+        &self.shared.marks
+    }
+    /// Los átomos cuyo número salió del nombre de una molécula que ya no es ésa: no se enseñan.
+    pub fn stale_numbers(&self) -> BTreeSet<AtomId> {
+        if self.shared.marks.is_empty() {
+            return BTreeSet::new();
+        }
+        let now = imprint(&self.graph);
+        let marks = self.shared.marks.iter();
+        marks.filter(|(atom, mark)| now.get(atom) != Some(&mark.of)).map(|(atom, _)| *atom).collect()
     }
     pub fn stereo(&self) -> &StereoState {
         &self.shared.stereo
@@ -1018,9 +1037,13 @@ impl Document {
     pub fn set_atom_number(&mut self, atom: AtomId, number: Option<String>) {
         let number = number.filter(|text| !text.trim().is_empty());
         if self.shared.numbers.get(&atom) != number.as_ref() {
-            self.edit_shared("Cambiar el número", |shared| match number {
-                Some(number) => _ = shared.numbers.insert(atom, number),
-                None => _ = shared.numbers.remove(&atom),
+            self.edit_shared("Cambiar el número", |shared| {
+                // El que se escribe a mano es de quien lo escribe, no del nombre.
+                shared.marks.remove(&atom);
+                match number {
+                    Some(number) => _ = shared.numbers.insert(atom, number),
+                    None => _ = shared.numbers.remove(&atom),
+                }
             });
             self.revisions.appearance += 1;
         }
@@ -1029,10 +1052,33 @@ impl Document {
     /// Escribe de una vez los números de varios átomos, en un solo paso del
     /// historial: deshacer una numeración entera es una sola orden.
     pub fn set_atom_numbers(&mut self, numbers: BTreeMap<AtomId, String>) {
-        if self.shared.numbers == numbers {
+        let mut marks = self.shared.marks.clone();
+        marks.retain(|atom, _| {
+            numbers.contains_key(atom) && numbers.get(atom) == self.shared.numbers.get(atom)
+        });
+        self.put_numbers(numbers, marks);
+    }
+
+    /// Lo mismo, con los que salen del nombre y el nivel de cada uno. Quedan atados a la molécula de
+    /// ahora: si cambia, dejan de enseñarse.
+    pub fn set_name_numbers(&mut self, numbers: BTreeMap<AtomId, String>, levels: &BTreeMap<AtomId, u8>) {
+        let now = imprint(&self.graph);
+        let mut marks = self.shared.marks.clone();
+        marks.retain(|atom, _| numbers.contains_key(atom) && !levels.contains_key(atom));
+        marks.extend(
+            levels
+                .iter()
+                .filter(|(atom, _)| numbers.contains_key(atom))
+                .filter_map(|(atom, level)| Some((*atom, Mark { level: *level, of: *now.get(atom)? }))),
+        );
+        self.put_numbers(numbers, marks);
+    }
+
+    pub(crate) fn put_numbers(&mut self, numbers: BTreeMap<AtomId, String>, marks: BTreeMap<AtomId, Mark>) {
+        if self.shared.numbers == numbers && self.shared.marks == marks {
             return;
         }
-        self.edit_shared("Numerar", |shared| shared.numbers = numbers);
+        self.edit_shared("Numerar", |shared| (shared.numbers, shared.marks) = (numbers, marks));
         self.revisions.appearance += 1;
     }
 
@@ -1060,11 +1106,11 @@ impl Document {
         &mut self,
         settings: Settings,
         label_anchors: BTreeMap<AtomId, String>,
-        numbers: BTreeMap<AtomId, String>,
+        (numbers, marks): (BTreeMap<AtomId, String>, BTreeMap<AtomId, Mark>),
         stereo: StereoState,
         geometry3d: Option<Value>,
     ) {
-        self.shared = Shared { settings, label_anchors, numbers, stereo, geometry3d };
+        self.shared = Shared { settings, label_anchors, numbers, marks, stereo, geometry3d };
     }
 
     // --- Operaciones sobre conjuntos -----------------------------------

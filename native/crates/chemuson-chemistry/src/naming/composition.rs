@@ -289,7 +289,8 @@ pub fn together(all: Vec<Component>, how: Together) -> Report {
         whole.preference = whole.preference.max(Preference::Pending);
     }
     whole.coverage = Some(coverage);
-    whole.parts = Some(Part { text: text.clone(), at: String::new(), atoms: Vec::new(), parts });
+    let covers = parts.iter().flat_map(|part| part.covers.iter().copied()).collect();
+    whole.parts = Some(Part { text: text.clone(), at: String::new(), atoms: Vec::new(), covers, parts });
     whole.name = Some(Name { text, omits: Vec::new(), locants });
     whole
 }
