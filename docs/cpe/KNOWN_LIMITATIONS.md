@@ -128,9 +128,8 @@ medias: es lo que hoy no se puede decir con este motor.
 
 ## Progenitor y numeración
 
-- **Un sistema de anillos fusionado, puenteado o espiro no se numera**: su
-  numeración fija es la de la nomenclatura correspondiente (P-25 en los
-  fusionados) y no está. `numbering::ring` no contesta.
+- **`numbering::ring`, del CPE, no numera un sistema fusionado, puenteado o espiro.** Lo hace el motor de
+  nombres, que sí aplica P-23 a P-25; el CPE solo, no.
 - **La familia carbónica queda fuera de cobertura** al elegir progenitor
   (`Status::OutOfScope`): ureas, carbamatos y carbonatos tienen progenitor propio
   (P-65) y elegirles una cadena sería inventarlo.
@@ -155,26 +154,25 @@ incremental (CPE-13).
 
 ## Nombres
 
-Desde la campaña N.1 el nombre sale de la molécula entera con las prioridades del CPE ([NAMING.md](NAMING.md)).
-Lo que sigue sin saber decir, y calla:
+El motor está en [NAMING.md](NAMING.md) y lo medido en [CAMPAIGN_N2.md](CAMPAIGN_N2.md). Lo que no sabe decir, y calla:
 
-- radicales, carbenos, y átomos a los que les faltan enlaces;
-- cargas en un nitrógeno que va dentro de un sustituyente, y casi cualquier carga en carbono;
-- halógenos y azufres con valencias poco corrientes; alenos dentro de un anillo aromático;
-- sistemas fusionados que no están en la tabla (121) y no se dejan escribir como von Baeyer, y espiranos de más de
-  dos sistemas; los fullerenos;
-- isótopos del átomo que va en el sufijo, configuración axial, y mezclas o sales: se nombra una molécula;
-- más de 120 átomos pesados.
+- fulerenos, porfirinas, ftalocianinas y ciclodextrinas con su nombre propio; fusionados con un carbono común a cuatro
+  enlaces de anillo; puentes «meteno», polivalentes o que salen de otro puente; espiranos ramificados;
+- cationes acilamonio, nitrilio y uronio; complejos con hapticidad y casi toda la química de coordinación;
+- la configuración de un amonio cuaternario y la de un doble dentro de un fusionado: `partial`;
+- atropisomería, hélices y planos: no se deducen de un dibujo plano;
+- uno solo de los dos oxígenos de un ácido marcado con isótopo; ¹⁵N en el amonio; rel y rac;
+- dos moléculas neutras juntas, si nadie declara que son un aducto. La ventana y la CLI no lo declaran;
+- lo que agota el trabajo permitido: cucurbit[7]urilo, dendrímeros y péptidos de varios cientos de átomos. Un archivo MOL V2000
+  no pasa de 999 átomos.
 
-Y lo que dice bien, pero no como la norma de 2013 prefiere: «ethan-1-ol», «ethanoic acid», «methylbenzene»,
-«1-ethoxyethane»; los fusionados fuera de la tabla, escritos como von Baeyer, y los tioácidos e imídicos, dichos como
-tiol u ol (los dos llevan `alternative`); las hidrazidas, como amidas con un amino en el nitrógeno; la ftalimida, como
-«2H-isoindole-1,3-dione» en vez de «1H-isoindole-1,3(2H)-dione» (P-66.2.1). No usa nomenclatura multiplicativa
-(P-15.3) ni cadenas de reemplazo «oxa» (P-15.4), y conserva el orden de las ramas donde la norma abre otro camino.
+Lo que dice bien, pero no como la norma prefiere (`preference` = `general`): los fanos (P-52.2.5) y los sistemas que no cabe
+nombrar por fusión, escritos como von Baeyer. Y **hay nombres `by-rules` que no son el preferido**: faltan, entre otros,
+las formas propias de hidroxilaminas, cianamidas, formazanos y del ácido dicarbónico; «cyclohexa-1,3-dien-5-yne» debería ser
+«1,2-didehydrobenzene»; un acetato de dialquilborano sale como cetona.
 
-Medido: de 2608 nombres que la norma marca como preferidos y OPSIN lee, 1087 salen idénticos, 1282 dicen la misma
-molécula de otra manera y 226 no salen. **Un nombre completo no es un nombre preferido**, y `alternative` no avisa de
-todos los casos: sólo del anillo y del ácido.
-
-Dos lecturas quedan sin zanjar: si un yodo sin masa va delante o detrás del ¹²⁵I (CPE y Blue Book no coinciden), y los
-repartos de dobles en anulenos fusionados, que la norma escribe sin decir cuál.
+- **Un nombre `complete` puede estar mal.** En 14 767 estructuras no vistas hubo 8 que OPSIN leyó como otra cosa, y al menos
+  una era culpa nuestra. De otros 71 no se sabe: OPSIN no los lee.
+- **La comprobación interna mira lo que cada trozo apunta**, no su texto, salvo cargas y configuración.
+- **Un anillo marcado como aromático cuyos dobles no se dejan repartir** no tiene nombre: `ambiguous`.
+- **El peor tiempo medido** ronda el segundo, en jaulas de veinte anillos.
