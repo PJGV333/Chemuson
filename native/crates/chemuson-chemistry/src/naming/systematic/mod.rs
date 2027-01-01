@@ -12,6 +12,7 @@ mod build;
 pub mod cover;
 mod fusion;
 mod layout;
+mod longest;
 mod multiplied;
 mod oxoacids;
 mod parent;

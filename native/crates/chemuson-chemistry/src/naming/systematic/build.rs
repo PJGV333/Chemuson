@@ -36,6 +36,65 @@ pub enum Fail {
 
 pub type Named<T> = Result<T, Fail>;
 
+/// Lo que dice la norma y, si aún empata, los pares tal como se escriben: que no dependa del dibujo.
+type PairKey = (usize, Vec<Label>, Vec<Label>, Vec<(Label, Label)>);
+
+/// La búsqueda del mejor reparto de dobles en un sistema.
+struct Pairing {
+    near: Vec<Vec<usize>>,
+    used: Vec<bool>,
+    pairs: Vec<(usize, usize)>,
+    best: Option<(PairKey, Vec<(usize, usize)>)>,
+    found: usize,
+}
+
+impl Pairing {
+    /// `split` es cuántos de los ya puestos llevan localizador compuesto: con más que el mejor, no se sigue.
+    fn walk(
+        &mut self,
+        builder: &Builder,
+        pair: &dyn Fn(usize, usize) -> (Label, Label),
+        split: usize,
+    ) -> Named<()> {
+        if self.found > 1 && self.best.as_ref().is_some_and(|(best, _)| split > best.0) {
+            return Ok(());
+        }
+        builder.spend(1)?;
+        // El que tenga menos con quién: si alguno se ha quedado solo, por aquí no hay reparto.
+        let free = |one: &Self, at: usize| one.near[at].iter().filter(|other| !one.used[**other]).count();
+        let next = (0..self.used.len()).filter(|at| !self.used[*at]).min_by_key(|at| free(self, *at));
+        let Some(first) = next else {
+            self.found += 1;
+            let mut named: Vec<(Label, Label)> = self.pairs.iter().map(|(a, b)| pair(*a, *b)).collect();
+            let mut lows: Vec<Label> = named.iter().map(|(low, _)| low.clone()).collect();
+            let mut all = lows.clone();
+            all.extend(named.iter().filter(|(low, high)| !low.next_is(high)).map(|(_, high)| high.clone()));
+            lows.sort();
+            all.sort();
+            named.sort();
+            let key = (split, lows, all, named);
+            if self.best.as_ref().is_none_or(|(best, _)| key < *best) {
+                self.best = Some((key, self.pairs.clone()));
+            }
+            return Ok(());
+        };
+        self.used[first] = true;
+        for other in self.near[first].clone() {
+            if self.used[other] {
+                continue;
+            }
+            let (low, high) = pair(first, other);
+            self.used[other] = true;
+            self.pairs.push((first, other));
+            self.walk(builder, pair, split + usize::from(!low.next_is(&high)))?;
+            self.pairs.pop();
+            self.used[other] = false;
+        }
+        self.used[first] = false;
+        Ok(())
+    }
+}
+
 /// Un trozo del nombre, con lo que cuenta y los trozos que lleva.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Piece {
@@ -123,8 +182,12 @@ pub struct Key {
     indicated: Vec<Label>,
     ions: (Vec<Label>, Vec<Label>),
     tail: Vec<Label>,
+    /// Los dobles de un nombre de von Baeyer: cuántos localizadores compuestos, los más bajos y, al final,
+    /// todos con los de entre paréntesis (P-31.1.4.2, P-31.1.4.3).
+    compounds: usize,
     unsaturated: Vec<Label>,
     doubles: Vec<Label>,
+    ends: Vec<Label>,
     /// La unión de un nombre multiplicativo va por delante de los prefijos (P-15.3.2.4.2).
     joint: Vec<Label>,
     /// Cuántos, y dónde. El número de una N sólo cuenta si lo demás empata: «N4,2-dimetil», y no
@@ -552,36 +615,31 @@ impl<'a> Builder<'a> {
                 }
             }
         }
-        // Un anillo aromático dentro de un nombre con «eno» tiene más de un reparto de los mismos
-        // dobles: se escribe el de localizadores más bajos, y no el que traiga el dibujo.
-        let doubled: Vec<usize> =
-            multiple.iter().filter(|(_, _, order)| *order == 2).flat_map(|(a, b, _)| [*a, *b]).collect();
         let label = |atom: usize| frame.label(atom).cloned().unwrap_or_default();
+        // El último y el primero de un anillo: su doble se cita con el número alto.
+        let around = before.ends_with("cyclo") && length > 2;
         let pair = |a: usize, b: usize| {
             let (one, two) = (label(a), label(b));
-            if one < two {
-                (one, two)
+            let (low, high) = if one < two { (one, two) } else { (two, one) };
+            if around && low.is_one() && high == Label::new(length) {
+                (high, Label::new(length + 1))
             } else {
-                (two, one)
+                (low, high)
             }
         };
+        // Un anillo aromático dentro de un nombre con «eno» tiene más de un reparto de los mismos
+        // dobles: se escribe el que manda la norma, y no el que traiga el dibujo.
+        let mut doubled: Vec<usize> =
+            multiple.iter().filter(|(_, _, order)| *order == 2).flat_map(|(a, b, _)| [*a, *b]).collect();
+        doubled.sort_by_key(|atom| label(*atom));
         let mut shared = Vec::new();
         if frame.ring && doubled.len() >= 4 {
-            let mut all = Vec::new();
-            self.spend(1)?;
-            // Por orden de localizador, para que el tope no dependa del dibujo.
-            let mut sorted = doubled.clone();
-            sorted.sort_by_key(|atom| label(*atom));
-            self.pairings(&sorted, &mut vec![false; doubled.len()], &mut Vec::new(), &mut all);
-            if all.len() > 1 {
-                let best = all.into_iter().min_by_key(|pairs| {
-                    let mut at: Vec<(Label, Label)> = pairs.iter().map(|(a, b)| pair(*a, *b)).collect();
-                    at.sort();
-                    at
-                });
-                multiple.retain(|(_, _, order)| *order != 2);
-                multiple.extend(best.into_iter().flatten().map(|(a, b)| (a, b, 2)));
-                shared = doubled;
+            for system in self.conjugated_systems(&doubled) {
+                if let Some(pairs) = self.lowest_pairs(&system, &pair)? {
+                    multiple.retain(|(a, _, order)| *order != 2 || !system.contains(a));
+                    multiple.extend(pairs.into_iter().map(|(a, b)| (a, b, 2)));
+                    shared.extend(system);
+                }
             }
         }
         let mut written: Vec<(Label, Label, i32)> = multiple
@@ -590,17 +648,6 @@ impl<'a> Builder<'a> {
             .map(|((a, b), o)| (a, b, o))
             .collect();
         written.sort();
-        // El último y el primero de un anillo: su doble se cita con el número alto.
-        let around = before.ends_with("cyclo") && length > 2;
-        if around {
-            for bond in
-                written.iter_mut().filter(|(low, high, _)| low.is_one() && *high == Label::new(length))
-            {
-                bond.0 = bond.1.clone();
-                bond.1 = Label::new(length + 1);
-            }
-            written.sort();
-        }
         let carbon = frame.atoms.iter().all(|(atom, _)| self.z(*atom) == 6);
         let simple = (before.is_empty() && length == 3) || (before == "cyclo" && carbon);
         let implied = (!frame.ring && frame.atoms.len() < 3) || (alone && written.len() == 1 && simple);
@@ -608,8 +655,9 @@ impl<'a> Builder<'a> {
             multiple.iter().map(|(a, b, order)| (*a, *b, Order::Of(*order))).collect()
         } else {
             let mut orders = self.conjugated(frame, &shared);
-            orders
-                .extend(multiple.iter().filter(|(_, _, o)| *o == 3).map(|(a, b, o)| (*a, *b, Order::Of(*o))));
+            let own = |a: &usize, order: i32| order == 2 && shared.contains(a);
+            let fixed = multiple.iter().filter(|(a, _, order)| !own(a, *order));
+            orders.extend(fixed.map(|(a, b, order)| (*a, *b, Order::Of(*order))));
             orders
         };
         Ok(Bonds {
@@ -624,35 +672,72 @@ impl<'a> Builder<'a> {
         })
     }
 
-    /// Los repartos posibles de dobles entre estos átomos, hasta un tope.
-    fn pairings(
-        &self,
-        atoms: &[usize],
-        used: &mut Vec<bool>,
-        pairs: &mut Vec<(usize, usize)>,
-        all: &mut Vec<Vec<(usize, usize)>>,
-    ) {
-        if all.len() >= 256 {
-            return;
-        }
-        let Some(first) = used.iter().position(|used| !used) else {
-            all.push(pairs.clone());
-            return;
+    /// Con quién puede compartir un doble cada uno de estos átomos.
+    fn partners(&self, atoms: &[usize]) -> Vec<Vec<usize>> {
+        // Un benceno se describe con sus tres dobles (P-31.1.4.2, 1): no se reparten con lo de fuera,
+        // aunque un macrociclo conjugado entero lo permita. Uno fusionado a otro de cinco o seis sí.
+        let rings = &self.m.rings().rings;
+        let whole = |ring: &[usize]| {
+            let order =
+                |at: usize| self.m.bond_between(ring[at], ring[(at + 1) % 6]).map(|b| self.m.order(b));
+            ring.len() == 6 && (0..6).filter(|at| order(*at) == Some(2)).count() == 3
         };
-        used[first] = true;
-        // Con el compañero más lejano primero, el siguiente localizador bajo queda antes.
-        for at in (first + 1..atoms.len()).rev() {
-            let other = atoms[at];
-            if used[at] || !self.together(atoms[first], other) || self.parts(atoms[first], other) {
+        let alone = |ring: &[usize]| {
+            let shares = |other: &[usize]| other.iter().filter(|atom| ring.contains(atom)).count();
+            rings.iter().all(|other| other.atoms.len() > 6 || other.atoms == ring || shares(&other.atoms) < 2)
+        };
+        let benzenes: Vec<&[usize]> =
+            rings.iter().map(|ring| &ring.atoms[..]).filter(|ring| whole(ring) && alone(ring)).collect();
+        let crosses = |a: usize, b: usize| benzenes.iter().any(|ring| ring.contains(&a) != ring.contains(&b));
+        let fits = |a: usize, b: usize| a != b && self.together(a, b) && !self.parts(a, b) && !crosses(a, b);
+        let near = |a: &usize| (0..atoms.len()).filter(|b| fits(*a, atoms[*b])).collect();
+        atoms.iter().map(near).collect()
+    }
+
+    /// Los átomos con dobles, por sistemas: lo que se reparta en uno no cambia nada en otro.
+    fn conjugated_systems(&self, atoms: &[usize]) -> Vec<Vec<usize>> {
+        let near = self.partners(atoms);
+        let mut seen = vec![false; atoms.len()];
+        let mut out = Vec::new();
+        for start in 0..atoms.len() {
+            if std::mem::replace(&mut seen[start], true) {
                 continue;
             }
-            used[at] = true;
-            pairs.push((atoms[first], other));
-            self.pairings(atoms, used, pairs, all);
-            pairs.pop();
-            used[at] = false;
+            let (mut system, mut at) = (vec![start], 0);
+            while at < system.len() {
+                for next in &near[system[at]] {
+                    if !std::mem::replace(&mut seen[*next], true) {
+                        system.push(*next);
+                    }
+                }
+                at += 1;
+            }
+            system.sort_unstable();
+            out.push(system.into_iter().map(|at| atoms[at]).collect());
         }
-        used[first] = false;
+        out
+    }
+
+    /// El reparto de los dobles de un sistema que se escribe, si hay más de uno: el de menos
+    /// localizadores compuestos, «1(15)»; luego, los más bajos sin mirar los paréntesis, y luego todos
+    /// (P-31.1.4.2).
+    fn lowest_pairs(
+        &self,
+        atoms: &[usize],
+        pair: &dyn Fn(usize, usize) -> (Label, Label),
+    ) -> Named<Option<Vec<(usize, usize)>>> {
+        let mut search = Pairing {
+            near: self.partners(atoms),
+            used: vec![false; atoms.len()],
+            pairs: Vec::new(),
+            best: None,
+            found: 0,
+        };
+        let pair = |a: usize, b: usize| pair(atoms[a], atoms[b]);
+        search.walk(self, &pair, 0)?;
+        let several = search.found > 1;
+        let best = search.best.filter(|_| several).map(|(_, pairs)| pairs);
+        Ok(best.map(|pairs| pairs.into_iter().map(|(a, b)| (atoms[a], atoms[b])).collect()))
     }
 
     /// Si juntarlos quita de su sitio un doble enlace con configuración declarada: ése no se reparte.
@@ -1199,8 +1284,16 @@ impl<'a> Builder<'a> {
             ions: key_ions,
             indicated: bonds.indicated,
             tail: at,
+            compounds: bonds.multiple.iter().filter(|(low, high, _)| !low.next_is(high)).count(),
             unsaturated: bonds.unsaturated,
             doubles: bonds.doubles,
+            ends: {
+                let split = bonds.multiple.iter().filter(|(low, high, _)| !low.next_is(high));
+                let mut all: Vec<Label> = bonds.multiple.iter().map(|(low, _, _)| low.clone()).collect();
+                all.extend(split.map(|(_, high, _)| high.clone()));
+                all.sort();
+                all
+            },
             joint: {
                 let marked = parts.iter().filter(|(_, part)| part.text == super::multiplied::MARK);
                 marked.map(|(at, _)| at.clone()).collect()

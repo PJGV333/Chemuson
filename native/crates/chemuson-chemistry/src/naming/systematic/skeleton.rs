@@ -15,6 +15,7 @@ use super::build::lonely;
 use super::cover::Order;
 use super::fusion::Namer;
 use super::layout::{Fused, Numbering};
+use super::longest;
 use super::spiro;
 use super::words::{listed, number, root, times, without_e, Label};
 
@@ -594,7 +595,8 @@ pub fn place(template: &Template, web: &Web, placed: &mut Vec<usize>, found: &mu
     }
 }
 
-/// Cuántos pasos se dan como mucho buscando el anillo principal y repartiendo puentes.
+/// Cuántos estados se guardan como mucho buscando el anillo principal, y cuántos pasos se dan repartiendo
+/// puentes.
 const STEPS: usize = 200_000;
 
 /// Lo que lleva gastado la búsqueda de von Baeyer.
@@ -614,10 +616,17 @@ impl Work {
 /// `None` si se acabó el trabajo.
 pub fn von_baeyer(web: &Web) -> Option<Vec<Frame>> {
     let mut work = Work::default();
-    let best = main_rings(web, &mut work);
+    // De cada anillo, sus puentes principales. Siguen los más largos y, de ésos, los que lo parten más por
+    // la mitad: es lo primero que se mira (P-23.2.5.1.2 y .3), y lo demás no los puede remontar.
+    let mut starts = Vec::new();
+    for ring in main_rings(web)? {
+        for main in main_bridges(web, &ring, &mut work) {
+            starts.push(((std::cmp::Reverse(main.inner.len()), uneven(&ring, &main)), (ring.clone(), main)));
+        }
+    }
     let mut ways = Vec::new();
-    for ring in &best {
-        bridged(web, ring, &mut ways, &mut work);
+    for (ring, main) in lowest(starts) {
+        bridged(web, &ring, &main, &mut ways, &mut work);
     }
     if work.steps >= STEPS {
         return None;
@@ -690,7 +699,8 @@ struct Span {
 ///
 /// Se buscan en el grafo de los átomos ramificados, con cada tramo de átomos de paso como un solo
 /// enlace: una ciclodextrina son doce cruces, aunque tenga cuarenta y ocho átomos de anillo.
-fn main_rings(web: &Web, work: &mut Work) -> Vec<Vec<usize>> {
+/// `None` si se acabó el trabajo.
+fn main_rings(web: &Web) -> Option<Vec<Vec<usize>>> {
     let branched = |atom: usize| web.near[atom].len() > 2;
     let mut spans: Vec<Span> = Vec::new();
     for head in (0..web.len()).filter(|atom| branched(*atom)) {
@@ -711,32 +721,16 @@ fn main_rings(web: &Web, work: &mut Work) -> Vec<Vec<usize>> {
             }
         }
     }
-    let mut near: Vec<Vec<usize>> = vec![Vec::new(); web.len()];
-    for (at, span) in spans.iter().enumerate() {
-        near[span.ends[0]].push(at);
-        if span.ends[1] != span.ends[0] {
-            near[span.ends[1]].push(at);
-        }
-    }
-    let mut search = Rings { spans: &spans, near: &near, best: Vec::new(), longest: 0, size: web.len() };
-    for first in (0..web.len()).filter(|atom| branched(*atom)) {
-        let mut seen = vec![false; web.len()];
-        seen[first] = true;
-        search.walk(first, first, &mut Vec::new(), &mut seen, 1, work);
-    }
-    let atoms = |path: &Vec<usize>| {
-        let mut out = Vec::new();
+    let edges: Vec<longest::Edge> =
+        spans.iter().map(|one| longest::Edge { ends: one.ends, length: one.inner.len() + 1 }).collect();
+    let (_, found) = longest::cycles(web.len(), &edges, STEPS)?;
+    // Los tramos de un ciclo, puestos en fila.
+    let atoms = |mut path: Vec<usize>| {
+        path.sort_unstable();
         let mut at = spans[path[0]].ends[0];
-        // El primero se empieza por la cabeza que no comparte con el segundo.
-        if let [one, two, ..] = path[..] {
-            if spans[two].ends.contains(&at)
-                && !(spans[two].ends.contains(&spans[one].ends[1]) && path.len() == 2)
-            {
-                at = spans[one].ends[1];
-            }
-        }
-        for one in path {
-            let span = &spans[*one];
+        let mut out = Vec::new();
+        while let Some(place) = path.iter().position(|one| spans[*one].ends.contains(&at)) {
+            let span = &spans[path.remove(place)];
             out.push(at);
             if span.ends[0] == at {
                 out.extend(&span.inner);
@@ -748,91 +742,9 @@ fn main_rings(web: &Web, work: &mut Work) -> Vec<Vec<usize>> {
         }
         out
     };
-    search.best.iter().map(atoms).collect()
-}
-
-struct Rings<'a> {
-    spans: &'a [Span],
-    near: &'a [Vec<usize>],
-    best: Vec<Vec<usize>>,
-    longest: usize,
-    size: usize,
-}
-
-impl Rings<'_> {
-    /// Sigue un camino que salió de `first` y va por `last`, con `count` átomos puestos.
-    fn walk(
-        &mut self,
-        first: usize,
-        last: usize,
-        path: &mut Vec<usize>,
-        seen: &mut Vec<bool>,
-        count: usize,
-        work: &mut Work,
-    ) {
-        if work.spent() {
-            return;
-        }
-        for &one in &self.near[last] {
-            let span = &self.spans[one];
-            if path.last() == Some(&one) || path.contains(&one) {
-                continue;
-            }
-            let next = if span.ends[0] == last { span.ends[1] } else { span.ends[0] };
-            let length = count + span.inner.len();
-            if next == first {
-                // Cada ciclo sale en los dos sentidos: vale el que empieza por el tramo menor.
-                let whole = path.is_empty() || path[0] < one;
-                if whole && length >= self.longest && length > 2 {
-                    if length > self.longest {
-                        self.best.clear();
-                        self.longest = length;
-                    }
-                    self.best.push([&path[..], &[one]].concat());
-                }
-            } else if next > first && !seen[next] && self.hope(first, next, seen, length + 1) >= self.longest
-            {
-                seen[next] = true;
-                path.push(one);
-                self.walk(first, next, path, seen, length + 1, work);
-                path.pop();
-                seen[next] = false;
-            }
-        }
-    }
-
-    /// Cuánto podría llegar a medir: lo puesto y todo lo que aún se alcanza sin volver a pasar.
-    fn hope(&self, first: usize, from: usize, seen: &[bool], count: usize) -> usize {
-        if self.longest == 0 {
-            return self.size;
-        }
-        let mut reached = seen.to_vec();
-        reached[from] = true;
-        let (mut open, mut more, mut home) = (vec![from], 0, false);
-        let mut used = vec![false; self.spans.len()];
-        while let Some(at) = open.pop() {
-            for &one in self.near[at].iter() {
-                let span = &self.spans[one];
-                let next = if span.ends[0] == at { span.ends[1] } else { span.ends[0] };
-                home |= next == first;
-                if next < first || (reached[next] && next != first && !open.contains(&next)) || used[one] {
-                    continue;
-                }
-                used[one] = true;
-                more += span.inner.len();
-                if !reached[next] {
-                    reached[next] = true;
-                    more += 1;
-                    open.push(next);
-                }
-            }
-        }
-        if home {
-            count + more
-        } else {
-            0
-        }
-    }
+    let mut rings: Vec<Vec<usize>> = found.into_iter().map(atoms).collect();
+    rings.sort_unstable();
+    Some(rings)
 }
 
 type Baeyer = (Vec<usize>, String);
@@ -918,33 +830,38 @@ fn shared_out(
     }
 }
 
-fn bridged(web: &Web, ring: &[usize], out: &mut Vec<(BaeyerKey, Baeyer)>, work: &mut Work) {
+/// Los puentes que pueden ser el principal: los más largos, o los enlaces que cruzan el anillo.
+fn main_bridges(web: &Web, ring: &[usize], work: &mut Work) -> Vec<Bridge> {
     let mut placed = vec![false; web.len()];
     ring.iter().for_each(|atom| placed[*atom] = true);
     let mut mains = longest_bridges(web, &placed, work);
-    let next_in_ring = |a: usize, b: usize| {
-        let at = |atom: usize| ring.iter().position(|one| *one == atom).unwrap_or(0);
-        let (one, two) = (at(a).min(at(b)), at(a).max(at(b)));
-        two - one == 1 || (one == 0 && two == ring.len() - 1)
-    };
     if mains.is_empty() {
-        for a in ring {
-            for b in web.near[*a].iter().filter(|b| *b > a && placed[**b] && !next_in_ring(*a, **b)) {
+        for (at, a) in ring.iter().enumerate() {
+            let beside = [ring[(at + 1) % ring.len()], ring[(at + ring.len() - 1) % ring.len()]];
+            for b in web.near[*a].iter().filter(|b| *b > a && placed[**b] && !beside.contains(b)) {
                 mains.push(Bridge { inner: Vec::new(), ends: [*a, *b] });
             }
         }
     }
-    for main in &mains {
-        main.inner.iter().for_each(|atom| placed[*atom] = true);
-        let mut plans = Vec::new();
-        shared_out(web, &mut placed, &mut Vec::new(), &mut plans, work);
-        main.inner.iter().for_each(|atom| placed[*atom] = false);
-        for plan in plans {
-            numbered(web, ring, main, &plan, out);
-            work.steps += 4;
-            if work.steps >= STEPS {
-                return;
-            }
+    mains
+}
+
+/// En cuánto se diferencian las dos mitades en que un puente parte el anillo.
+fn uneven(ring: &[usize], main: &Bridge) -> usize {
+    let [a, b] = main.ends.map(|end| ring.iter().position(|one| *one == end).unwrap_or(0));
+    ring.len().abs_diff(2 * a.abs_diff(b))
+}
+
+fn bridged(web: &Web, ring: &[usize], main: &Bridge, out: &mut Vec<(BaeyerKey, Baeyer)>, work: &mut Work) {
+    let mut placed = vec![false; web.len()];
+    ring.iter().chain(&main.inner).for_each(|atom| placed[*atom] = true);
+    let mut plans = Vec::new();
+    shared_out(web, &mut placed, &mut Vec::new(), &mut plans, work);
+    for plan in plans {
+        numbered(web, ring, main, &plan, out);
+        work.steps += 4;
+        if work.steps >= STEPS {
+            return;
         }
     }
 }

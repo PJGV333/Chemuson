@@ -135,7 +135,8 @@ fn cyclic(m: &Molecule, nodes: &Nodes) -> bool {
     false
 }
 
-/// Una cadena de siete nudos o más con cuatro sistemas, dos de ellos en las puntas (P-52.2.5.1, 2).
+/// Una cadena de siete nudos o más con cuatro sistemas, dos de ellos en las puntas (P-52.2.5.1, 2). Un
+/// trozo de un macrociclo no es una cadena: cada paso tiene que ser el único camino.
 fn linear(nodes: &Nodes, principal: &[usize]) -> bool {
     let count = nodes.systems.len();
     if count < 4 {
@@ -148,6 +149,7 @@ fn linear(nodes: &Nodes, principal: &[usize]) -> bool {
                 path.len() >= 7
                     && path.iter().filter(|node| **node < count).count() >= 4
                     && !path.iter().any(|node| *node >= count && busy.contains(node))
+                    && path.windows(2).all(|step| nodes.path(step[0], step[1], true).is_none())
             })
         })
     })
