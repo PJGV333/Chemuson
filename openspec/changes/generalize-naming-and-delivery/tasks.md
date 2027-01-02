@@ -5,7 +5,7 @@
 - [x] D. Decisiones normativas explicables
 - [x] E. Sistemas fusionados y las siete discrepancias
 - [x] F. Estereoquímica antes y después
-- [ ] G. Sensibilidad y especificidad de la relectura
+- [x] G. Sensibilidad y especificidad de la relectura
 - [ ] H. Coordinación
 - [ ] I. Supramolecular
 - [ ] J. Propiedades coherentes entre sí

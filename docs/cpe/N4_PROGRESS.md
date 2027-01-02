@@ -8,7 +8,7 @@
 | D. Decisiones explicables | hecha | `N4/04-architecture` |
 | E. Fusionados y las siete discrepancias | hecha | `N4/05-fused` |
 | F. Estereoquímica | hecha | `N4/06-stereo` |
-| G. Relectura | pendiente | |
+| G. Relectura | hecha | `N4/07-verifier` |
 | H. Coordinación | pendiente | |
 | I. Supramolecular | pendiente | |
 | J. Propiedades coherentes | pendiente | |
@@ -17,6 +17,6 @@
 
 Las evidencias están en `~/Documentos/ChemUSON-evidencias/naming-integrity/`, fuera del repositorio.
 
-**Siguiente paso:** G.
+**Siguiente paso:** H.
 
 **Aparte, pendiente:** la auditoría del cambio de nombre del repositorio, en `docs/AUDITORIA_NOMBRE_REPOSITORIO.md`.
