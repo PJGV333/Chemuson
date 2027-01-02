@@ -263,7 +263,10 @@ impl Reader {
                     return Err(word.to_owned());
                 }
                 if let Some(count) = list.take() {
-                    self.agree(count, word, text[end..].chars().next(), text);
+                    // «7,2-Nona[2,6]dieno»: los números son de los extremos de un puente (FR-8.3.1).
+                    if !bridge(&text[end..]) {
+                        self.agree(count, word, text[end..].chars().next(), text);
+                    }
                 }
                 // «Di-terc-butil»: lo que se repite es lo de detrás.
                 // «4-Metil-s-indaceno»: dice cuál es, no qué lleva.
@@ -395,6 +398,17 @@ impl Reader {
     }
 }
 
+/// «Nona» seguido de «[2,6]dieno»: un puente con dobles (FR-8.3.1). El resto es lo que va tras el prefijo.
+fn bridge(rest: &str) -> bool {
+    let Some((inside, after)) = rest.strip_prefix('[').and_then(|rest| rest.split_once(']')) else {
+        return false;
+    };
+    let count = multipliers().keys().filter_map(|times| after.strip_prefix(times.as_str()));
+    let ends = |text: &str| text.starts_with("eno") || text.starts_with("yno");
+    inside.split(',').all(|one| one.bytes().all(|b| b.is_ascii_digit()) && !one.is_empty())
+        && (ends(after) || count.into_iter().any(ends))
+}
+
 /// Dónde se cierra el paréntesis que se abre en `from`.
 fn closing(text: &str, from: usize) -> Option<usize> {
     let mut depth = 0;
@@ -414,11 +428,13 @@ fn closing(text: &str, from: usize) -> Option<usize> {
 /// «2R,3aS», «E».
 fn letters(inside: &str) -> Option<Sums> {
     let mut sum = Sum::default();
+    // «(R,2S)-Octano-2-sulfinilo», «(E,3S)-N',3-dihidroxi…amidina»: uno sin número no deja duda de cuál es.
+    let bare = inside.split(',').filter(|one| one.len() == 1).count();
     for one in inside.split(',') {
         let last = one.chars().last()?;
         let at = LETTERS.iter().position(|letter| letter.starts_with(last))?;
         let place = &one[..one.len() - 1];
-        if !(place.is_empty() || is_locant(place)) || (place.is_empty() && inside.contains(',')) {
+        if !(place.is_empty() || is_locant(place)) || bare > 1 {
             return None;
         }
         sum.letters[at] += 1;
@@ -1168,11 +1184,18 @@ pub fn anchors(m: &Molecule, root: &Part) -> Vec<String> {
                 wrong.push(format!("«{stem}yl» no está escrito"));
             }
             for one in part.parts.iter().skip(1) {
-                let bare = one
-                    .text
-                    .strip_prefix('(')
-                    .and_then(|rest| rest.split_once(")-"))
-                    .map_or(&one.text[..], |it| it.1);
+                // «Metil (2E)-3-prop-2-enoato»: el alcohol va aparte, una vez y con su multiplicador.
+                let (alcohol, whole) =
+                    one.text.rsplit_once(' ').filter(|it| it.1.ends_with("ate")).unwrap_or(("", &one.text));
+                let plain = |text: &str| text.replace('\'', "");
+                if alcohol.contains(|c: char| c.is_ascii_digit())
+                    && !alcohol.contains(' ')
+                    && !plain(&part.text).contains(&plain(alcohol))
+                {
+                    wrong.push(format!("«{alcohol}» no está escrito"));
+                }
+                let bare =
+                    whole.strip_prefix('(').and_then(|rest| rest.split_once(")-")).map_or(whole, |it| it.1);
                 let unit = bare.rsplit_once("--").or(bare.split_once('-')).map_or(bare, |(_, rest)| rest);
                 // La clase va aparte: «bis(… acid)», y en el anhídrido, «… anhydride».
                 let unit = unit.trim_start_matches('-').trim_end_matches(" acid");
@@ -1294,7 +1317,14 @@ fn endings(m: &Molecule, part: &Part, places: &BTreeMap<&str, usize>) -> Vec<Str
         ("yn", 0, 3),
     ];
     // Lo de dentro de los paréntesis es de otros trozos.
-    let mut own = outer(&part.text);
+    let mut own = part.text.clone();
+    // Los dobles de un puente no son del esqueleto: «pent[1]eno» cuenta como «pentano».
+    while let Some(at) = own.char_indices().find_map(|(at, c)| (c == '[' && bridge(&own[at..])).then_some(at))
+    {
+        let end = own[at..].find("no").map_or(own.len(), |more| at + more);
+        own.replace_range(at..end, "a");
+    }
+    own = outer(&own);
     // «Acetato de but-2-en-1-ilo»: el alcohol, que va delante, tiene su propia numeración.
     if let Some((alcohol, _)) = own.rsplit_once(' ').filter(|(_, last)| last.ends_with("ate")) {
         own = own[alcohol.len()..].to_owned();

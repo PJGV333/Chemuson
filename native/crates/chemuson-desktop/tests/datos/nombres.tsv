@@ -1635,3 +1635,9 @@ N.4 supramolecular: receptor tridentado	Cc1ccc(S(=O)(=O)NCCN(CCNS(=O)(=O)c2ccc(C
 N.4 supramolecular: receptor tridentado	NC(=O)c1ccnn1C(n1cccn1)n1cccn1	1-[di(1H-pyrazol-1-yl)methyl]-1H-pyrazole-5-carboxamide
 N.4 orden del dibujo	CCNNC(=O)NNC	N'-ethyl-2-methylhydrazine-1-carbohydrazide
 N.4 P-16.7.1	OC1C(O)C(O)C(O)C(O)C(O)C(O)C1O	cyclooctane-1,2,3,4,5,6,7,8-octol
+N.4 relectura: nombres que callaba	CCCCCC[C@H](C)[S@@](=O)c1ccccc1	[(R,2S)-octane-2-sulfinyl]benzene
+N.4 relectura: nombres que callaba	O[C@H]1CCN(/C(N)=N/O)C1	(E,3S)-N',3-dihydroxypyrrolidine-1-carboximidamide
+N.4 relectura: nombres que callaba	O=C(OC)/C=C/c1ccccc1/C=C/C(=O)OC	dimethyl (2E,2'E)-3,3'-(1,2-phenylene)di[prop-2-enoate]
+N.4 relectura: nombres que callaba	O=C(OCC=C)/C=C\c1ccc(cc1)/C=C\C(=O)OCC=C	di(prop-2-en-1-yl) (2Z,2'Z)-3,3'-(1,4-phenylene)di[prop-2-enoate]
+N.4 relectura: nombres que callaba	CCOC(=O)[C@H](C)Nc1ccccc1N[C@@H](C)C(=O)OCC	diethyl (2S,2'S)-2,2'-[1,2-phenylenebis(azanediyl)]dipropanoate
+N.4 relectura: nombres que callaba	CCOC(=O)[C@H](C)NP(=O)(c1ccccc1)N[C@@H](C)C(=O)OCC	diethyl (2S,2'S)-2,2'-{[oxo(phenyl)-λ⁵-phosphanediyl]bis(azanediyl)}dipropanoate
