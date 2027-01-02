@@ -140,7 +140,8 @@ pub fn read(text: &str) -> Result<MolGraph, String> {
         if let Some(count) = hydrogens {
             atom.explicit_h = Some(count);
         }
-        if valence == Some(0) {
+        // «Ac» en la línea de un átomo es el actinio: el formato no admite ahí un acetilo.
+        if valence == Some(0) || crate::abbreviations::is_known(&atom.element) {
             atom.no_implicit = true;
         }
         valences.push(valence.filter(|_| hydrogens.is_none()));

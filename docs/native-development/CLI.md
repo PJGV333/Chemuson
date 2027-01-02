@@ -27,7 +27,7 @@ Todo lo que se devuelve es un objeto JSON por la **salida estándar**, con la
 misma envoltura:
 
 ```json
-{"chemuson": {"api": "1.4", "version": "0.4.0-beta.1"},
+{"chemuson": {"api": "1.5", "version": "0.4.0-beta.1"},
  "command": "analyze", "ok": true, "result": { … }}
 ```
 
@@ -82,6 +82,23 @@ Añade `explanation`, una por cada especie del dibujo. No cambia nada más de la
 
 `reason` es lo que tiene el elegido y no el descartado. `parent` y `discarded_names` sólo vienen en los nombres
 sustitutivos: los conservados, los de coordinación y los de azúcares dicen su método y nada más.
+
+### Masa y m/z en `analyze` (desde `1.5`)
+
+`monoisotopic` es la masa de la especie **tal como está dibujada**: a un ion se le descuentan los electrones que le
+faltan, y coincide con `summary.exact_mass`. Hasta `1.4` era la suma de los átomos y diferían en 0,00055 Da por carga.
+
+`ion` e `isotopic_pattern` dicen de qué son:
+
+| Campo | Qué dice |
+|---|---|
+| `species`, `charge` | la fórmula con su carga |
+| `adduct` | `null`: es el ion dibujado, sin protones ni metales añadidos |
+| `isotopic_pattern.quantity` | `m/z` si es un ion de una sola pieza; si no, `mass`, en dalton (`unit`) |
+| `isotopic_pattern.peaks` | `at` y `percent` |
+
+De varias piezas sueltas `ion` es `null`: cada una lleva el suyo en `components`. `summary.peaks` se conserva para quien
+ya lo leía; ahí `mz` es una masa si la especie no tiene carga.
 
 ## Códigos de salida
 

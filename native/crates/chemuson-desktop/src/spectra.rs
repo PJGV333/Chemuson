@@ -165,7 +165,7 @@ fn masses(app: &mut App, ui: &mut Ui, peaks: &[MassPeak]) {
     section(ui, &p, "PICOS DE MASAS (m/z)");
     for peak in peaks {
         let (rect, response) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 20.0), Sense::hover());
-        let text = format!("{:.4}  {}", peak.mz, peak.label);
+        let text = format!("{:.4}  {} (z = {:+})", peak.mz, peak.label, peak.charge);
         response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, text.clone()));
         let font = egui::FontId::proportional(12.0);
         let paint = ui.painter();
@@ -195,11 +195,11 @@ pub fn table_text(spectra: &Spectra, which: Which) -> String {
     let mut lines = vec![CAVEAT.to_owned()];
     match which {
         Which::Mass => {
-            lines.push("m/z\tIntensidad relativa (%)\tPico\tConfianza".to_owned());
+            lines.push("m/z\tIntensidad relativa (%)\tIon\tCarga\tConfianza".to_owned());
             for peak in &spectra.mass {
                 lines.push(format!(
-                    "{:.4}\t{:.0}\t{}\t{:.2}",
-                    peak.mz, peak.intensity, peak.label, peak.confidence
+                    "{:.4}\t{:.0}\t{}\t{:+}\t{:.2}",
+                    peak.mz, peak.intensity, peak.label, peak.charge, peak.confidence
                 ));
             }
         }

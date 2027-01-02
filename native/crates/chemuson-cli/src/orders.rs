@@ -4,7 +4,7 @@
 use std::path::{Path, PathBuf};
 
 use chemuson_chemistry::client::{Cancel, Service};
-use chemuson_chemistry::elemental::Species;
+use chemuson_chemistry::elemental::{Pattern, Species};
 use chemuson_chemistry::formats::{self, Format};
 use chemuson_chemistry::{elemental, naming, redraw};
 use chemuson_document::{persistence, Document, MolGraph, Point, Rect, Selection};
@@ -594,18 +594,27 @@ fn analyze(args: &Args) -> Answer {
     let summary = chemistry(formats::summary(&service, &graph, &Cancel::new()))?;
     let whole = Species::of_summary(&summary);
     let composition = whole.as_ref().map(|species| &species.composition);
-    let (monoisotopic, missing) = composition.map_or((None, Vec::new()), monoisotopic_of);
+    // Con los electrones de la carga: la misma especie que la fórmula y que `summary.exact_mass`.
+    let monoisotopic = whole.as_ref().and_then(Species::monoisotopic);
+    let missing = composition.map_or(Vec::new(), |composition| monoisotopic_of(composition).1);
     // Lo que cuenta el documento por su lado. Si no cuadra con RDKit es que falta decir algo
     // en el dibujo, casi siempre unos hidrógenos, y la fórmula de arriba los supone.
     let parts = Species::of_drawing(&graph, &summary);
     let drawn = parts.as_deref().map(Species::together);
     let agree = whole.as_ref().zip(drawn.as_ref()).map(|(engine, drawn)| engine.formula() == drawn.formula());
-    let ion = |species: &Species| species.ion().map(|(mass, mz)| json!({"mass": mass, "mz": mz}));
+    // Un m/z sin decir de qué ion es no dice nada: va con su fórmula y su carga. Es el ion tal como está
+    // dibujado, sin protones ni metales añadidos.
+    let ion = |species: &Species| {
+        species.ion().map(|(mass, mz)| {
+            json!({"species": species.formula(), "charge": species.charge, "adduct": null,
+                   "mass": mass, "mz": mz})
+        })
+    };
     let components: Option<Vec<Value>> = parts.as_ref().map(|parts| {
         let tell = |species: &Species| {
             json!({"formula": species.formula(), "charge": species.charge,
                    "weight": species.composition.weight(),
-                   "monoisotopic": monoisotopic_of(&species.composition).0, "ion": ion(species)})
+                   "monoisotopic": species.monoisotopic(), "ion": ion(species)})
         };
         parts.iter().map(tell).collect()
     });
@@ -617,7 +626,7 @@ fn analyze(args: &Args) -> Answer {
             json!({"relation": one.kind.map(|kind| kind.name()), "pieces": one.pieces,
                    "formula": one.formula(), "charge": sum.as_ref().map(|sum| sum.charge),
                    "weight": sum.as_ref().map(|sum| sum.composition.weight()),
-                   "monoisotopic": sum.as_ref().and_then(|sum| monoisotopic_of(&sum.composition).0)})
+                   "monoisotopic": sum.as_ref().and_then(Species::monoisotopic)})
         };
         json!({"groups": groups.iter().map(tell).collect::<Vec<_>>(), "stale": stale})
     });
@@ -631,7 +640,15 @@ fn analyze(args: &Args) -> Answer {
         "monoisotopic_missing": missing,
         "charge": whole.as_ref().map(|species| species.charge),
         "electrons": whole.as_ref().and_then(Species::electrons),
-        "ion": whole.as_ref().and_then(ion),
+        // De varias piezas sueltas no hay un ion: cada una lleva el suyo en `components`.
+        "ion": whole.as_ref().filter(|_| parts.as_ref().is_none_or(|parts| parts.len() == 1)).and_then(ion),
+        "isotopic_pattern": Pattern::of_summary(&summary).map(|pattern| {
+            let peaks = pattern.peaks.iter().map(|(at, percent)| json!({"at": at, "percent": percent}));
+            json!({"quantity": if pattern.mz { "m/z" } else { "mass" },
+                   "unit": if pattern.mz { Value::Null } else { json!("Da") },
+                   "species": pattern.species, "charge": pattern.charge, "adduct": null,
+                   "peaks": peaks.collect::<Vec<_>>()})
+        }),
         "components": components,
         "undefined_because": whole.is_none().then(|| summary["descriptors_error"].clone()),
         "coherence": {

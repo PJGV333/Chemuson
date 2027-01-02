@@ -261,3 +261,66 @@ fn moving_an_atom_across_a_wedge_updates_the_panel() {
     ));
     b.follows((265.0, 220.0), "Shift+Up", 7);
 }
+
+/// Todo lo que el panel enseña, y lo mismo calculado de nuevo con lo que hay dibujado.
+fn sheet(b: &mut Bench) -> (serde_json::Value, Option<String>) {
+    // Rehacer deja elegido lo que vuelve, y el panel es de lo elegido: aquí se mira todo el dibujo.
+    b.h.app.editor(|editor| editor.select(Default::default()));
+    b.wait();
+    let shown = b.h.app.analysis.result().expect("hay análisis").as_ref().expect("sin error").clone();
+    let name = b.h.app.analysis.name().expect("hay informe").as_ref().expect("sin error");
+    let name = name.name.as_ref().map(|name| name.text.clone());
+    let graph = b.h.app.tab().unwrap().editor.document.graph().clone();
+    let none = Cancel::default();
+    let fresh = formats::summary(&service(), &graph, &none).expect("se calcula");
+    for key in
+        ["formula", "charge", "pieces", "exact_mass", "composition", "isotopes", "peaks", "smiles", "inchi"]
+    {
+        assert_eq!(shown[key], fresh[key], "{key} no es del dibujo de ahora");
+    }
+    let named = chemuson_chemistry::naming::describe(&service(), &graph, &none).unwrap();
+    assert_eq!(name, named.name.map(|name| name.text), "el nombre no es del dibujo de ahora");
+    (shown, name)
+}
+
+/// Cada cosa que se puede cambiar de un átomo o de un enlace y que cambia la especie deja atrás
+/// **todas** las propiedades, y deshacer y rehacer las devuelven.
+#[test]
+fn every_edit_leaves_all_the_properties_of_the_new_species() {
+    type Edit = fn(&mut Document);
+    let edits: [(&str, Edit); 10] = [
+        ("elemento", |d| d.edit_atom(3, |a| a.element = "S".into())),
+        ("carga", |d| d.edit_atom(3, |a| (a.charge, a.explicit_h) = (-1, Some(0)))),
+        ("isótopo", |d| d.edit_atom(1, |a| a.isotope = Some(13))),
+        ("radical", |d| d.edit_atom(1, |a| (a.radical_electrons, a.explicit_h) = (1, Some(2)))),
+        ("hidrógenos", |d| d.edit_atom(3, |a| (a.explicit_h, a.charge) = (Some(2), 1))),
+        ("orden", |d| d.edit_bond(2, |b| b.order = 2)),
+        ("átomo nuevo", |d| {
+            let new = d.add_atom(Atom::new("O", 340.0, 220.0));
+            d.add_bond(Bond::new(3, new));
+        }),
+        ("pieza suelta", |d| _ = d.add_atom(Atom::new("O", 420.0, 220.0))),
+        ("coordinación", |d| {
+            let metal = d.add_atom(Atom { charge: 2, ..Atom::new("Zn", 340.0, 220.0) });
+            let bond = Bond { style: BondStyle::Coordination, donor_atom_id: Some(3), ..Bond::new(3, metal) };
+            d.add_bond(bond);
+        }),
+        ("enlace borrado", |d| _ = d.remove_bond(2)),
+    ];
+    let (c, o) = ("C", "O");
+    let drawing = [(c, 200.0, 220.0), (c, 235.0, 200.0), (o, 270.0, 220.0)];
+    let plain = BondStyle::Plain;
+    let mut b = bench(draw(&drawing, &[(0, 1, 1, plain), (1, 2, 1, plain)]));
+    let first = sheet(&mut b);
+    assert_eq!(first.1.as_deref(), Some("ethanol"));
+    for (what, edit) in edits {
+        b.h.app.editor(|editor| _ = editor.edit(|d, _| (d.begin(what), edit(d), d.commit())));
+        let after = sheet(&mut b);
+        assert_ne!(after.0["smiles"], first.0["smiles"], "{what} no cambia nada");
+        b.h.app.run(chemuson_desktop::commands::find("edit.undo"));
+        assert_eq!(sheet(&mut b), first, "al deshacer: {what}");
+        b.h.app.run(chemuson_desktop::commands::find("edit.redo"));
+        assert_eq!(sheet(&mut b), after, "al rehacer: {what}");
+        b.h.app.run(chemuson_desktop::commands::find("edit.undo"));
+    }
+}

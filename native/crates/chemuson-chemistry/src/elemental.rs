@@ -304,14 +304,18 @@ impl Species {
         self.composition.formula() + &charge
     }
 
-    /// La masa del ion y su m/z, con los electrones descontados. **Sólo un ion tiene m/z**: de
-    /// una molécula neutra no se da, porque depende de cómo se ionice.
-    pub fn ion(&self) -> Option<(f64, f64)> {
+    /// La masa monoisotópica de la especie tal como está: a un ion se le descuentan los electrones
+    /// que le faltan. `None` si no es discreta o si de algún elemento no se sabe.
+    pub fn monoisotopic(&self) -> Option<f64> {
         let (atoms, missing) = self.composition.monoisotopic_weight();
-        if self.charge == 0 || !missing.is_empty() || !self.composition.is_discrete() {
-            return None;
-        }
-        let mass = atoms - f64::from(self.charge) * ELECTRON;
+        let known = missing.is_empty() && self.composition.is_discrete();
+        known.then(|| atoms - f64::from(self.charge) * ELECTRON)
+    }
+
+    /// La masa del ion y su m/z. **Sólo un ion tiene m/z**: de una molécula neutra no se da,
+    /// porque depende de cómo se ionice.
+    pub fn ion(&self) -> Option<(f64, f64)> {
+        let mass = self.monoisotopic().filter(|_| self.charge != 0)?;
         Some((mass, mass / f64::from(self.charge.abs())))
     }
 
@@ -323,6 +327,41 @@ impl Species {
             total += i64::from(z) * count.round() as i64;
         }
         self.composition.is_discrete().then_some(total)
+    }
+}
+
+/// El patrón isotópico de un resumen, diciendo **de qué** es: masas de lo dibujado, o m/z de un ion.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Pattern {
+    /// La fórmula de lo que se ve, con su carga.
+    pub species: String,
+    pub charge: i32,
+    /// Si son m/z. Hace falta una sola pieza y con carga.
+    pub mz: bool,
+    /// Masa en dalton, o m/z, y tanto por ciento del más alto.
+    pub peaks: Vec<(f64, f64)>,
+}
+
+impl Pattern {
+    pub fn of_summary(value: &serde_json::Value) -> Option<Pattern> {
+        let charge = value["charge"].as_i64()? as i32;
+        let mz = charge != 0 && value["pieces"].as_u64() == Some(1);
+        let key = if mz { "mz" } else { "mass" };
+        let peaks = value["peaks"].as_array()?.iter();
+        Some(Pattern {
+            species: Species::of_summary(value)?.formula(),
+            charge,
+            mz,
+            peaks: peaks.filter_map(|one| Some((one[key].as_f64()?, one["percent"].as_f64()?))).collect(),
+        })
+    }
+
+    /// De qué es, para ponerlo al lado de los números: «C2H3O2-, ion dibujado, z = −1».
+    pub fn about(&self) -> String {
+        match self.mz {
+            true => format!("{}, ion dibujado, sin aducto, z = {:+}", self.species, self.charge),
+            false => self.species.clone(),
+        }
     }
 }
 

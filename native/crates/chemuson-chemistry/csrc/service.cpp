@@ -1490,12 +1490,16 @@ void massSpectrum(const RWMol &mol, object &result) {
   double top = 0;
   for (const auto &[shift, peak] : pattern) top = std::max(top, peak.share);
   constexpr double electron = 0.000548579909;
-  const double divisor = charge ? std::abs(charge) : 1;
+  // m/z sólo lo tiene una especie con carga, y de varias piezas sueltas no hay una especie.
+  const size_t pieces = MolOps::getMolFrags(mol).size();
+  const double divisor = charge && pieces == 1 ? std::abs(charge) : 1;
   array peaks;
   for (const auto &[shift, peak] : pattern) {
     const double percent = 100 * peak.share / top;
     if (percent < 0.5) continue;
-    peaks.push_back(object{{"mz", (peak.mass + fixed - charge * electron) / divisor}, {"percent", percent}});
+    peaks.push_back(object{{"mz", (peak.mass + fixed - charge * electron) / divisor},
+                           {"mass", peak.mass + fixed - charge * electron},
+                           {"percent", percent}});
   }
   object counts;
   for (const auto &[symbol, count] : composition) counts[symbol] = count;
@@ -1508,6 +1512,7 @@ void massSpectrum(const RWMol &mol, object &result) {
   result["composition"] = counts;
   result["isotopes"] = isotopes;
   result["charge"] = charge;
+  result["pieces"] = pieces;
   result["peaks"] = peaks;
 }
 

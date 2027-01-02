@@ -122,9 +122,11 @@ fn is_metal(graph: &MolGraph, id: AtomId) -> bool {
 /// si los deduce cada cual. Hay que decírselos a RDKit: sus reglas de valencia le pondrían dos
 /// a un `[Cl+]` y ninguno a un `C[PH2]=O`.
 ///
-/// Las etiquetas de grupo (`OH`, `NH2`) no cuentan: dicen cuántos caben como mucho.
+/// Las etiquetas de grupo (`OH`, `NH2`) no cuentan: dicen cuántos caben como mucho. Un radical
+/// declarado sí: lo que le falta para la valencia son electrones sueltos, y no hidrógenos.
 pub(crate) fn declared_hydrogens(graph: &MolGraph, atom: &Atom) -> Option<i32> {
-    let stated = atom.group_h_cap.is_none() && (atom.explicit_h.is_some() || atom.no_implicit);
+    let stated = atom.group_h_cap.is_none()
+        && (atom.explicit_h.is_some() || atom.no_implicit || atom.radical_electrons > 0);
     stated.then(|| graph.total_hydrogens(atom.id))
 }
 

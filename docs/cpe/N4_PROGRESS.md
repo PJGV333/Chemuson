@@ -11,12 +11,12 @@
 | G. Relectura | hecha | `N4/07-verifier` |
 | H. Coordinación | hecha | `N4/08-coordination` |
 | I. Supramolecular | hecha | `N4/09-supramolecular` |
-| J. Propiedades coherentes | pendiente | |
+| J. Propiedades coherentes | hecha | `N4/10-properties` |
 | K. Rendimiento | pendiente | |
 | L. Validación final | pendiente | reserva congelada en `N4/12-validation`, **sin mirar** |
 
 Las evidencias están en `~/Documentos/ChemUSON-evidencias/naming-integrity/`, fuera del repositorio.
 
-**Siguiente paso:** J. Ya visto: con carga, `monoisotopic` no resta los electrones y `exact_mass` sí.
+**Siguiente paso:** K.
 
 **Aparte, pendiente:** la auditoría del cambio de nombre del repositorio, en `docs/AUDITORIA_NOMBRE_REPOSITORIO.md`.

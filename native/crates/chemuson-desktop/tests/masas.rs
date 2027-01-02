@@ -114,6 +114,14 @@ fn ions_isotopes_and_salts_weigh_what_they_should() {
                 assert!((mz - ion / f64::from(charge.abs())).abs() < 1e-9, "{smiles}: {mz}");
             }
         }
+        // Todas las masas de la ficha son de la misma especie: la del motor, la del patrón y la del ion.
+        let exact = value["exact_mass"].as_f64().unwrap();
+        let mine = species.monoisotopic().unwrap();
+        assert!((exact - mine).abs() < 1e-5, "{smiles}: el motor dice {exact} y la tabla {mine}");
+        let pattern = elemental::Pattern::of_summary(&value).unwrap();
+        assert_eq!((pattern.species.as_str(), pattern.mz), (formula, charge != 0), "{smiles}");
+        let first = pattern.peaks[0].0 * if pattern.mz { f64::from(charge.abs()) } else { 1.0 };
+        assert!((first - mine).abs() < 1e-5, "{smiles}: el patrón empieza en {first} y la masa es {mine}");
         // Lo que cuenta el documento por su lado es lo mismo.
         let drawn = elemental::Species::together(&elemental::Species::of_drawing(&graph, &value).unwrap());
         assert_eq!(drawn.formula(), formula, "{smiles}");
@@ -122,6 +130,20 @@ fn ions_isotopes_and_salts_weigh_what_they_should() {
         assert!((species.composition.weight() - theirs).abs() < 0.02, "{smiles}: masa molar {theirs}");
         let percent: f64 = species.composition.percentages().iter().map(|(_, p)| p).sum();
         assert!((percent - 100.0).abs() < 1e-9, "{smiles}: {percent}");
+    }
+}
+
+/// Un m/z es de un ion. Dos piezas sueltas con carga no son uno: se dan masas.
+#[test]
+fn loose_charged_pieces_have_no_mass_to_charge() {
+    let service = service();
+    for (smiles, mz) in [("[NH3+]CC[NH3+].[Cl-]", false), ("[NH3+]CC[NH3+]", true), ("[Na+].[Cl-]", false)] {
+        let graph = formats::from_smiles(&service, smiles).unwrap();
+        let value = formats::summary(&service, &graph, &Cancel::default()).unwrap();
+        let pattern = elemental::Pattern::of_summary(&value).unwrap();
+        assert_eq!(pattern.mz, mz, "{smiles}");
+        let whole = value["exact_mass"].as_f64().unwrap() / if mz { 2.0 } else { 1.0 };
+        assert!((pattern.peaks[0].0 - whole).abs() < 1e-4, "{smiles}: {pattern:?}");
     }
 }
 
@@ -153,4 +175,18 @@ fn an_undeclared_phosphorus_shows_as_two_formulas() {
     let drawn = elemental::Species::together(&elemental::Species::of_drawing(&graph, &value).unwrap());
     assert_eq!(drawn.formula(), "C2H6OP", "el documento no añade nada");
     assert_ne!(engine.formula(), drawn.formula(), "RDKit sí lo supone");
+}
+
+/// Un SMILES dice el elemento y sus hidrógenos: `[Ac]` no es un acetilo, y a un radical con tres electrones
+/// sueltos no le falta ningún hidrógeno.
+#[test]
+fn a_bracketed_atom_is_what_it_says() {
+    let service = service();
+    for (smiles, formula) in [("[Ac]C", "CH3Ac"), ("[Ge]C", "CH3Ge"), ("[GeH]", "HGe"), ("[CH]C", "C2H4")] {
+        let graph = formats::from_smiles(&service, smiles).unwrap();
+        let value = formats::summary(&service, &graph, &Cancel::default()).unwrap();
+        assert_eq!(value["formula"], formula, "{smiles}");
+        let drawn = elemental::Species::together(&elemental::Species::of_drawing(&graph, &value).unwrap());
+        assert_eq!(drawn.formula(), formula, "{smiles}");
+    }
 }

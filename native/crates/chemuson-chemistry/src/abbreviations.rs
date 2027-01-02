@@ -66,11 +66,15 @@ fn find(label: &str) -> Option<&'static Group> {
     (exact || !chemuson_document::elements::is_element(label)).then_some(found)
 }
 
-/// La abreviatura que es este átomo. «Ac» es también el actinio: suelto, con más de un enlace o con una
-/// carga que un acetilo no tiene, es el elemento.
+/// La abreviatura que es este átomo. «Ac» es también el actinio: suelto, con más de un enlace, con una
+/// carga que un acetilo no tiene o con los hidrógenos declarados, es el elemento.
 fn group_of(graph: &MolGraph, atom: &Atom) -> Option<&'static Group> {
     let element = chemuson_document::elements::is_element(atom.element.trim());
-    let metal = element && (graph.degree(atom.id) != 1 || atom.charge.abs() > 1);
+    let metal = element
+        && (graph.degree(atom.id) != 1
+            || atom.charge.abs() > 1
+            || atom.no_implicit
+            || atom.explicit_h.is_some());
     find(&atom.element).filter(|_| !metal)
 }
 
@@ -162,5 +166,7 @@ mod tests {
         assert_eq!(expand(&graph).atoms().len(), 4, "unido a algo es un acetilo");
         graph.put_atom(Atom { charge: 3, ..graph.atom(metal).unwrap().clone() });
         assert_eq!(expand(&graph).atoms().len(), 2, "con carga 3+ no lo es");
+        graph.put_atom(Atom { charge: 0, no_implicit: true, ..graph.atom(metal).unwrap().clone() });
+        assert_eq!(expand(&graph).atoms().len(), 2, "el que viene de un SMILES o de un MOL tampoco");
     }
 }

@@ -33,6 +33,8 @@ pub struct Peak {
 #[derive(Clone, Debug, PartialEq)]
 pub struct MassPeak {
     pub mz: f64,
+    /// La del ion que da el pico, no la del dibujo.
+    pub charge: i32,
     /// Relativa, en tanto por ciento.
     pub intensity: f64,
     pub label: &'static str,
@@ -198,7 +200,8 @@ fn carbon_shift(graph: &MolGraph, id: AtomId, hydrogens: i32) -> (f64, &'static 
     }
 }
 
-/// `exact_mass` es la masa monoisotópica que ya calcula el análisis; sin ella
+/// `exact_mass` es la masa monoisotópica **de lo dibujado**, que ya calcula el análisis: la de un ion
+/// trae descontados los electrones que le faltan. Sin ella
 /// no se inventa ningún pico de masas.
 pub fn estimate(graph: &MolGraph, exact_mass: Option<f64>) -> Spectra {
     let graph = &crate::abbreviations::expand(graph);
@@ -238,20 +241,24 @@ pub fn estimate(graph: &MolGraph, exact_mass: Option<f64>) -> Spectra {
     }
     if let Some(mass) = exact_mass.filter(|mass| *mass > 0.0) {
         let charge = graph.total_charge();
-        let ion = |atoms: f64, charge: i32, label| MassPeak {
-            // Al ion le faltan los electrones que ha perdido: con cuatro decimales se nota.
-            mz: ((atoms - f64::from(charge) * ELECTRON) / f64::from(charge.abs()) * 10000.0).round()
-                / 10000.0,
-            intensity: if charge == 1 && atoms > mass { 35.0 } else { 100.0 },
+        let ion = |mass: f64, charge: i32, intensity: f64, label| MassPeak {
+            mz: (mass / f64::from(charge.abs()) * 10000.0).round() / 10000.0,
+            charge,
+            intensity,
             label,
             confidence: 0.70,
         };
+        let radical = graph.atoms().map(|atom| atom.radical_electrons.max(0)).sum::<i32>() % 2 == 1;
         // Lo que ya es un ion se ve tal cual; ponerle otro protón sería otra especie. Y de
         // varios fragmentos no hay un pico molecular.
         spectra.mass = match charge {
             _ if graph.components().len() != 1 => Vec::new(),
-            0 => vec![ion(mass, 1, "M⁺"), ion(mass + 1.007_825, 1, "[M+H]⁺")],
-            charge => vec![ion(mass, charge, "ion dibujado")],
+            // Al perder un electrón queda uno suelto, salvo que lo perdido fuera el que ya lo estaba.
+            0 => vec![
+                ion(mass - ELECTRON, 1, 100.0, if radical { "[M]⁺" } else { "[M]⁺•" }),
+                ion(mass + 1.007_825 - ELECTRON, 1, 35.0, "[M+H]⁺"),
+            ],
+            charge => vec![ion(mass, charge, 100.0, "ion dibujado")],
         };
     }
     let all = spectra
