@@ -19,6 +19,7 @@ pub mod pdf;
 pub mod plate;
 pub mod png;
 pub mod raster;
+mod refine;
 pub mod scene;
 pub mod style;
 pub mod svg;

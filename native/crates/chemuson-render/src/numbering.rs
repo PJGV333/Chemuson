@@ -9,6 +9,7 @@ use kurbo::{Affine, BezPath, Rect, Shape};
 use crate::font::Font;
 use crate::label::{direction, segment_hits};
 use crate::molecule::Layout;
+use crate::refine::Tag;
 use crate::scene::{Color, Node, ObjectRef, Prim};
 
 const INK: Color = Color::rgb(0x1f, 0x29, 0x33);
@@ -362,6 +363,21 @@ impl Table {
             .sum()
     }
 
+    /// Está casi tan cerca de otro átomo como del suyo: no se sabe de cuál es.
+    fn doubtful(&self, one: usize) -> bool {
+        let (piece, place) = (&self.pieces[one], self.places[one]);
+        let own = piece.origin.distance(place);
+        piece.others.iter().any(|other| own > crate::refine::CLEAR * other.distance(place))
+    }
+
+    /// Se leería junto con otro, como si fueran un solo número.
+    fn merged(&self, one: usize) -> bool {
+        let size = |one: usize| kurbo::Vec2::new(self.pieces[one].width, self.pieces[one].height);
+        self.pieces[one].rivals.iter().any(|other| {
+            crate::refine::merged(self.places[one], size(one), self.places[*other], size(*other))
+        })
+    }
+
     fn total(&self, one: usize) -> f64 {
         self.alone[one] + self.between(one, self.places[one])
     }
@@ -540,6 +556,35 @@ impl Layout<'_> {
         let work = WORK * pieces.len();
         let mut table = Table { pieces, places, alone, work };
         table.settle();
+        let bad: Vec<bool> = (0..table.pieces.len())
+            .map(|one| table.total(one) >= BAD || table.doubtful(one) || table.merged(one))
+            .collect();
+        if bad.contains(&true) {
+            let centered = |piece: &Piece| {
+                let text = tags.iter().find(|(id, ..)| *id == piece.atom).map_or("", |tag| &tag.1);
+                let path = outline(font, text);
+                let middle = path.bounding_box().center();
+                Affine::translate((-middle.x, -middle.y)) * path
+            };
+            let refined: Vec<Tag> = (table.pieces.iter().zip(&table.places).zip(bad))
+                .map(|((piece, place), bad)| Tag {
+                    origin: piece.origin,
+                    ink: centered(piece),
+                    place: *place,
+                    usual: piece.usual,
+                    least: piece.least,
+                    reach: piece.reach,
+                    others: &piece.others,
+                    lines: piece.around.lines.iter().map(|line| (line.from, line.to, line.half)).collect(),
+                    fills: piece.around.fills.iter().map(|(_, path)| path).collect(),
+                    labels: &piece.around.labels,
+                    bad,
+                })
+                .collect();
+            if let Some(places) = crate::refine::places(&refined) {
+                table.places = places;
+            }
+        }
         let spot = |(piece, center): (&Piece, &Point)| Spot { atom: piece.atom, center: *center };
         table.pieces.iter().zip(&table.places).map(spot).collect()
     }
