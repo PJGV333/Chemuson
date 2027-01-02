@@ -1,0 +1,13 @@
+# Tareas
+- [x] A. Entrega sin intermediarios
+- [ ] B. Números que no se pisan
+- [ ] C. Auditoría de los 193
+- [ ] D. Decisiones normativas explicables
+- [ ] E. Sistemas fusionados y las siete discrepancias
+- [ ] F. Estereoquímica antes y después
+- [ ] G. Sensibilidad y especificidad de la relectura
+- [ ] H. Coordinación
+- [ ] I. Supramolecular
+- [ ] J. Propiedades coherentes entre sí
+- [ ] K. Rendimiento y robustez
+- [ ] L. Validación final

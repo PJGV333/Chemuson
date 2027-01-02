@@ -17,6 +17,8 @@ set -uo pipefail
 raiz=$(cd "$(dirname "$0")/../.." && pwd)
 cd "$raiz"
 entrega=${1:-$raiz/dist}
+# La carpeta de compilación puede estar en otro sitio; y si no hay, vale lo que lleva la entrega.
+compilado=${CARGO_TARGET_DIR:-target}
 
 bien=0
 mal=0
@@ -59,7 +61,7 @@ echo
 echo "== Ejecutables"
 for binario in chemuson-cli chemuson-desktop; do
   ruta=""
-  for sitio in "target/release/$binario" "target/debug/$binario"; do
+  for sitio in "$compilado/release/$binario" "$compilado/debug/$binario" "$entrega/chemuson-linux-x86_64/bin/$binario"; do
     [ -x "$sitio" ] && ruta=$sitio && break
   done
   if [ -z "$ruta" ]; then
@@ -77,7 +79,7 @@ done
 echo
 echo "== Catálogo de la CLI"
 cli=""
-for sitio in target/release/chemuson-cli target/debug/chemuson-cli; do
+for sitio in "$compilado/release/chemuson-cli" "$compilado/debug/chemuson-cli" "$entrega/chemuson-linux-x86_64/bin/chemuson-cli"; do
   [ -x "$sitio" ] && cli=$sitio && break
 done
 if [ -n "$cli" ]; then

@@ -1,12 +1,42 @@
 # Compilar ChemUSON y liberar el espacio que usa
 
-## Compilar
-```
-cd native
-cargo build --release -p chemuson-desktop -p chemuson-cli
-```
-Los ejecutables quedan en `native/target/release/`. En Linux, `packaging/linux/build.sh` además arma la entrega en `dist/`,
-fuera de la carpeta de compilación.
+Hay tres maneras, según para qué:
+
+| Para qué | Orden, desde `native/` | Qué queda en el disco |
+|---|---|---|
+| **Usarlo o repartirlo** | `packaging/linux/build.sh` · Windows: `.\packaging\windows\build.ps1` | sólo la entrega, unos 105 MiB |
+| Desarrollar | `cargo build -p chemuson-desktop` | `native/target`, crece con el uso |
+| Pruebas científicas | `cargo test --workspace` | `native/target`, 5,5 a 6,7 GiB |
+
+## Para usarlo
+`build.sh` compila en una carpeta temporal suya, arma la entrega en `native/dist` (o donde se le diga), borra la temporal y
+entonces comprueba que lo armado arranca, dice su versión, nombra y dibuja. Si algo falla o se interrumpe con Ctrl+C, también la borra, y
+la entrega anterior se queda como estaba. Si se va la luz, la siguiente vez reconoce la que quedó por su marca y la borra; no toca ninguna otra.
+
+- `--conservar` compila en `native/target` y no borra nada: para quien además desarrolla.
+- `CHEMUSON_TEMPORAL=/ruta` cambia dónde se crea la temporal. Por defecto, en la caché del usuario y no en `/tmp`, que suele ser memoria.
+
+Medido el 2027-01-01 en Linux, 32 hilos:
+
+| | |
+|---|--:|
+| Espacio máximo mientras compila | 1,3 GiB |
+| Tiempo | 84 s |
+| `chemuson-desktop` | 45,0 MiB |
+| `chemuson-cli` | 27,3 MiB |
+| Servicio químico (RDKit e InChI), dentro de cada uno de los dos | 11,8 MiB |
+| Iconos, acceso directo, licencia y texto | 0,15 MiB |
+| Instalado | 72,5 MiB |
+| Comprimido, `.tar.gz` | 32,6 MiB |
+| Residuo de la compilación | 0 |
+
+El servicio químico no es un archivo aparte: el programa se llama a sí mismo. La cifra es la de `chemuson-servicio`, que sólo lleva eso. Del sistema
+usa `libc`, `libm` y `libgcc_s`; la ventana carga además, al abrirse, las de Wayland o X11 y la de gráficos.
+
+Hace falta RDKit ya compilado (`tools/native/build-rdkit.sh`, unos 200 MiB) y lo que Cargo guarda en `~/.cargo`. Son cachés compartidas: el guion
+ni las mide ni las borra.
+
+La versión de Windows hace lo mismo con `-Conservar`, y **no se ha ejecutado**: no había Windows donde probarla.
 
 ## Liberar espacio sin perder los ejecutables
 Linux, desde `native/`:
