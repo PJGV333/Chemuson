@@ -1,12 +1,12 @@
 # Tareas
 - [x] 0. Integración de N.4
 - [x] A. Línea base
-- [ ] B. Diagnóstico geométrico
-- [ ] C. Refinamiento conjunto
-- [ ] D. Estética y coherencia entre salidas
-- [ ] E. Identidad
-- [ ] F. Integridad científica
-- [ ] G. Higiene de compilación
-- [ ] H. Validación
+- [x] B. Diagnóstico geométrico
+- [x] C. Refinamiento conjunto
+- [x] D. Estética y coherencia entre salidas
+- [x] E. Identidad
+- [x] F. Integridad científica
+- [x] G. Higiene de compilación
+- [x] H. Validación
 - [ ] I. Integración
 - [ ] J. Propuesta DOC.1 (fuera del repositorio)
