@@ -7,7 +7,7 @@
 - [x] F. Estereoquímica antes y después
 - [x] G. Sensibilidad y especificidad de la relectura
 - [x] H. Coordinación
-- [ ] I. Supramolecular
+- [x] I. Supramolecular
 - [ ] J. Propiedades coherentes entre sí
 - [ ] K. Rendimiento y robustez
 - [ ] L. Validación final

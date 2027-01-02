@@ -1157,6 +1157,16 @@ pub fn anchors(m: &Molecule, root: &Part) -> Vec<String> {
             part.parts.iter().any(|one| part.atoms.iter().any(|(atom, _)| one.covers.contains(atom)));
         if places.len() != part.atoms.len() || copies {
             // «4--2-Bromobenzoico» es el progenitor con su salida delante: lo demás va tal cual.
+            // La pieza del medio, con lo que cuelga de ella: «[17-(4-carboxi-3-fluorofenil)-…-2,7,12-triil]».
+            let linker = part.parts.first().map_or("", |one| &one.text[..]);
+            let linker = linker
+                .strip_suffix("yl")
+                .filter(|stem| ["di", "tri", "tetra"].iter().any(|n| stem.ends_with(n)));
+            if let Some(stem) =
+                linker.filter(|stem| copies && stem.contains('(') && !part.text.contains(stem))
+            {
+                wrong.push(format!("«{stem}yl» no está escrito"));
+            }
             for one in part.parts.iter().skip(1) {
                 let bare = one
                     .text

@@ -306,7 +306,8 @@ pub fn suffixed(stem: &str, at: Option<&[Label]>, count: usize, word: &str) -> S
     } else {
         format!("{multiplier}{word}")
     };
-    let stem = if word.starts_with(['a', 'e', 'i', 'o', 'u', 'y']) {
+    // La vocal que cuenta es la del sufijo: el «octa» de «ciclooctano-1,2,3,4,5,6,7,8-octol» multiplica, y no la quita.
+    let stem = if count == 1 && word.starts_with(['a', 'e', 'i', 'o', 'u', 'y']) {
         // También dentro del corchete de un espirano: «espiro[indeno-1,4'-piperidin]-3-ol».
         without_e(stem)
     } else {
@@ -438,6 +439,8 @@ mod tests {
         assert_eq!(suffixed("butane", Some(&[Label::new(1), Label::new(4)]), 2, "ol"), "butane-1,4-diol");
         assert_eq!(suffixed("benzene", Some(&one), 4, "ol"), "benzene-1-tetrol");
         assert_eq!(suffixed("ethane", None, 1, "thiol"), "ethanethiol");
+        let eight: Vec<Label> = (1..=8).map(Label::new).collect();
+        assert_eq!(suffixed("octane", Some(&eight), 8, "ol"), "octane-1,2,3,4,5,6,7,8-octol");
     }
 
     #[test]

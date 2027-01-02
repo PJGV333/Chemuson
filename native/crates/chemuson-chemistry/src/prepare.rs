@@ -52,6 +52,13 @@ pub fn payload(graph: &MolGraph, mode: &str) -> Value {
             let arm =
                 |from: AtomId| fischer.get(&from).is_some_and(|chain| !chain.contains(&bond.other(from)));
             let mut bond = bond.clone();
+            if !bond.style.is_structural() {
+                // Une, pero no es covalente: ni el ligando ni el metal pierden un hidrógeno por él.
+                bond.style = BondStyle::Coordination;
+                bond.order = 1;
+                let giver = if is_metal(graph, bond.a1_id) { bond.a2_id } else { bond.a1_id };
+                bond.donor_atom_id = Some(giver);
+            }
             if let Some(from) = [bond.a1_id, bond.a2_id].into_iter().find(|end| arm(*end)) {
                 crate::redraw::set_wedge(&mut bond, Some((from, BondStereo::Up)));
             }
@@ -92,18 +99,23 @@ fn spelled(graph: &MolGraph) -> BTreeMap<BondId, Bond> {
 }
 
 /// Una interacción entre no metales es un puente de hidrógeno y no une nada: contándola, dos aguas
-/// con el suyo eran agua oxigenada. Hacia un metal, en cambio, la línea de puntos es la manera de
-/// siempre de dibujar un ligando, y sin ella un complejo guardado se deshacía en sus piezas.
+/// con el suyo eran agua oxigenada. Tampoco une el ion alcalino que aloja un éter corona. Hacia los demás
+/// metales, en cambio, la línea de puntos es la manera de siempre de dibujar un ligando, y sin ella un
+/// complejo guardado se deshacía en sus piezas.
 fn is_weak(graph: &MolGraph, bond: &Bond) -> bool {
+    const HOSTED: [&str; 12] = ["Li", "Na", "K", "Rb", "Cs", "Fr", "Be", "Mg", "Ca", "Sr", "Ba", "Ra"];
+    let ends = [bond.a1_id, bond.a2_id];
+    let hosted = |id: AtomId| graph.atom(id).is_some_and(|atom| HOSTED.contains(&&*atom.element));
+    ends.into_iter().any(hosted) || !ends.into_iter().any(|id| is_metal(graph, id))
+}
+
+fn is_metal(graph: &MolGraph, id: AtomId) -> bool {
     const NONMETALS: [&str; 24] = [
         "H", "B", "C", "N", "O", "F", "Si", "P", "S", "Cl", "Ge", "As", "Se", "Br", "Sb", "Te", "I", "At",
         "He", "Ne", "Ar", "Kr", "Xe", "Rn",
     ];
-    let metal = |id: AtomId| {
-        let element = graph.atom(id).map_or("", |atom| &*atom.element);
-        chemuson_document::elements::is_element(element) && !NONMETALS.contains(&element)
-    };
-    !metal(bond.a1_id) && !metal(bond.a2_id)
+    let element = graph.atom(id).map_or("", |atom| &*atom.element);
+    chemuson_document::elements::is_element(element) && !NONMETALS.contains(&element)
 }
 
 /// Los hidrógenos que alguien ha fijado —el archivo de entrada, o la ficha del átomo—, o nada

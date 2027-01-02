@@ -171,6 +171,7 @@ El motor está en [NAMING.md](NAMING.md) y lo medido en [CAMPAIGN_N3.md](CAMPAIG
 - atropisomería, hélices y planos: no se deducen de un dibujo plano;
 - uno solo de los dos oxígenos de un ácido marcado con isótopo; ¹⁵N en el amonio o el guanidinio; rel y rac;
 - oxoácidos azínico, azónico, telúrico, diarsónico y distibónico, nitruros y cianuros de sulfonilo, hidruro suelto, diinos de silicio, talano;
+- un anfitrión con un huésped cargado, si falta el contraión: las cargas no se compensan;
 - dos moléculas neutras juntas, si nadie declara lo que son. La CLI no lo declara, pero respeta lo declarado en el documento;
 - lo que agota el trabajo permitido: dendrímeros y péptidos de varios cientos de átomos. Un archivo MOL V2000 no pasa de 999 átomos.
 
@@ -182,9 +183,11 @@ dialquilborano, que sale como cetona; biurets y biguanidas. A ciegas, la mitad d
 - **Un nombre `complete` puede estar mal.** En las 19 975 estructuras ciegas de N.3, OPSIN leyó otra cosa en 15. Una era culpa nuestra (primas de las copias) y otra, del dibujo a
   partir del SMILES; corregidas. Siete siguen sin zanjar: cuatro por la numeración del sistema fusionado, una octaamina, un
   cumuleno en un anillo y un metanuro de estaño.
-- **Nombres sin confirmación externa**: 41 de los 71 que dejó N.2, seis ftalocianinas y una trianglimina.
+- **Nombres sin confirmación externa**: 41 de los 71 que dejó N.2.
 - **Los nombres de coordinación no los lee ningún programa externo entero.** Se comprobaron por partes: OPSIN lee cada ligando y RDKit lo compara con el
   dibujo ([evidencia N.4-H](N4_PROGRESS.md)). En cerca del 1 % la κ admite otra lectura: poliaminas y aminoácidos unidos sólo por algunos donantes.
+- **La línea de puntos hacia un metal** une el complejo en el SMILES, como coordinación, salvo si el metal es alcalino o alcalinotérreo. El nombre no la
+  cuenta: para nombrar el complejo hay que dibujar el enlace de coordinación.
 - **La relectura no reconstruye la conectividad**, y puede callar un nombre bueno de una familia que no conozca.
 - **Un anillo marcado como aromático cuyos dobles no se dejan repartir** no tiene nombre: `ambiguous`.
 - **Un documento antiguo hecho a partir de un SMILES de ciclofano** puede conservar la E/Z dibujada al revés. La revisión de estereoquímica lo

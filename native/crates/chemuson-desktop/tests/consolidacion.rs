@@ -621,8 +621,8 @@ fn weak_and_dative_bonds_count_what_the_sheet_shows() {
         ("N", "O", BondStyle::Interaction, "N.O", "H5NO"),
         ("N", "B", BondStyle::Coordination, "[BH3-][NH3+]", "H6BN"),
         ("N", "Zn", BondStyle::Coordination, "[NH3]->[Zn]", "H3NZn"),
-        // Con un metal, la línea de puntos es un ligando.
-        ("N", "Pd", BondStyle::Interaction, "[NH2][Pd]", "H2NPd"),
+        // Con un metal, la línea de puntos es un ligando, y el amoniaco sigue teniendo los tres hidrógenos que se ven.
+        ("N", "Pd", BondStyle::Interaction, "[NH3]->[Pd]", "H3NPd"),
     ] {
         let mut d = Document::new();
         d.begin("Dos átomos");
@@ -633,6 +633,19 @@ fn weak_and_dative_bonds_count_what_the_sheet_shows() {
         let read = formats::summary(&service, d.graph(), &Cancel::default()).unwrap();
         assert_eq!(read["formula"], formula, "{one}{two}");
         assert_eq!(formats::to_smiles(&service, d.graph()).unwrap(), smiles);
+    }
+    // El ion que aloja un anfitrión no está unido a él, y no le quita nada.
+    let mut hosted = formats::from_smiles(&service, "C1COCCOCCO1.[K+]").unwrap();
+    let free = formats::summary(&service, &hosted, &Cancel::default()).unwrap();
+    let potassium = hosted.atoms().find(|atom| atom.element == "K").unwrap().id;
+    let oxygens: Vec<AtomId> =
+        hosted.atoms().filter(|atom| atom.element == "O").map(|atom| atom.id).collect();
+    for oxygen in oxygens {
+        hosted.put_bond(Bond { style: BondStyle::Interaction, ..Bond::new(oxygen, potassium) }).unwrap();
+    }
+    let held = formats::summary(&service, &hosted, &Cancel::default()).unwrap();
+    for what in ["formula", "charge", "smiles", "inchi", "exact_mass"] {
+        assert_eq!(held[what], free[what], "{what}");
     }
     // El eterato de trifluoruro de boro, que con la flecha no se podía ni leer.
     let mut d = Document::new();

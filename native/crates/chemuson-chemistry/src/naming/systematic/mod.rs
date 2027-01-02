@@ -26,7 +26,7 @@ pub mod words;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
-use chemuson_cpe::characteristic::{find, Characteristic, Function};
+use chemuson_cpe::characteristic::{find, find_with, undecided_hydrazides, Characteristic, Function};
 use chemuson_cpe::Molecule;
 
 pub use build::{nuclides, Nuclide};
@@ -204,11 +204,55 @@ fn run(
     stop: &dyn Fn() -> bool,
     explain: bool,
 ) -> Result<Built, Refusal> {
+    // Más de cuatro empates a la vez no se prueban: dieciséis nombres enteros ya son muchos.
+    let tied: Vec<usize> = undecided_hydrazides(m).into_iter().take(4).collect();
+    let mut best = with(m, &letters, stop, explain, &find(m));
+    for which in 1..1usize << tied.len() {
+        let second: Vec<usize> =
+            tied.iter().enumerate().filter(|(at, _)| which >> at & 1 == 1).map(|one| *one.1).collect();
+        let other = with(m, &letters, stop, explain, &find_with(m, &second));
+        let wins = match (&other, &best) {
+            (Ok(other), Ok(best)) => cited(&other.root) < cited(&best.root),
+            (Ok(_), Err(_)) => true,
+            _ => false,
+        };
+        if wins {
+            best = other;
+        }
+    }
+    best
+}
+
+/// Un localizador, para comparar: su número, o cero si es una letra, y su texto.
+type Place<'a> = (u32, &'a str);
+
+/// Dónde está lo que cuelga: todo junto, y luego en el orden en que se cita (P-14.4 f y g). El texto, al final.
+fn cited(root: &Part) -> (Vec<Place<'_>>, Vec<Place<'_>>, &str) {
+    // Una letra va delante de un número: P-14.3.5.
+    let place = |at| -> Place<'_> {
+        let number: String = str::chars(at).take_while(char::is_ascii_digit).collect();
+        (number.parse().unwrap_or(0), at)
+    };
+    let mut hung: Vec<(String, Place<'_>)> =
+        root.parts.iter().map(|one| (words::alphabetical(&one.text), place(one.at.as_str()))).collect();
+    hung.sort();
+    let order: Vec<Place<'_>> = hung.iter().map(|one| one.1).collect();
+    let mut all = order.clone();
+    all.sort_unstable();
+    (all, order, &root.text)
+}
+
+fn with(
+    m: &Molecule,
+    letters: &BTreeMap<Site, String>,
+    stop: &dyn Fn() -> bool,
+    explain: bool,
+    found: &[Characteristic],
+) -> Result<Built, Refusal> {
     let declared: BTreeSet<Site> = letters.keys().copied().collect();
-    let found = find(m);
-    let mut builder = Builder::new(m, &found, letters.clone(), stop);
+    let mut builder = Builder::new(m, found, letters.clone(), stop);
     builder.explain = explain;
-    let (piece, decision) = builder.whole(&found).map_err(|why| match why {
+    let (piece, decision) = builder.whole(found).map_err(|why| match why {
         Fail::Unsupported(_) if builder.spent() => Refusal::Limit,
         Fail::Unsupported(what) => Refusal::Unsupported(what),
         Fail::Limit => Refusal::Limit,
@@ -217,17 +261,17 @@ fn run(
     let mut claims = Vec::new();
     piece.told(&mut claims);
     let mut cover = cover::compare(m, &claims, &declared);
-    piece.unwritten(&letters, &mut cover.gaps);
+    piece.unwritten(letters, &mut cover.gaps);
     let root = part(&piece, String::new());
     Ok(Built {
         text: piece.text.clone(),
-        reading: reading::read_back(m, &piece.text, &letters),
+        reading: reading::read_back(m, &piece.text, letters),
         misplaced: reading::anchors(m, &root),
         alternative: piece.is_alternative() || builder.cut.get() || phane::preferred(m, &decision.centers),
         cover,
         decision,
         root,
-        unsaid_acid: unsaid_acid(m, &found) || shared_cation(m, &found),
+        unsaid_acid: unsaid_acid(m, found) || shared_cation(m, found),
         steps: builder.steps(),
     })
 }

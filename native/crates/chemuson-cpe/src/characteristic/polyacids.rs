@@ -64,7 +64,7 @@ fn joined_to(near: &Near, center: usize) -> Vec<(usize, Option<usize>)> {
 /// El poliácido del que `center` es uno de los centros, o nada si no lo es o si lo que lleva no se dice
 /// con esta nomenclatura. Empieza siempre por el extremo de índice más bajo.
 pub fn polyacid(m: &Molecule, center: usize) -> Option<PolyAcid> {
-    let near = Near { m };
+    let near = Near { m, second: &[] };
     let z = near.z(center);
     if !matches!(z, 5 | 14 | 15 | 16 | 33 | 34 | 51 | 52) || !is_center(&near, center, z) {
         return None;

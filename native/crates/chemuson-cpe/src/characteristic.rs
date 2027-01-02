@@ -10,7 +10,7 @@
 //! una cadena elegida antes: buscar el grupo principal dentro de la cadena más larga es lo que hacía
 //! que un alcohol en una rama corta desapareciera del nombre.
 
-use std::cmp::Reverse;
+use std::cmp::{Ordering, Reverse};
 
 use crate::graph::Molecule;
 use crate::hydrides;
@@ -338,6 +338,8 @@ impl Characteristic {
 
 struct Near<'a> {
     m: &'a Molecule,
+    /// Los carbonilos en los que, a igualdad, el esqueleto es la segunda hidracina y no la primera.
+    second: &'a [usize],
 }
 
 impl Near<'_> {
@@ -559,16 +561,17 @@ impl Near<'_> {
 
     /// De dos hidracinas iguales de un carbonilo, la que lleva más cosas puestas.
     fn fuller(&self, one: usize, two: usize, c: usize) -> usize {
-        let worn = |n: usize| {
-            let far = self.hydrazine(n, c).unwrap_or(n);
-            let of = |atom: usize| self.links(atom).len();
-            (of(n) + of(far), of(n), self.hydrogens(far))
-        };
-        if worn(two) > worn(one) {
-            two
-        } else {
-            one
+        match self.worn(two, c).cmp(&self.worn(one, c)) {
+            Ordering::Greater => two,
+            Ordering::Equal if self.second.contains(&c) => two,
+            _ => one,
         }
+    }
+
+    fn worn(&self, n: usize, c: usize) -> (usize, usize, i32) {
+        let far = self.hydrazine(n, c).unwrap_or(n);
+        let of = |atom: usize| self.links(atom).len();
+        (of(n) + of(far), of(n), self.hydrogens(far))
     }
 
     /// Un azufre seguido de otro, o de un oxígeno con otro detrás: es de un polisulfano o de un
@@ -841,7 +844,28 @@ impl Near<'_> {
 
 /// Todos los grupos de la molécula que pueden dar sufijo, por el orden de sus centros.
 pub fn find(m: &Molecule) -> Vec<Characteristic> {
-    let near = Near { m };
+    find_with(m, &[])
+}
+
+/// Los carbonilos entre dos hidracinas que llevan lo mismo de puesto: cuál es el esqueleto y cuál el sufijo lo
+/// dicen los nombres que salgan (P-14.4 g), y no cómo se dibujó. Se pide con [`find_with`].
+pub fn undecided_hydrazides(m: &Molecule) -> Vec<usize> {
+    let near = Near { m, second: &[] };
+    let tied = |c: &usize| {
+        let links = near.links(*c);
+        let arms: Vec<usize> = links
+            .iter()
+            .filter(|(n, order)| *order == 1 && near.plain_nitrogen(*n) && near.hydrazine(*n, *c).is_some())
+            .map(|one| one.0)
+            .collect();
+        matches!(arms[..], [one, two] if links.len() == 3 && near.worn(one, *c) == near.worn(two, *c))
+    };
+    (0..m.atom_count()).filter(|atom| near.z(*atom) == 6 && near.charged(*atom, 0)).filter(tied).collect()
+}
+
+/// Como [`find`], con la segunda hidracina de esqueleto en los carbonilos de `second`.
+pub fn find_with(m: &Molecule, second: &[usize]) -> Vec<Characteristic> {
+    let near = Near { m, second };
     let mut found = Vec::new();
     for atom in (0..m.atom_count()).filter(|atom| near.z(*atom) == 6 && near.charged(*atom, 0)) {
         found.extend(carbon(&near, atom));
@@ -1504,7 +1528,7 @@ fn around(near: &Near, center: usize, inside: &[usize]) -> Option<Oxo> {
 
 /// Lo que rodea al átomo central de un oxoácido de P-67.1.1, o nada si no lo es.
 pub fn oxo_parts(m: &Molecule, center: usize) -> Option<Oxo> {
-    let oxo = around(&Near { m }, center, &[])?;
+    let oxo = around(&Near { m, second: &[] }, center, &[])?;
     let singles = oxo.chalcogens.len() + oxo.halides.len() + oxo.amines.len() + oxo.hydrazines.len();
     let bodies = oxo.own();
     // De un solo «–OH» y sin «=O» es una hidroxilamina (P-68.3.1.1.1); con más de un oxígeno suelto y nada
@@ -1530,7 +1554,7 @@ pub fn oxo_parts(m: &Molecule, center: usize) -> Option<Oxo> {
 /// Un nitro o un nitroso que es de un éster o de una amida: nitratos, nitritos, nitramidas y amidas
 /// nitrosas (P-67.1.2.6.3). Devuelve sus oxígenos y el átomo que lo une al resto.
 pub fn nitric(m: &Molecule, n: usize) -> Option<(Vec<usize>, usize)> {
-    let near = Near { m };
+    let near = Near { m, second: &[] };
     if near.z(n) != 7 || near.ring(n) {
         return None;
     }
@@ -1721,19 +1745,19 @@ fn lone(near: &Near, atom: usize) -> Option<Characteristic> {
 
 /// Lo que pone `x` en el sitio de un «=O», y el nitrógeno que trae detrás si es una hidrazona.
 pub fn doubled_by(m: &Molecule, x: usize, from: usize) -> Option<(Doubled, Option<usize>)> {
-    let near = Near { m };
+    let near = Near { m, second: &[] };
     let double = near.doubled(x)?;
     Some((double, near.hydrazine(x, from).filter(|_| double == Doubled::Hydrazono)))
 }
 
 /// Qué hace de un ácido lo que ocupa el sitio de su «–OH», con sus átomos.
 pub fn closed_by(m: &Molecule, y: usize, from: usize) -> Option<(Function, Joined, Vec<usize>)> {
-    Near { m }.closing(y, from)
+    Near { m, second: &[] }.closing(y, from)
 }
 
 /// Si este grupo hace de halógeno en un haluro de ácido.
 pub fn is_halide(m: &Molecule, one: usize, from: usize) -> bool {
-    let near = Near { m };
+    let near = Near { m, second: &[] };
     near.halogen(one) || near.pseudohalogen(one, from)
 }
 
