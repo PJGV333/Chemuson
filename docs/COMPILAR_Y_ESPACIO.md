@@ -4,7 +4,7 @@ Hay tres maneras, según para qué:
 
 | Para qué | Orden, desde `native/` | Qué queda en el disco |
 |---|---|---|
-| **Usarlo o repartirlo** | `packaging/linux/build.sh` · Windows: `.\packaging\windows\build.ps1` | sólo la entrega, unos 105 MiB |
+| **Usarlo o repartirlo** | `packaging/linux/build.sh` · Windows: `.\packaging\windows\build.ps1` | sólo la entrega, unos 107 MiB |
 | Desarrollar | `cargo build -p chemuson-desktop` | `native/target`, crece con el uso |
 | Pruebas científicas | `cargo test --workspace` | `native/target`, 5,5 a 6,7 GiB |
 
@@ -21,13 +21,13 @@ Medido el 2027-01-01 en Linux, 32 hilos:
 | | |
 |---|--:|
 | Espacio máximo mientras compila | 1,3 GiB |
-| Tiempo | 84 s |
-| `chemuson-desktop` | 45,0 MiB |
-| `chemuson-cli` | 27,3 MiB |
+| Tiempo | 89 s |
+| `chemuson-desktop` | 45,5 MiB |
+| `chemuson-cli` | 27,8 MiB |
 | Servicio químico (RDKit e InChI), dentro de cada uno de los dos | 11,8 MiB |
 | Iconos, acceso directo, licencia y texto | 0,15 MiB |
-| Instalado | 72,5 MiB |
-| Comprimido, `.tar.gz` | 32,6 MiB |
+| Instalado | 73,4 MiB |
+| Comprimido, `.tar.gz` | 33,0 MiB |
 | Residuo de la compilación | 0 |
 
 El servicio químico no es un archivo aparte: el programa se llama a sí mismo. La cifra es la de `chemuson-servicio`, que sólo lleva eso. Del sistema

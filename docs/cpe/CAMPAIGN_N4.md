@@ -91,4 +91,11 @@ fusionado demostrada con FR-5. Ninguno se pierde. Frente a la norma, 27 textos p
 - El nombre de un complejo sigue siendo `pending`, y no lleva geometría ni estado de oxidación que el dibujo no dé.
 - Un m/z sólo se da para una especie suelta con carga; el aducto no se supone.
 
+## Validación final
+Commit `145a0ff9`, en Linux: 748 pruebas, 0 fallos, 1 ignorada; formato, clippy, `git diff --check`, OpenSpec estricto, versiones, ausencia de Python y laboratorio, bien.
+CMVL, 102 casos: cambian tres, la masa de tres iones, que ahora descuenta el electrón; PubChem no lo hace y RDKit sí. 32 documentos reales en copias privadas: mismos estados
+que N.3, y en dos la fórmula pasa a llevar los hidrógenos que enseña la hoja. Ventana abierta en X11 y en Wayland aislados.
+
+Entrega: 73,4 MiB instalada, 1,3 GiB como máximo al compilarla y nada después. Medio MiB más por ejecutable que N.3.
+
 No se afirma equivalencia con ChemDraw ni conformidad completa con la IUPAC.
