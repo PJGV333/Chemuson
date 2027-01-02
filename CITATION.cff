@@ -1,0 +1,37 @@
+# Cómo citar ChemUSON. La versión es la pública más reciente; la edición nativa 0.4.0 está en desarrollo y no se ha publicado.
+# Autoría y orden, los del README. Sólo consta la afiliación individual que su titular ha confirmado.
+cff-version: 1.2.0
+message: "Si usas ChemUSON en un trabajo académico, cítalo con estos datos. / If you use ChemUSON in your work, please cite it as below."
+type: software
+title: "ChemUSON"
+abstract: >-
+  Molecular editor for chemical education, research and communication: structure drawing, 2D cleaning,
+  nomenclature, stereochemistry and molecular properties. Developed at the Supramolecular Chemistry Group,
+  Universidad de Sonora (Mexico).
+authors:
+  - family-names: "Gómez Vega"
+    given-names: "Pedro Jancarlo"
+    affiliation: "Universidad de Sonora"
+  - family-names: "Juárez Sánchez"
+    given-names: "José Octavio"
+  - family-names: "Montaño Preciado"
+    given-names: "Alondra Karolina"
+  - family-names: "Albino-Espíndola"
+    given-names: "Jesús David"
+  - family-names: "Moreno Corral"
+    given-names: "Ramón"
+  - family-names: "Corona Martínez"
+    given-names: "David Octavio"
+  - family-names: "Ochoa Lara"
+    given-names: "Karen L."
+version: 0.3.0-beta.4
+date-released: 2026-10-27
+license: AGPL-3.0-only
+repository-code: "https://github.com/PJGV333/ChemUSON"
+url: "https://github.com/PJGV333/ChemUSON/releases/tag/v0.3.0-beta.4"
+keywords:
+  - cheminformatics
+  - molecular editor
+  - IUPAC nomenclature
+  - stereochemistry
+  - chemical education

@@ -122,6 +122,8 @@ ChemUSON originates from the **Supramolecular Chemistry Group, University of Son
 
 \* Corresponding authors.
 
+**How to cite:** see [the suggested citation](docs/CITAR.md) or [`CITATION.cff`](CITATION.cff).
+
 **License:** [AGPL-3.0](LICENSE). Bug reports, feedback and contributions are welcome through [Issues](https://github.com/PJGV333/ChemUSON/issues) and [Pull Requests](https://github.com/PJGV333/ChemUSON/pulls).
 
 ---
