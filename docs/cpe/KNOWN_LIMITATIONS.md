@@ -170,7 +170,7 @@ El motor está en [NAMING.md](NAMING.md) y lo medido en [CAMPAIGN_N4.md](CAMPAIG
 - la configuración de un amonio cuaternario, la de un doble dentro de un fusionado y la E/Z sobre un azufre(IV), que tampoco pasa a SMILES: se avisa;
 - atropisomería, hélices y planos: no se deducen de un dibujo plano;
 - uno solo de los dos oxígenos de un ácido marcado con isótopo; ¹⁵N en el amonio o el guanidinio; rel y rac;
-- cianuros de sulfonilo, hidruro suelto, talano, el ácido hidroxilamina-O-sulfónico, un fosforodiamidato con éster y un S(IV) unido por dobles a N y C;
+- cianuros de sulfonilo, hidruro suelto, talano, el ácido hidroxilamina-O-sulfónico, un fosforodiamidato con éster que hace de sustituyente y un S(IV) unido por dobles a N y C;
 - un anfitrión con un huésped cargado, si falta el contraión: las cargas no se compensan;
 - dos moléculas neutras juntas, si nadie declara lo que son. La CLI no lo declara, pero respeta lo declarado en el documento;
 - lo que agota el trabajo permitido: dendrímeros de varios cientos de átomos y ciclofanos de trece anillos o más. Un archivo MOL V2000 no pasa de 999 átomos: con más se escribe y se lee V3000;
