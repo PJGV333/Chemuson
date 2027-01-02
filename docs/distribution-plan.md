@@ -1,7 +1,7 @@
 # RFC: Estrategia de Distribución Híbrida y Auto-Update para ChemUSON
 
 Estado: Propuesto  
-Autor: Equipo ChemUSON  
+Autor: Equipo ChemUSON<br>
 Fecha: 2026-02-26
 
 ## 1. Resumen ejecutivo
