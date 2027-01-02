@@ -6,7 +6,7 @@ use serde_json::{json, Value};
 
 /// Versión del contrato de salida. Cambia la primera cifra si algo que ya
 /// estaba deja de estar o cambia de significado; la segunda, si se añade.
-pub const API: &str = "1.5";
+pub const API: &str = "1.6";
 
 /// Lo que devuelve el programa al sistema. Están documentados: un guion no
 /// debe adivinarlos.

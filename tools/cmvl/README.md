@@ -86,4 +86,5 @@ estética**. Las proyecciones se dejan como están y no se comparan. Las cajas d
 
 Todas contestan un JSON con `ok`, `result` o `error`; `--quiet` calla lo demás y `--force` deja sobrescribir. `draw` y
 `clean2d` sólo guardan `.cmsn`: para otra cosa está `export`. Pueden traer `warnings`, con lo que se perdió al leer. Lo que
-le falta a la CLI: leer MOL/CML/ChemDraw (sólo la ventana importa archivos) y cualquier gesto de dibujo.
+le falta a la CLI: leer ChemDraw (sólo lo importa la ventana) y cualquier gesto de dibujo. Desde el contrato 1.6, `--in` lee también
+`.mol`, `.sdf` y `.cml`.
