@@ -32,7 +32,9 @@ Las dos últimas columnas no las medía N.4: «181» era un 18 junto a un 1, y N
 
 ## Integridad científica
 10 935 estructuras de los corpus congelados de N.4 (una de cada seis), ya examinados: es **regresión**, no validación a ciegas. Fórmula, masas, percepción, estereoquímica, nombre, `.cmsn`, Clean 2D, `.mol`, `.smi`,
-`.cml` y `.svg` salen idénticos byte a byte a los de N.4. El programa que nombra es el mismo binario, y no cambió ningún crate de química. En 44 documentos reales, en copias privadas, tampoco cambia nada.
+`.cml` y `.svg` salen idénticos byte a byte a los de N.4.
+**Corrección (N.4.2):** eso vale para los archivos escritos. La relectura de los 10 933 `.mol` falló en las dos versiones con código 3, porque la CLI no leía MOL, y se contó como «idéntica» sin
+serlo: no validaba nada. Se ha repetido de verdad en [N.4.2](CAMPAIGN_N4_2.md). El programa que nombra es el mismo binario, y no cambió ningún crate de química. En 44 documentos reales, en copias privadas, tampoco cambia nada.
 
 ## Validación
 En Linux, antes de integrar: 754 pruebas, 0 fallos, 1 ignorada; formato, clippy sin avisos nuevos, `git diff --check`, OpenSpec estricto, versiones (11), ausencia de Python (19) y laboratorio, bien.

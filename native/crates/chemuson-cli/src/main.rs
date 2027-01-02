@@ -62,6 +62,8 @@ fn print_help() {
          \x20 elemental  --formula F [--found] análisis elemental\n\
          \x20 perceive   --in f | --smiles S   anillos, electrones, simetría y grupos\n\
          \n\
+         «--in» lee .cmsn, .mol (V2000 y V3000), .sdf y .cml; de un .sdf con varias, «--record N».\n\
+         \n\
          Opciones generales:\n\
          \x20 --force    sustituye el destino si ya existe\n\
          \x20 --strict   en «export», no escribe si se perdería química\n\

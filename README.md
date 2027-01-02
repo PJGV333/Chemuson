@@ -122,6 +122,8 @@ ChemUSON nace del trabajo del **Grupo de Química Supramolecular de la Universid
 
 \* Autores de correspondencia.
 
+**Cómo citarlo:** [datos y formatos](docs/CITAR.md), también en [`CITATION.cff`](CITATION.cff).
+
 **Licencia:** [AGPL-3.0](LICENSE). Se agradecen informes de errores, propuestas y contribuciones a través de [Issues](https://github.com/PJGV333/ChemUSON/issues) y [Pull Requests](https://github.com/PJGV333/ChemUSON/pulls).
 
 ---

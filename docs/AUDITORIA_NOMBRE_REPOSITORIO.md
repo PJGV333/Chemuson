@@ -8,10 +8,19 @@ El nombre oficial es **ChemUSON** (Química + Universidad de Sonora) y el reposi
 
 **El canal de Flatpak.** GitHub Pages sí distingue mayúsculas y no redirige: `https://pjgv333.github.io/Chemuson/…` contesta 404. Ahí apuntan el remoto de quien ya instaló desde
 el canal y los `.flatpakref` publicados, también el que se sirve hoy en la dirección nueva. Comprobado con un Flatpak aislado: con la dirección vieja, el remoto no carga; cambiándola
-con `flatpak remote-modify --url=…` vuelve a ver la aplicación. Está explicado en [la guía de Linux](linux-distribution.md). Para quien no lo lea hace falta una de estas dos cosas, y las dos son publicar:
+con `flatpak remote-modify --url=…` vuelve a ver la aplicación. Está explicado en [la guía de Linux](linux-distribution.md).
 
-- volver a publicar el canal (con la próxima versión sale ya con la dirección nueva): arregla las instalaciones **nuevas**, no las hechas;
-- servir una copia del canal en `/Chemuson/` desde un repositorio de usuario `PJGV333.github.io`: arreglaría las **hechas**. No está probado.
+**Reparado en N.4.2, pendiente de subir.** La rama local `gh-pages` tiene un commit que corrige siete archivos de texto: los dos `.flatpakref`, los dos `.flatpakrepo`, la configuración de
+los dos repositorios y el índice. No cambia ningún objeto, resumen ni firma, así que no hace falta una versión nueva. Con ese árbol servido en local, un Flatpak aislado instala y verifica los
+dos canales. Lo que no arregla:
+
+- **las instalaciones hechas**: necesitan la orden de la guía, una vez. Las que vienen de un `.flatpak` suelto llaman al remoto `chemuson-origin`;
+- **los adjuntos de las versiones publicadas**, que llevan la dirección anterior y no se tocan;
+- **la página del proyecto que enseña Flatpak**: va dentro del resumen firmado y se corrige sola con la próxima publicación;
+- **`main`**: su flujo toma la dirección del nombre del repositorio, así que no volvería a escribir la vieja, pero sus validadores aún esperan `Chemuson` y pararían la publicación. Hay tres
+  parches ensayados sobre una copia en las evidencias de N.4.2.
+
+Una copia del canal en `/Chemuson/`, desde un repositorio `PJGV333.github.io` que hoy no existe, arreglaría también las instalaciones hechas. No está probado: lo decide la persona responsable.
 
 **La siguiente publicación.** El flujo toma el nombre de `GITHUB_REPOSITORY`, que ya es `ChemUSON`, y el validador exigía `Chemuson` en los metadatos de actualización del AppImage: habría
 rechazado la entrega. Corregido junto con los valores por omisión de los guiones.
@@ -42,4 +51,4 @@ visto. Ahora consulta la lista, compara como SemVer y ofrece pruebas sólo a qui
 | Edición en Python (`src/`) | histórica: pregunta por la dirección antigua, que funciona |
 | `AGENT_REPORT.md`, OpenSpec, notas de versiones, pruebas de aceptación, campañas CPE | evidencia: se dejan como se escribieron |
 | macOS | no hay paquete publicado ni nada que revisar |
-| Archivo de citación | no existe ninguno (`CITATION.cff`). Crear uno pide autoría e institución tal como deban citarse: decisión de la persona responsable |
+| Archivo de citación | [`CITATION.cff`](../CITATION.cff), desde N.4.2 |

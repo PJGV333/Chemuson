@@ -425,6 +425,8 @@ pub struct Losses {
     pub double_bonds: usize,
     /// Quiralidad axial o helicoidal y otros descriptores propios.
     pub descriptors: usize,
+    /// Líneas de interacción que el formato no escribe: lo que unían queda suelto.
+    pub links: usize,
     /// Dobles enlaces con geometría declarada que no se sabe comprobar.
     pub unchecked_double_bonds: usize,
     /// No falta nada, pero el texto describe otra configuración.
@@ -453,6 +455,7 @@ impl Losses {
                 "descriptor de eje, hélice o cumuleno",
                 "descriptores de eje, hélice o cumuleno",
             ),
+            count(self.links, "línea de interacción", "líneas de interacción"),
         ]
         .into_iter()
         .flatten()
@@ -514,6 +517,10 @@ pub(crate) fn losses(
         Ok(_) => None,
         Err(graph) => Some(graph.clone()),
     };
+    let kept = format == "cml" || read.as_ref().is_some_and(|r| r.bonds().len() >= graph.bonds().len());
+    if !kept {
+        result.links = graph.bonds().filter(|bond| bond.style == BondStyle::Interaction).count();
+    }
     let (chains, changed) = crate::chains::missing(graph, read.as_ref());
     result.descriptors += chains;
     result.changed = changed;

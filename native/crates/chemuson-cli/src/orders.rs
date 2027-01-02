@@ -6,7 +6,8 @@ use std::path::{Path, PathBuf};
 use chemuson_chemistry::client::{Cancel, Service};
 use chemuson_chemistry::elemental::{Pattern, Species};
 use chemuson_chemistry::formats::{self, Format};
-use chemuson_chemistry::{elemental, naming, redraw};
+use chemuson_chemistry::{cml, elemental, molfile, naming, redraw};
+use chemuson_document::stereo::legacy_reviews;
 use chemuson_document::{persistence, Document, MolGraph, Point, Rect, Selection};
 use serde_json::{json, Value};
 
@@ -38,13 +39,102 @@ fn only(args: &Args, known: &[&str]) -> Result<(), Failure> {
 fn source(args: &Args, service: &Service) -> Result<(Document, String), Failure> {
     match (args.text("--in"), args.text("--smiles")) {
         (Some(_), Some(_)) => Err(failed(Code::Usage, "two_sources", "Elige una cosa: «--in» o «--smiles».")),
-        (Some(path), None) => Ok((read_document(Path::new(path))?, path.to_owned())),
+        (Some(path), None) => {
+            Ok((read_file(service, Path::new(path), args.text("--record"))?, path.to_owned()))
+        }
         (None, Some(smiles)) => {
             let graph = from_smiles(service, smiles)?;
             Ok((document_of(&graph), smiles.to_owned()))
         }
         (None, None) => Err(failed(Code::Usage, "no_source", "Dime qué molécula: «--in» o «--smiles».")),
     }
+}
+
+/// Los formatos de estructura que se leen, por su extensión. Son los que también se escriben.
+const MOL: [&str; 2] = ["mol", "mdl"];
+const SDF: [&str; 2] = ["sdf", "sd"];
+
+/// Un documento, o una estructura de otro programa leída como la lee el escritorio.
+///
+/// Manda la extensión, salvo que dentro haya un documento: uno llamado «.mol» ya se podía leer.
+fn read_file(service: &Service, path: &Path, record: Option<&str>) -> Result<Document, Failure> {
+    let extension = path.extension().and_then(|e| e.to_str()).unwrap_or_default().to_lowercase();
+    let (mol, sdf) = (MOL.contains(&&*extension), SDF.contains(&&*extension));
+    if record.is_some() && !sdf {
+        return Err(failed(Code::Usage, "no_records", "«--record» elige una estructura de un «.sdf»."));
+    }
+    if !mol && !sdf && extension != "cml" {
+        return read_document(path);
+    }
+    let bytes = std::fs::read(path).map_err(|error| {
+        failed(Code::Input, "cannot_read", format!("No se pudo leer «{}»: {error}", path.display()))
+    })?;
+    let text = String::from_utf8_lossy(&bytes);
+    let text = text.trim_start_matches('\u{feff}');
+    if text.trim_start().starts_with('{') {
+        return read_document(path);
+    }
+    let bad = |why: String| {
+        failed(
+            Code::Invalid,
+            "bad_structure",
+            format!("No se pudo leer la estructura de «{}»: {why}", path.display()),
+        )
+    };
+    if extension == "cml" {
+        let reading = cml::read(service, text).map_err(bad)?;
+        if reading.unread_stereo > 0 {
+            let n = reading.unread_stereo;
+            crate::salida::warn(format!(
+                "El CML trae {n} indicaciones de estereoquímica que no se entendieron."
+            ));
+        }
+        let mut document = document_of(&reading.graph);
+        // Lo que el archivo no aclara queda pendiente en el documento, igual que al abrirlo en el escritorio.
+        let mut state = document.stereo().clone();
+        if reading.legacy {
+            state.pending_reviews = legacy_reviews(document.graph());
+            state.convention_current = state.pending_reviews.is_empty();
+            if !state.convention_current {
+                crate::salida::warn(
+                    "El CML es de una versión anterior y sus cuñas admiten dos lecturas.".into(),
+                );
+            }
+        }
+        if reading.undeclared_double_bonds {
+            state.pending_ez = chemuson_chemistry::stereo::undeclared_double_bonds(document.graph());
+        }
+        document.set_review(state);
+        on_the_page(&mut document);
+        return Ok(document);
+    }
+    let blocks = molfile::split_sdf(text);
+    let block = match (record, blocks.len()) {
+        (_, 0) => return Err(bad("está vacío.".into())),
+        (None, 1) => &blocks[0],
+        (None, many) => {
+            let say = format!("«{}» trae {many} estructuras.", path.display());
+            let how = if sdf { " Elige una con «--record», contando desde 1." } else { "" };
+            let count = json!({"records": many});
+            return Err(failed_with(Code::Usage, "several_structures", format!("{say}{how}"), count));
+        }
+        (Some(which), many) => {
+            let at =
+                which.parse::<usize>().ok().and_then(|at| at.checked_sub(1)).and_then(|at| blocks.get(at));
+            at.ok_or_else(|| {
+                let say = format!("No hay estructura «{which}»: el archivo trae {many}, contadas desde 1.");
+                failed_with(Code::Usage, "no_such_record", say, json!({"records": many}))
+            })?
+        }
+    };
+    let graph = formats::from_mol(service, block).map_err(bad)?;
+    if graph.is_empty() {
+        return Err(bad("no tiene ningún átomo.".into()));
+    }
+    molfile::unread(block).into_iter().for_each(crate::salida::warn);
+    let mut document = document_of(&graph);
+    on_the_page(&mut document);
+    Ok(document)
 }
 
 fn read_document(path: &Path) -> Result<Document, Failure> {
@@ -109,6 +199,8 @@ fn put(args: &Args, path: &Path, bytes: &[u8]) -> Result<Value, Failure> {
 
 // --- las órdenes ----------------------------------------------------------
 
+const FILE: &str = "archivo de partida: .cmsn, .mol, .sdf o .cml";
+
 /// El catálogo: qué órdenes hay, qué pide cada una y qué devuelve. Está
 /// pensado para que un programa lo lea —un servidor MCP, por ejemplo— sin
 /// tener que entender la ayuda escrita para personas.
@@ -117,7 +209,8 @@ fn capabilities(args: &Args) -> Answer {
     let order = |name: &str, about: &str, takes: Value, gives: Value| json!({"name": name, "summary": about, "arguments": takes, "result": gives});
     let arg = |name: &str, about: &str, needed: bool| json!({"name": name, "summary": about, "required": needed, "takes_value": true});
     let source = json!([
-        arg("--in", "documento .cmsn de partida", false),
+        arg("--in", FILE, false),
+        arg("--record", "cuál de las estructuras de un .sdf, desde 1", false),
         arg("--smiles", "estructura escrita como SMILES", false),
     ]);
     Ok(json!({
@@ -143,7 +236,8 @@ fn capabilities(args: &Args) -> Answer {
             order("validate", "Comprueba valencias y aromáticos del documento.",
                   source.clone(), json!(["valid", "issues"])),
             order("name", "Nombre IUPAC de la estructura.",
-                  json!([arg("--in", "documento .cmsn de partida", false),
+                  json!([arg("--in", FILE, false),
+                         arg("--record", "cuál de las estructuras de un .sdf, desde 1", false),
                          arg("--smiles", "estructura escrita como SMILES", false),
                          json!({"name": "--adduct",
                                 "summary": "las moléculas neutras que hay juntas forman un aducto",
@@ -154,18 +248,21 @@ fn capabilities(args: &Args) -> Answer {
                   json!(["name", "omits", "status", "why", "partial", "alternative", "preference",
                          "relations", "explanation"])),
             order("clean2d", "Vuelve a dibujar las coordenadas; dice qué moléculas no pudo.",
-                  json!([arg("--in", "documento", true), arg("--out", "destino", true),
+                  json!([arg("--in", FILE, true), arg("--record", "cuál de las estructuras de un .sdf, desde 1", false),
+                         arg("--out", "destino", true),
                          arg("--aim", "clean o tidy", false)]),
                   json!(["status", "moved", "attempted", "redrawn", "could_not", "quality", "written"])),
             order("export", "Escribe el dibujo o la estructura en otro formato.",
-                  json!([arg("--in", "documento", false), arg("--smiles", "estructura", false),
+                  json!([arg("--in", FILE, false), arg("--record", "cuál de las estructuras de un .sdf, desde 1", false),
+                         arg("--smiles", "estructura", false),
                          arg("--out", "destino; el formato sale de su extensión", true),
                          arg("--format", "forzar el formato", false),
                          json!({"name": "--strict", "summary": "no escribir si se pierde química",
                                 "required": false, "takes_value": false})]),
                   json!(["format", "written", "losses"])),
             order("perceive", "Lo que el motor de percepción ve: anillos, electrones, simetría y grupos.",
-                  json!([arg("--in", "documento .cmsn", false), arg("--smiles", "estructura", false),
+                  json!([arg("--in", FILE, false), arg("--record", "cuál de las estructuras de un .sdf, desde 1", false),
+                         arg("--smiles", "estructura", false),
                          arg("--policy", "covalent, coordination o everything", false),
                          json!({"name": "--explain-cip",
                                 "summary": "por qué cada centro y cada doble enlace lleva su descriptor",
@@ -195,7 +292,8 @@ fn capabilities(args: &Args) -> Answer {
             {"code": 6, "name": "output", "meaning": "no se pudo escribir"},
         ],
         "formats": {
-            "read": ["cmsn", "smiles"],
+            "read": ["cmsn", "smiles", "mol", "sdf", "cml"],
+            "read_details": {"mol": ["V2000", "V3000"], "extensions": ["cmsn", "mol", "mdl", "sdf", "sd", "cml"]},
             "write": ["cmsn", "svg", "png", "mol", "smi", "inchi", "cml"],
         },
     }))
@@ -319,7 +417,7 @@ fn explained(
 /// Lo que el motor de percepción ve en una molécula, sin preguntar a nadie
 /// más: topología, anillos, electrones, simetría y grupos funcionales.
 fn perceive(args: &Args) -> Answer {
-    only(args, &["--in", "--smiles", "--policy", "--explain-cip"])?;
+    only(args, &["--in", "--record", "--smiles", "--policy", "--explain-cip"])?;
     let service = service()?;
     let (document, from) = source(args, &service)?;
     let graph = document.graph();
@@ -584,7 +682,7 @@ fn monoisotopic_of(composition: &elemental::Composition) -> (Option<f64>, Vec<St
 }
 
 fn analyze(args: &Args) -> Answer {
-    only(args, &["--in", "--smiles"])?;
+    only(args, &["--in", "--record", "--smiles"])?;
     let service = service()?;
     let (document, from) = source(args, &service)?;
     let graph = document.graph().clone();
@@ -668,7 +766,7 @@ fn analyze(args: &Args) -> Answer {
 }
 
 fn validate(args: &Args) -> Answer {
-    only(args, &["--in", "--smiles"])?;
+    only(args, &["--in", "--record", "--smiles"])?;
     let service = service()?;
     let (document, from) = source(args, &service)?;
     let issues: Vec<Value> = document
@@ -696,7 +794,7 @@ fn problem_name(problem: chemuson_document::graph::ValenceProblem) -> &'static s
 }
 
 fn name(args: &Args) -> Answer {
-    only(args, &["--in", "--smiles", "--adduct", "--explain"])?;
+    only(args, &["--in", "--record", "--smiles", "--adduct", "--explain"])?;
     let service = service()?;
     let (document, from) = source(args, &service)?;
     // Que dos moléculas neutras formen un aducto lo dice quien pregunta, no el dibujo.
@@ -767,7 +865,7 @@ fn decisions(one: &naming::explain::Explanation) -> Value {
 }
 
 fn clean2d(args: &Args) -> Answer {
-    only(args, &["--in", "--out", "--aim"])?;
+    only(args, &["--in", "--record", "--out", "--aim"])?;
     let into = args
         .text("--out")
         .ok_or_else(|| failed(Code::Usage, "no_destination", "Dime dónde guardar con «--out»."))?;
@@ -861,7 +959,7 @@ fn clean2d(args: &Args) -> Answer {
 }
 
 fn export(args: &Args) -> Answer {
-    only(args, &["--in", "--smiles", "--out", "--format"])?;
+    only(args, &["--in", "--record", "--smiles", "--out", "--format"])?;
     let strict = args.has("--strict");
     let into = args
         .text("--out")
@@ -902,7 +1000,7 @@ fn export(args: &Args) -> Answer {
             let exported = chemistry(formats::export(&service, &graph, format))?;
             let lost = &exported.losses;
             losses = json!({"stereocenters": lost.centers, "double_bonds": lost.double_bonds,
-                            "descriptors": lost.descriptors, "changed": lost.changed,
+                            "descriptors": lost.descriptors, "links": lost.links, "changed": lost.changed,
                             "unverified": lost.unverified,
                             "warning": lost.warning(format.name())});
             let mut text = exported.text;
@@ -927,6 +1025,7 @@ fn export(args: &Args) -> Answer {
         let trouble = lost("stereocenters")
             || lost("double_bonds")
             || lost("descriptors")
+            || lost("links")
             || flag("changed")
             || flag("unverified");
         if trouble {

@@ -69,13 +69,18 @@ El repositorio se llama ahora `ChemUSON`, y GitHub Pages no redirige las direcci
 
 ```bash
 flatpak remotes --user --columns=name,url      # para ver cómo se llama el tuyo
-flatpak remote-modify --user --url=https://pjgv333.github.io/ChemUSON/flatpak/beta/repo/ chemuson-beta
-flatpak remote-modify --user --url=https://pjgv333.github.io/ChemUSON/flatpak/stable/repo/ chemuson-stable
+# una sola de estas, la del remoto que salga con la dirección anterior:
+flatpak remote-modify --user --url=https://pjgv333.github.io/ChemUSON/flatpak/beta/repo/ chemuson-beta      # canal beta
+flatpak remote-modify --user --url=https://pjgv333.github.io/ChemUSON/flatpak/stable/repo/ chemuson-stable  # canal estable
+flatpak remote-modify --user --url=https://pjgv333.github.io/ChemUSON/flatpak/beta/repo/ chemuson-origin    # instalado desde el archivo .flatpak de una beta
 flatpak update
 ```
 
-Los `.flatpakref` publicados hasta la 0.3.0-beta.4 llevan dentro la dirección anterior. Mientras no se publique el canal de nuevo, instala
-el `.flatpak` de la página de descargas o añade el remoto a mano con la dirección de arriba. El identificador de la aplicación no cambia.
+Si lo instalaste para todo el equipo, `--system` en vez de `--user`. Nada lo avisa con claridad: con la dirección anterior `flatpak update` enseña
+una advertencia, dice «Nothing to update» y termina bien. Ni la aplicación ni tus documentos se tocan.
+
+Los `.flatpakref` y `.flatpakrepo` del sitio se corrigieron aparte, en la rama `gh-pages`. Los adjuntos de las versiones publicadas hasta la
+0.3.0-beta.4 conservan la dirección anterior: usa los del sitio, o la orden de arriba después de instalar. El identificador de la aplicación no cambia.
 
 Desinstalar:
 

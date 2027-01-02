@@ -128,6 +128,24 @@ fn standard(service: &Service, graph: &MolGraph) -> (Parities, Geometries) {
     result
 }
 
+/// Si el enlace cierra un anillo entero marcado como aromático. Uno a medio marcar no lo es para
+/// ningún lector: con «A» perdería su doble enlace y ganaría hidrógenos.
+fn closes(graph: &MolGraph, bond: &Bond) -> bool {
+    let (mut seen, mut next) = (BTreeSet::from([bond.a1_id]), vec![bond.a1_id]);
+    while let Some(id) = next.pop() {
+        for other in graph.bonds_of(id).filter(|other| other.is_aromatic && other.id != bond.id) {
+            let far = other.a1_id + other.a2_id - id;
+            if far == bond.a2_id {
+                return true;
+            }
+            if seen.insert(far) {
+                next.push(far);
+            }
+        }
+    }
+    false
+}
+
 pub fn write(service: &Service, graph: &MolGraph) -> String {
     let (parities, geometries) = standard(service, graph);
     let references = |atoms: &[AtomId]| atoms.iter().map(|id| format!("a{id}")).collect::<Vec<_>>().join(" ");
@@ -174,7 +192,8 @@ pub fn write(service: &Service, graph: &MolGraph) -> String {
         text.push_str("<bond");
         let mut e = Element(&mut text);
         e.set("id", format!("b{}", bond.id)).set("atomRefs2", references(&[bond.a1_id, bond.a2_id]));
-        e.set("order", if bond.is_aromatic { "A".to_owned() } else { bond.order.to_string() });
+        let aromatic = bond.is_aromatic && closes(graph, bond);
+        e.set("order", if aromatic { "A".to_owned() } else { bond.order.to_string() });
         e.set("chemuson:style", bond.style.name());
         e.set(
             "chemuson:stereo",

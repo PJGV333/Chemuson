@@ -643,45 +643,18 @@ jobs:
             exit 1
           fi
 
+      # Sustituye solo `flatpak/<canal>`; conserva el otro canal y `fundamentos/`. Si otra
+      # publicacion se adelanta, se rehace sobre ella en vez de forzar.
       - name: Publish Flatpak remote to gh-pages
         run: |
           set -euo pipefail
-          PUBLISH_DIR="$(mktemp -d)"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-
-          if git ls-remote --exit-code origin gh-pages >/dev/null 2>&1; then
-            git fetch origin gh-pages
-            git worktree add "${PUBLISH_DIR}" origin/gh-pages
-            (
-              cd "${PUBLISH_DIR}"
-              git checkout -B gh-pages
-            )
-          else
-            git worktree add -B gh-pages "${PUBLISH_DIR}" HEAD
-            find "${PUBLISH_DIR}" -mindepth 1 -maxdepth 1 ! -name '.git' -exec rm -rf {} +
-          fi
-
-          mkdir -p "${PUBLISH_DIR}/flatpak"
-          rm -rf "${PUBLISH_DIR}/flatpak/${{ steps.vars.outputs.channel }}"
-          mkdir -p "${PUBLISH_DIR}/flatpak/${{ steps.vars.outputs.channel }}"
-          cp -a flatpak-remote/${{ steps.vars.outputs.channel }}/. "${PUBLISH_DIR}/flatpak/${{ steps.vars.outputs.channel }}/"
-          cp flatpak-remote/icon.svg "${PUBLISH_DIR}/flatpak/icon.svg"
-          touch "${PUBLISH_DIR}/.nojekyll"
-          python packaging/release/generate_flatpak_pages_index.py \
-            --root "${PUBLISH_DIR}" \
-            --basename "Chemuson"
-
-          (
-            cd "${PUBLISH_DIR}"
-            git add .
-            if git diff --cached --quiet; then
-              echo "No Flatpak remote changes to publish."
-              exit 0
-            fi
-            git commit -m "Publish Flatpak remote for ${{ steps.vars.outputs.channel }} v${{ steps.vars.outputs.version }}"
-            git push origin gh-pages
-          )
+          python packaging/pages/publish_pages.py flatpak \
+            --channel "${{ steps.vars.outputs.channel }}" \
+            --source flatpak-remote \
+            --message "Publish Flatpak remote for ${{ steps.vars.outputs.channel }} v${{ steps.vars.outputs.version }}" \
+            --push
 
       - name: Verify GitHub Pages publication
         run: |

@@ -19,6 +19,8 @@ que buscar.
 | `export --in f --out g [--format]` | `.cmsn .svg .png .mol .smi .inchi .cml` |
 | `elemental --formula F [--found "C:59.9,H:4.5"]` | Análisis elemental. |
 
+«`--in f`» lee `.cmsn`, `.mol`, `.sdf` y `.cml` (desde `1.6`).
+
 Generales: `--force` —sustituir el destino—, `--pretty` y `--quiet`.
 
 ## El contrato
@@ -27,7 +29,7 @@ Todo lo que se devuelve es un objeto JSON por la **salida estándar**, con la
 misma envoltura:
 
 ```json
-{"chemuson": {"api": "1.5", "version": "0.4.0-beta.1"},
+{"chemuson": {"api": "1.6", "version": "0.4.0-beta.1"},
  "command": "analyze", "ok": true, "result": { … }}
 ```
 
@@ -99,6 +101,28 @@ faltan, y coincide con `summary.exact_mass`. Hasta `1.4` era la suma de los áto
 
 De varias piezas sueltas `ion` es `null`: cada una lleva el suyo en `components`. `summary.peaks` se conserva para quien
 ya lo leía; ahí `mz` es una masa si la especie no tiene carga.
+
+### Leer estructuras de otros programas (desde `1.6`)
+
+`--in` lee, con los mismos importadores de la ventana:
+
+| Extensión | Qué lee | Qué avisa |
+|---|---|---|
+| `.cmsn` | el documento entero | — |
+| `.mol`, `.mdl` | V2000 y V3000 | los grupos racémicos o relativos de V3000: se lee la configuración dibujada, sin el grupo |
+| `.sdf`, `.sd` | una estructura; los datos adjuntos no | lo mismo |
+| `.cml` | CML con o sin las extensiones de ChemUSON | la estereoquímica que no se entendió, la que se contradice y los CML antiguos |
+
+Un `.sdf` con varias no elige por ti: falla con `several_structures` y dice cuántas hay en `result.records`; `--record N` coge una,
+contando desde 1. Si no existe, `no_such_record`; si el archivo no es un `.sdf`, `no_records`. Lo que no es una estructura da
+`bad_structure` (código 3). Los avisos van en `warnings`.
+
+Hasta `1.5`, `--in` sólo leía `.cmsn`: un `.mol` terminaba con código 3. ChemDraw sólo lo importa la ventana.
+
+`export` añade `losses.links`: las líneas de interacción que el formato no escribe. Un complejo dibujado con ellas se separa al pasar por MOL;
+`--strict` se niega.
+
+El SMILES de `analyze` sale como está dibujado, aromático o de Kekulé; para comparar dos archivos, usa el InChI o pásalos por un mismo programa.
 
 ## Códigos de salida
 

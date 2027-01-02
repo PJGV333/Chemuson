@@ -1,0 +1,63 @@
+name: Publicar el libro
+
+# Solo a mano. Escribe `fundamentos/<version>/` en gh-pages y deja el canal Flatpak como esta.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version del libro, por ejemplo 1.0.0 o 1.0.0-beta.1
+        required: true
+        type: string
+      publish:
+        description: Publicar en GitHub Pages. Sin marcar, solo construye y deja el artefacto
+        required: true
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build HTML and PDF
+        env:
+          BOOK_VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          python -m pip install -r docs/fundamentos/requirements.txt
+          curl -fsSL -o "${RUNNER_TEMP}/mathjax.js" https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-svg-full.js
+          python docs/fundamentos/construir.py --version "${BOOK_VERSION}" --mathjax "${RUNNER_TEMP}/mathjax.js" --pdf --salida book
+      - uses: actions/upload-artifact@v4
+        with:
+          name: book
+          path: book
+          include-hidden-files: true
+
+  publish:
+    if: ${{ inputs.publish }}
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: book
+          path: book
+      - name: Publish to gh-pages
+        env:
+          BOOK_VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          python packaging/pages/publish_pages.py book --version "${BOOK_VERSION}" --source book --push

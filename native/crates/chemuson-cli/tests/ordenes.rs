@@ -175,7 +175,7 @@ fn the_catalogue_says_what_the_program_does_and_what_it_never_does() {
     assert_eq!(code, 0);
     assert_eq!(value["ok"], true);
     let result = &value["result"];
-    assert_eq!(result["api"], "1.5", "el contrato está versionado");
+    assert_eq!(result["api"], "1.6", "el contrato está versionado");
     let names: Vec<&str> =
         result["commands"].as_array().unwrap().iter().filter_map(|c| c["name"].as_str()).collect();
     for expected in ["capabilities", "draw", "analyze", "validate", "name", "clean2d", "export", "elemental"]
@@ -279,7 +279,7 @@ fn the_result_and_the_explanations_never_share_a_channel() {
     assert_eq!(code, 0);
     assert!(said.trim().is_empty(), "una orden que sale bien no escribe por el error estándar: {said}");
     assert_eq!(value["command"], "analyze");
-    assert_eq!(value["chemuson"]["api"], "1.5");
+    assert_eq!(value["chemuson"]["api"], "1.6");
     // Con --quiet, ni siquiera al fallar.
     let (value, said, code) = run(&["elemental", "--formula", "Xx2", "--quiet"]);
     assert_eq!(code, 3);
@@ -518,4 +518,175 @@ fn a_name_can_be_asked_for_its_decisions() {
     // Quien no la pide no la recibe.
     let (told, _, _) = run(&["name", "--smiles", "CCO"]);
     assert!(told["result"].get("explanation").is_none());
+}
+
+/// Lo que se exporta se puede volver a leer, y dice la misma molécula.
+#[test]
+fn what_is_exported_as_a_structure_can_be_read_again() {
+    let folder = Folder::new("vuelta");
+    for (index, smiles) in [
+        "C[C@H](N)C(=O)O",
+        "C/C=C\\C",
+        "[13CH3][N+](C)(C)CC(=O)[O-]",
+        "c1ccc2[nH]ccc2c1",
+        "[CH3]",
+        "[Na+].[Cl-]",
+        "CP(C)=O",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let (direct, _, _) = run(&["analyze", "--smiles", smiles]);
+        for kind in ["mol", "sdf", "cml"] {
+            let file = text(&folder.at(&format!("{index}.{kind}")));
+            assert_eq!(run(&["export", "--smiles", smiles, "--out", &file]).2, 0, "{smiles} {kind}");
+            let (back, _, code) = run(&["analyze", "--in", &file]);
+            assert_eq!(code, 0, "{smiles} {kind}: {back}");
+            for field in ["formula", "charge", "inchikey", "monoisotopic"] {
+                assert_eq!(back["result"][field], direct["result"][field], "{smiles} {kind} {field}");
+            }
+            assert_eq!(
+                back["result"]["summary"]["smiles"], direct["result"]["summary"]["smiles"],
+                "{smiles} {kind}"
+            );
+        }
+    }
+}
+
+const V3000: &str = "
+  prueba
+
+  0  0  0     0  0            999 V3000
+M  V30 BEGIN CTAB
+M  V30 COUNTS 4 3 0 0 1
+M  V30 BEGIN ATOM
+M  V30 1 C 0 0 0 0
+M  V30 2 F 0 1.5 0 0
+M  V30 3 Cl 1.3 -0.75 0 0
+M  V30 4 Br -1.3 -0.75 0 0
+M  V30 END ATOM
+M  V30 BEGIN BOND
+M  V30 1 1 1 2 CFG=1
+M  V30 2 1 1 3
+M  V30 3 1 1 4
+M  V30 END BOND
+M  V30 END CTAB
+M  END
+";
+
+/// V3000 se lee con su configuración, y si dice algo que no cabe en el documento, se avisa.
+#[test]
+fn a_v3000_block_keeps_its_configuration_and_tells_what_it_drops() {
+    let folder = Folder::new("v3000");
+    let file = folder.at("a.mol");
+    std::fs::write(&file, V3000).unwrap();
+    let (value, _, code) = run(&["analyze", "--in", &text(&file)]);
+    assert_eq!(code, 0, "{value}");
+    assert_eq!(value["result"]["formula"], "CHBrClF");
+    assert!(value["result"]["summary"]["smiles"].as_str().unwrap().contains('@'), "{value}");
+    assert!(value.get("warnings").is_none(), "{value}");
+    let group =
+        "M  V30 END BOND\nM  V30 BEGIN COLLECTION\nM  V30 MDLV30/STERAC1 ATOMS=(1 1)\nM  V30 END COLLECTION";
+    std::fs::write(&file, V3000.replace("M  V30 END BOND", group)).unwrap();
+    let (value, _, code) = run(&["analyze", "--in", &text(&file)]);
+    assert_eq!(code, 0, "{value}");
+    assert!(value["warnings"][0].as_str().unwrap().contains("racémica"), "{value}");
+}
+
+/// De un SDF con varias no se elige ninguna en silencio.
+#[test]
+fn an_sdf_with_several_structures_asks_which_one() {
+    let folder = Folder::new("sdf");
+    let (one, file) = (folder.at("una.mol"), folder.at("varias.sdf"));
+    let mut all = String::new();
+    for smiles in ["CCO", "c1ccccc1"] {
+        run(&["export", "--smiles", smiles, "--out", &text(&one), "--force"]);
+        all += &format!("{}> <dato>\n7\n\n$$$$\n", std::fs::read_to_string(&one).unwrap());
+    }
+    std::fs::write(&file, all).unwrap();
+    let file = text(&file);
+    let (value, _, code) = run(&["analyze", "--in", &file]);
+    assert_eq!(
+        (code, &value["error"]["code"], &value["result"]["records"]),
+        (1, &"several_structures".into(), &2.into())
+    );
+    let (value, _, code) = run(&["analyze", "--in", &file, "--record", "2"]);
+    assert_eq!((code, &value["result"]["formula"]), (0, &"C6H6".into()));
+    for which in ["0", "3", "x"] {
+        assert_eq!(run(&["analyze", "--in", &file, "--record", which]).0["error"]["code"], "no_such_record");
+    }
+    assert_eq!(run(&["analyze", "--in", &text(&one), "--record", "1"]).0["error"]["code"], "no_records");
+}
+
+/// Un archivo roto no da una molécula, y un documento con otro nombre se sigue leyendo.
+#[test]
+fn a_broken_structure_is_an_error_and_a_renamed_document_still_opens() {
+    let folder = Folder::new("rotos");
+    for (name, inside) in [
+        ("a.mol", ""),
+        ("b.mol", "no soy un MOL\n"),
+        ("c.sdf", "$$$$\n"),
+        ("d.cml", "<cml/>"),
+        ("e.cml", "<cml"),
+        ("f.mol", "\n\n\n  0  0  0  0  0  0  0  0  0  0999 V2000\nM  END\n"),
+        ("g.mol", "\n\n\n  3  2  0  0  0  0  0  0  0  0999 V2000\n"),
+    ] {
+        let file = folder.at(name);
+        std::fs::write(&file, inside).unwrap();
+        let (value, _, code) = run(&["analyze", "--in", &text(&file)]);
+        assert_eq!((code, &value["error"]["code"]), (3, &"bad_structure".into()), "{name}: {value}");
+        assert!(value.get("result").is_none(), "{name}: {value}");
+    }
+    assert_eq!(run(&["analyze", "--in", "no-existe.mol"]).2, 2);
+    let (document, renamed) = (folder.at("x.cmsn"), folder.at("x.mol"));
+    run(&["draw", "--smiles", "CCO", "--out", &text(&document)]);
+    std::fs::rename(&document, &renamed).unwrap();
+    let (value, _, code) = run(&["analyze", "--in", &text(&renamed)]);
+    assert_eq!((code, &value["result"]["formula"]), (0, &"C2H6O".into()));
+}
+
+/// El catálogo anuncia como lectura exactamente lo que se lee.
+#[test]
+fn the_catalogue_announces_what_can_be_read() {
+    let (value, _, _) = run(&["capabilities"]);
+    assert_eq!(
+        value["result"]["formats"]["read"],
+        serde_json::json!(["cmsn", "smiles", "mol", "sdf", "cml"])
+    );
+}
+
+/// Un anillo a medio marcar como aromático conserva sus dobles enlaces en CML; una línea de
+/// interacción no cabe en MOL, y se dice.
+#[test]
+fn a_half_marked_ring_keeps_its_formula_and_a_dropped_line_is_told() {
+    let folder = Folder::new("medias");
+    let (drawn, cml, mol) = (folder.at("a.cmsn"), folder.at("a.cml"), folder.at("a.mol"));
+    run(&["draw", "--smiles", "c1ccccc1", "--out", &text(&drawn)]);
+    let mut document: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&drawn).unwrap()).unwrap();
+    for (index, bond) in document["model"]["bonds"].as_array_mut().unwrap().iter_mut().enumerate() {
+        bond["order"] = (1 + index % 2).into();
+        bond["is_aromatic"] = (index % 2 == 1 || index == 0).into();
+    }
+    std::fs::write(&drawn, document.to_string()).unwrap();
+    let (value, _, code) = run(&["export", "--in", &text(&drawn), "--out", &text(&cml)]);
+    assert_eq!(code, 0, "{value}");
+    for file in [&drawn, &cml] {
+        assert_eq!(run(&["analyze", "--in", &text(file)]).0["result"]["formula"], "C6H6");
+    }
+    run(&["draw", "--smiles", "CO.[Pd]", "--out", &text(&drawn), "--force"]);
+    let mut document: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&drawn).unwrap()).unwrap();
+    let bonds = document["model"]["bonds"].as_array_mut().unwrap();
+    let mut line = bonds[0].clone();
+    line["id"] = 99.into();
+    (line["a1_id"], line["a2_id"]) = (bonds[0]["a2_id"].clone(), document["model"]["atoms"][2]["id"].clone());
+    line["style"] = "interaction".into();
+    document["model"]["bonds"].as_array_mut().unwrap().push(line);
+    std::fs::write(&drawn, document.to_string()).unwrap();
+    let (value, _, code) = run(&["export", "--in", &text(&drawn), "--out", &text(&mol)]);
+    assert_eq!((code, &value["result"]["losses"]["links"]), (0, &1.into()), "{value}");
+    assert!(value["result"]["losses"]["warning"].as_str().unwrap().contains("interacción"));
+    let strict = run(&["export", "--in", &text(&drawn), "--out", &text(&mol), "--force", "--strict"]);
+    assert_eq!(strict.0["error"]["code"], "would_lose_chemistry");
 }
