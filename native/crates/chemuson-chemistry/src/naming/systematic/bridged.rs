@@ -27,6 +27,13 @@ struct Bridge {
     ends: [usize; 2],
     /// Si es un benceno, y qué lugar ocupa en él la segunda unión contando la primera como 1.
     benzene: Option<usize>,
+    /// El anillo de dobles alternos que cruza entero, si lo hay: entonces da igual cuál de sus dos
+    /// repartos esté dibujado.
+    shared: Option<Vec<usize>>,
+    /// El otro lado de ese anillo, si para el esqueleto es igual: se busca con uno y se numera con los dos.
+    twin: Option<Vec<usize>>,
+    /// Si el dibujo trae el otro reparto: los dobles del puente son los sencillos de la hoja.
+    turned: bool,
 }
 
 pub struct Bonds<'a> {
@@ -73,6 +80,12 @@ pub fn frames(web: &Web, bonds: &Bonds) -> Vec<Frame> {
 /// de sus átomos.
 fn candidates(web: &Web, bonds: &Bonds) -> Vec<Bridge> {
     let single = |a: usize, b: usize| (bonds.order)(a, b) == 1;
+    // Los anillos en que se alternan: en ellos se pueden cambiar todos a la vez.
+    let alternate = |ring: &&Vec<usize>| {
+        let order = |at: usize| (bonds.order)(ring[at], ring[(at + 1) % ring.len()]);
+        ring.len() == 6 && (0..6).all(|at| (1..=2).contains(&order(at)) && order(at) != order((at + 1) % 6))
+    };
+    let even: Vec<&Vec<usize>> = bonds.rings.iter().filter(alternate).collect();
     let mut out = Vec::new();
     for head in (0..web.near.len()).filter(|a| web.near[*a].len() > 2) {
         for first in web.near[head].iter().filter(|a| web.near[**a].len() == 2) {
@@ -84,9 +97,32 @@ fn candidates(web: &Web, bonds: &Bonds) -> Vec<Bridge> {
             }
             let size = path.len();
             let (start, end) = (path[0], path[size - 1]);
-            if start < end && single(start, path[1]) && single(end, path[size - 2]) {
+            let free = single(start, path[1]) && single(end, path[size - 2]);
+            let held = !single(start, path[1]) && !single(end, path[size - 2]);
+            let shared =
+                even.iter().find(|ring| path.iter().all(|a| ring.contains(a))).map(|one| one.to_vec());
+            let turned = held && shared.is_some();
+            // Un anillo fusionado por un lado no es un puente: quitarlo es quitar un anillo del sistema.
+            let beside = shared.is_some() && web.near[start].contains(&end);
+            if start < end && (free || turned) && !beside {
                 let inner = path[1..size - 1].to_vec();
-                out.push(Bridge { inner, ends: [start, end], benzene: None });
+                let other = |ring: &Vec<usize>| -> Option<Vec<usize>> {
+                    let at = ring.iter().position(|a| *a == start)?;
+                    let round: Vec<usize> = (1..ring.len()).map(|by| ring[(at + by) % ring.len()]).collect();
+                    let cut = round.iter().position(|a| *a == end)?;
+                    let (near, mut far) = (round[..cut].to_vec(), round[cut + 1..].to_vec());
+                    far.reverse();
+                    let far = if near == inner { far } else { near };
+                    let plain = |a: &usize| web.near[*a].len() == 2;
+                    let same = far.iter().map(|a| web.z[*a]).eq(inner.iter().map(|a| web.z[*a]));
+                    (same && far.iter().all(plain)).then_some(far)
+                };
+                let twin = shared.as_ref().and_then(other);
+                // De los dos lados iguales se queda uno: el otro sale de él.
+                if twin.as_ref().is_some_and(|twin| twin < &inner) {
+                    continue;
+                }
+                out.push(Bridge { inner, ends: [start, end], benzene: None, shared, twin, turned });
             }
         }
     }
@@ -100,7 +136,14 @@ fn candidates(web: &Web, bonds: &Bonds) -> Vec<Bridge> {
             continue;
         }
         let inner: Vec<usize> = (0..6).map(|step| ring[(one + step) % 6]).collect();
-        out.push(Bridge { inner, ends: [a, b], benzene: Some(two - one + 1) });
+        out.push(Bridge {
+            inner,
+            ends: [a, b],
+            benzene: Some(two - one + 1),
+            shared: None,
+            twin: None,
+            turned: false,
+        });
     }
     // Por su tamaño y no por el orden del dibujo: los pequeños dejan más átomos en el sistema.
     out.sort_by_key(|one| (one.benzene.is_some(), one.inner.len()));
@@ -125,7 +168,10 @@ fn choose(
             return false;
         }
         if let Some((kept, name, ways, row)) = left(web, chosen, tries) {
-            found(chosen, &kept, &name, &ways, row);
+            // Cambiar un puente por su gemelo no cambia el nombre, sólo de quién es cada número.
+            for (chosen, kept) in twins(chosen, &kept) {
+                found(&chosen, &kept, &name, &ways, row);
+            }
         }
         return true;
     }
@@ -135,7 +181,10 @@ fn choose(
         let apart = chosen.iter().all(|other| {
             let touches =
                 |a: &Bridge, b: &Bridge| a.ends.iter().chain(&a.inner).any(|atom| b.inner.contains(atom));
-            !touches(one, other) && !touches(other, one)
+            // Dos anillos pegados no siempre se pueden cambiar los dos.
+            let tied = (one.turned || other.turned)
+                && one.shared.iter().flatten().any(|atom| other.shared.iter().flatten().any(|b| b == atom));
+            !touches(one, other) && !touches(other, one) && !tied
         });
         if apart {
             chosen.push(one.clone());
@@ -147,6 +196,26 @@ fn choose(
         }
     }
     true
+}
+
+/// Las maneras de elegir un lado en cada puente que tiene dos iguales, con lo que queda en cada una.
+fn twins(chosen: &[Bridge], kept: &[usize]) -> Vec<(Vec<Bridge>, Vec<usize>)> {
+    let mut all = vec![(chosen.to_vec(), kept.to_vec())];
+    for (at, one) in chosen.iter().enumerate() {
+        let Some(twin) = &one.twin else { continue };
+        for (mut chosen, mut kept) in all.clone() {
+            for atom in &mut kept {
+                if let Some(place) = twin.iter().position(|other| other == atom) {
+                    *atom = one.inner[place];
+                }
+            }
+            chosen[at].inner = twin.clone();
+            // Dos dobles enfrentados a dos sencillos: los dos lados no se dibujan nunca igual.
+            chosen[at].turned = !one.turned;
+            all.push((chosen, kept));
+        }
+    }
+    all
 }
 
 type Left = (Vec<usize>, String, Vec<Numbering>, usize);
@@ -295,15 +364,7 @@ fn written(
             let order = set.clone();
             set.sort();
             let senior = (elements.clone(), sizes.clone(), Reverse(row), way.of(hetero.iter().copied()));
-            let double = |one: &Cited| {
-                let inner = one.inner.windows(2).filter(|pair| (bonds.order)(pair[0], pair[1]) == 2);
-                if one.benzene {
-                    0
-                } else {
-                    inner.count()
-                }
-            };
-            let doubles = cited.iter().map(double).sum();
+            let doubles = cited.iter().map(|one| one.doubles).sum();
             let key = (Reverse(kept.len()), hetero.len(), senior, set, order, doubles);
             let against = best.as_ref().map(|old| key.cmp(&old.0));
             if against == Some(std::cmp::Ordering::Greater) {
@@ -339,6 +400,10 @@ struct Cited {
     /// Sus átomos desde la cabeza de número más alto, que es como se numeran.
     inner: Vec<usize>,
     benzene: bool,
+    /// Cuántos dobles lleva dentro.
+    doubles: usize,
+    /// Las cabezas de las que salen el primero y el último, si comparte con ellas los dobles de un anillo.
+    heads: Option<[usize; 2]>,
 }
 
 fn cited(web: &Web, bonds: &Bonds, one: &Bridge, of: &dyn Fn(usize) -> Option<Label>) -> Option<Vec<Cited>> {
@@ -361,6 +426,8 @@ fn cited(web: &Web, bonds: &Bonds, one: &Bridge, of: &dyn Fn(usize) -> Option<La
                     at: [ends[low].clone(), ends[high].clone()],
                     inner: (0..size).map(|by| one.inner[step(by)]).collect(),
                     benzene: true,
+                    doubles: 0,
+                    heads: None,
                 });
             }
         }
@@ -368,11 +435,28 @@ fn cited(web: &Web, bonds: &Bonds, one: &Bridge, of: &dyn Fn(usize) -> Option<La
     }
     let back: Vec<usize> = one.inner.iter().rev().copied().collect();
     let mut ways = Vec::new();
+    let order = |a: usize, b: usize| match (bonds.order)(a, b) {
+        order if one.turned => 3 - order,
+        order => order,
+    };
+    let bonds = &Bonds { order: &order, rings: bonds.rings };
+    let doubles = one.inner.windows(2).filter(|pair| order(pair[0], pair[1]) == 2).count();
     for (path, from, to) in [(&one.inner, 0, 1), (&back, 1, 0)] {
         let Some((rank, word, text, parts)) = chain(web, bonds, path) else { continue };
         let inner = if ends[from] > ends[to] { path.clone() } else { path.iter().rev().copied().collect() };
         let at = [ends[from].clone(), ends[to].clone()];
-        ways.push((rank, Cited { word, text, compound: parts > 1, at, inner, benzene: false }));
+        let shared = one.shared.as_ref().map(|_| {
+            if ends[from] > ends[to] {
+                one.ends
+            } else {
+                [one.ends[1], one.ends[0]]
+            }
+        });
+        let heads = shared.map(|heads| if from == 0 { heads } else { [heads[1], heads[0]] });
+        ways.push((
+            rank,
+            Cited { word, text, compound: parts > 1, at, inner, benzene: false, doubles, heads },
+        ));
     }
     let best = ways.iter().map(|one| one.0.clone()).min()?;
     let mut ways: Vec<Cited> = ways.into_iter().filter(|one| one.0 == best).map(|one| one.1).collect();
@@ -477,13 +561,17 @@ fn framed(web: &Web, bonds: &Bonds, kept: &[usize], name: &str, way: &Numbering,
         for step in 0..size {
             let (a, b) = (one.inner[step], one.inner[(step + 1) % size]);
             let (x, y) = (web.atoms[a], web.atoms[b]);
-            if one.benzene {
+            if one.benzene || (one.heads.is_some() && step + 1 < size) {
                 fixed.orders.push((x, y, Order::Conjugated));
             } else if step + 1 < size && (bonds.order)(a, b) > 1 {
                 fixed.orders.push((x, y, Order::Of((bonds.order)(a, b))));
             }
         }
-        if one.benzene {
+        if let Some([first, last]) = one.heads {
+            fixed.orders.push((web.atoms[first], web.atoms[one.inner[0]], Order::Conjugated));
+            fixed.orders.push((web.atoms[last], web.atoms[one.inner[size - 1]], Order::Conjugated));
+        }
+        if one.benzene || one.heads.is_some() {
             fixed.shared.extend(one.inner.iter().map(|atom| web.atoms[*atom]));
         }
     }

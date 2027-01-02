@@ -2,20 +2,24 @@
 //!
 //! Lo que no cambia la molécula no puede cambiar ni su InChIKey ni su nombre: otros identificadores y
 //! otro orden, mover, girar, escalar, otra forma de Kekulé, anillos marcados, hidrógenos dibujados, guardar y abrir,
-//! MOL, SDF, CML, copiar y pegar, deshacer y rehacer. Una línea por estructura, con lo que ha cambiado.
+//! MOL, SDF, CML, SMILES, copiar y pegar, deshacer y rehacer, el reflejo del editor y todas las propuestas
+//! de Clean 2D. Una línea por estructura, con lo que ha cambiado.
 //!
-//! Con `control` detrás de los hilos se hacen dos cosas que sí la cambian —el espejo, que da la imagen
-//! especular de lo quiral, y quitar un átomo—, para comprobar que la prueba se entera.
+//! Con `control` detrás de los hilos se hacen tres cosas que sí la cambian —el espejo, que da la imagen
+//! especular de lo quiral, quitar un átomo e invertir una sola cuña—, para comprobar que la prueba se entera.
 
 use std::collections::BTreeMap;
 use std::io::BufRead;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
 
-use chemuson_chemistry::{cml, formats, molfile, naming, worker, Cancel, Service};
+use chemuson_chemistry::{cml, formats, molfile, naming, redraw, worker, Cancel, Service};
 use chemuson_document::fragment::Fragment;
 use chemuson_document::perception::engine::testing::{other_kekule, Dice};
-use chemuson_document::{perception, persistence, Atom, Bond, BondStereo, Document, MolGraph, Selection};
+use chemuson_document::{
+    perception, persistence, Atom, Bond, BondStereo, BondStyle, Document, MolGraph, Selection,
+};
+use chemuson_editor::transform::{self, Axis};
 use serde_json::{json, Value};
 
 fn document(graph: &MolGraph) -> Document {
@@ -138,6 +142,40 @@ fn undone(graph: &MolGraph, redo: bool) -> MolGraph {
     document.graph().clone()
 }
 
+/// Lo que hace el editor al reflejar: el dibujo se da la vuelta y las cuñas también.
+fn flipped(graph: &MolGraph, axis: Axis) -> Option<MolGraph> {
+    let mut document = document(graph);
+    let all = Selection::all(&document);
+    transform::flip(&mut document, &all, axis).ok()?;
+    Some(document.graph().clone())
+}
+
+/// Todas las propuestas de Clean 2D, cada molécula de la hoja por su lado.
+fn cleaned(service: &Service, graph: &MolGraph) -> Vec<Option<MolGraph>> {
+    let mut drawings: Vec<Option<MolGraph>> = Vec::new();
+    for molecule in graph.components() {
+        match redraw::layouts(service, graph, &molecule, 40.0, redraw::Aim::Clean, &Cancel::default()) {
+            Ok(layouts) => {
+                drawings.extend(layouts.iter().map(|layout| Some(redraw::apply(graph, layout))));
+            }
+            Err(_) => drawings.push(None),
+        }
+    }
+    drawings
+}
+
+/// El mismo dibujo con una sola cuña cambiada de sentido.
+fn one_inverted(graph: &MolGraph) -> Option<MolGraph> {
+    let bond = graph.bonds().find(|bond| matches!(bond.stereo, BondStereo::Up | BondStereo::Down))?;
+    let (style, stereo) = match bond.stereo {
+        BondStereo::Up => (BondStyle::Hashed, BondStereo::Down),
+        _ => (BondStyle::Wedge, BondStereo::Up),
+    };
+    let mut out = graph.clone();
+    out.put_bond(Bond { style, stereo, ..bond.clone() });
+    Some(out)
+}
+
 fn one(service: &Service, smiles: &str, control: bool) -> Value {
     let graph = match formats::from_smiles(service, smiles) {
         Ok(graph) => graph,
@@ -186,7 +224,14 @@ fn one(service: &Service, smiles: &str, control: bool) -> Value {
         ("copiar y pegar", pasted()),
         ("deshacer", Some(undone(&graph, false))),
         ("rehacer", Some(undone(&graph, true))),
+        ("reflejo a los lados", flipped(&graph, Axis::Horizontal)),
+        ("reflejo de arriba abajo", flipped(&graph, Axis::Vertical)),
+        ("smiles", {
+            let text = formats::to_smiles(service, &graph);
+            text.ok().and_then(|text| formats::from_smiles(service, &text).ok())
+        }),
     ];
+    changes.extend(cleaned(service, &graph).into_iter().map(|one| ("clean 2d", one)));
     if control {
         let mut less = document(&graph);
         less.begin("Quitar");
@@ -194,6 +239,7 @@ fn one(service: &Service, smiles: &str, control: bool) -> Value {
         less.commit();
         changes =
             vec![("espejo", Some(moved(&graph, |x, y| (-x, y)))), ("quitar", Some(less.graph().clone()))];
+        changes.extend(one_inverted(&graph).map(|one| ("una cuña", Some(one))));
     }
     let before = told(&graph);
     let mut out = serde_json::Map::new();

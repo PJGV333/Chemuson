@@ -835,7 +835,14 @@ impl<'a> Builder<'a> {
         // Cuántos enlaces de más tiene dentro del anillo: uno es lo normal; dos, que le falta un hidrógeno.
         let more = |atom: usize| -> i32 {
             let links = self.links(atom);
-            let inside = links.iter().filter(|(b, _)| atoms.contains(b) && self.together(atom, *b));
+            // El doble de un anillo con un puente encima puede estar dibujado hacia el puente.
+            let held = |b: usize| {
+                let same = |one: &(usize, usize, Order)| {
+                    one.2 == Order::Conjugated && ((one.0, one.1) == (atom, b) || (one.1, one.0) == (atom, b))
+                };
+                atoms.contains(&b) || fixed.orders.iter().any(same)
+            };
+            let inside = links.iter().filter(|(b, _)| held(*b) && self.together(atom, *b));
             inside.map(|(_, order)| order - 1).sum()
         };
         let mut shared: Vec<usize> = atoms.iter().copied().filter(|atom| more(*atom) > 0).collect();

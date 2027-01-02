@@ -826,12 +826,13 @@ impl Centre {
                 .filter(|arrow| !arrow[0].is_nan())
                 .ok_or("el dibujo no dice hacia dónde sale un sustituyente")?;
         }
+        // Si nada sale del papel, no es un dibujo que se lea mal, sino uno que no declara nada. Hay que
+        // mirarlo antes que dónde cabe el cuarto: con los otros tres a 120° justos no cabe en el plano.
+        if arrows.iter().all(|arrow| arrow[0].is_nan() || arrow[2] == 0.0) {
+            return Err(NO_WEDGE);
+        }
         if arrows.iter().filter(|arrow| arrow[0].is_nan()).count() > 1 {
-            // Un hidrógeno y un par libre, como en el azufre de la 1λ⁴,3-tiazina: si además nada sale
-            // del papel, no es un dibujo que se lea mal, sino uno que no declara nada.
-            if arrows.iter().all(|arrow| arrow[0].is_nan() || arrow[2] == 0.0) {
-                return Err(NO_WEDGE);
-            }
+            // Un hidrógeno y un par libre, como en el azufre de la 1λ⁴,3-tiazina.
             return Err("el dibujo no dice hacia dónde salen dos de los sustituyentes");
         }
         // El hidrógeno implícito, o el par libre, sale por donde no sale ningún otro.

@@ -4,7 +4,7 @@
 - [x] C. Auditoría de los 193
 - [x] D. Decisiones normativas explicables
 - [x] E. Sistemas fusionados y las siete discrepancias
-- [ ] F. Estereoquímica antes y después
+- [x] F. Estereoquímica antes y después
 - [ ] G. Sensibilidad y especificidad de la relectura
 - [ ] H. Coordinación
 - [ ] I. Supramolecular

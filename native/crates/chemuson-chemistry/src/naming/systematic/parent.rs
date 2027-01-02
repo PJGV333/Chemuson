@@ -776,7 +776,10 @@ impl Builder<'_> {
                     _ => Told::charged(self.z(center), self.charge(center)),
                 };
                 tail.claims.atoms.push((center, told));
-                if derived && self.letters.contains_key(&Site::Atom(center)) {
+                // El nitrógeno de un «-aminio» no tiene número, y su letra va sin él (P-93.2.1, P-93.2.2):
+                // «(R)-N-etil-N-metil-N-propilanilinio». Con otros centros no se sabría de cuál es.
+                let only = self.z(center) == 7 && self.letters.len() == 1;
+                if (derived || only) && self.letters.contains_key(&Site::Atom(center)) {
                     tail.claims.sites.push(Site::Atom(center));
                 }
                 if self.ring(place) && self.z(place) == 7 {
