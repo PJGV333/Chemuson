@@ -150,9 +150,10 @@ const CASES: [(&str, &str, Verdict); 75] = [
     ("C[N-]C", "N-methylmethanaminide", Right),
     ("[CH3]", "methyl", Right),
     ("C[N+]#N", "methanediazonium", Right),
-    // Lo que el motor todavía no sabe decir, y calla: los enlaces con un metal (P-69).
+    // Un metal de transición con enlaces a carbono (IR-10.2.2): callaba hasta N.4.
+    ("C[Zn]C", "dimethylzinc", Right),
+    // Lo que el motor todavía no sabe decir, y calla: los de los grupos principales (P-69).
     ("C[Mg]Br", "bromido(methyl)magnesium", Silent),
-    ("C[Zn]C", "dimethylzinc", Silent),
 ];
 
 /// El reparto exacto: cuántos nombra bien, cuántos mal y cuántos deja sin
@@ -178,10 +179,10 @@ fn the_engine_does_exactly_what_is_written_here() {
         }
     }
     assert!(surprises.is_empty(), "el motor ya no hace lo que dice la batería:\n{}", surprises.join("\n"));
-    assert_eq!(right, 73, "nombres correctos");
+    assert_eq!(right, 74, "nombres correctos");
     assert_eq!(wrong.len(), 0, "nombres equivocados: {wrong:?}");
     assert_eq!(style.len(), 0, "diferencias de estilo: {style:?}");
-    assert_eq!(silent.len(), 2, "sin nombre: {silent:?}");
+    assert_eq!(silent.len(), 1, "sin nombre: {silent:?}");
     assert_eq!(right + wrong.len() + style.len() + silent.len(), CASES.len(), "todos los casos contados");
 }
 

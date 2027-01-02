@@ -41,7 +41,7 @@ Las pruebas son familias de `chemuson-desktop/tests/datos/nombres.tsv`.
 | λ | P-14.1 | `s/build.rs` | | hidrógeno añadido, óxidos y valencias |
 | Sales y aductos | P-65.6.2, P-14.8, IR-5.4 | `composition.rs`, `relation.rs` | lo que son juntas las piezas lo declara quien dibuja | sales, hidratos y especies inorgánicas |
 | Isótopos | P-82 | `s/build.rs`, `s/words.rs` | sustitución; no el marcado específico (P-83) | configuración e isótopos |
-| Coordinación | IR-9.1.2, IR-9.2, IR-9.3.3.1 | `coordination.rs` | un metal; la norma no fija preferido: siempre `pending` | coordinación |
+| Coordinación | IR-9.1.2, IR-9.2, IR-9.3.3.1, IR-10.2 | `coordination.rs` | un metal, o dos iguales con lo mismo; σ-C, η y κ; sin número de oxidación en los organometálicos (IR-10.2.1.4); la norma no fija preferido: siempre `pending` | coordinación |
 | Configuración | P-91 a P-93 | `s/build.rs` | R/S, r/s, E/Z y cumulenos; la letra la da RDKit y la contrasta el CPE | configuración e isótopos |
 | Azúcares | P-102 | `saccharide.rs` | monosacáridos, leídos de su proyección | azucares |
 

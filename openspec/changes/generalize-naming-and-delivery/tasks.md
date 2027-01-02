@@ -6,7 +6,7 @@
 - [x] E. Sistemas fusionados y las siete discrepancias
 - [x] F. Estereoquímica antes y después
 - [x] G. Sensibilidad y especificidad de la relectura
-- [ ] H. Coordinación
+- [x] H. Coordinación
 - [ ] I. Supramolecular
 - [ ] J. Propiedades coherentes entre sí
 - [ ] K. Rendimiento y robustez

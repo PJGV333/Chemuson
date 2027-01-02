@@ -1196,7 +1196,7 @@ N.3 coordinación	S=C=N[Co-2](N=C=S)(N=C=S)N=C=S	tetrakis(thiocyanato-κN)cobalt
 N.3 coordinación	[O-][N+](=O)[Co+2](<-N)(<-N)(<-N)(<-N)<-N	pentaammine(nitrito-κN)cobalt(III)
 N.3 coordinación	CC1=O->[Zn](Cl)O1	(acetato-κ^{2}O,O')chloridozinc(II)
 N.3 coordinación	c1ccn(->[Ru+2])c(c1)-c1ccccn1	(2,2'-bipyridine-κN)ruthenium(II)
-N.3 coordinación	[CH]12[CH]3[CH]4[CH]5[CH]1[Fe]23451678[CH]2[CH]1[CH]6[CH]7[CH]28	bis(η^{5}-cyclopentadienyl)iron(II)
+N.3 coordinación	[CH]12[CH]3[CH]4[CH]5[CH]1[Fe]23451678[CH]2[CH]1[CH]6[CH]7[CH]28	bis(η^{5}-cyclopentadienyl)iron
 N.3 coordinación	NC(N)=O->[Cu](<-O=C(N)N)(Cl)Cl	dichloridobis(urea-κO)copper(II)
 N.3 P-31.1.4.2	C1CC2CCCC(C2)CCc2cccc1c2	tricyclo[9.3.1.1^{4,8}]hexadeca-1(15),11,13-triene
 N.3 P-31.1.4.2	C1CCCCCc2ccc(cc2)CCCCCC1	bicyclo[12.2.2]octadeca-1(16),14,17-triene
@@ -1564,3 +1564,28 @@ N.4 numeración de fusión demostrada con FR-5	Fc1ccccc2nc3ccccc3c1-2	10-fluoroc
 N.4 numeración de fusión demostrada con FR-5	Fc1cccc2nc3ccccc3c-2c1	9-fluorocyclohepta[b]indole
 P-93.2.2, otro sustituyente	CC[N@+](C)(CCC)c1ccccc1	(R)-N-ethyl-N-methyl-N-propylanilinium
 P-93.2.3	CC[N@@+](C)([O-])c1ccccc1	(R)-N-ethyl-N-methylaniline N-oxide
+N.4 Red Book IR-9.1.2.9	O->[Ni+2](<-O)(<-O)(<-O)(<-O)<-O	hexaaquanickel(II)
+N.4 Red Book IR-9.2.2.4 ej. 5	[Cl-].N->[Pt+](<-N)(Cl)<-NC	diamminechlorido(methanamine)platinum(II) chloride
+N.4 Red Book IR-9.2.2.4 ej. 11	[Cl-].[Cl-].[Cl-].N1CCN->[Co+3]<-123(<-NCCN->2)<-NCCN->3	tris(ethane-1,2-diamine)cobalt(III) trichloride
+N.4 Red Book IR-9.2.3.3 ej. 3	[Cr-](N=C=S)(N=C=S)(N=C=S)(N=C=S)(<-N)<-N	diamminetetrakis(thiocyanato-κN)chromate(III)
+N.4 Red Book IR-9.2.3.3 ej. 4	[Cr](Cl)(Cl)(Cl)(<-O)(<-O)<-O	triaquatrichloridochromium(III)
+N.4 Red Book IR-10.2.2	C[Ti](Cl)(Cl)Cl	trichlorido(methyl)titanium
+N.4 Red Book IR-10.2.2 ej. 17	[Cl-].CC[Os+](<-N)(<-N)(<-N)(<-N)<-N	pentaammine(ethyl)osmium(1+) chloride
+N.4 Red Book IR-10.2.2 ej. 18	[Li+].C[Cu-]C	lithium dimethylcuprate(1-)
+N.4 Red Book IR-10.2.2 ej. 19	C12(CCC(CC1)C2)[Cr](C12CCC(CC1)C2)(C12CCC(CC1)C2)C12CCC(CC1)C2	tetrakis(bicyclo[2.2.1]heptan-1-yl)chromium
+N.4 Red Book IR-10.2.2 ej. 20	CC(=O)[Pt](C)(<-P(CC)(CC)CC)<-P(CC)(CC)CC	acetyl(methyl)bis(triethylphosphane)platinum
+N.4 Red Book IR-10.2.2 ej. 22	C(#Cc1ccccc1)[Rh](<-n1ccccc1)(<-P(c1ccccc1)(c1ccccc1)c1ccccc1)<-P(c1ccccc1)(c1ccccc1)c1ccccc1	(phenylethynyl)(pyridine)bis(triphenylphosphane)rhodium
+N.4 Red Book IR-10.2.4 ej. 3	COc1ccccc1C=[W](=C=O)(=C=O)(=C=O)(=C=O)<-N#CC	(acetonitrile)tetracarbonyl[(2-methoxyphenyl)methylidene]tungsten
+N.4 Red Book IR-10.2.4 ej. 5	[CH]12[CH]3[CH]4[CH]5[CH]1[Mn]2345(=C=O)(=C=O)=C=C=C(C)C	dicarbonyl(η^{5}-cyclopentadienyl)(3-methylbuta-1,2-dien-1-ylidene)manganese
+N.4 Red Book IR-10.2.4 ej. 6	CCN(CC)C#[Cr](I)(=C=O)(=C=O)(=C=O)=C=O	tetracarbonyl[(diethylamino)methylidyne]iodidochromium
+N.4 Red Book IR-10.2.5.1 ej. 1	[CH]12[CH]3[CH]4[CH]5[CH]6[CH]1[Cr]23456789%10%12[CH]%11[CH]7[CH]8[CH]9[CH]%10[CH]%11%12	bis(η^{6}-benzene)chromium
+N.4 Red Book IR-10.2.5.1 ej. 6	[CH2]1O[Os]1(=C=O)(=C=O)(<-P(c2ccccc2)(c2ccccc2)c2ccccc2)<-P(c2ccccc2)(c2ccccc2)c2ccccc2	dicarbonyl(η^{2}-formaldehyde)bis(triphenylphosphane)osmium
+N.4 Red Book IR-10.2.5.1 ej. 20	[CH]12[CH]3[CH]4[CH]5[CH]1[Fe]2345(=C=O)(=C=O)C1C=CC=C1	dicarbonyl(η^{5}-cyclopentadienyl)(cyclopenta-2,4-dien-1-yl-κC^{1})iron
+N.4 Red Book IR-10.2.6 ej. 11	C[C]12[C]3(C)[C]4(C)[C]5(C)[C]1(C)[Ru]23451678[C]2(C)[C]1(C)[C]6(C)[C]7(C)[C]28C	bis(pentamethyl-η^{5}-cyclopentadienyl)ruthenium
+N.4 Red Book IR-10.2.6 ej. 12	CC[C]12[C]3(C)[C]4(C)[C]5(C)[C]1(C)[Cr]23451678[C]2(CC)[C]1(C)[C]6(C)[C]7(C)[C]28C	bis(1-ethyl-2,3,4,5-tetramethyl-η^{5}-cyclopentadienyl)chromium
+N.4 Red Book IR-9.2.5.4 ej. 1	Br[Re-](Br)(Br)(Br)[Re-](Br)(Br)(Br)Br	bis(tetrabromidorhenate)(Re—Re)(2-)
+N.4 Red Book IR-9.2.5.4 ej. 2	O=C=[Mn](=C=O)(=C=O)(=C=O)(=C=O)[Mn](=C=O)(=C=O)(=C=O)(=C=O)=C=O	bis(pentacarbonylmanganese)(Mn—Mn)
+N.4 Red Book IR-9.2.5.4 ej. 3	N->[Cr+3](<-N)(<-N)(<-N)(<-N)<-[OH-]->[Cr+3](<-N)(<-N)(<-N)(<-N)<-N	μ-hydroxido-bis(pentaamminechromium)(5+)
+N.4 Red Book IR-9.2.5.4 ej. 4b	Cl[Pt]1(<-P(c2ccccc2)(c2ccccc2)c2ccccc2)Cl[Pt](Cl)(<-P(c2ccccc2)(c2ccccc2)c2ccccc2)Cl1	di-μ-chlorido-bis[chlorido(triphenylphosphane)platinum]
+N.4 Red Book IR-9.1.2.7 puente	N->[Co+3](<-N)(<-N)(<-N)(<-N)<-NCCN->[Co+3](<-N)(<-N)(<-N)(<-N)<-N	(μ-ethane-1,2-diamine-κN:κN')bis(pentaamminecobalt)(6+)
+N.4 coordinación	C[Zn]C	dimethylzinc

@@ -99,7 +99,16 @@ fn filling(m: &Molecule, atom: usize, metals: &[bool]) -> Option<(i32, i32)> {
         .filter(|n| !metals[n.atom] && m.bond(n.bond).kind == Link::Covalent)
         .map(|n| m.order(n.bond))
         .sum();
-    Some((own + seen.hydrogens.max(0), full))
+    let own = own + seen.hydrogens.max(0);
+    // El azufre de un sulfóxido también tiene un par que dar.
+    let full = if matches!(seen.z, 16 | 34 | 52) && seen.charge == 0 && own == 4 { 4 } else { full };
+    Some((own, full))
+}
+
+/// Lo que cambia la carga dibujada de un donante cuando se va sin los metales a los que se une.
+pub fn leaving(m: &Molecule, atom: usize) -> Result<i32, Unsure> {
+    let metals: Vec<bool> = m.atoms().iter().map(|atom| is_metal(atom.z)).collect();
+    shift(m, atom, &metals)
 }
 
 /// Lo que cambia la carga dibujada de un donante cuando el metal se va sin el par compartido.
@@ -121,7 +130,8 @@ fn shift(m: &Molecule, atom: usize, metals: &[bool]) -> Result<i32, Unsure> {
     if given && shared == 0 {
         return if own == full { Ok(0) } else { Err(Unsure::Valence) };
     }
-    if given {
+    // Un cloruro con una raya a un metal y una flecha a otro: el par de la flecha es suyo.
+    if given && !(shared == 1 && full - own == 1) {
         return Err(Unsure::Valence);
     }
     // Un enlace doble a un carbono es un carbeno: neutro o con dos cargas, según a quién se pregunte.
@@ -255,8 +265,13 @@ fn state(m: &Molecule, metal: usize, ligands: &[Ligand], others: &[usize]) -> Re
                 .filter(|n| is_metal(m.atom(n.atom).z) && m.bond(n.bond).kind == Link::Covalent)
                 .map(|n| m.order(n.bond))
                 .sum();
-            // Entre dos metales un cloruro tiene una carga y dos rayas: no es de ninguno de los dos.
-            if all != shared && -by != all {
+            // Entre dos metales un cloruro tiene una carga y dos rayas, o una raya y una flecha: no es de
+            // ninguno de los dos.
+            let arrows = m
+                .neighbors(atom)
+                .iter()
+                .any(|n| is_metal(m.atom(n.atom).z) && m.bond(n.bond).kind == Link::Coordination);
+            if (all != shared && -by != all) || (all > 0 && arrows) {
                 return Err(Unsure::Ligand);
             }
             state += if -by == all { shared } else { -by };

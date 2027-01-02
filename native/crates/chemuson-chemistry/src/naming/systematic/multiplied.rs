@@ -221,7 +221,8 @@ impl Builder<'_> {
             } else {
                 enclosed(&middle.text, middle.depth)
             };
-            let depth = (arm.depth + 1).max(middle.depth + usize::from(!middle.parts.is_empty()));
+            let depth =
+                (arm.depth + usize::from(!nitrilo)).max(middle.depth + usize::from(!middle.parts.is_empty()));
             let mut units = Vec::new();
             for exit in &order {
                 let Some(at) = out.iter().position(|one| one == exit) else { return Ok(None) };

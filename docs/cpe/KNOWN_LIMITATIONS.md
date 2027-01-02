@@ -164,8 +164,9 @@ El motor está en [NAMING.md](NAMING.md) y lo medido en [CAMPAIGN_N3.md](CAMPAIG
 
 - fulerenos; fusionados con un carbono común a cuatro enlaces de anillo; puentes «meteno», polivalentes o que salen de otro
   puente; espiranos ramificados;
-- complejos de varios metales, enlaces metal–carbono salvo CO, CN, isocianuros y Cp, geometrías de coordinación (*cis*, SP-4) y configuración en el
-  metal; el estado de oxidación, cuando el dibujo no basta;
+- complejos de más de dos metales, o de dos que no llevan lo mismo; η²-peróxido; un ligando unido por dos carbonos no seguidos, o por átomos seguidos que no
+  son un sistema π (hidrazina, pirazolato, sulfóxido κ²S,O); metales de los grupos principales con carbono; la geometría (*cis*, SP-4) y la
+  configuración en el metal; la E/Z de un doble con un donante, si unido al metal se lee distinto; el estado de oxidación, cuando el dibujo no basta;
 - la configuración de un amonio cuaternario, la de un doble dentro de un fusionado y la E/Z sobre un azufre(IV), que tampoco pasa a SMILES: se avisa;
 - atropisomería, hélices y planos: no se deducen de un dibujo plano;
 - uno solo de los dos oxígenos de un ácido marcado con isótopo; ¹⁵N en el amonio o el guanidinio; rel y rac;
@@ -181,7 +182,9 @@ dialquilborano, que sale como cetona; biurets y biguanidas. A ciegas, la mitad d
 - **Un nombre `complete` puede estar mal.** En las 19 975 estructuras ciegas de N.3, OPSIN leyó otra cosa en 15. Una era culpa nuestra (primas de las copias) y otra, del dibujo a
   partir del SMILES; corregidas. Siete siguen sin zanjar: cuatro por la numeración del sistema fusionado, una octaamina, un
   cumuleno en un anillo y un metanuro de estaño.
-- **Nombres sin confirmación externa**: los de coordinación todos, 41 de los 71 que dejó N.2, seis ftalocianinas y una trianglimina.
+- **Nombres sin confirmación externa**: 41 de los 71 que dejó N.2, seis ftalocianinas y una trianglimina.
+- **Los nombres de coordinación no los lee ningún programa externo entero.** Se comprobaron por partes: OPSIN lee cada ligando y RDKit lo compara con el
+  dibujo ([evidencia N.4-H](N4_PROGRESS.md)). En cerca del 1 % la κ admite otra lectura: poliaminas y aminoácidos unidos sólo por algunos donantes.
 - **La relectura no reconstruye la conectividad**, y puede callar un nombre bueno de una familia que no conozca.
 - **Un anillo marcado como aromático cuyos dobles no se dejan repartir** no tiene nombre: `ambiguous`.
 - **Un documento antiguo hecho a partir de un SMILES de ciclofano** puede conservar la E/Z dibujada al revés. La revisión de estereoquímica lo

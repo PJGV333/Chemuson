@@ -232,6 +232,33 @@ fn run(
     })
 }
 
+/// El grupo que empieza en `s`, unido a `p` y nombrado como sustituyente: lo que dice, cómo se compone, y
+/// si no es el nombre que la norma prefiere. `p` no se cuenta, y tiene que ser lo único que falte.
+pub fn attached(
+    m: &Molecule,
+    letters: BTreeMap<Site, String>,
+    (p, s): (usize, usize),
+    stop: &dyn Fn() -> bool,
+) -> Result<Part, Refusal> {
+    const OTHER: Refusal = Refusal::Unsupported("un sustituyente que este motor no sabe decir");
+    let declared: BTreeSet<Site> = letters.keys().copied().collect();
+    let found = find(m);
+    let builder = Builder::new(m, &found, letters.clone(), stop);
+    let piece = builder.branch(p, s, false).map_err(|why| match why {
+        Fail::Unsupported(_) if builder.spent() => Refusal::Limit,
+        Fail::Unsupported(what) => Refusal::Unsupported(what),
+        Fail::Limit => Refusal::Limit,
+    })?;
+    let mut claims = Vec::new();
+    piece.told(&mut claims);
+    let mut cover = cover::compare(m, &claims, &declared);
+    piece.unwritten(&letters, &mut cover.gaps);
+    if cover.gaps != [Gap::MissingAtom(p)] {
+        return Err(OTHER);
+    }
+    Ok(part(&piece, String::new()))
+}
+
 #[cfg(test)]
 mod controls {
     //! Controles negativos de la comprobación: un nombre al que se le quita o se le cambia **una** cosa

@@ -263,12 +263,20 @@ pub(super) fn metal(z: u8) -> Option<&'static str> {
 fn depth(text: &str) -> usize {
     let (mut open, mut deepest) = (0usize, 0);
     let mut before = ' ';
-    for c in text.chars() {
+    // Los corchetes de «biciclo[2.2.1]» son del nombre del anillo y no cuentan.
+    let mut bridged = false;
+    for (at, c) in text.char_indices() {
         let raised = before == '^' || (c == '}' && open == 0);
         before = c;
+        if c == '[' && ["cyclo", "spiro"].iter().any(|end| text[..at].ends_with(end)) {
+            let inside = text[at + 1..].split(']').next().unwrap_or_default();
+            bridged = inside.chars().all(|c| c.is_ascii_digit() || ".,^{}".contains(c));
+        }
         match c {
             // La marca de un superíndice, «κ^{2}N», no es un paréntesis.
             '{' | '}' if raised => {}
+            '[' if bridged => {}
+            ']' if bridged => bridged = false,
             '(' | '[' | '{' => open += 1,
             ')' | ']' | '}' => open = open.saturating_sub(1),
             _ => {}
