@@ -1,6 +1,6 @@
 # Tareas
 - [x] A. Entrega sin intermediarios
-- [ ] B. Números que no se pisan
+- [x] B. Números que no se pisan
 - [ ] C. Auditoría de los 193
 - [ ] D. Decisiones normativas explicables
 - [ ] E. Sistemas fusionados y las siete discrepancias

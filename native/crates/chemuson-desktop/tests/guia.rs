@@ -314,9 +314,17 @@ fn numbers_do_not_cover_each_other() {
 
 /// Los números de una hoja, puestos como los pone el lienzo.
 fn placed(document: &Document, numbers: &[(AtomId, String, usize)]) -> Vec<chemuson_render::Node> {
+    placed_at(document, numbers, 8.0)
+}
+
+fn placed_at(
+    document: &Document,
+    numbers: &[(AtomId, String, usize)],
+    size: f64,
+) -> Vec<chemuson_render::Node> {
     let ink = chemuson_render::Color::rgb(0, 0, 0);
     let tags: Vec<_> = numbers.iter().map(|(id, text, _)| (*id, text.clone(), ink)).collect();
-    chemuson_render::numbering::nodes(document, &tags, 8.0, 0.0)
+    chemuson_render::numbering::nodes(document, &tags, size, 0.0)
 }
 
 #[test]
@@ -367,4 +375,65 @@ fn numbers_keep_their_place_when_something_else_is_drawn() {
     for (one, other) in before.iter().zip(&after) {
         assert_eq!(one.bounds, other.bounds, "{:?} se ha movido", one.object);
     }
+}
+
+/// Dentro de una cuña negra no se toca su contorno, y el número tampoco se lee.
+#[test]
+fn a_number_does_not_hide_inside_a_wedge() {
+    for smiles in ["C1[C@H](C2=C(C=CC(=C2)CO)O[C@@H]1O)C3=CC=CC=C3", "CC([C@H]1C[C@H](C1(C)C)NC(=O)O)N"] {
+        let mut b = bench();
+        b.draw(smiles);
+        b.run("guide.levels");
+        let document = b.document();
+        let drawing = chemuson_render::build(document);
+        for size in [4.0, 8.0, 12.0] {
+            for number in placed_at(document, &b.seen(), size) {
+                let area = number.bounds;
+                let center = chemuson_document::Point::new(area.x + area.w / 2.0, area.y + area.h / 2.0);
+                for node in &drawing.nodes {
+                    assert!(
+                        node.distance(center) > area.h / 4.0,
+                        "{smiles} a {size}: pisa {:?}",
+                        node.object
+                    );
+                }
+            }
+        }
+    }
+}
+
+/// Cuando el mejor sitio de dos números es el mismo se aparta el que tiene alternativa, aunque llegara antes.
+#[test]
+fn crowded_numbers_make_room_for_each_other() {
+    let cucurbituril = "O=C1N2CN3C(=O)N4CN5C(=O)N6CN7C(=O)N8CN9C(=O)N%10CN1C1C2N2CN%11C(=O)N(CN%12C(=O)N(CN%13C(=O)N(CN%14C(=O)N(CN1C2=O)C%10C9%14)C8C7%13)C6C5%12)C4C3%11";
+    let mut b = bench();
+    b.draw(cucurbituril);
+    b.run("guide.levels");
+    let numbers = b.seen();
+    assert!(numbers.len() >= 50, "{}", numbers.len());
+    for size in [8.0, 10.0] {
+        let nodes = placed_at(b.document(), &numbers, size);
+        for (at, one) in nodes.iter().enumerate() {
+            for two in &nodes[at + 1..] {
+                let (a, b) = (one.bounds, two.bounds);
+                let apart = a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y;
+                assert!(apart, "a {size}: {:?} y {:?}", one.object, two.object);
+            }
+        }
+    }
+}
+
+/// «10a^{1}» se dibuja con su superíndice y no con sus llaves.
+#[test]
+fn an_interior_locant_is_written_with_its_superscript() {
+    let mut document = Document::new();
+    let atom = document.add_atom(chemuson_document::Atom::new("C", 0.0, 0.0));
+    let wide = |text: &str| {
+        let nodes =
+            chemuson_render::numbering::nodes(&document, &[(atom, text.into(), Color::BLACK)], 8.0, 0.0);
+        nodes[0].bounds
+    };
+    let (plain, raised) = (wide("10a"), wide("10a^{1}"));
+    assert!(raised.w > plain.w && raised.w < wide("10a1").w, "{plain:?} {raised:?}");
+    assert!(raised.h > plain.h, "el índice sube");
 }
