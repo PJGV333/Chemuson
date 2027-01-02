@@ -6,7 +6,7 @@
 | B. Números que no se pisan | hecha | `N4/02-numbering` |
 | C. Auditoría de los 193 | hecha | `N4/03-generalization` |
 | D. Decisiones explicables | hecha | `N4/04-architecture` |
-| E. Fusionados y las siete discrepancias | pendiente | |
+| E. Fusionados y las siete discrepancias | hecha | `N4/05-fused` |
 | F. Estereoquímica | pendiente | |
 | G. Relectura | pendiente | |
 | H. Coordinación | pendiente | |
@@ -17,4 +17,4 @@
 
 Las evidencias están en `~/Documentos/ChemUSON-evidencias/naming-integrity/`, fuera del repositorio.
 
-**Siguiente paso:** E.
+**Siguiente paso:** F.

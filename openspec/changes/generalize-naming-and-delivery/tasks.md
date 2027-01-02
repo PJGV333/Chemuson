@@ -3,7 +3,7 @@
 - [x] B. Números que no se pisan
 - [x] C. Auditoría de los 193
 - [x] D. Decisiones normativas explicables
-- [ ] E. Sistemas fusionados y las siete discrepancias
+- [x] E. Sistemas fusionados y las siete discrepancias
 - [ ] F. Estereoquímica antes y después
 - [ ] G. Sensibilidad y especificidad de la relectura
 - [ ] H. Coordinación
