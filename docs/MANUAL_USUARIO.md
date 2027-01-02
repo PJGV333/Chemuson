@@ -1304,7 +1304,7 @@ Fórmula, masa, análisis elemental y limpieza 2D funcionan con la lógica inter
 - **Versión documentada:** ChemUSON **0.3.0-beta.4** (tag [`v0.3.0-beta.4`](https://github.com/PJGV333/ChemUSON/tree/v0.3.0-beta.4)).
 - **Fecha de revisión de este manual:** 28 de octubre de 2026.
 - **Institución de origen:** Grupo de Química Supramolecular, Universidad de Sonora, México.
-- **Autores del proyecto:** Pedro Jancarlo Gomez Vega, José Octavio Juárez Sánchez, Alondra Karolina Montaño Preciado, Jesús David Albino-Espíndola, Ramón Moreno Corral, Felipe Medrano Valenzuela, David Octavio Corona Martínez y Karen L. Ochoa Lara.
+- **Autores del proyecto:** Pedro Jancarlo Gomez Vega, José Octavio Juárez Sánchez, Alondra Karolina Montaño Preciado, Jesús David Albino-Espíndola, Ramón Moreno Corral, David Octavio Corona Martínez y Karen L. Ochoa Lara.
 - **Licencia:** [AGPL-3.0](../LICENSE). Los informes de errores y las propuestas se gestionan en los [Issues](https://github.com/PJGV333/ChemUSON/issues) del repositorio.
 - **Advertencia sobre el logotipo:** la identidad visual de ChemUSON es una señal del proyecto y **no** es el escudo oficial de la institución.
 - **Advertencia científica:** los resultados (nombres, masas, predicciones espectroscópicas, geometrías) son orientativos y deben verificarse antes de usarse con fines docentes evaluables o de publicación.
