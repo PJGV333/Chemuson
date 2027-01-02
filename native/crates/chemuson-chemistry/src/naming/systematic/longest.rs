@@ -23,6 +23,8 @@ struct Reached {
     length: usize,
     /// De qué estados del paso anterior sale, y si el enlace se tomó.
     from: Vec<(usize, bool)>,
+    /// Cuántos caminos llegan aquí con esa longitud.
+    ways: usize,
 }
 
 /// Los ciclos más largos, cada uno con los enlaces que lo forman. `None` si harían falta más de `limit`
@@ -47,7 +49,7 @@ pub fn cycles(
     let mut closed: Vec<(usize, usize)> = Vec::new();
 
     let mut view: Vec<usize> = Vec::new();
-    let mut levels: Vec<Vec<Reached>> = vec![vec![Reached { length: 0, from: Vec::new() }]];
+    let mut levels: Vec<Vec<Reached>> = vec![vec![Reached { length: 0, from: Vec::new(), ways: 1 }]];
     let mut states: Vec<State> = vec![Vec::new()];
     let mut total = 0;
     for (step, edge) in order.iter().enumerate() {
@@ -58,7 +60,7 @@ pub fn cycles(
         let kept: Vec<usize> = (0..view.len()).filter(|at| last[view[*at]] != step).collect();
         let mut next: HashMap<State, usize> = HashMap::new();
         let mut reached: Vec<Reached> = Vec::new();
-        let mut put = |state: &State, length: usize, from: (usize, bool)| {
+        let mut put = |state: &State, length: usize, from: (usize, bool), ways: usize| {
             // Quien se va no puede dejar un camino a medias.
             let done = |at: usize| state[at] == INNER || state[at] as usize == at;
             if (0..state.len()).any(|at| !done(at) && kept.binary_search(&at).is_err()) {
@@ -70,23 +72,25 @@ pub fn cycles(
             };
             let short: State = kept.iter().map(|at| moved(*at)).collect();
             let at = *next.entry(short).or_insert_with(|| {
-                reached.push(Reached { length, from: Vec::new() });
+                reached.push(Reached { length, from: Vec::new(), ways: 0 });
                 reached.len() - 1
             });
             let one = &mut reached[at];
             if length > one.length {
                 one.from.clear();
+                one.ways = 0;
                 one.length = length;
             }
             if length == one.length {
                 one.from.push(from);
+                one.ways = one.ways.saturating_add(ways);
             }
         };
         for (index, old) in states.iter().enumerate() {
-            let before = levels[step][index].length;
+            let Reached { length: before, ways, .. } = levels[step][index];
             let mut state = old.clone();
             state.extend((old.len()..view.len()).map(|at| at as u16));
-            put(&state, before, (index, false));
+            put(&state, before, (index, false), ways);
             let [a, b] = places;
             let (x, y) = (state[a], state[b]);
             if x == INNER || y == INNER {
@@ -110,7 +114,7 @@ pub fn cycles(
             state[b] = INNER;
             state[x as usize] = y;
             state[y as usize] = x;
-            put(&state, before + length, (index, true));
+            put(&state, before + length, (index, true), ways);
         }
         let mut list: Vec<(State, usize)> = next.into_iter().collect();
         list.sort_unstable_by_key(|(_, at)| *at);
@@ -122,14 +126,16 @@ pub fn cycles(
         view = kept.iter().map(|at| view[*at]).collect();
         levels.push(reached);
     }
+    // Se cuentan antes de escribirlos: con dos caminos por anillo, setenta anillos dan más de los que caben.
+    let ways = closed.iter().fold(found.len(), |all, (step, at)| all.saturating_add(levels[*step][*at].ways));
+    if ways > limit {
+        return None;
+    }
     for (step, index) in closed {
         let mut open = vec![(step, index, vec![order[step]])];
         while let Some((step, index, path)) = open.pop() {
             if step == 0 {
                 found.push(path);
-                if found.len() > limit {
-                    return None;
-                }
                 continue;
             }
             for (from, taken) in &levels[step][index].from {
@@ -258,5 +264,22 @@ mod tests {
         // Hamiltonianos: uno por peldaño que abre, y los dos en zigzag de un prisma par.
         assert_eq!((size, all.len()), (200, 102));
         assert!(cycles(2 * rungs, &edges, 100, &|| false).is_none(), "el límite se respeta y se dice");
+    }
+
+    /// Un collar de anillos tiene dos caminos por cada uno. Se cuentan sin escribirlos: con cuarenta no
+    /// cabrían en la memoria de ningún equipo.
+    #[test]
+    fn too_many_cycles_are_counted_and_not_written() {
+        let necklace = |rings: usize| -> Vec<Edge> {
+            let bead = |at: usize| {
+                let (one, two, next) = (3 * at, 3 * at + 1, 3 * ((at + 1) % rings));
+                let ways = [[one, two], [one, two + 1], [two, next], [two + 1, next]];
+                ways.map(|ends| Edge { ends, length: 1 })
+            };
+            (0..rings).flat_map(bead).collect()
+        };
+        let (length, found) = cycles(15, &necklace(5), 200_000, &|| false).expect("caben");
+        assert_eq!((length, found.len()), (10, 32));
+        assert!(cycles(120, &necklace(40), 200_000, &|| false).is_none());
     }
 }

@@ -522,6 +522,10 @@ impl Engine<'_> {
                 }
             };
         }
+        // Nada de lo que sigue tiene más de cuatro anillos, y buscarlo en un sistema grande no acabaría.
+        if some.len() > 4 {
+            return Err(Unsupported);
+        }
         if let Some(found) = spiro_or_bicyclo(view, some) {
             let parent = parent_name(found.atoms.len(), &[], None, false)?;
             if found.atoms.iter().any(|a| view.heavy(*a).iter().any(|n| !found.atoms.contains(n))) {

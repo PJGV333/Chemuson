@@ -302,7 +302,8 @@ const STEPS: usize = 3_000_000;
 
 /// Los localizadores que toma cada átomo de un sistema en todas las numeraciones de su hidruro: los que
 /// toman los mismos son la misma posición.
-type Kinds = BTreeMap<usize, BTreeSet<Label>>;
+/// De cada átomo, su clase: los que pueden llevar los mismos localizadores tienen la misma.
+type Kinds = HashMap<usize, usize>;
 
 type Memo = RefCell<HashMap<(usize, usize, bool), Named<Rc<Piece>>>>;
 
@@ -477,11 +478,17 @@ impl<'a> Builder<'a> {
         }
         let known = self.kinds.borrow().get(&system).cloned();
         let kinds = known.unwrap_or_else(|| {
-            let mut kinds = Kinds::new();
-            for (atom, label) in self.system_frames(system).iter().flat_map(|frame| &frame.atoms) {
-                kinds.entry(*atom).or_default().insert(label.clone());
+            let frames = self.system_frames(system);
+            let mut held: BTreeMap<usize, BTreeSet<&Label>> = BTreeMap::new();
+            for (atom, label) in frames.iter().flat_map(|frame| &frame.atoms) {
+                held.entry(*atom).or_default().insert(label);
             }
-            let kinds = Rc::new(kinds);
+            let mut classes: BTreeMap<BTreeSet<&Label>, usize> = BTreeMap::new();
+            let class = |(atom, labels)| {
+                let next = classes.len();
+                (atom, *classes.entry(labels).or_insert(next))
+            };
+            let kinds: Rc<Kinds> = Rc::new(held.into_iter().map(class).collect());
             self.kinds.borrow_mut().insert(system, kinds.clone());
             kinds
         });
@@ -854,7 +861,12 @@ impl<'a> Builder<'a> {
         let mono = frame.atoms.len() == 1;
         let named =
             |name: &str| if lambda.is_empty() { name.to_owned() } else { with_lambda(name, &lambda, mono) };
-        if shared.iter().any(|atom| !capable.contains(atom)) || capable.len() > 60 {
+        if capable.len() > 60 {
+            return Err(Fail::Unsupported(
+                "un sistema fusionado de más de sesenta posiciones, que aquí es el máximo",
+            ));
+        }
+        if shared.iter().any(|atom| !capable.contains(atom)) {
             return Err(WHY);
         }
         let orders = [self.conjugated(frame, &shared), fixed.orders.clone()].concat();

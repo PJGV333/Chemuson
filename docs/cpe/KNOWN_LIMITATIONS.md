@@ -173,7 +173,8 @@ El motor está en [NAMING.md](NAMING.md) y lo medido en [CAMPAIGN_N3.md](CAMPAIG
 - oxoácidos azínico, azónico, telúrico, diarsónico y distibónico, nitruros y cianuros de sulfonilo, hidruro suelto, diinos de silicio, talano;
 - un anfitrión con un huésped cargado, si falta el contraión: las cargas no se compensan;
 - dos moléculas neutras juntas, si nadie declara lo que son. La CLI no lo declara, pero respeta lo declarado en el documento;
-- lo que agota el trabajo permitido: dendrímeros y péptidos de varios cientos de átomos. Un archivo MOL V2000 no pasa de 999 átomos.
+- lo que agota el trabajo permitido: dendrímeros de varios cientos de átomos y ciclofanos de trece anillos o más. Un archivo MOL V2000 no pasa de 999 átomos: con más se escribe y se lee V3000;
+- un sistema fusionado de más de sesenta posiciones, si no pasa de 24 anillos.
 
 Lo que dice bien, pero no como la norma prefiere: los fanos (P-52.2.5), porfirinas, ftalocianinas y ciclodextrinas (nombre sistemático, no el
 propio) y los sistemas que no cabe nombrar por fusión. Y **hay nombres `by-rules` que no son el preferido**: conjuntos de anillos neutros unidos por un

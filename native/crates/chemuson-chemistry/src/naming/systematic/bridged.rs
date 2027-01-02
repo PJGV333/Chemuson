@@ -17,6 +17,8 @@ use super::words::{root, times, Label};
 /// Cuántos puentes se quitan como mucho, y cuántos sistemas se prueban.
 const MOST: usize = 4;
 const TRIES: usize = 600;
+/// Los anillos mínimos que se miran: un sistema que tenga más no se nombra por puentes.
+const FACES: usize = 4_096;
 /// El trabajo de colocar y repartir anillos que vale por un intento más.
 const EACH: usize = 2_000;
 
@@ -285,6 +287,10 @@ fn small_rings(near: &[Vec<usize>], count: usize) -> Option<Vec<Vec<usize>>> {
                     ring[1..].reverse();
                 }
                 all.insert((ring.len(), ring));
+                // Un macrociclo de para-fenilenos tiene dos caminos por cada uno: se multiplican.
+                if all.len() > FACES {
+                    return None;
+                }
                 continue;
             }
             let on = near[last].iter().filter(|b| far[**b] + 1 == far[last] && (last, **b) != (*start, *end));

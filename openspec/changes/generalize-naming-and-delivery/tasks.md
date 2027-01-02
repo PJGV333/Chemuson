@@ -9,7 +9,7 @@
 - [x] H. Coordinación
 - [x] I. Supramolecular
 - [x] J. Propiedades coherentes entre sí
-- [ ] K. Rendimiento y robustez
+- [x] K. Rendimiento y robustez
 - [ ] L. Validación final
 
 ## Pendiente, fuera de N.4

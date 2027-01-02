@@ -113,13 +113,87 @@ fn properties(line: &str) -> Vec<(usize, i32)> {
 
 const INVALID: &str = "El bloque MOL no es válido.";
 
-/// Lee un bloque V2000 sin interpretar su química.
+/// Un enlace como lo cuenta V2000: dos átomos, tipo y cuña.
+type Line = [i32; 4];
+
+/// Lee un bloque V3000: los átomos, la valencia que declaran y los enlaces. Las cuñas salen con los códigos de
+/// V2000. `None` si trae algo que aquí no se sabe leer.
+fn extended(lines: &[&str]) -> Option<(Vec<Atom>, Vec<Option<i32>>, Vec<Line>)> {
+    // Una línea acabada en guion sigue en la siguiente.
+    let mut joined: Vec<String> = Vec::new();
+    let mut open = false;
+    for line in lines.iter().filter_map(|line| line.strip_prefix("M  V30 ")) {
+        let (text, more) = line.trim_end().strip_suffix('-').map_or((line, false), |text| (text, true));
+        match joined.last_mut().filter(|_| open) {
+            Some(last) => last.push_str(text),
+            None => joined.push(text.to_owned()),
+        }
+        open = more;
+    }
+    let block = |name: &str| {
+        let from = joined.iter().position(|line| line.trim() == format!("BEGIN {name}"));
+        let lines = from.map_or(&[][..], |from| &joined[from + 1..]);
+        lines.iter().take_while(|line| !line.starts_with("END ")).collect::<Vec<_>>()
+    };
+    let value = |text: &str| -> Option<(String, i32)> {
+        let (key, value) = text.split_once('=')?;
+        Some((key.to_owned(), value.parse().ok()?))
+    };
+    let mut places: BTreeMap<i32, i32> = BTreeMap::new();
+    let (mut atoms, mut valences) = (Vec::new(), Vec::new());
+    for line in block("ATOM") {
+        let mut words = line.split_whitespace();
+        let index: i32 = words.next()?.parse().ok()?;
+        let symbol = words.next()?;
+        let (x, y): (f64, f64) = (words.next()?.parse().ok()?, words.next()?.parse().ok()?);
+        let mut atom = Atom::new(symbol, x, flipped(y));
+        atom.is_explicit = symbol != "C";
+        let mut valence = None;
+        for (key, value) in words.skip(2).filter_map(value) {
+            match &*key {
+                "CHG" => atom.charge = value,
+                "MASS" => atom.isotope = Some(value),
+                "RAD" if value > 0 => atom.radical_electrons = if value == 2 { 1 } else { 2 },
+                "VAL" if value != 0 => valence = Some(value.max(0)),
+                _ => {}
+            }
+        }
+        atom.no_implicit = valence == Some(0) || crate::abbreviations::is_known(symbol);
+        atoms.push(atom);
+        places.insert(index, atoms.len() as i32);
+        valences.push(valence);
+    }
+    let mut bonds = Vec::new();
+    for line in block("BOND") {
+        let mut words = line.split_whitespace().skip(1);
+        let mut next = || words.next()?.parse::<i32>().ok();
+        let (kind, a, b) = (next()?, next()?, next()?);
+        if !(1..=4).contains(&kind) {
+            return None;
+        }
+        let wedge = match words.filter_map(value).find(|(key, _)| key == "CFG") {
+            Some((_, 1)) => 1,
+            Some((_, 2)) => 4,
+            Some((_, 3)) => 6,
+            _ => 0,
+        };
+        bonds.push([*places.get(&a)?, *places.get(&b)?, kind, wedge]);
+    }
+    (!atoms.is_empty()).then_some((atoms, valences, bonds))
+}
+
+/// Lee un bloque MOL sin interpretar su química: V2000, o V3000 si no cabe en el otro.
 pub fn read(text: &str) -> Result<MolGraph, String> {
     let lines: Vec<&str> = text.lines().collect();
     let start = lines.iter().take(8).position(|line| is_counts_line(line)).ok_or(INVALID)?;
     if lines[start].contains("V3000") {
-        // Sus contadores V2000 son 0: leerlo como V2000 daría un dibujo vacío.
-        return Err("V3000".into());
+        // Sus contadores V2000 son 0: leerlo como V2000 daría un dibujo vacío. RDKit lo pasa a V2000, salvo
+        // que no quepa en sus tres cifras.
+        let (atoms, valences, bonds) = extended(&lines).ok_or("V3000")?;
+        if atoms.len() <= 999 && bonds.len() <= 999 {
+            return Err("V3000".into());
+        }
+        return Ok(assembled(atoms, valences, bonds));
     }
     let (atom_count, bond_count) = counts(lines[start]).ok_or(INVALID)?;
     let first_bond = start + 1 + atom_count;
@@ -147,29 +221,8 @@ pub fn read(text: &str) -> Result<MolGraph, String> {
         valences.push(valence.filter(|_| hydrogens.is_none()));
         atoms.push(atom);
     }
-    // Un enlace por pareja: gana el más informativo.
-    let mut unique: BTreeMap<(i32, i32), ((i32, bool), Bond)> = BTreeMap::new();
-    for line in &lines[first_bond..end] {
-        let [a, b, kind, stereo] = bond_line(line).ok_or(INVALID)?;
-        let valid = 1..=atom_count as i32;
-        if !valid.contains(&a) || !valid.contains(&b) || a == b {
-            continue;
-        }
-        let mut bond = Bond::new(i64::from(a), i64::from(b));
-        bond.is_aromatic = kind == 4;
-        bond.order = if matches!(kind, 2 | 3) { kind } else { 1 };
-        (bond.style, bond.stereo) = match stereo {
-            1 => (BondStyle::Wedge, BondStereo::Up),
-            6 => (BondStyle::Hashed, BondStereo::Down),
-            3 | 4 => (BondStyle::Wavy, BondStereo::Either),
-            _ => (BondStyle::Plain, BondStereo::None),
-        };
-        let rank = (if bond.is_aromatic { 100 } else { bond.order }, stereo != 0);
-        let pair = (a.min(b), a.max(b));
-        if unique.get(&pair).is_none_or(|(previous, _)| rank > *previous) {
-            unique.insert(pair, (rank, bond));
-        }
-    }
+    let bonds: Vec<Line> =
+        lines[first_bond..end].iter().map(|line| bond_line(line).ok_or(INVALID)).collect::<Result<_, _>>()?;
     let mut rest = lines[end..].iter().take_while(|line| !line.starts_with("M  END"));
     while let Some(line) = rest.next() {
         if line.starts_with("A  ") {
@@ -195,6 +248,32 @@ pub fn read(text: &str) -> Result<MolGraph, String> {
             }
         }
     }
+    Ok(assembled(atoms, valences, bonds))
+}
+
+fn assembled(atoms: Vec<Atom>, valences: Vec<Option<i32>>, bonds: Vec<Line>) -> MolGraph {
+    // Un enlace por pareja: gana el más informativo.
+    let mut unique: BTreeMap<(i32, i32), ((i32, bool), Bond)> = BTreeMap::new();
+    for [a, b, kind, stereo] in bonds {
+        let valid = 1..=atoms.len() as i32;
+        if !valid.contains(&a) || !valid.contains(&b) || a == b {
+            continue;
+        }
+        let mut bond = Bond::new(i64::from(a), i64::from(b));
+        bond.is_aromatic = kind == 4;
+        bond.order = if matches!(kind, 2 | 3) { kind } else { 1 };
+        (bond.style, bond.stereo) = match stereo {
+            1 => (BondStyle::Wedge, BondStereo::Up),
+            6 => (BondStyle::Hashed, BondStereo::Down),
+            3 | 4 => (BondStyle::Wavy, BondStereo::Either),
+            _ => (BondStyle::Plain, BondStereo::None),
+        };
+        let rank = (if bond.is_aromatic { 100 } else { bond.order }, stereo != 0);
+        let pair = (a.min(b), a.max(b));
+        if unique.get(&pair).is_none_or(|(previous, _)| rank > *previous) {
+            unique.insert(pair, (rank, bond));
+        }
+    }
     let mut graph = MolGraph::new();
     for atom in atoms {
         graph.put_atom(atom);
@@ -207,7 +286,7 @@ pub fn read(text: &str) -> Result<MolGraph, String> {
             keep_valence(&mut graph, index as i64 + 1, valence);
         }
     }
-    Ok(graph)
+    graph
 }
 
 /// La valencia que el bloque declara de un átomo: los enlaces y, lo que falte, hidrógenos.
