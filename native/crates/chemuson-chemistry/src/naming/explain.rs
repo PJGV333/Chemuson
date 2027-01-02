@@ -80,7 +80,7 @@ fn one(service: &Service, graph: &MolGraph, cancel: &Cancel) -> Result<Explanati
     if coordination::report(service, graph, &m, cancel)?.is_some() {
         return Ok(by(("additive", "IR-7, IR-9")));
     }
-    let Ok(letters) = configurations(service, graph, &m, cancel)? else {
+    let Ok((letters, _)) = configurations(service, graph, &m, cancel)? else {
         return Ok(Explanation { note: given.why, ..by(("", "")) });
     };
     if saccharide::name(&m, &layout(graph, &m), &letters).is_some() {

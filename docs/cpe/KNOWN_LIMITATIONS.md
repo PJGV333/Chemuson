@@ -83,6 +83,12 @@ medias: es lo que hoy no se puede decir con este motor.
   de un macrociclo y un éster de una cadena son el mismo éster.
 
 ## Prioridades CIP
+- **Nitrógeno atrapado.** La configuración de un nitrógeno con tres sustituyentes no se dibuja ni se
+  nombra. En la quinuclidina la fijan los carbonos; en una aziridina se pierde, y se avisa al abrir el
+  SMILES. La de la base de Tröger la descarta RDKit al leerla, y de ésa **no** se avisa.
+- **Cuña que depende de otra que falta.** El nombre dice la letra si es la misma esté como esté lo que
+  falta; si no, sale parcial. En un adamantano con cuñas incompletas avisa aunque sólo haya una molécula.
+- **SMILES no puede callar** un doble enlace que no se sabe entre dos declarados: la exportación avisa.
 
 - **Están las reglas 1 a 5** para centros tetraédricos y dobles enlaces. El detalle, en
   [CIP_RULES_COVERAGE.md](CIP_RULES_COVERAGE.md). No es CIP completo.

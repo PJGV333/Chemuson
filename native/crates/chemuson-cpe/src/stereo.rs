@@ -1115,6 +1115,105 @@ pub fn assign(m: &Molecule, layout: &Layout, marks: usize) -> Vec<Assignment> {
     assign_telling(m, layout, marks, TOLD)
 }
 
+/// Cuántas veces se asigna todo, como mucho, para saber si un sitio depende de lo que falta.
+const SETTLING: usize = 32;
+
+/// Qué se sabe de un sitio dibujado que depende de otro sin declarar.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Settled {
+    /// El descriptor es éste, esté como esté lo que falta.
+    Always(&'static str),
+    /// Ponerlo del revés deja el mismo conjunto de moléculas: el dibujo no dice nada, como una sola cuña
+    /// en el 4-metilciclohexanol.
+    Nothing,
+    /// Dice algo, pero ningún descriptor lo cuenta sin saber lo que falta.
+    Partly,
+    /// No se ha podido probar.
+    Unknown,
+}
+
+/// Prueba un sitio dibujado con las unidades sin declarar de las que depende puestas de todas las
+/// maneras. No supone ninguna.
+pub fn settled(m: &Molecule, layout: &Layout, one: &Assignment) -> Settled {
+    let site = &one.site;
+    let mut left = SETTLING;
+    let mut told = Vec::new();
+    if settle(m, layout, site, one.depends_on, &mut left, &mut told).is_none() {
+        return Settled::Unknown;
+    }
+    if let Some((Some(letter), _)) = told.first().filter(|first| told.iter().all(|other| other.0 == first.0))
+    {
+        return Settled::Always(letter);
+    }
+    let mut turned = layout.clone();
+    match (site.bond, &mut turned.centres[site.atom]) {
+        (Some(bond), _) => {
+            let Ok(planar) = &mut turned.bonds[bond] else { return Settled::Unknown };
+            planar.together = !planar.together;
+        }
+        (None, Ok(centre)) if site.chain.is_none() => centre.counterclockwise = !centre.counterclockwise,
+        _ => return Settled::Unknown,
+    }
+    let mut other = Vec::new();
+    if settle(m, &turned, site, one.depends_on, &mut left, &mut other).is_none() {
+        return Settled::Unknown;
+    }
+    let all = |told: Vec<(Option<&'static str>, Whole)>| {
+        told.into_iter().map(|(_, whole)| whole).collect::<std::collections::BTreeSet<_>>()
+    };
+    if all(told) == all(other) {
+        Settled::Nothing
+    } else {
+        Settled::Partly
+    }
+}
+
+/// La configuración de la molécula entera, igual para los átomos que son el mismo: clase y descriptor.
+type Whole = Vec<(usize, &'static str)>;
+
+fn settle(
+    m: &Molecule,
+    layout: &Layout,
+    site: &Site,
+    missing: Option<usize>,
+    left: &mut usize,
+    told: &mut Vec<(Option<&'static str>, Whole)>,
+) -> Option<()> {
+    let missing = missing?;
+    for turned in [false, true] {
+        *left = left.checked_sub(1)?;
+        let mut layout = layout.clone();
+        let double = sites(m).into_iter().filter_map(|site| site.bond).find(|bond| {
+            let (a, b) = m.ends(*bond);
+            (a == missing || b == missing) && layout.bonds[*bond].is_err()
+        });
+        if let Some(bond) = double {
+            let (a, b) = m.ends(bond);
+            let beside = |end, inner| end_ligands(m, end, inner).and_then(|all| all.into_iter().next());
+            layout.bonds[bond] = Ok(Planar { ligands: [beside(a, b)?, beside(b, a)?], together: turned });
+        } else if layout.centres[missing].is_err() {
+            layout.centres[missing] = Ok(Centre { ligands: ligands(m, missing)?, counterclockwise: turned });
+        } else {
+            return None;
+        }
+        let all = assign(m, &layout, 0);
+        let found = all.iter().find(|found| found.site == *site)?;
+        match found.verdict() {
+            Verdict::Determined | Verdict::NotStereogenic => {
+                let classes = crate::symmetry::classes(m);
+                let mut whole: Whole = all
+                    .iter()
+                    .filter_map(|one| Some((classes.of_atom[one.site.atom], one.letter()?)))
+                    .collect();
+                whole.sort_unstable();
+                told.push((found.letter(), whole));
+            }
+            _ => settle(m, &layout, site, found.depends_on, left, told)?,
+        }
+    }
+    Some(())
+}
+
 fn assign_telling(m: &Molecule, layout: &Layout, marks: usize, told: usize) -> Vec<Assignment> {
     let sites = sites(m);
     // Lo que hay que ordenar: un centro, o cada extremo de un doble enlace por su lado.

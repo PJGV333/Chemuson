@@ -40,6 +40,8 @@ const DECLARED: &[(&str, &str, &str)] = &[
         r"CCC/C=C(\C=C)/C(=C\C(=C\C=C)\C=C)/C(=C/C(=C/CC)/C=C)/C(=C/C)/C=C\C",
         "(3E,5E,7E,9E)",
     ),
+    ("quinina, con el N escrito", "C=C[C@H]1C[N@]2CC[C@H]1C[C@H]2[C@H](O)c1ccnc2ccc(OC)cc12", "(2S,4S,5R)"),
+    ("con otro centro lejos y sin declarar", "CN(C)[C@H]1C[C@H](CS(=O)(=O)N2CC(Cl)C2)C1", "(1r,3r)"),
 ];
 
 fn document(graph: &MolGraph) -> Document {
@@ -222,4 +224,42 @@ fn a_thiolate_carries_no_hydrogen() {
         assert_eq!(graph.total_hydrogens(sulfur), 0);
         assert_eq!(told(&service, graph).1, "ethanethiolate");
     }
+}
+
+/// Un centro declarado que depende de otro que no: el nombre dice la letra si es siempre la misma, calla
+/// si la cuña no dice nada, y avisa si dice algo que no sabe contar. Nunca la calla sin más.
+#[test]
+fn a_wedge_that_depends_on_a_missing_one_is_told_or_warned() {
+    let service = service();
+    let report = |smiles: &str| {
+        let graph = formats::from_smiles(&service, smiles).expect("leer");
+        naming::describe(&service, &graph, &Cancel::default()).expect("el informe")
+    };
+    for (smiles, name) in [
+        ("C[C@H]1CC[C@H](CC=CC)CC1", "(1r,4r)-1-(but-2-en-1-yl)-4-methylcyclohexane"),
+        ("C[C@H]1CCC(O)CC1", "4-methylcyclohexan-1-ol"),
+        ("CC(O)[C@H](O)C(C)O", "pentane-2,3,4-triol"),
+    ] {
+        assert_eq!(report(smiles).name.map(|name| name.text).as_deref(), Some(name), "{smiles}");
+    }
+    for smiles in ["CC(O)[C@H](Cl)[C@H](C)O", "C[C@H]1CC(C)C[C@H](C)C1", "C/C=C/[C@H](O)C=CC"] {
+        let report = report(smiles);
+        assert!(report.name.is_none() && report.partial.is_some(), "{smiles}: {report:?}");
+    }
+}
+
+/// Ningún dibujo plano sostiene la mano de un nitrógeno atrapado en un anillo: se avisa, salvo que los
+/// carbonos ya la fijen.
+#[test]
+fn the_hand_of_a_trapped_nitrogen_is_warned_when_it_is_lost() {
+    let service = service();
+    let warned = |smiles: &str| {
+        let (graph, warning) = formats::from_smiles_telling(&service, smiles).expect("leer");
+        formats::to_inchi(&service, &graph).expect("el InChI");
+        warning.is_some()
+    };
+    assert!(warned("C[N@]1C[C@@H]1C"));
+    assert!(warned("C[C@@H]1[C@H](C)[N@]1C1CCCCC1"));
+    assert!(!warned("C=C[C@H]1C[N@]2CC[C@H]1C[C@H]2[C@H](O)c1ccnc2ccc(OC)cc12"));
+    assert!(!warned("CN1C[C@@H]1C"));
 }
