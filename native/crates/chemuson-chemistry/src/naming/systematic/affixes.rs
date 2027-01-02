@@ -191,6 +191,17 @@ fn carboxylic(body: &str, ending: Ending, end: &str) -> Words {
     Words { outer: format!("{joint}{inner}"), inner, benzene: None }
 }
 
+/// Las letras de un ácido con los hidrógenos en sitios distintos. El oxígeno se calla si hay otro calcógeno:
+/// «HS–CO–OH, carbonotioico S-ácido» (P-65.2.1.2, P-67.1.2.4.1.1).
+pub fn acid_letters(acids: &[Joined]) -> String {
+    let mut letters: Vec<&str> = acids.iter().map(|one| letter(*one)).collect();
+    if letters.iter().any(|one| *one != "O") {
+        letters.retain(|one| *one != "O");
+    }
+    letters.sort_unstable();
+    letters.join(",")
+}
+
 /// Si repetida o sola pide paréntesis, porque su «di» o su «tio» se leerían de otra manera:
 /// «bis(tioico)», «(ditioico)» (P-65.1.5.1).
 pub fn guarded(word: &str, count: usize) -> bool {
@@ -203,7 +214,10 @@ pub fn guarded(word: &str, count: usize) -> bool {
     }
     let twice = ["dithio", "diseleno", "ditelluro"].iter().any(|start| word.starts_with(start));
     let once = ["thio", "seleno", "telluro"].iter().any(|start| word.starts_with(start));
-    let suffix = !matches!(word, "thiol" | "thiolate" | "thione" | "thioamide" | "selenoamide");
+    let suffix = !matches!(
+        word,
+        "thiol" | "selenol" | "tellurol" | "thiolate" | "thione" | "thioamide" | "selenoamide"
+    );
     // Los sufijos que ya llevan otro dentro: «bis(olato)», «bis(aminio)», «bis(ilio)» (P-70.3.2).
     let inner = ["ylium", "aminium", "iminium", "diazonium", "amidium", "nitrilium", "aminide", "iminide"];
     let more = ["aminyl", "iminyl", "amidyl", "aminylidene", "amidylidene"];

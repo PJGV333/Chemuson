@@ -1,0 +1,20 @@
+# N.4 · Por dónde va
+
+| Fase | Estado | Evidencia |
+|---|---|---|
+| A. Entrega sin intermediarios | hecha | `N4/01-delivery` |
+| B. Números que no se pisan | hecha | `N4/02-numbering` |
+| C. Auditoría de los 193 | hecha | `N4/03-generalization` |
+| D. Decisiones explicables | pendiente | |
+| E. Fusionados y las siete discrepancias | pendiente | |
+| F. Estereoquímica | pendiente | |
+| G. Relectura | pendiente | |
+| H. Coordinación | pendiente | |
+| I. Supramolecular | pendiente | |
+| J. Propiedades coherentes | pendiente | |
+| K. Rendimiento | pendiente | |
+| L. Validación final | pendiente | reserva congelada en `N4/12-validation`, **sin mirar** |
+
+Las evidencias están en `~/Documentos/ChemUSON-evidencias/naming-integrity/`, fuera del repositorio.
+
+**Siguiente paso:** D.

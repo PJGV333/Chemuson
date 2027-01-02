@@ -1,7 +1,7 @@
 # Tareas
 - [x] A. Entrega sin intermediarios
 - [x] B. Números que no se pisan
-- [ ] C. Auditoría de los 193
+- [x] C. Auditoría de los 193
 - [ ] D. Decisiones normativas explicables
 - [ ] E. Sistemas fusionados y las siete discrepancias
 - [ ] F. Estereoquímica antes y después

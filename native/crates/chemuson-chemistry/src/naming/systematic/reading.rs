@@ -228,9 +228,11 @@ fn is_locant(text: &str) -> bool {
 /// palabra entera en la tabla o no se opina.
 fn infixed(word: &str) -> bool {
     let acids = ["phosphor", "phosphon", "phosphin", "arson", "arsin", "arsor", "stibon", "stibin", "boron"];
+    // «Selenotioico» es el selénico con un azufre, y no «seleno» y «tio».
+    let selenic = word.starts_with("selenothio");
     let ends = ["ic", "ate", "ous", "ite", "oyl", "oylium"].iter().any(|end| word.ends_with(end));
     let at = acids.iter().filter_map(|stem| word.find(stem)).min();
-    ends && at.is_some_and(|at| !words().contains_key(&word[at..]))
+    ends && (selenic || at.is_some_and(|at| !words().contains_key(&word[at..])))
 }
 
 impl Reader {
@@ -516,7 +518,7 @@ fn entries(items: Pieces, at: usize, offset: usize) -> Vec<(usize, usize, Sum, b
                 let (item, next) = to(end);
                 out.push((item, next, sum, false));
             }
-            for (end, sum) in alternating(rest) {
+            for (end, sum) in alternating(rest).into_iter().chain(condensed(rest)) {
                 let (item, next) = to(end);
                 out.push((item, next, sum, false));
             }
@@ -701,6 +703,69 @@ fn alternating(text: &str) -> Vec<(usize, Sum)> {
                     if rest.starts_with('e') {
                         out.push((long + 1, sum));
                     }
+                }
+            }
+        }
+    }
+    out
+}
+
+/// «Difosfato», «hipodiarsonoso», «trisulfúrico»: varias veces el ácido de un centro, con un agua menos por
+/// cada puente; en «hipo», con un peróxido de hidrógeno menos (P-67.2.1).
+fn condensed(text: &str) -> Vec<(usize, Sum)> {
+    /// La raíz, su elemento, los hidroxilos y los hidrógenos del centro, y los «=O» de «-ico» y de «-oso».
+    type Acid = (&'static str, usize, i16, i16, i16, Option<i16>);
+    const ACIDS: [Acid; 15] = [
+        ("phosphor", 11, 3, 0, 1, Some(0)),
+        ("phosphon", 11, 2, 1, 1, Some(0)),
+        ("phosph", 11, 3, 0, 1, Some(0)),
+        ("arsor", 12, 3, 0, 1, Some(0)),
+        ("arson", 12, 2, 1, 1, Some(0)),
+        ("stibor", 13, 3, 0, 1, Some(0)),
+        ("stibon", 13, 2, 1, 1, Some(0)),
+        ("sulfur", 8, 2, 0, 2, Some(1)),
+        ("sulf", 8, 2, 0, 2, Some(1)),
+        ("selen", 9, 2, 0, 2, Some(1)),
+        ("tellur", 10, 2, 0, 2, Some(1)),
+        ("thion", 8, 2, 0, 2, Some(1)),
+        ("silic", 15, 4, 0, 0, None),
+        ("boron", 19, 2, 1, 0, None),
+        ("bor", 19, 3, 0, 0, None),
+    ];
+    let mut out = Vec::new();
+    let (hypo, rest) = match text.strip_prefix("hypo") {
+        Some(rest) => (true, rest),
+        None => (false, text),
+    };
+    for end in 2..rest.len().min(20) {
+        let Some(count) = rest.get(..end).and_then(|word| multipliers().get(word)).copied() else { continue };
+        for (stem, element, hydroxyls, own, high, low) in ACIDS {
+            let Some(tail) = rest[end..].strip_prefix(stem) else { continue };
+            // «Ditiónico» ya es el ácido con los dos azufres unidos.
+            let direct = hypo || stem == "thion";
+            if direct && count != 2 {
+                continue;
+            }
+            let endings = [
+                ("ic", Some(high), false),
+                ("ate", Some(high), true),
+                ("ous", low, false),
+                ("ite", low, true),
+            ];
+            for (ending, doubles, salt) in endings {
+                // «Disilícico», no «disilicícico».
+                let ending = if stem == "silic" && ending == "ic" { "" } else { ending };
+                let (Some(doubles), true) = (doubles, tail.starts_with(ending)) else { continue };
+                let mut sum = Sum::default();
+                let acids = count * hydroxyls - 2 * (count - 1);
+                sum.atoms[element] = count;
+                sum.atoms[0] = count * own + acids;
+                sum.atoms[3] = count * (doubles + hydroxyls) - (count - 1) * if direct { 2 } else { 1 };
+                let long = text.len() - tail.len() + ending.len();
+                for lost in 0..=if salt { acids } else { 0 } {
+                    let mut anion = Sum { charge: -lost, ..sum.clone() };
+                    anion.atoms[0] -= lost;
+                    out.push((long, anion));
                 }
             }
         }
@@ -1074,7 +1139,9 @@ pub fn anchors(m: &Molecule, root: &Part) -> Vec<String> {
                 told.sort_unstable();
                 seen.sort_unstable();
                 let number = |c: char| c.is_ascii_digit();
-                let digit = |one: &&str| one.starts_with(|c| number(c) || c == 'N') && one.contains(number);
+                // «O5-metil trifosfato»: los alcoholes de un poliácido también llevan el suyo.
+                let letter = |c: char| number(c) || matches!(c, 'N' | 'O' | 'S');
+                let digit = |one: &&str| one.starts_with(letter) && one.contains(number);
                 if told != seen && labels.iter().all(digit) && seen.iter().all(digit) {
                     wrong.push(format!("«{text}» está en {} y se escribe en {written}", labels.join(",")));
                 }

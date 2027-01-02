@@ -661,3 +661,13 @@ xanthylium | C13 H9 O +
 thioxanthylium | C13 H9 S +
 selenoxanthylium | C13 H9 Se +
 telluroxanthylium | C13 H9 Te +
+azonic | N O3 H3
+azonate | N O3 H3
+azonous | N O2 H3
+azonite | N O2 H3
+azinic | N O2 H3
+azinate | N O2 H3
+azorous | N O3 H3
+azorite | N O3 H3
+nitroric | N O4 H3
+nitrorate | N O4 H3

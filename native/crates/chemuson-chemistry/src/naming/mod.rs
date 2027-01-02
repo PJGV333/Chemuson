@@ -457,7 +457,7 @@ fn single(service: &Service, graph: &MolGraph, cancel: &Cancel) -> Result<Compon
         return Ok(Component { report, charge: 0, organic: true, rank: (u8::MAX, 0) });
     };
     let charge = m.atoms().iter().map(|atom| atom.charge).sum();
-    if let Some(name) = composition::species(&m).or_else(|| composition::polynuclear(&m)) {
+    if let Some(name) = composition::species(&m) {
         let (atoms, bonds) = (m.atom_count(), m.bond_count());
         let report = Report {
             // La tabla pide la composición y la forma exactas: no queda nada sin contar.

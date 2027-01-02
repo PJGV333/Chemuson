@@ -2,6 +2,7 @@
 //! terminación. Las decisiones de P-41 y P-44 las toma el CPE sobre el grafo completo; aquí se les
 //! pone la palabra.
 
+use chemuson_cpe::characteristic::polyacids::acid_order;
 use chemuson_cpe::characteristic::{
     closed_by, principal, senior_parents, Characteristic, Doubled, Function, Joined, Swap,
 };
@@ -908,7 +909,15 @@ impl Builder<'_> {
         type Rank = (usize, Vec<Label>, String);
         let mut best: Option<(Rank, Piece, Decision)> = None;
         let mut failed = LOST;
-        for group in senior {
+        // Entre oxoácidos manda su orden (P-42.3 a P-42.5), y sólo entonces lo que lleven puesto.
+        let orders = senior.iter().filter(|one| one.function.is_oxoacid());
+        let orders: Vec<_> = orders.map(|one| (acid_order(self.m, one), one)).collect();
+        let first = orders.iter().map(|one| &one.0).min();
+        let senior: Vec<Characteristic> = match first {
+            Some(first) => orders.iter().filter(|one| one.0 == *first).map(|one| one.1.clone()).collect(),
+            None => senior.to_vec(),
+        };
+        for group in &senior {
             let named = if group.function == Function::Anhydride {
                 self.anhydride(group).map(|piece| vec![(Vec::new(), piece)])
             } else if group.function.is_oxoacid() {
@@ -1142,9 +1151,7 @@ impl Builder<'_> {
             }
             (_, _) if alkyls.is_empty() => {
                 let end = if acid_lettered {
-                    let mut letters: Vec<&str> = acids.iter().map(|one| affixes::letter(*one)).collect();
-                    letters.sort_unstable();
-                    format!("ic {}-acid", letters.join(","))
+                    format!("ic {}-acid", affixes::acid_letters(&acids))
                 } else {
                     "ic acid".into()
                 };

@@ -1385,3 +1385,144 @@ N.3 éster multiplicado	CCOC(=O)/C(=C(/NN/C(=C(\N=O)/C(=O)OCC)/C)\C)/N=O	diethyl
 N.3 puentes dibujados uno encima de otro	C1[C@@H]2[C@H]3C=C([C@@H]2[C@@H]4[C@@H]1[C@@H]3[C@@H](C4=O)Br)Br	(1S,2S,4S,5S,6R,8R,9R)-4,11-dibromotetracyclo[6.3.0.0^{2,6}.0^{5,9}]undec-10-en-3-one
 N.3 átomos de halógeno (P-71.2)	[Cl]	chloranyl
 N.3 átomos de halógeno (P-71.2)	[I]	iodanyl
+N.4 oxoácidos y cadenas de calcógenos (P-67, P-68.4)	COP(=O)(O)OP(=O)(O)O	methyl trihydrogen diphosphate
+N.4 oxoácidos y cadenas de calcógenos (P-67, P-68.4)	COP(=O)(O)OP(=O)(O)OP(=O)(O)O	O5-methyl tetrahydrogen triphosphate
+N.4 oxoácidos y cadenas de calcógenos (P-67, P-68.4)	COP(=O)(OC)OP(=O)(OC)OC	tetramethyl diphosphate
+N.4 oxoácidos y cadenas de calcógenos (P-67, P-68.4)	COP(=O)(O)OP(=O)(O)OC	O1,O3-dimethyl dihydrogen diphosphate
+N.4 oxoácidos y cadenas de calcógenos (P-67, P-68.4)	COP(=O)(OC)OP(=O)(O)O	O3,O3-dimethyl dihydrogen diphosphate
+N.4 oxoácidos y cadenas de calcógenos (P-67, P-68.4)	CCOP(=O)(OC)OP(=O)(O)O	O3-ethyl O3-methyl dihydrogen diphosphate
+N.4 oxoácidos y cadenas de calcógenos (P-67, P-68.4)	CP(=O)(O)OP(=O)(O)C	dimethyldiphosphonic acid
+N.4 oxoácidos y cadenas de calcógenos (P-67, P-68.4)	CP(=O)(O)OP(=O)(O)CC	1-ethyl-3-methyldiphosphonic acid
+N.4 oxoácidos y cadenas de calcógenos (P-67, P-68.4)	OP(=O)(O)OP(=O)(O)CC	1-ethyl-1,3,3-trihydroxy-1λ⁵,3λ⁵-diphosphoxane-1,3-dione
+N.4 oxoácidos y cadenas de calcógenos (P-67, P-68.4)	O=P(O)OP(=O)O	diphosphonic acid
+N.4 oxoácidos y cadenas de calcógenos (P-67, P-68.4)	O=[PH](O)OP(=O)(O)O[PH](=O)O	1,3,5-trihydroxy-1λ⁵,3λ⁵,5λ⁵-triphosphoxane-1,3,5-trione
+N.4 oxoácidos y cadenas de calcógenos (P-67, P-68.4)	NS(=O)(=O)OS(=O)(=O)O	1-amino-3-hydroxy-1λ⁶,3λ⁶-dithioxane-1,1,3,3-tetrone
+N.4 oxoácidos y cadenas de calcógenos (P-67, P-68.4)	COS(=O)(=O)OS(=O)(=O)OC	dimethyl disulfate
+N.4 oxoácidos y cadenas de calcógenos (P-67, P-68.4)	COS(=O)(=O)S(=O)(=O)OC	dimethyl dithionate
+N.4 oxoácidos y cadenas de calcógenos (P-67, P-68.4)	OS(=O)(=O)SS(=O)(=O)O	2-thiodisulfuric acid
+N.4 oxoácidos y cadenas de calcógenos (P-67, P-68.4)	CO[As](=O)(O)O[As](=O)(O)O	methyl trihydrogen diarsorate
+N.4 oxoácidos y cadenas de calcógenos (P-67, P-68.4)	COP(O)OP(O)O	methyl trihydrogen diphosphite
+N.4 oxoácidos y cadenas de calcógenos (P-67, P-68.4)	O=P([O-])([O-])OP(=O)([O-])[O-]	diphosphate
+N.4 oxoácidos y cadenas de calcógenos (P-67, P-68.4)	COP(=O)([O-])OP(=O)([O-])OC	O1,O3-dimethyl diphosphate
+N.4 oxoácidos y cadenas de calcógenos (P-67, P-68.4)	CP(=O)(OC)OP(C)(=O)OC	dimethyl dimethyldiphosphonate
+N.4 oxoácidos y cadenas de calcógenos (P-67, P-68.4)	CC(=O)OP(=O)(O)O	(acetyloxy)di(hydroxy)-λ⁵-phosphanone
+N.4 oxoácidos y cadenas de calcógenos (P-67, P-68.4)	CCOP(=S)(OCC)OP(=S)(OCC)OCC	O,O,O,O-tetraethyl 1,3-dithiodiphosphate
+N.4 oxoácidos y cadenas de calcógenos (P-67, P-68.4)	CCOP(=S)(OCC)OP(=O)(OCC)OCC	O,O,O,O-tetraethyl 1-thiodiphosphate
+N.4 oxoácidos y cadenas de calcógenos (P-67, P-68.4)	O=P(O)(O)NP(=O)(O)O	2-imidodiphosphoric acid
+N.4 oxoácidos y cadenas de calcógenos (P-67, P-68.4)	O=S(=O)(O)NS(=O)(=O)O	2-imidodisulfuric acid
+N.4 oxoácidos y cadenas de calcógenos (P-67, P-68.4)	CN(C)P(=O)(N(C)C)OP(=O)(N(C)C)N(C)C	octamethyldiphosphoric tetraamide
+N.4 oxoácidos y cadenas de calcógenos (P-67, P-68.4)	CNP(=O)(N)OP(=O)(N)N	N1-methyldiphosphoric tetraamide
+N.4 oxoácidos y cadenas de calcógenos (P-67, P-68.4)	CNP(=O)(N)OP(=O)(N)NC	N1,N3-dimethyldiphosphoric tetraamide
+N.4 oxoácidos y cadenas de calcógenos (P-67, P-68.4)	O=P(Cl)(Cl)OP(=O)(Cl)Cl	diphosphoric tetrachloride
+N.4 oxoácidos y cadenas de calcógenos (P-67, P-68.4)	O=S(=O)(Cl)OS(=O)(=O)Cl	disulfuric dichloride
+N.4 oxoácidos y cadenas de calcógenos (P-67, P-68.4)	CB(O)OB(C)O	dimethyldiboronic acid
+N.4 oxoácidos y cadenas de calcógenos (P-67, P-68.4)	O=C(O)CCOP(=O)(O)OP(=O)(O)O	3-[(1,3,3-trihydroxy-1,3-dioxo-1λ⁵,3λ⁵-diphosphoxan-1-yl)oxy]propanoic acid
+N.4 oxoácidos y cadenas de calcógenos (P-67, P-68.4)	NCCOP(=O)(O)OP(=O)(O)O	2-aminoethyl trihydrogen diphosphate
+N.4 oxoácidos y cadenas de calcógenos (P-67, P-68.4)	CC(C)=CCOP(=O)(O)OP(=O)(O)O	3-methylbut-2-en-1-yl trihydrogen diphosphate
+N.4 oxoácidos y cadenas de calcógenos (P-67, P-68.4)	OCC1OC(n2cnc3c(N)ncnc32)C(O)C1O	2-(6-amino-9H-purin-9-yl)-5-(hydroxymethyl)oxolane-3,4-diol
+N.4 oxoácidos y cadenas de calcógenos (P-67, P-68.4)	OP(=O)(O)OP(=O)(O)OCC1OC(n2cnc3c(N)ncnc32)C(O)C1O	[5-(6-amino-9H-purin-9-yl)-3,4-dihydroxyoxolan-2-yl]methyl trihydrogen diphosphate
+N.4 oxoácidos y cadenas de calcógenos (P-67, P-68.4)	OP(=O)(O)OP(=O)(O)OP(=O)(O)OCC1OC(n2cnc3c(N)ncnc32)C(O)C1O	O5-{[5-(6-amino-9H-purin-9-yl)-3,4-dihydroxyoxolan-2-yl]methyl} tetrahydrogen triphosphate
+N.4 oxoácidos y cadenas de calcógenos (P-67, P-68.4)	CCO[Te](=O)(=O)O	ethyl hydrogen tellurate
+N.4 oxoácidos y cadenas de calcógenos (P-67, P-68.4)	O[Te](O)(=O)=O	telluric acid
+N.4 oxoácidos y cadenas de calcógenos (P-67, P-68.4)	O[Te](O)=O	tellurous acid
+N.4 oxoácidos y cadenas de calcógenos (P-67, P-68.4)	O=P(O)(O)OCCOP(=O)(O)OP(=O)(O)O	2-(phosphonooxy)ethyl trihydrogen diphosphate
+N.4 oxoácidos y cadenas de calcógenos (P-67, P-68.4)	COS(=O)OS(=O)OC	1,3-dimethoxy-1λ⁴,3λ⁴-dithioxane-1,3-dione
+N.4 oxoácidos y cadenas de calcógenos (P-67, P-68.4)	C=[N+](O)[O-]	methylideneazinic acid
+N.4 oxoácidos y cadenas de calcógenos (P-67, P-68.4)	O=C(O)CC=[N+](O)[O-]	3-[hydroxy(oxido)azaniumylidene]propanoic acid
+N.4 oxoácidos y cadenas de calcógenos (P-67, P-68.4)	C=[N+]([O-])[O-]	methylideneazinate
+N.4 oxoácidos y cadenas de calcógenos (P-67, P-68.4)	CC=[N+]([O-])OC	methyl ethylideneazinate
+N.4 oxoácidos y cadenas de calcógenos (P-67, P-68.4)	C[N+](C)(O)[O-]	dimethylazinic acid
+N.4 oxoácidos y cadenas de calcógenos (P-67, P-68.4)	C[N+](O)(O)[O-]	methylazonic acid
+N.4 oxoácidos y cadenas de calcógenos (P-67, P-68.4)	CN(O)O	methylazonous acid
+N.4 oxoácidos y cadenas de calcógenos (P-67, P-68.4)	CN(OC)OC	dimethyl methylazonite
+N.4 oxoácidos y cadenas de calcógenos (P-67, P-68.4)	CN(O)S	methylazonothious acid
+N.4 oxoácidos y cadenas de calcógenos (P-67, P-68.4)	ON(O)O	azorous acid
+N.4 oxoácidos y cadenas de calcógenos (P-67, P-68.4)	O[NH2+][O-]	azinic acid
+N.4 oxoácidos y cadenas de calcógenos (P-67, P-68.4)	CC(C)=[N+]([O-])O	(propan-2-ylidene)azinic acid
+N.4 oxoácidos y cadenas de calcógenos (P-67, P-68.4)	O=[N+]([O-])CC=[N+]([O-])O	(2-nitroethylidene)azinic acid
+N.4 oxoácidos y cadenas de calcógenos (P-67, P-68.4)	SO	sulfanol
+N.4 oxoácidos y cadenas de calcógenos (P-67, P-68.4)	CSSO	methyldisulfanol
+N.4 oxoácidos y cadenas de calcógenos (P-67, P-68.4)	CSSS	methyltrisulfane
+N.4 oxoácidos y cadenas de calcógenos (P-67, P-68.4)	CSSSO	methyltrisulfanol
+N.4 oxoácidos y cadenas de calcógenos (P-67, P-68.4)	CSSOO	methyldisulfaneperoxol
+N.4 oxoácidos y cadenas de calcógenos (P-67, P-68.4)	COOS	methyldioxidanethiol
+N.4 oxoácidos y cadenas de calcógenos (P-67, P-68.4)	CSSSSS	methylpentasulfane
+N.4 oxoácidos y cadenas de calcógenos (P-67, P-68.4)	SSOO	disulfaneperoxol
+N.4 oxoácidos y cadenas de calcógenos (P-67, P-68.4)	OSOO	hydroperoxysulfanol
+N.4 oxoácidos y cadenas de calcógenos (P-67, P-68.4)	OSO	sulfanediol
+N.4 oxoácidos y cadenas de calcógenos (P-67, P-68.4)	OSSO	disulfanediol
+N.4 oxoácidos y cadenas de calcógenos (P-67, P-68.4)	CSSS(=O)(=O)O	methyldisulfanesulfonic acid
+N.4 oxoácidos y cadenas de calcógenos (P-67, P-68.4)	OS(=O)(=O)SSSS(=O)(=O)O	trisulfanedisulfonic acid
+N.4 oxoácidos y cadenas de calcógenos (P-67, P-68.4)	OS(=O)(=O)SSS(=O)(=O)O	1,4-dihydroxy-1λ⁶,4λ⁶-tetrasulfane-1,1,4,4-tetrone
+N.4 oxoácidos y cadenas de calcógenos (P-67, P-68.4)	CCSSCC	(ethyldisulfanyl)ethane
+N.4 oxoácidos y cadenas de calcógenos (P-67, P-68.4)	NCCSSS(=O)(=O)O	(2-aminoethyl)disulfanesulfonic acid
+N.4 oxoácidos y cadenas de calcógenos (P-67, P-68.4)	CSSS(C)(=O)=O	1,3-dimethyl-1λ⁶-trisulfane-1,1-dione
+N.4 oxoácidos y cadenas de calcógenos (P-67, P-68.4)	[SiH]#[SiH]	disilyne
+N.4 oxoácidos y cadenas de calcógenos (P-67, P-68.4)	C[Si]#[Si]C	dimethyldisilyne
+N.4 oxoácidos y cadenas de calcógenos (P-67, P-68.4)	CSOSO	hydroxy(methyl)dithioxane
+N.4 oxoácidos y cadenas de calcógenos (P-67, P-68.4)	NCCSSO	(2-aminoethyl)disulfanol
+N.4 oxoácidos y cadenas de calcógenos (P-67, P-68.4)	CC(=O)SSO	1-(hydroxydisulfanyl)ethan-1-one
+N.4 derivados al azar de oxoácidos (P-67)	OP(P(Oc1ccccc1)c1ccccc1)C(F)(F)F	O2-phenyl hydrogen 2-phenyl-1-(trifluoromethyl)hypodiphosphonite
+N.4 derivados al azar de oxoácidos (P-67)	CN(C)[As](N)(=O)CCN	As-(2-aminoethyl)-N,N-dimethylarsonic diamide
+N.4 derivados al azar de oxoácidos (P-67)	COP(=S)(OC(C)C)OP(=O)(OC(C)C)OC(C)C	O1-methyl O1,O3,O3-tri(propan-2-yl) 1-thiodiphosphate
+N.4 derivados al azar de oxoácidos (P-67)	CN(C)P(=S)(NCc1ccncc1)OC(F)(F)F	O-(trifluoromethyl) N,N-dimethyl-N'-[(pyridin-4-yl)methyl]phosphorodiamidothioate
+N.4 derivados al azar de oxoácidos (P-67)	NCCO[Se](=O)(=O)O	2-aminoethyl hydrogen selenate
+N.4 derivados al azar de oxoácidos (P-67)	C=CCNP(NCC=C)N(C)C	N,N-dimethyl-N',N''-di(prop-2-en-1-yl)phosphorous triamide
+N.4 derivados al azar de oxoácidos (P-67)	CCNP(C)(=O)N(C)C	N'-ethyl-N,N,P-trimethylphosphonic diamide
+N.4 derivados al azar de oxoácidos (P-67)	O=P(Cl)(Cl)CCO	(2-hydroxyethyl)phosphonic dichloride
+N.4 derivados al azar de oxoácidos (P-67)	CCOP(C)(=O)OP(=O)(OCCCl)c1ccccc1	O1-(2-chloroethyl) O3-ethyl 3-methyl-1-phenyldiphosphonate
+N.4 derivados al azar de oxoácidos (P-67)	O=[As](O)(CCCl)OC(F)(F)F	trifluoromethyl hydrogen (2-chloroethyl)arsonate
+N.4 derivados al azar de oxoácidos (P-67)	O=P([O-])([O-])OP(=O)(O)O	1,1-dihydroxy-3,3-dioxido-1λ⁵,3λ⁵-diphosphoxane-1,3-dione
+N.4 derivados al azar de oxoácidos (P-67)	O=S(=O)(NCCCl)NS(=O)(=S)Nc1ccccc1	N3-(2-chloroethyl)-N1-phenyl-2-imido-1-thiodisulfuric diamide
+N.4 derivados al azar de oxoácidos (P-67)	[O-]P(CCO)NP(O)CCCl	N-[(2-chloroethyl)(hydroxy)phosphanyl]-P-(2-hydroxyethyl)phosphonamidite
+N.4 derivados al azar de oxoácidos (P-67)	CCP(Oc1ccccc1)OP(O)CCCl	O3-phenyl hydrogen 1-(2-chloroethyl)-3-ethyldiphosphonite
+N.4 derivados al azar de oxoácidos (P-67)	C=CCOP(=O)(OP(=O)(O)O)OP(=O)(OCC)OC(F)(F)F	O5-ethyl O3-(prop-2-en-1-yl) O5-(trifluoromethyl) dihydrogen triphosphate
+N.4 derivados al azar de oxoácidos (P-67)	C=CCP(OC)SP(Cl)CCN	2-[1-chloro-3-methoxy-3-(prop-2-en-1-yl)diphosphathian-1-yl]ethan-1-amine
+N.4 derivados al azar de oxoácidos (P-67)	CNP(C)(=S)P(=O)(CCN)N(C)C	2-(2-aminoethyl)-N1,N2,N2,1-tetramethyl-1-thiohypodiphosphonic diamide
+N.4 derivados al azar de oxoácidos (P-67)	O=[Se](=O)(Br)O[Se](=O)(=S)Br	1-thiodiselenic dibromide
+N.4 derivados al azar de oxoácidos (P-67)	O=P(F)(F)OP(=O)(Cl)OP(=O)(F)Br	1-bromo-3-chloro-1,5,5-trifluoro-1λ⁵,3λ⁵,5λ⁵-triphosphoxane-1,3,5-trione
+N.4 derivados al azar de oxoácidos (P-67)	CO[As](=O)(O)O[As](=O)(O)O[As](O)(O)=S	1,3,5,5-tetrahydroxy-1-methoxy-5-sulfanylidene-1λ⁵,3λ⁵,5λ⁵-triarsoxane-1,3-dione
+N.4 derivados al azar de oxoácidos (P-67)	C=CCON(CC)OC	methyl prop-2-en-1-yl ethylazonite
+N.4 derivados al azar de oxoácidos (P-67)	O=[As](F)(Cl)O[As](=O)(F)O[As](=O)(O)Br	1-bromo-5-chloro-3,5-difluoro-1-hydroxy-1λ⁵,3λ⁵,5λ⁵-triarsoxane-1,3,5-trione
+N.4 derivados al azar de oxoácidos (P-67)	C=CCOP(=O)(OCc1ccncc1)OP(=O)(OC)OP(=S)(OCC=C)OC(F)(F)F	O3-methyl O1,O5-di(prop-2-en-1-yl) O5-[(pyridin-4-yl)methyl] O1-(trifluoromethyl) 1-thiotriphosphate
+N.4 derivados al azar de oxoácidos (P-67)	CC(C)O[As](=O)(OCc1ccncc1)[As](=O)(OC(F)(F)F)OC(F)(F)F	O1-(propan-2-yl) O1-[(pyridin-4-yl)methyl] O2,O2-bis(trifluoromethyl) hypodiarsorate
+N.4 derivados al azar de oxoácidos (P-67)	C=CCON(Cc1ccncc1)OCC	ethyl prop-2-en-1-yl [(pyridin-4-yl)methyl]azonite
+N.4 derivados al azar de oxoácidos (P-67)	CNS(=O)(=O)NS(N)(=O)=O	N1-methyl-2-imidodisulfuric diamide
+N.4 derivados al azar de oxoácidos (P-67)	CN[As](=O)(O[As](=O)(N(C)C)C(F)(F)F)C(C)C	N1,N1,N3-trimethyl-3-(propan-2-yl)-1-(trifluoromethyl)diarsonic diamide
+N.4 derivados al azar de oxoácidos (P-67)	C=CCON(CC=C)Oc1ccccc1	phenyl prop-2-en-1-yl (prop-2-en-1-yl)azonite
+N.4 derivados al azar de oxoácidos (P-67)	O=P(Cl)(Cl)NP(F)(F)=S	N-phosphorodifluoridothioylphosphoramidic dichloride
+N.4 derivados al azar de oxoácidos (P-67)	O=P(CCO)(OP([O-])(=S)Cc1ccncc1)OP([O-])(=S)C(F)(F)F	3-(2-hydroxyethyl)-1,5-dioxido-1-[(pyridin-4-yl)methyl]-1,5-disulfanylidene-5-(trifluoromethyl)-1λ⁵,3λ⁵,5λ⁵-triphosphoxan-3-one
+N.4 derivados al azar de oxoácidos (P-67)	OP(O)OP(O)O	diphosphorous acid
+N.4 derivados al azar de oxoácidos (P-67)	NCCP(=S)(OCc1ccncc1)O[PH](=O)OP(=O)(O)C(F)(F)F	5-(2-aminoethyl)-1-hydroxy-5-[(pyridin-4-yl)methoxy]-5-sulfanylidene-1-(trifluoromethyl)-1λ⁵,3λ⁵,5λ⁵-triphosphoxane-1,3-dione
+N.4 derivados al azar de oxoácidos (P-67)	CC(C)P(Br)OP(Br)C(F)(F)F	1-(propan-2-yl)-3-(trifluoromethyl)diphosphonous dibromide
+N.4 derivados al azar de oxoácidos (P-67)	OCCOP(OCc1ccncc1)P(O)O	O2-(2-hydroxyethyl) O2-[(pyridin-4-yl)methyl] dihydrogen hypodiphosphite
+N.4 derivados al azar de oxoácidos (P-67)	CCOP(=O)(OC(F)(F)F)OP(=O)(OCC)OP(=O)(O)OCc1ccncc1	O3,O5-diethyl O1-[(pyridin-4-yl)methyl] O5-(trifluoromethyl) hydrogen triphosphate
+N.4 derivados al azar de oxoácidos (P-67)	ON(O)C(F)(F)F	(trifluoromethyl)azonous acid
+N.4 derivados al azar de oxoácidos (P-67)	O=P(F)(Cl)c1ccccc1	phenylphosphonic chloride fluoride
+N.4 derivados al azar de oxoácidos (P-67)	O=P(O)(O)O	phosphoric acid
+N.4 derivados al azar de oxoácidos (P-67)	O=S(=O)(Br)OS(=O)(=O)OS(=O)(=S)Br	1-thiotrisulfuric dibromide
+N.4 derivados al azar de oxoácidos (P-67)	NCCN(O)O	(2-aminoethyl)azonous acid
+N.4 derivados al azar de oxoácidos (P-67)	O=[PH](Br)P(=S)(Br)c1ccccc1	1-phenyl-1-thiohypodiphosphonic dibromide
+N.4 derivados al azar de oxoácidos (P-67)	CNP(=O)(OP(N)(N)=O)OP(N)(N)=O	N3-methyltriphosphoric pentaamide
+N.4 derivados al azar de oxoácidos (P-67)	CC(C)P(=O)(O)OP(=O)(O)CCCl	1-(2-chloroethyl)-3-(propan-2-yl)diphosphonic acid
+N.4 derivados al azar de oxoácidos (P-67)	NCC[As](=O)(O)O	(2-aminoethyl)arsonic acid
+N.4 derivados al azar de oxoácidos (P-67)	CC[As](=S)(Cl)O[As](=O)(Cl)CCCl	3-(2-chloroethyl)-1-ethyl-1-thiodiarsonic dichloride
+N.4 derivados al azar de oxoácidos (P-67)	CN(C)P(=O)(O)O	N,N-dimethylphosphoramidic acid
+N.4 derivados al azar de oxoácidos (P-67)	C=CCP(O)OP(O)CCCl	1-(2-chloroethyl)-3-(prop-2-en-1-yl)diphosphonous acid
+N.4 derivados al azar de oxoácidos (P-67)	CNP(N)OP(NC)OP(NC)N(C)C	N1,N1,N'1,N3,N5-pentamethyltriphosphorous pentaamide
+N.4 derivados al azar de oxoácidos (P-67)	OPP(O)c1ccccc1	1-phenylhypodiphosphonous acid
+N.4 derivados al azar de oxoácidos (P-67)	O=[PH](Br)P(=O)(Br)CCCl	1-(2-chloroethyl)hypodiphosphonic dibromide
+N.4 derivados al azar de oxoácidos (P-67)	CNP(=O)(NC)OP(N)(=O)OP(=S)(NCCO)NC(C)C	N1-(2-hydroxyethyl)-N5,N'5-dimethyl-N'1-(propan-2-yl)-1-thiotriphosphoric pentaamide
+N.4 derivados al azar de oxoácidos (P-67)	O=P(O)(O)P(=O)(O)O	hypodiphosphoric acid
+N.4 derivados al azar de oxoácidos (P-67)	CP(=O)([O-])[PH](=O)[O-]	1-methylhypodiphosphonate
+N.4 derivados al azar de oxoácidos (P-67)	CP(=O)([O-])P(=O)([O-])CCN	1-(2-aminoethyl)-2-methylhypodiphosphonate
+N.4 derivados al azar de oxoácidos (P-67)	[O-]P([O-])P([O-])[O-]	hypodiphosphite
+N.4 derivados al azar de oxoácidos (P-67)	ON(O)c1ccccc1	phenylazonous acid
+N.4 derivados al azar de oxoácidos (P-67)	C=CCP(=O)(NCCO)P(=O)(Cc1ccncc1)NC(F)(F)F	N2-(2-hydroxyethyl)-2-(prop-2-en-1-yl)-1-[(pyridin-4-yl)methyl]-N1-(trifluoromethyl)hypodiphosphonic diamide
+N.4 derivados al azar de oxoácidos (P-67)	O=[PH](O)P(=O)(O)c1ccccc1	1-phenylhypodiphosphonic acid
+N.4 derivados al azar de oxoácidos (P-67)	O=P(O)(O)OP(=O)(O)OP(=O)(O)O	triphosphoric acid
+N.4 derivados al azar de oxoácidos (P-67)	CC(C)P(N(C)C)P(N)CCN	1-(2-aminoethyl)-N2,N2-dimethyl-2-(propan-2-yl)hypodiphosphonous diamide
+N.4 derivados al azar de oxoácidos (P-67)	O=[PH](F)P(=O)(F)Cc1ccncc1	1-[(pyridin-4-yl)methyl]hypodiphosphonic difluoride
+N.4 derivados al azar de oxoácidos (P-67)	O=S(=O)(Cl)OS(=O)(=O)OS(=O)(=S)Cl	1-thiotrisulfuric dichloride
+N.4 derivados al azar de oxoácidos (P-67)	OP(O)OP(O)OP(O)O	triphosphorous acid
+N.4 derivados al azar de oxoácidos (P-67)	O=S(=O)(O)OS(=O)(=O)OS(=O)(=O)O	trisulfuric acid
