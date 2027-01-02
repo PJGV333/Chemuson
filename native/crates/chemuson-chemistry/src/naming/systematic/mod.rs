@@ -32,7 +32,7 @@ use chemuson_cpe::Molecule;
 pub use build::{nuclides, Nuclide};
 use build::{Builder, Fail, Piece};
 pub use cover::{Cover, Gap, Site};
-pub use parent::Decision;
+pub use parent::{Decision, Rival};
 
 /// Un trozo del nombre tal como queda fuera de aquí: qué se lee, qué numera y qué lleva dentro.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -186,9 +186,28 @@ pub fn build(
     letters: BTreeMap<Site, String>,
     stop: &dyn Fn() -> bool,
 ) -> Result<Built, Refusal> {
+    run(m, letters, stop, false)
+}
+
+/// Lo mismo, guardando los nombres que llegaron al final y por qué perdieron.
+pub fn explained(
+    m: &Molecule,
+    letters: BTreeMap<Site, String>,
+    stop: &dyn Fn() -> bool,
+) -> Result<Built, Refusal> {
+    run(m, letters, stop, true)
+}
+
+fn run(
+    m: &Molecule,
+    letters: BTreeMap<Site, String>,
+    stop: &dyn Fn() -> bool,
+    explain: bool,
+) -> Result<Built, Refusal> {
     let declared: BTreeSet<Site> = letters.keys().copied().collect();
     let found = find(m);
-    let builder = Builder::new(m, &found, letters.clone(), stop);
+    let mut builder = Builder::new(m, &found, letters.clone(), stop);
+    builder.explain = explain;
     let (piece, decision) = builder.whole(&found).map_err(|why| match why {
         Fail::Unsupported(_) if builder.spent() => Refusal::Limit,
         Fail::Unsupported(what) => Refusal::Unsupported(what),

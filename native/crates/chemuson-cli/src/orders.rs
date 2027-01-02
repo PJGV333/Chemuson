@@ -147,9 +147,12 @@ fn capabilities(args: &Args) -> Answer {
                          arg("--smiles", "estructura escrita como SMILES", false),
                          json!({"name": "--adduct",
                                 "summary": "las moléculas neutras que hay juntas forman un aducto",
+                                "required": false, "takes_value": false}),
+                         json!({"name": "--explain",
+                                "summary": "añade las decisiones: candidatos, descartados y regla de cada una",
                                 "required": false, "takes_value": false})]),
                   json!(["name", "omits", "status", "why", "partial", "alternative", "preference",
-                         "relations"])),
+                         "relations", "explanation"])),
             order("clean2d", "Vuelve a dibujar las coordenadas; dice qué moléculas no pudo.",
                   json!([arg("--in", "documento", true), arg("--out", "destino", true),
                          arg("--aim", "clean o tidy", false)]),
@@ -676,7 +679,7 @@ fn problem_name(problem: chemuson_document::graph::ValenceProblem) -> &'static s
 }
 
 fn name(args: &Args) -> Answer {
-    only(args, &["--in", "--smiles", "--adduct"])?;
+    only(args, &["--in", "--smiles", "--adduct", "--explain"])?;
     let service = service()?;
     let (document, from) = source(args, &service)?;
     // Que dos moléculas neutras formen un aducto lo dice quien pregunta, no el dibujo.
@@ -715,7 +718,35 @@ fn name(args: &Args) -> Answer {
     if let Some(related) = related {
         out["relations"] = related;
     }
+    if args.has("--explain") {
+        let all = chemistry(naming::explain::explain(&service, graph, &Cancel::new()))?;
+        out["explanation"] = all.iter().map(decisions).collect();
+    }
     Ok(out)
+}
+
+/// Las decisiones de un nombre, para quien quiera comprobarlas contra la norma.
+fn decisions(one: &naming::explain::Explanation) -> Value {
+    let atoms = |all: &[chemuson_document::AtomId]| all.iter().map(ToString::to_string).collect::<Vec<_>>();
+    let groups = one.groups.iter().map(|group| {
+        json!({"function": group.function, "class": group.class, "order_in_class": group.within,
+               "atom": group.center.to_string(), "principal": group.principal})
+    });
+    let sieves = one.parents.iter().map(|sieve| {
+        json!({"rule": sieve.reference, "reason": sieve.reason, "considered": sieve.considered,
+               "kept": sieve.kept, "discarded": sieve.discarded.iter().map(|one| atoms(one)).collect::<Vec<_>>()})
+    });
+    let rivals = one.rivals.iter().map(|rival| {
+        json!({"name": rival.name, "parent": atoms(&rival.parent), "rule": rival.reference, "reason": rival.reason})
+    });
+    json!({
+        "name": one.name,
+        "method": {"kind": one.method.0, "rule": one.method.1},
+        "groups": {"rule": "P-41", "found": groups.collect::<Vec<_>>()},
+        "parent": {"atoms": atoms(&one.parent), "stages": sieves.collect::<Vec<_>>()},
+        "discarded_names": rivals.collect::<Vec<_>>(),
+        "note": one.note,
+    })
 }
 
 fn clean2d(args: &Args) -> Answer {

@@ -207,6 +207,28 @@ pub struct Key {
 }
 
 impl Key {
+    /// La primera regla por la que ésta va delante de `other`, y qué dice.
+    pub fn before(&self, other: &Key) -> Option<(&'static str, &'static str)> {
+        let told: [(bool, &str, &str); 15] = [
+            (self.indicated != other.indicated, "P-14.4(b)", "hidrógeno indicado más bajo"),
+            (self.ions != other.ions, "P-73.5.2, P-75.2", "centros iónicos o radicales más bajos"),
+            (self.tail != other.tail, "P-14.4(c)", "sufijos o valencias libres más bajos"),
+            (self.compounds != other.compounds, "P-31.1.4.2", "menos localizadores compuestos"),
+            (self.unsaturated != other.unsaturated, "P-14.4(e)(i)", "insaturaciones más bajas"),
+            (self.doubles != other.doubles, "P-14.4(e)(ii)", "dobles enlaces más bajos"),
+            (self.ends != other.ends, "P-31.1.4.3", "localizadores entre paréntesis más bajos"),
+            (self.joint != other.joint, "P-15.3.2.4.2", "unión multiplicativa más baja"),
+            (self.prefixes.0 != other.prefixes.0, "P-45.2.1", "más sustituyentes citados como prefijos"),
+            (self.prefixes != other.prefixes, "P-14.4(f), P-45.2.2", "prefijos más bajos en conjunto"),
+            (self.cited != other.cited, "P-14.4(g), P-45.2.3", "más bajo el que se cita primero"),
+            (self.lambda != other.lambda, "P-14.4(h), P-45.3", "valencia fuera de lo normal más baja"),
+            (self.isotopes != other.isotopes, "P-82.5.2, P-45.4", "isótopos más bajos"),
+            (self.letters != other.letters, "P-45.5", "va antes en orden alfabético"),
+            (self.configuration != other.configuration, "P-14.4(j), P-45.6", "Z, R, M o r más bajo"),
+        ];
+        told.into_iter().find(|one| one.0).map(|one| (one.1, one.2))
+    }
+
     /// El nitrógeno de un óxido cuenta como los demás centros: cuanto más bajo, mejor.
     pub fn oxide(&mut self, at: Label, text: &str) {
         self.ions = (vec![at.clone()], vec![at]);
@@ -303,6 +325,8 @@ pub struct Builder<'a> {
     pub cut: Cell<bool>,
     /// Si quien lo pidió ya no lo quiere.
     pub stop: &'a dyn Fn() -> bool,
+    /// Si además del nombre se quiere saber por qué no es otro.
+    pub explain: bool,
 }
 
 /// Lo que se dice de los dobles de un esqueleto.
@@ -345,6 +369,7 @@ impl<'a> Builder<'a> {
             steps: Cell::new(0),
             cut: Cell::new(false),
             stop,
+            explain: false,
         }
     }
 

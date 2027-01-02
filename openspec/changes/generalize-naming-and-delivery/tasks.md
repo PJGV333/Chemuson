@@ -2,7 +2,7 @@
 - [x] A. Entrega sin intermediarios
 - [x] B. Números que no se pisan
 - [x] C. Auditoría de los 193
-- [ ] D. Decisiones normativas explicables
+- [x] D. Decisiones normativas explicables
 - [ ] E. Sistemas fusionados y las siete discrepancias
 - [ ] F. Estereoquímica antes y después
 - [ ] G. Sensibilidad y especificidad de la relectura

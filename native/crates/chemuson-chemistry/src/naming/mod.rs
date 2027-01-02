@@ -11,6 +11,7 @@
 mod composition;
 mod coordination;
 mod cyclic;
+pub mod explain;
 mod linear;
 mod pyrene;
 mod render;

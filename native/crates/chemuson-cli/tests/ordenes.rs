@@ -175,7 +175,7 @@ fn the_catalogue_says_what_the_program_does_and_what_it_never_does() {
     assert_eq!(code, 0);
     assert_eq!(value["ok"], true);
     let result = &value["result"];
-    assert_eq!(result["api"], "1.3", "el contrato está versionado");
+    assert_eq!(result["api"], "1.4", "el contrato está versionado");
     let names: Vec<&str> =
         result["commands"].as_array().unwrap().iter().filter_map(|c| c["name"].as_str()).collect();
     for expected in ["capabilities", "draw", "analyze", "validate", "name", "clean2d", "export", "elemental"]
@@ -279,7 +279,7 @@ fn the_result_and_the_explanations_never_share_a_channel() {
     assert_eq!(code, 0);
     assert!(said.trim().is_empty(), "una orden que sale bien no escribe por el error estándar: {said}");
     assert_eq!(value["command"], "analyze");
-    assert_eq!(value["chemuson"]["api"], "1.3");
+    assert_eq!(value["chemuson"]["api"], "1.4");
     // Con --quiet, ni siquiera al fallar.
     let (value, said, code) = run(&["elemental", "--formula", "Xx2", "--quiet"]);
     assert_eq!(code, 3);
@@ -501,4 +501,21 @@ fn perceive_tells_the_ligands_of_a_metal_and_why_it_does_not_know_its_state() {
     assert!(one["ligands"].as_array().unwrap().iter().any(|ligand| ligand["denticity"] == 2));
     let other = ask("O=[N][Fe](=C=O)(=C=O)=C=O");
     assert!(other["oxidation_state"].is_null() && other["oxidation_undetermined_because"].is_string());
+}
+
+#[test]
+fn a_name_can_be_asked_for_its_decisions() {
+    let (told, _, code) = run(&["name", "--smiles", "OCCC(CCCl)CC(=O)c1ccccc1", "--explain"]);
+    assert_eq!(code, 0);
+    let one = &told["result"]["explanation"][0];
+    assert_eq!(one["name"], told["result"]["name"]);
+    assert_eq!(one["groups"]["rule"], "P-41");
+    assert_eq!(one["groups"]["found"][0]["function"], "Ketone");
+    assert_eq!(one["groups"]["found"][0]["principal"], true);
+    assert_eq!(one["parent"]["stages"][0]["rule"], "P-44.1.1");
+    let rivals = one["discarded_names"].as_array().expect("los hay");
+    assert!(rivals.iter().any(|rival| rival["rule"] == "P-14.4(c)"), "{rivals:?}");
+    // Quien no la pide no la recibe.
+    let (told, _, _) = run(&["name", "--smiles", "CCO"]);
+    assert!(told["result"].get("explanation").is_none());
 }

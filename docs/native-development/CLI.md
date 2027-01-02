@@ -27,7 +27,7 @@ Todo lo que se devuelve es un objeto JSON por la **salida estándar**, con la
 misma envoltura:
 
 ```json
-{"chemuson": {"api": "1.3", "version": "0.4.0-beta.1"},
+{"chemuson": {"api": "1.4", "version": "0.4.0-beta.1"},
  "command": "analyze", "ok": true, "result": { … }}
 ```
 
@@ -67,6 +67,21 @@ que prefiere otro.
 
 Con varias especies, unos iones cuyas cargas se compensan se nombran como sal, con lo neutro que los acompañe:
 `sodium acetate—water (1/3)`. Dos moléculas neutras no se juntan solas: `--adduct` declara que forman un aducto.
+
+### Por qué se llama así: `name --explain` (desde `1.4`)
+
+Añade `explanation`, una por cada especie del dibujo. No cambia nada más de la respuesta.
+
+| Campo | Qué dice |
+|---|---|
+| `method` | la clase de nombre y la sección que la permite |
+| `groups` | los grupos percibidos, por el orden de P-41, y cuál manda |
+| `parent.stages` | cada regla que descartó candidatos a progenitor: cuántos había, cuántos quedan y hasta seis de los descartados |
+| `discarded_names` | hasta doce nombres que llegaron al final y la regla que los dejó atrás |
+| `note` | si no hay nombre, por qué |
+
+`reason` es lo que tiene el elegido y no el descartado. `parent` y `discarded_names` sólo vienen en los nombres
+sustitutivos: los conservados, los de coordinación y los de azúcares dicen su método y nada más.
 
 ## Códigos de salida
 

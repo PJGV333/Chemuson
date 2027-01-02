@@ -15,7 +15,7 @@ use std::cmp::Reverse;
 use crate::graph::Molecule;
 use crate::hydrides;
 use crate::ions;
-use crate::priorities::{chains, choose, Candidate, Class, Status, Test, Where, STRUCTURE_ORDER};
+use crate::priorities::{chains, choose, Candidate, Class, Status, Test, Where, SHOWN, STRUCTURE_ORDER};
 
 pub mod polyacids;
 
@@ -1817,6 +1817,34 @@ pub struct Parents {
     pub carried: usize,
     /// `false` si no se miraron todas.
     pub complete: bool,
+    /// Qué regla descartó qué, en orden.
+    pub stages: Vec<Stage>,
+}
+
+/// Una etapa de la elección del progenitor, con la regla que la hizo.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Stage {
+    pub reference: &'static str,
+    pub told: &'static str,
+    pub before: usize,
+    pub after: usize,
+    /// Algunos de los descartados, los primeros [`SHOWN`].
+    pub out: Vec<Vec<usize>>,
+}
+
+/// Aplica una criba y la apunta, si descartó algo.
+fn sift(
+    stages: &mut Vec<Stage>,
+    all: &mut Vec<Candidate>,
+    (reference, told): (&'static str, &'static str),
+    how: impl FnOnce(&mut Vec<Candidate>),
+) {
+    let was = all.clone();
+    how(all);
+    if all.len() < was.len() {
+        let out = was.iter().filter(|one| !all.contains(one)).take(SHOWN).map(|one| one.atoms.clone());
+        stages.push(Stage { reference, told, before: was.len(), after: all.len(), out: out.collect() });
+    }
 }
 
 /// Cuántas cadenas se comparan como mucho.
@@ -1907,15 +1935,19 @@ fn gather(
         carried = assembled;
         all = extra.to_vec();
     }
-    all.retain(|one| count(one) == carried);
+    let mut stages = Vec::new();
+    let most = (Test::MostPrincipalGroups.reference(), Test::MostPrincipalGroups.told());
+    sift(&mut stages, &mut all, most, |all| all.retain(|one| count(one) == carried));
     if principal.iter().any(|group| group.function.is_center()) {
         let rank = |one: &Candidate| ionic_rank(m, principal, one, outside);
         if let Some(best) = all.iter().map(rank).min() {
-            all.retain(|one| rank(one) == best);
+            let why = ("P-71.7, P-72.7, P-73.7", "lleva los centros iónicos o radicales que van antes");
+            sift(&mut stages, &mut all, why, |all| all.retain(|one| rank(one) == best));
         }
     }
     if carried > 0 || principal.is_empty() {
-        by_class(m, &mut all);
+        let why = ("P-44.1.2", "tiene el átomo de la clase más antigua, y antes si es un anillo");
+        sift(&mut stages, &mut all, why, |all| by_class(m, all));
     }
     // Los localizadores se comparan después, con los nombres delante.
     let order: Vec<Test> = STRUCTURE_ORDER
@@ -1927,7 +1959,14 @@ fn gather(
         Status::Decided => choice.winner.into_iter().collect(),
         _ => choice.tied,
     };
-    Parents { candidates, outside, carried, complete }
+    stages.extend(choice.steps.into_iter().map(|step| Stage {
+        reference: step.test.reference(),
+        told: step.test.told(),
+        before: step.before,
+        after: step.after,
+        out: step.out,
+    }));
+    Parents { candidates, outside, carried, complete, stages }
 }
 
 #[cfg(test)]
