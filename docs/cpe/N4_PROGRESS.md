@@ -18,3 +18,5 @@
 Las evidencias están en `~/Documentos/ChemUSON-evidencias/naming-integrity/`, fuera del repositorio.
 
 **Siguiente paso:** F.
+
+**Aparte, pendiente:** la auditoría del cambio de nombre del repositorio, en `docs/AUDITORIA_NOMBRE_REPOSITORIO.md`.
