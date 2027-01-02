@@ -202,3 +202,10 @@ dialquilborano, que sale como cetona; biurets y biguanidas; anhídridos de dos �
 - **Si el dibujo pone dos átomos en el mismo punto**, como un triptyceno plano, los dos números quedan juntos y no se sabe cuál es de cuál.
 - **Unos 56 números de 20 412, a 8 pt, quedan al otro lado de un enlace ajeno.** Siguen más cerca de su átomo que de otro.
 - **Un macrociclo de unos cien números a 18 pt tarda hasta 0,3 s** en recolocarlos, una vez por cambio y en el hilo de la ventana.
+
+## Intercambio de archivos
+- **Un MOL no lleva las líneas de interacción.** Un complejo dibujado con ellas se separa y cambia de fórmula. Se avisa al exportar; con enlaces de coordinación, no pasa.
+- **Una figura puede no dejar clara una cuña que otro programa coloca en otro sitio.** La molécula es la misma y ChemUSON marca el centro como «geometría insuficiente»: 11 de 10 932.
+- **Un macrociclo conjugado con E/Z sin declarar** vuelve de otro programa con la geometría dibujada como declarada, y el nombre la añade: 12 de 10 932.
+- **Los grupos racémicos o relativos de V3000** no caben en el documento: se lee la configuración dibujada y se avisa.
+- **De un CDX o CDXML** sólo lee la ventana, no la CLI.
