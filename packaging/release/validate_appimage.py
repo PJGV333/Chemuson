@@ -481,7 +481,7 @@ def validate_appimage(
     channel: str = "",
     tag: str = "",
     owner: str = "PJGV333",
-    repo: str = "Chemuson",
+    repo: str = "ChemUSON",
 ) -> dict[str, object]:
     if build_type not in {"preview", "diagnostic", "release"}:
         raise ValueError(f"Unsupported AppImage build type: {build_type!r}")
@@ -606,7 +606,7 @@ def main() -> None:
     parser.add_argument("--channel", default="")
     parser.add_argument("--tag", default="")
     parser.add_argument("--owner", default="PJGV333")
-    parser.add_argument("--repo", default="Chemuson")
+    parser.add_argument("--repo", default="ChemUSON")
     args = parser.parse_args()
     if args.appimage is None:
         parser.error("--appimage is required")

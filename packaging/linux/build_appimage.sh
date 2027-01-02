@@ -16,7 +16,7 @@ else
   OUT_DIR="${3:-dist-appimage}"
 fi
 OWNER="${4:-PJGV333}"
-REPO="${5:-Chemuson}"
+REPO="${5:-ChemUSON}"
 CHANNEL="${6:-stable}"
 TAG="${7:-v${VERSION}}"
 SOURCE_SHA="${8:-}"
