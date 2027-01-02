@@ -118,7 +118,7 @@ comprobarlo con muchas más moléculas grandes de las dos que hay medidas.
 
 El paquete nativo va por la 0.1.0 y la última versión en Python era la
 0.3.0-beta.4. «Buscar actualizaciones» pregunta a los *releases* de
-`PJGV333/Chemuson` —los mismos que consultaba la versión en Python— así que
+`PJGV333/ChemUSON` —los mismos que consultaba la versión en Python— así que
 cualquier cosa publicada desde la edición anterior saldrá como «más
 reciente». Por eso el diálogo dice **las dos** versiones, la publicada y la
 que se está usando, en vez de afirmar que hay una actualización.

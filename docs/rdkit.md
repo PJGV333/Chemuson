@@ -1,8 +1,8 @@
-# RDKit en Chemuson (modo aislado)
+# RDKit en ChemUSON (modo aislado)
 
-Chemuson usa RDKit de forma opcional para import/export, validación y estereoquímica.
+ChemUSON usa RDKit de forma opcional para import/export, validación y estereoquímica.
 
-Por defecto, Chemuson evita importar RDKit en el proceso principal. Las extensiones nativas de RDKit pueden abortar el intérprete si fueron compiladas para otra versión de Python o si provienen de artefactos empaquetados incompatibles. La ruta recomendada es ejecutar RDKit en el worker aislado de `chemuson.chemio.rdkit_safe`.
+Por defecto, ChemUSON evita importar RDKit en el proceso principal. Las extensiones nativas de RDKit pueden abortar el intérprete si fueron compiladas para otra versión de Python o si provienen de artefactos empaquetados incompatibles. La ruta recomendada es ejecutar RDKit en el worker aislado de `chemuson.chemio.rdkit_safe`.
 
 ## Recomendación de instalación
 

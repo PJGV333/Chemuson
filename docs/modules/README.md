@@ -1,6 +1,6 @@
 # Catálogo de Módulos
 
-Este índice lista los módulos que componen la arquitectura de Chemuson, con enlaces a su documentación detallada.
+Este índice lista los módulos que componen la arquitectura de ChemUSON, con enlaces a su documentación detallada.
 
 | ID | Nombre | Título | Documentación |
 | --- | --- | --- | --- |

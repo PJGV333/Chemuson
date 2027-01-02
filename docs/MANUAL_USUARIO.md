@@ -1,9 +1,9 @@
 # Manual de usuario de ChemUSON
 
 **Aplicación:** ChemUSON · **Idioma:** español<br>
-**Versión pública de referencia:** [0.3.0-beta.4](https://github.com/PJGV333/Chemuson/releases/tag/v0.3.0-beta.4)<br>
+**Versión pública de referencia:** [0.3.0-beta.4](https://github.com/PJGV333/ChemUSON/releases/tag/v0.3.0-beta.4)<br>
 **Revisión del manual:** 28 de octubre de 2026<br>
-**Base funcional:** código del tag [`v0.3.0-beta.4`](https://github.com/PJGV333/Chemuson/tree/v0.3.0-beta.4) comprobado ejecutando la propia aplicación (interfaz, menús, atajos y herramientas) y capturas tomadas de esa ejecución.
+**Base funcional:** código del tag [`v0.3.0-beta.4`](https://github.com/PJGV333/ChemUSON/tree/v0.3.0-beta.4) comprobado ejecutando la propia aplicación (interfaz, menús, atajos y herramientas) y capturas tomadas de esa ejecución.
 
 <p align="center"><img src="../assets/branding/logo_ChemUSON.png" alt="Emblema del proyecto ChemUSON" width="280"></p>
 <p align="center"><sub>Identidad visual del proyecto ChemUSON; no es un escudo institucional oficial.</sub></p>
@@ -12,7 +12,7 @@
 
 Este manual describe **solo las funciones disponibles en 0.3.0-beta.4**. Todo lo que no ha podido comprobarse en esa versión se indica de forma expresa o no se menciona.
 
-[**Descargas oficiales**](https://github.com/PJGV333/Chemuson/releases/tag/v0.3.0-beta.4) · [**Página principal en español**](../README.md) · [**English overview**](../README.en.md)
+[**Descargas oficiales**](https://github.com/PJGV333/ChemUSON/releases/tag/v0.3.0-beta.4) · [**Página principal en español**](../README.md) · [**English overview**](../README.en.md)
 
 ---
 
@@ -49,7 +49,7 @@ La **versión pública más reciente es ChemUSON 0.3.0-beta.4**. Es una versión
 
 ### 1.1 Dónde descargar
 
-| Plataforma | Archivos publicados en la [release v0.3.0-beta.4](https://github.com/PJGV333/Chemuson/releases/tag/v0.3.0-beta.4) |
+| Plataforma | Archivos publicados en la [release v0.3.0-beta.4](https://github.com/PJGV333/ChemUSON/releases/tag/v0.3.0-beta.4) |
 |---|---|
 | Linux x86-64 | `Chemuson-v0.3.0-beta.4-linux-x86_64.AppImage` · `Chemuson-v0.3.0-beta.4-linux-x86_64.flatpak` · `Chemuson-beta.flatpakref` (canal beta para recibir actualizaciones) |
 | Windows x86-64 | `Chemuson-v0.3.0-beta.4-windows-x86_64-setup.exe` (instalador) y `Chemuson-v0.3.0-beta.4-windows-x86_64-portable.exe` (sin instalación) |
@@ -289,7 +289,7 @@ En 0.3.0-beta.4 el menú **Reacción** contiene una única entrada, **Próximame
 
 Este documento es el **manual de usuario de ChemUSON**. Léalo en GitHub en:
 
-> **<https://github.com/PJGV333/Chemuson/blob/main/docs/MANUAL_USUARIO.md>**
+> **<https://github.com/PJGV333/ChemUSON/blob/main/docs/MANUAL_USUARIO.md>**
 
 Puede consultarlo también desde el repositorio, en la ruta `docs/MANUAL_USUARIO.md`, o descargarlo desde la página de la release.
 
@@ -1301,11 +1301,11 @@ Fórmula, masa, análisis elemental y limpieza 2D funcionan con la lógica inter
 
 ### Identificación editorial y alcance
 
-- **Versión documentada:** ChemUSON **0.3.0-beta.4** (tag [`v0.3.0-beta.4`](https://github.com/PJGV333/Chemuson/tree/v0.3.0-beta.4)).
+- **Versión documentada:** ChemUSON **0.3.0-beta.4** (tag [`v0.3.0-beta.4`](https://github.com/PJGV333/ChemUSON/tree/v0.3.0-beta.4)).
 - **Fecha de revisión de este manual:** 28 de octubre de 2026.
 - **Institución de origen:** Grupo de Química Supramolecular, Universidad de Sonora, México.
 - **Autores del proyecto:** Pedro Jancarlo Gomez Vega, José Octavio Juárez Sánchez, Alondra Karolina Montaño Preciado, Jesús David Albino-Espíndola, Ramón Moreno Corral, Felipe Medrano Valenzuela, David Octavio Corona Martínez y Karen L. Ochoa Lara.
-- **Licencia:** [AGPL-3.0](../LICENSE). Los informes de errores y las propuestas se gestionan en los [Issues](https://github.com/PJGV333/Chemuson/issues) del repositorio.
+- **Licencia:** [AGPL-3.0](../LICENSE). Los informes de errores y las propuestas se gestionan en los [Issues](https://github.com/PJGV333/ChemUSON/issues) del repositorio.
 - **Advertencia sobre el logotipo:** la identidad visual de ChemUSON es una señal del proyecto y **no** es el escudo oficial de la institución.
 - **Advertencia científica:** los resultados (nombres, masas, predicciones espectroscópicas, geometrías) son orientativos y deben verificarse antes de usarse con fines docentes evaluables o de publicación.
 

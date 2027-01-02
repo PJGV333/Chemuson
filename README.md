@@ -8,28 +8,30 @@ Desarrollado en el **Grupo de Química Supramolecular de la Universidad de Sonor
 <p align="center"><img src="assets/branding/logo_ChemUSON.png" alt="Emblema del proyecto ChemUSON" width="300"></p>
 <p align="center"><sub>Identidad visual del proyecto ChemUSON; no es un escudo institucional oficial.</sub></p>
 
-**📘 Documentación para usuarios:** [**Abrir el manual de usuario de ChemUSON 0.3.0-beta.4 (español, ilustrado)**](docs/MANUAL_USUARIO.md) · [Descargar la versión más reciente](https://github.com/PJGV333/Chemuson/releases/tag/v0.3.0-beta.4)
+**📘 Documentación para usuarios:** [**Abrir el manual de usuario de ChemUSON 0.3.0-beta.4 (español, ilustrado)**](docs/MANUAL_USUARIO.md) · [Descargar la versión más reciente](https://github.com/PJGV333/ChemUSON/releases/tag/v0.3.0-beta.4)
 
 ChemUSON es una aplicación de código abierto para **dibujar, visualizar, analizar y comunicar estructuras químicas**. Integra un editor 2D, visualización molecular 3D y herramientas de apoyo para química computacional, nomenclatura y exportación de figuras.
 
-> **DESCARGA RECOMENDADA — [ChemUSON 0.3.0-beta.4](https://github.com/PJGV333/Chemuson/releases/tag/v0.3.0-beta.4)** (27 de octubre de 2026). Es la **versión pública más reciente y recomendada para evaluar ChemUSON** en Windows y Linux. Los paquetes han superado controles automatizados, pero no una validación manual exhaustiva de cada plataforma. Continúa siendo una **beta**: pueden existir errores y funciones incompletas. Conserva copias de tu trabajo y verifica los resultados científicos.
+> **DESCARGA RECOMENDADA — [ChemUSON 0.3.0-beta.4](https://github.com/PJGV333/ChemUSON/releases/tag/v0.3.0-beta.4)** (27 de octubre de 2026). Es la **versión pública más reciente y recomendada para evaluar ChemUSON** en Windows y Linux. Los paquetes han superado controles automatizados, pero no una validación manual exhaustiva de cada plataforma. Continúa siendo una **beta**: pueden existir errores y funciones incompletas. Conserva copias de tu trabajo y verifica los resultados científicos.
 >
 > **¿Por qué aparece «Latest» aunque es beta?** Por decisión del propietario, beta.4 es la descarga pública destacada en GitHub. La etiqueta `Latest` y el metadato `prerelease=false` de GitHub **no significan que sea estable**: su versión sigue siendo `0.3.0-beta.4` según SemVer. El workflow de publicación puede clasificar inicialmente las betas como prereleases; el distintivo de GitHub no modifica la precedencia SemVer ni la política del actualizador.
 >
-> Para obtener el **código exacto de beta.4**, consulta [su etiqueta](https://github.com/PJGV333/Chemuson/tree/v0.3.0-beta.4). `main` es la línea de desarrollo y puede avanzar más allá del código publicado. [Beta.3 permanece en el historial de Releases](https://github.com/PJGV333/Chemuson/releases/tag/v0.3.0-beta.3).
+> Para obtener el **código exacto de beta.4**, consulta [su etiqueta](https://github.com/PJGV333/ChemUSON/tree/v0.3.0-beta.4). `main` es la línea de desarrollo y puede avanzar más allá del código publicado. [Beta.3 permanece en el historial de Releases](https://github.com/PJGV333/ChemUSON/releases/tag/v0.3.0-beta.3).
 
 ## Descargar ChemUSON 0.3.0-beta.4 — recomendada
 
 | Sistema | Modalidad | Descarga oficial |
 | --- | --- | --- |
-| Windows (64 bits) | Instalador | [Descargar `.exe`](https://github.com/PJGV333/Chemuson/releases/download/v0.3.0-beta.4/Chemuson-v0.3.0-beta.4-windows-x86_64-setup.exe) |
-| Windows (64 bits) | Portable, sin instalación | [Descargar `.exe`](https://github.com/PJGV333/Chemuson/releases/download/v0.3.0-beta.4/Chemuson-v0.3.0-beta.4-windows-x86_64-portable.exe) |
-| Linux (64 bits) | AppImage Type 2 | [Descargar `.AppImage`](https://github.com/PJGV333/Chemuson/releases/download/v0.3.0-beta.4/Chemuson-v0.3.0-beta.4-linux-x86_64.AppImage) |
-| Linux (64 bits) | Flatpak | [Descargar `.flatpak`](https://github.com/PJGV333/Chemuson/releases/download/v0.3.0-beta.4/Chemuson-v0.3.0-beta.4-linux-x86_64.flatpak) |
+| Windows (64 bits) | Instalador | [Descargar `.exe`](https://github.com/PJGV333/ChemUSON/releases/download/v0.3.0-beta.4/Chemuson-v0.3.0-beta.4-windows-x86_64-setup.exe) |
+| Windows (64 bits) | Portable, sin instalación | [Descargar `.exe`](https://github.com/PJGV333/ChemUSON/releases/download/v0.3.0-beta.4/Chemuson-v0.3.0-beta.4-windows-x86_64-portable.exe) |
+| Linux (64 bits) | AppImage Type 2 | [Descargar `.AppImage`](https://github.com/PJGV333/ChemUSON/releases/download/v0.3.0-beta.4/Chemuson-v0.3.0-beta.4-linux-x86_64.AppImage) |
+| Linux (64 bits) | Flatpak | [Descargar `.flatpak`](https://github.com/PJGV333/ChemUSON/releases/download/v0.3.0-beta.4/Chemuson-v0.3.0-beta.4-linux-x86_64.flatpak) |
 
-Para Linux, también está disponible el [canal beta de Flatpak](https://pjgv333.github.io/Chemuson/flatpak/beta/Chemuson-beta.flatpakref), que permite recibir actualizaciones mediante el remoto publicado. No se requiere una cuenta de GitHub para descargar los archivos de una versión pública.
+Para Linux, también está disponible el [canal beta de Flatpak](https://pjgv333.github.io/ChemUSON/flatpak/beta/Chemuson-beta.flatpakref), que permite recibir actualizaciones mediante el remoto publicado. No se requiere una cuenta de GitHub para descargar los archivos de una versión pública.
 
-[**Ver todos los archivos de la versión, sus notas y sumas SHA-256**](https://github.com/PJGV333/Chemuson/releases/tag/v0.3.0-beta.4) · [**Consultar las sumas SHA-256**](https://github.com/PJGV333/Chemuson/releases/download/v0.3.0-beta.4/checksums.txt)
+> Si instalaste ChemUSON desde el canal de Flatpak antes del cambio de nombre del repositorio, [actualiza la dirección del remoto](docs/linux-distribution.md#si-ya-lo-tenías-instalado-desde-el-canal-cambio-de-dirección): la anterior ya no responde.
+
+[**Ver todos los archivos de la versión, sus notas y sumas SHA-256**](https://github.com/PJGV333/ChemUSON/releases/tag/v0.3.0-beta.4) · [**Consultar las sumas SHA-256**](https://github.com/PJGV333/ChemUSON/releases/download/v0.3.0-beta.4/checksums.txt)
 
 ### Instalación rápida
 
@@ -45,7 +47,7 @@ chmod +x Chemuson-v0.3.0-beta.4-linux-x86_64.AppImage
 **Linux, Flatpak:** instala desde el remoto beta oficial:
 
 ```bash
-flatpak install --user https://pjgv333.github.io/Chemuson/flatpak/beta/Chemuson-beta.flatpakref
+flatpak install --user https://pjgv333.github.io/ChemUSON/flatpak/beta/Chemuson-beta.flatpakref
 flatpak run io.github.PJGV333.Chemuson
 ```
 
@@ -89,7 +91,7 @@ Las siguientes son **capturas de referencia de la interfaz**, conservadas en la 
 
 ChemUSON está en desarrollo activo. Su motor IUPAC-lite **no cubre toda la nomenclatura IUPAC**; algunas estructuras complejas, coordinaciones y asignaciones estereoquímicas pueden quedar fuera de su alcance. Las predicciones espectrales disponibles son orientativas y **no sustituyen mediciones experimentales**. Conviene verificar independientemente los resultados antes de utilizarlos en decisiones científicas relevantes.
 
-Esta beta no constituye una validación regulatoria ni una garantía de ausencia de errores. Si encuentras un problema reproducible, puedes [abrir una incidencia](https://github.com/PJGV333/Chemuson/issues) con la versión, el sistema operativo y los pasos para reproducirlo, evitando compartir datos personales o confidenciales.
+Esta beta no constituye una validación regulatoria ni una garantía de ausencia de errores. Si encuentras un problema reproducible, puedes [abrir una incidencia](https://github.com/PJGV333/ChemUSON/issues) con la versión, el sistema operativo y los pasos para reproducirlo, evitando compartir datos personales o confidenciales.
 
 ## Tecnologías utilizadas
 
@@ -120,7 +122,7 @@ ChemUSON nace del trabajo del **Grupo de Química Supramolecular de la Universid
 
 \* Autores de correspondencia.
 
-**Licencia:** [AGPL-3.0](LICENSE). Se agradecen informes de errores, propuestas y contribuciones a través de [Issues](https://github.com/PJGV333/Chemuson/issues) y [Pull Requests](https://github.com/PJGV333/Chemuson/pulls).
+**Licencia:** [AGPL-3.0](LICENSE). Se agradecen informes de errores, propuestas y contribuciones a través de [Issues](https://github.com/PJGV333/ChemUSON/issues) y [Pull Requests](https://github.com/PJGV333/ChemUSON/pulls).
 
 ---
 

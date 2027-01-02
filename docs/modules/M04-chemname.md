@@ -1,7 +1,7 @@
 # M04 - ChemName
 
 ## Responsabilidad
-`chemname` implementa el sistema de nomenclatura IUPAC-lite de Chemuson. Proporciona una solución semisistemática para la identificación de estructuras, incluyendo la selección de cadenas principales, la identificación de anillos, el manejo de grupos funcionales, la determinación de la estereoquímica y la gestión de la coordinación.
+`chemname` implementa el sistema de nomenclatura IUPAC-lite de ChemUSON. Proporciona una solución semisistemática para la identificación de estructuras, incluyendo la selección de cadenas principales, la identificación de anillos, el manejo de grupos funcionales, la determinación de la estereoquímica y la gestión de la coordinación.
 
 ## APIs Principales
 - **Nomenclatura**: `iupac_name`.

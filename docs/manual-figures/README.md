@@ -7,7 +7,7 @@ Carpeta de trabajo de las figuras de [`docs/MANUAL_USUARIO.md`](../MANUAL_USUARI
 **Todas las imágenes de esta carpeta son capturas auténticas de ChemUSON 0.3.0-beta.4.**
 No hay ilustraciones dibujadas a mano, montajes ni capturas de otras versiones.
 
-- **Código capturado:** el del tag [`v0.3.0-beta.4`](https://github.com/PJGV333/Chemuson/tree/v0.3.0-beta.4) (el código de `main` es idéntico en `src/`).
+- **Código capturado:** el del tag [`v0.3.0-beta.4`](https://github.com/PJGV333/ChemUSON/tree/v0.3.0-beta.4) (el código de `main` es idéntico en `src/`).
 - **Cómo se obtuvieron:** se ejecutó la propia aplicación en modo sin pantalla (`QT_QPA_PLATFORM=offscreen`) y se capturaron los widgets reales —la ventana, los menús, las paletas del *rail*, el lienzo y los paneles— con `QWidget.grab()`. El lienzo se encuadra con `QGraphicsView.fitInView` y se recorta la región de interés; **no se dibuja nada a mano sobre la imagen**.
 - **Contenido del lienzo:** las estructuras de ejemplo se crearon con la API interna del propio editor (`add_atom`, `add_bond`, `add_arrow_item`, `add_bracket_item`, `_insert_orbital_item`, etc.), es decir con los mismos objetos que produce la interfaz al dibujar.
 - **Fecha de captura:** 28/10/2026.

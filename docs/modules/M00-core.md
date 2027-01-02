@@ -1,7 +1,7 @@
 # M00 - Core
 
 ## Responsabilidad
-El módulo `core` es el corazón de Chemuson. Proporciona el modelo molecular fundamental, el estado químico (`ChemState`), las estructuras de datos para el grafo químico multicapa (`MolGraph`, `BlockGraph`, etc.) y las herramientas esenciales de análisis elemental. Es un subsistema puramente lógico, sin dependencias de la interfaz de usuario (GUI) ni de motores de dibujo externos.
+El módulo `core` es el corazón de ChemUSON. Proporciona el modelo molecular fundamental, el estado químico (`ChemState`), las estructuras de datos para el grafo químico multicapa (`MolGraph`, `BlockGraph`, etc.) y las herramientas esenciales de análisis elemental. Es un subsistema puramente lógico, sin dependencias de la interfaz de usuario (GUI) ni de motores de dibujo externos.
 
 ## APIs Principales
 - **Modelado**: `Atom`, `Bond`, `BondStyle`, `BondStereo`, `ChemState`, `MolGraph`.

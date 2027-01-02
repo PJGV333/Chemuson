@@ -1,12 +1,12 @@
-# RFC: Estrategia de Distribución Híbrida y Auto-Update para Chemuson
+# RFC: Estrategia de Distribución Híbrida y Auto-Update para ChemUSON
 
 Estado: Propuesto  
-Autor: Equipo Chemuson  
+Autor: Equipo ChemUSON  
 Fecha: 2026-02-26
 
 ## 1. Resumen ejecutivo
 
-Se propone una estrategia híbrida de distribución para Chemuson que mantenga los binarios portables actuales (`.AppImage` y `.exe`) y agregue instaladores oficiales:
+Se propone una estrategia híbrida de distribución para ChemUSON que mantenga los binarios portables actuales (`.AppImage` y `.exe`) y agregue instaladores oficiales:
 
 - Windows: instalador oficial + actualizador con rollback.
 - Linux: Flatpak como canal instalable recomendado + mantenimiento de AppImage portable.
@@ -29,7 +29,7 @@ El sistema de actualización se centraliza en GitHub Releases con manifiestos po
 
 ### No objetivos (en esta RFC)
 
-- Cambiar la arquitectura funcional de Chemuson.
+- Cambiar la arquitectura funcional de ChemUSON.
 - Implementar telemetría obligatoria.
 - Definir empaquetado nativo de todas las distribuciones Linux (`deb/rpm`) en primera etapa.
 
@@ -178,17 +178,17 @@ Reglas propuestas:
   "artifacts": {
     "windows-x86_64-installer": {
       "version": "1.4.0",
-      "url": "https://github.com/PJGV333/Chemuson/releases/download/v1.4.0/Chemuson-1.4.0-setup.exe",
+      "url": "https://github.com/PJGV333/ChemUSON/releases/download/v1.4.0/Chemuson-1.4.0-setup.exe",
       "sha256": "..."
     },
     "windows-x86_64-portable": {
       "version": "1.4.0",
-      "url": "https://github.com/PJGV333/Chemuson/releases/download/v1.4.0/Chemuson-1.4.0-portable.exe",
+      "url": "https://github.com/PJGV333/ChemUSON/releases/download/v1.4.0/Chemuson-1.4.0-portable.exe",
       "sha256": "..."
     },
     "linux-x86_64-appimage": {
       "version": "1.4.0",
-      "url": "https://github.com/PJGV333/Chemuson/releases/download/v1.4.0/Chemuson-1.4.0-x86_64.AppImage",
+      "url": "https://github.com/PJGV333/ChemUSON/releases/download/v1.4.0/Chemuson-1.4.0-x86_64.AppImage",
       "sha256": "..."
     }
   },
