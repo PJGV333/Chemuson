@@ -8,5 +8,5 @@
 - [x] F. Integridad científica
 - [x] G. Higiene de compilación
 - [x] H. Validación
-- [ ] I. Integración
+- [x] I. Integración
 - [ ] J. Propuesta DOC.1 (fuera del repositorio)
