@@ -207,6 +207,28 @@ pub struct Key {
 }
 
 impl Key {
+    /// La primera regla por la que ésta va delante de `other`, y qué dice.
+    pub fn before(&self, other: &Key) -> Option<(&'static str, &'static str)> {
+        let told: [(bool, &str, &str); 15] = [
+            (self.indicated != other.indicated, "P-14.4(b)", "hidrógeno indicado más bajo"),
+            (self.ions != other.ions, "P-73.5.2, P-75.2", "centros iónicos o radicales más bajos"),
+            (self.tail != other.tail, "P-14.4(c)", "sufijos o valencias libres más bajos"),
+            (self.compounds != other.compounds, "P-31.1.4.2", "menos localizadores compuestos"),
+            (self.unsaturated != other.unsaturated, "P-14.4(e)(i)", "insaturaciones más bajas"),
+            (self.doubles != other.doubles, "P-14.4(e)(ii)", "dobles enlaces más bajos"),
+            (self.ends != other.ends, "P-31.1.4.3", "localizadores entre paréntesis más bajos"),
+            (self.joint != other.joint, "P-15.3.2.4.2", "unión multiplicativa más baja"),
+            (self.prefixes.0 != other.prefixes.0, "P-45.2.1", "más sustituyentes citados como prefijos"),
+            (self.prefixes != other.prefixes, "P-14.4(f), P-45.2.2", "prefijos más bajos en conjunto"),
+            (self.cited != other.cited, "P-14.4(g), P-45.2.3", "más bajo el que se cita primero"),
+            (self.lambda != other.lambda, "P-14.4(h), P-45.3", "valencia fuera de lo normal más baja"),
+            (self.isotopes != other.isotopes, "P-82.5.2, P-45.4", "isótopos más bajos"),
+            (self.letters != other.letters, "P-45.5", "va antes en orden alfabético"),
+            (self.configuration != other.configuration, "P-14.4(j), P-45.6", "Z, R, M o r más bajo"),
+        ];
+        told.into_iter().find(|one| one.0).map(|one| (one.1, one.2))
+    }
+
     /// El nitrógeno de un óxido cuenta como los demás centros: cuanto más bajo, mejor.
     pub fn oxide(&mut self, at: Label, text: &str) {
         self.ions = (vec![at.clone()], vec![at]);
@@ -280,7 +302,8 @@ const STEPS: usize = 3_000_000;
 
 /// Los localizadores que toma cada átomo de un sistema en todas las numeraciones de su hidruro: los que
 /// toman los mismos son la misma posición.
-type Kinds = BTreeMap<usize, BTreeSet<Label>>;
+/// De cada átomo, su clase: los que pueden llevar los mismos localizadores tienen la misma.
+type Kinds = HashMap<usize, usize>;
 
 type Memo = RefCell<HashMap<(usize, usize, bool), Named<Rc<Piece>>>>;
 
@@ -303,6 +326,8 @@ pub struct Builder<'a> {
     pub cut: Cell<bool>,
     /// Si quien lo pidió ya no lo quiere.
     pub stop: &'a dyn Fn() -> bool,
+    /// Si además del nombre se quiere saber por qué no es otro.
+    pub explain: bool,
 }
 
 /// Lo que se dice de los dobles de un esqueleto.
@@ -345,6 +370,7 @@ impl<'a> Builder<'a> {
             steps: Cell::new(0),
             cut: Cell::new(false),
             stop,
+            explain: false,
         }
     }
 
@@ -452,11 +478,17 @@ impl<'a> Builder<'a> {
         }
         let known = self.kinds.borrow().get(&system).cloned();
         let kinds = known.unwrap_or_else(|| {
-            let mut kinds = Kinds::new();
-            for (atom, label) in self.system_frames(system).iter().flat_map(|frame| &frame.atoms) {
-                kinds.entry(*atom).or_default().insert(label.clone());
+            let frames = self.system_frames(system);
+            let mut held: BTreeMap<usize, BTreeSet<&Label>> = BTreeMap::new();
+            for (atom, label) in frames.iter().flat_map(|frame| &frame.atoms) {
+                held.entry(*atom).or_default().insert(label);
             }
-            let kinds = Rc::new(kinds);
+            let mut classes: BTreeMap<BTreeSet<&Label>, usize> = BTreeMap::new();
+            let class = |(atom, labels)| {
+                let next = classes.len();
+                (atom, *classes.entry(labels).or_insert(next))
+            };
+            let kinds: Rc<Kinds> = Rc::new(held.into_iter().map(class).collect());
             self.kinds.borrow_mut().insert(system, kinds.clone());
             kinds
         });
@@ -810,7 +842,14 @@ impl<'a> Builder<'a> {
         // Cuántos enlaces de más tiene dentro del anillo: uno es lo normal; dos, que le falta un hidrógeno.
         let more = |atom: usize| -> i32 {
             let links = self.links(atom);
-            let inside = links.iter().filter(|(b, _)| atoms.contains(b) && self.together(atom, *b));
+            // El doble de un anillo con un puente encima puede estar dibujado hacia el puente.
+            let held = |b: usize| {
+                let same = |one: &(usize, usize, Order)| {
+                    one.2 == Order::Conjugated && ((one.0, one.1) == (atom, b) || (one.1, one.0) == (atom, b))
+                };
+                atoms.contains(&b) || fixed.orders.iter().any(same)
+            };
+            let inside = links.iter().filter(|(b, _)| held(*b) && self.together(atom, *b));
             inside.map(|(_, order)| order - 1).sum()
         };
         let mut shared: Vec<usize> = atoms.iter().copied().filter(|atom| more(*atom) > 0).collect();
@@ -822,7 +861,12 @@ impl<'a> Builder<'a> {
         let mono = frame.atoms.len() == 1;
         let named =
             |name: &str| if lambda.is_empty() { name.to_owned() } else { with_lambda(name, &lambda, mono) };
-        if shared.iter().any(|atom| !capable.contains(atom)) || capable.len() > 60 {
+        if capable.len() > 60 {
+            return Err(Fail::Unsupported(
+                "un sistema fusionado de más de sesenta posiciones, que aquí es el máximo",
+            ));
+        }
+        if shared.iter().any(|atom| !capable.contains(atom)) {
             return Err(WHY);
         }
         let orders = [self.conjugated(frame, &shared), fixed.orders.clone()].concat();

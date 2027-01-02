@@ -202,6 +202,8 @@ using Ends = std::array<std::vector<int>, 2>;
 
 constexpr double COLLINEAR_SINE = 0.035;
 constexpr unsigned MIN_EZ_RING = 8;
+/// Un doble enlace del que el documento no dice la geometría.
+constexpr const char *SILENT = "_ChemusonSilentEZ";
 
 /// Sustituyentes de cada extremo; vacío si la constitución no admite E/Z.
 std::optional<Ends> doubleBondEnds(const ROMol &mol, const Bond *bond) {
@@ -340,9 +342,17 @@ Configs perceivedDoubleBonds(const ROMol &mol) {
 /// RDKit guarda la geometría de un doble enlace dos veces: en él, y en la dirección de los
 /// sencillos de al lado. Una cuña usa ese mismo sitio, y al percibir de nuevo desde las direcciones
 /// la geometría se pierde, y con ella los centros que dependían de que una rama fuese Z y otra E.
-/// Se repone donde hay una cuña que lo explique, y donde vuelve al revés: en un polieno conjugado las
-/// direcciones de un enlace sirven a dos dobles, y RDKit no siempre las reparte sin contradecirse.
-void keepingDoubleBonds(ROMol &mol, const std::function<void()> &work) {
+/// Se repone donde hay una cuña que lo explique, y donde vuelve al revés o no vuelve: en un polieno
+/// conjugado las direcciones de un enlace sirven a dos dobles, y RDKit no siempre las reparte sin
+/// contradecirse.
+void keepingDoubleBonds(ROMol &mol, const std::function<void()> &perceive) {
+  // Entre dos declarados, las direcciones de los vecinos parecen declarar también el de en medio. Lo que
+  // el documento calla sigue callado.
+  const auto work = [&] {
+    perceive();
+    for (Bond *bond : mol.bonds())
+      if (bond->hasProp(SILENT) && bond->getStereo() > Bond::STEREOANY) bond->setStereo(Bond::STEREONONE);
+  };
   if (!mol.getRingInfo()->isInitialized()) return work();
   const Configs before = perceivedDoubleBonds(mol);
   std::map<unsigned, Atom::ChiralType> centres;
@@ -351,6 +361,15 @@ void keepingDoubleBonds(ROMol &mol, const std::function<void()> &work) {
   work();
   if (before.empty()) return;
   const Configs after = perceivedDoubleBonds(mol);
+  // Lo que ha desaparecido y sigue teniendo E/Z no lo borró la química, sino el reparto de direcciones.
+  Labels real;
+  if (std::any_of(before.begin(), before.end(), [&](const auto &item) { return !after.count(item.first); })) {
+    try {
+      real = cipDoubleBonds(mol, before);
+    } catch (const std::exception &) {
+      // Sin letras se queda en lo que se sabe por las cuñas.
+    }
+  }
   bool restored = false;
   for (const auto &[index, config] : before) {
     Bond *bond = mol.getBondWithIdx(index);
@@ -361,7 +380,7 @@ void keepingDoubleBonds(ROMol &mol, const std::function<void()> &work) {
       restored = true;
       continue;
     }
-    bool hidden = false;
+    bool hidden = real.count(index) > 0;
     for (const Atom *end : {bond->getBeginAtom(), bond->getEndAtom()})
       for (const Bond *near : mol.atomBonds(end)) hidden |= near != bond && isWedge(near);
     if (hidden) setStereo(bond, config);
@@ -409,8 +428,11 @@ void markUndefinedDoubleBonds(ROMol &mol) {
 
 /// Fija E/Z desde las etiquetas guardadas y los enlaces dibujados a mano.
 void applyDoubleBondStereo(RWMol &mol, const Labels &targets, const std::set<unsigned> &drawn) {
-  for (Bond *bond : mol.bonds())
-    if (bond->getBondType() == Bond::DOUBLE) bond->setStereo(Bond::STEREONONE);
+  for (Bond *bond : mol.bonds()) {
+    if (bond->getBondType() != Bond::DOUBLE) continue;
+    bond->setStereo(Bond::STEREONONE);
+    bond->setProp(SILENT, true);
+  }
   if (targets.empty() && drawn.empty()) return;
   VECT_INT_VECT rings;
   MolOps::symmetrizeSSSR(mol, rings);
@@ -428,6 +450,7 @@ void applyDoubleBondStereo(RWMol &mol, const Labels &targets, const std::set<uns
   for (const auto &[index, config] : configs) {
     Bond *bond = mol.getBondWithIdx(index);
     setStereo(bond, config);
+    bond->clearProp(SILENT);
     bond->setProp("_ChemusonStereoEZ", labels.at(index));
   }
   if (!configs.empty()) MolOps::setDoubleBondNeighborDirections(mol);
@@ -663,8 +686,29 @@ Mol attempt(F read) {
 Mol fromSmiles(const std::string &s) {
   return attempt([&] { return SmilesToMol(s); });
 }
+/// Un MOL dice E/Z con las coordenadas. RDKit las pasa a direcciones de enlace y de ahí las relee, y en un
+/// polieno conjugado puede volver alguna al revés: donde no coinciden, manda el dibujo.
+void followDrawnDoubleBonds(ROMol &mol) {
+  if (mol.getNumConformers() == 0 || mol.getConformer().is3D()) return;
+  mol.updatePropertyCache(false);
+  VECT_INT_VECT rings;
+  MolOps::symmetrizeSSSR(mol, rings);
+  MolOps::assignStereochemistry(mol, true, true);
+  const Configs read = perceivedDoubleBonds(mol), drawn = drawnDoubleBonds(mol);
+  for (const auto &[index, config] : read) {
+    const auto shown = drawn.find(index);
+    if (shown == drawn.end()) continue;
+    const bool same = (shown->second.first == config.first) == (shown->second.second == config.second);
+    if ((shown->second.cis == config.cis) != same) setStereo(mol.getBondWithIdx(index), shown->second);
+  }
+}
+
 Mol fromMolBlock(const std::string &s, bool sanitize, bool removeHs = true) {
-  return attempt([&] { return MolBlockToMol(s, sanitize, removeHs); });
+  return attempt([&] {
+    Mol mol(MolBlockToMol(s, sanitize, removeHs));
+    if (mol) followDrawnDoubleBonds(*mol);
+    return mol.release();
+  });
 }
 Mol fromInchi(const std::string &s) {
   return attempt([&] {
@@ -1446,12 +1490,16 @@ void massSpectrum(const RWMol &mol, object &result) {
   double top = 0;
   for (const auto &[shift, peak] : pattern) top = std::max(top, peak.share);
   constexpr double electron = 0.000548579909;
-  const double divisor = charge ? std::abs(charge) : 1;
+  // m/z sólo lo tiene una especie con carga, y de varias piezas sueltas no hay una especie.
+  const size_t pieces = MolOps::getMolFrags(mol).size();
+  const double divisor = charge && pieces == 1 ? std::abs(charge) : 1;
   array peaks;
   for (const auto &[shift, peak] : pattern) {
     const double percent = 100 * peak.share / top;
     if (percent < 0.5) continue;
-    peaks.push_back(object{{"mz", (peak.mass + fixed - charge * electron) / divisor}, {"percent", percent}});
+    peaks.push_back(object{{"mz", (peak.mass + fixed - charge * electron) / divisor},
+                           {"mass", peak.mass + fixed - charge * electron},
+                           {"percent", percent}});
   }
   object counts;
   for (const auto &[symbol, count] : composition) counts[symbol] = count;
@@ -1464,6 +1512,7 @@ void massSpectrum(const RWMol &mol, object &result) {
   result["composition"] = counts;
   result["isotopes"] = isotopes;
   result["charge"] = charge;
+  result["pieces"] = pieces;
   result["peaks"] = peaks;
 }
 

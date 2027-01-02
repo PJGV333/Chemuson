@@ -27,8 +27,10 @@ nombre; **error interno**: RDKit rechaza el SMILES de entrada.
 | N.3, PubChem: esqueleto nuevo, visto, iones, varias especies | 5909 + 11 383 + 1145 + 1538 | una pasada ciega; luego, regresión |
 | N.3, nombres de la norma no medidos antes | 193 | una pasada ciega; luego, regresión |
 | N.3, supramolecular | 198 | desarrollo |
+| N.4, PubChem: esqueleto nuevo, visto, iones, varias especies | 5616 + 11 786 + 1101 + 1468 | una pasada ciega; luego, regresión |
+| N.4, ejemplos de las normas de espiro y von Baeyer de 1999 | 68 | una pasada ciega; no mide PIN |
 
-Semillas: 20261231 (L2; el reparto, `n2-l2-20261231`), 20270101 (segunda) y 20270201 (N.3). Un conjunto que se ha mirado ya no vuelve a ser ciego.
+Semillas: 20261231 (L2; el reparto, `n2-l2-20261231`), 20270101 (segunda), 20270201 (N.3) y 20270401 (N.4). Un conjunto que se ha mirado ya no vuelve a ser ciego.
 
 ## Dos preguntas que no se mezclan
 ¿Es la misma molécula? La contestan OPSIN y RDKit. ¿Es el nombre de la norma? Se compara el texto, **literal** y **tipográfico** (sólo λ⁴/λ4,
@@ -36,7 +38,7 @@ superíndices, clase de prima y de guion), y únicamente donde la norma lo da. N
 igual no cambia una estructura distinta.
 
 ## Resultados a ciegas de N.2
-Los de N.3, en [CAMPAIGN_N3.md](CAMPAIGN_N3.md).
+Los de N.3, en [CAMPAIGN_N3.md](CAMPAIGN_N3.md); los de N.4, en [CAMPAIGN_N4.md](CAMPAIGN_N4.md).
 
 | | Primera, 7175 | Segunda, 14 767 | — esqueletos nuevos, 5331 |
 | --- | --: | --: | --: |
@@ -83,23 +85,44 @@ Un nombre pasa por dos comprobaciones dentro del programa, y fuera de él por un
 La relectura no es un intérprete de la IUPAC: no reconstruye la conectividad. Dos isómeros con las mismas palabras y los
 mismos localizadores en trozos que no sabe situar le parecen iguales.
 
-`nombres_texto.rs` estropea los 1100 nombres del corpus de una sola cosa cada vez y cuenta lo que se nota:
+**Cuánto nota (N.4).** De 8 828 nombres que OPSIN confirma, tomados de los corpus abiertos y **no usados al
+desarrollarla**, se estropea una cosa por clase y OPSIN dice qué significa el resultado. De 43 372 textos que son
+otra molécula, la relectura nota 42 379 (97,7 %), no sabe leer 605 y deja pasar 388. Ninguno de los 8 828 buenos se
+rechaza; 157 (1,8 %) no los sabe leer, y lo dice. Con la relectura de N.3, en otra muestra, notaba el 87,5 %.
 
-| Cambio | Se nota |
-|---|---|
-| sin una configuración · R por S · E por Z · R por r | 302 de 302 |
-| sin un isótopo · otro isótopo | 32 de 32 |
-| un sustituyente menos | 249 de 256 |
-| otro grupo | 156 de 159 |
-| otro multiplicador | 273 de 280 |
-| otro localizador de sufijo | 93 de 96 |
-| otro localizador de prefijo | 199 de 212 |
-| otra carga | 96 de 98 |
+| Cambio | Textos que son otra molécula | Se nota | N.3 |
+|---|--:|--:|--:|
+| R por S · E por Z · sin configuración | 5 809 | 99,7 % | 99,7 % |
+| una rama menos | 7 796 | 99,5 % | 99,2 % |
+| otra rama | 5 486 | 98,9 % | 90,4 % |
+| otro esqueleto | 4 422 | 98,1 % | 95,9 % |
+| otro sufijo | 2 275 | 99,2 % | 99,1 % |
+| otro elemento | 7 271 | 93,1 % | 92,3 % |
+| otro multiplicador | 369 | 98,9 % | 96,1 % |
+| otro localizador de número | 5 730 | 97,3 % | 91,9 % |
+| otro localizador `N` | 2 766 | 99,3 % | 4,3 % |
+| una prima menos | 305 | 80,0 % | 7,6 % |
+| un paréntesis quitado · corrido | 378 | 97,6 % | 31 % · 78 % |
+| otra carga, o un éster escrito como ácido | 583 | 96,6 % | 31,7 % |
+| sin isótopo u otro · otro hidrógeno indicado | 182 | 94,5 % | 67 % |
 
-Lo que se escapa: los localizadores de la mitad repetida de un nombre multiplicativo y de los ácidos de un anhídrido, los
-anillos con nombre λ que la tabla no sabe contar, y los cationes de nombre conservado («pirilio»). En unos 33 900 nombres
-de los corpus conocidos no daba ninguna falsa alarma, y **a ciegas dio doce en 193**: oxoácidos, cadenas de dos elementos alternos, aniones de varias
-cargas. Corregidas, pero una familia que la tabla no conozca puede volver a darla: calla un nombre bueno, no enseña uno malo. De un 1,3 a un 6 %, según el conjunto, no sabe leerlos y lo dice.
+«Otro elemento» baja por palabras que no conoce —no las da por buenas—, y «una prima menos», por los nombres
+multiplicativos: «…bis(N'-fenilurea)» y «…bis(N-fenilurea)» no los distingue. Tampoco ve un anillo con los dobles
+corridos, ni los números de dentro de una fusión. `nombres_texto.rs` repite la prueba, cada vez que se pasan todas, sobre el
+corpus de nombres, con mínimos por clase.
+
+En N.3 la relectura calló doce nombres buenos de 193 a ciegas. La causa era una sola: una palabra que la tabla leía a
+medias se tomaba por una contradicción. Una familia que no conozca puede volver a darlo; calla un nombre bueno, no
+enseña uno malo. **En N.4 volvió a pasar**, 6 veces en 19 971, otra vez visto sólo a ciegas: cuatro familias corrientes, 279 nombres en 805 moléculas vecinas.
+Corregido, la sensibilidad en otra muestra es del 97,8 % (43 598 textos). Los corpus de desarrollo no lo enseñaron: ninguno de sus 54 431 nombres cambió.
+
+## Los comprobadores que no son OPSIN
+Donde OPSIN no llega o puede equivocarse, hay uno escrito desde la norma o desde el grafo, sin usar el motor: la numeración de fusionados con FR-5
+(`05-fused/fr5.py`), las letras con el CIPLabeler de RDKit, los complejos ligando a ligando, los puentes y lo que cuelga en los macrociclos, y las propiedades.
+En N.4 encontraron un error que OPSIN compartía con el motor.
+
+Las cuatro comprobaciones siguen separadas: la cobertura del grafo no mira el texto, la relectura no mira cómo se
+construyó, OPSIN no está en el programa, y la conformidad con la norma sólo se mide contra nombres publicados.
 
 ## Las reescrituras del medidor
 

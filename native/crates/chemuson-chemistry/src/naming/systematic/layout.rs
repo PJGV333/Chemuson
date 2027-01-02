@@ -215,7 +215,7 @@ fn shapes(size: usize) -> Vec<Vec<u8>> {
             let mut out = vec![shape(size / 2, size / 2 - 1), shape(size / 2 - 1, size / 2)];
             // Un pentágono y un heptágono pueden ir además inclinados: un hexágono al que le falta o le
             // sobra un lado en cualquier sitio.
-            let hexagon = [4, 3, 1, 0, 7, 5];
+            let hexagon = HEXAGON;
             for at in 0..6 {
                 let mut sides = hexagon.to_vec();
                 match size {
@@ -224,6 +224,19 @@ fn shapes(size: usize) -> Vec<Vec<u8>> {
                     _ => continue,
                 }
                 out.push(sides);
+                if size == 7 {
+                    // La segunda de la figura: cabe entera en la retícula, sin un lado y con sus dos vecinos
+                    // dobles.
+                    let (before, after) = (hexagon[(at + 5) % 6], hexagon[(at + 1) % 6]);
+                    let mut sides = Vec::with_capacity(7);
+                    for side in hexagon.into_iter().filter(|side| *side != hexagon[at]) {
+                        sides.extend(std::iter::repeat_n(
+                            side,
+                            if side == before || side == after { 2 } else { 1 },
+                        ));
+                    }
+                    out.push(sides);
+                }
             }
             out
         }
@@ -233,6 +246,54 @@ fn shapes(size: usize) -> Vec<Vec<u8>> {
 fn apart(a: u8, b: u8) -> usize {
     let gap = (a as i32 - b as i32).rem_euclid(8);
     gap.min(8 - gap) as usize
+}
+
+/// Los seis lados de un hexágono, siguiendo el reloj desde la izquierda.
+const HEXAGON: [u8; 6] = [4, 3, 1, 0, 7, 5];
+
+/// Qué lado le falta a un heptágono que cabe en la retícula: el que se abrió para meter un vértice más.
+fn opened(shape: &[u8]) -> Option<usize> {
+    let times = |side: u8| shape.iter().filter(|one| **one == side).count();
+    let at = (shape.len() == 7).then(|| HEXAGON.iter().position(|side| times(*side) == 0))??;
+    (times(HEXAGON[(at + 5) % 6]) == 2 && times(HEXAGON[(at + 1) % 6]) == 2).then_some(at)
+}
+
+/// Del centro de un anillo al medio de uno de sus lados, en sextos de [`STEP`].
+fn reach(shape: &[u8], own: usize) -> (i128, i128) {
+    // Los vértices del hexágono, en sextos: el que va antes de cada lado.
+    const CORNER: [(i128, i128); 6] = [(-12, -4), (-12, 4), (0, 8), (12, 4), (12, -4), (0, -8)];
+    let plain = STEP[shape[own] as usize];
+    let plain = (6 * i128::from(plain.0), 6 * i128::from(plain.1));
+    let Some(at) = opened(shape) else { return plain };
+    let (a, b) = (CORNER[at], CORNER[(at + 1) % 6]);
+    let before = shape[own] == HEXAGON[(at + 5) % 6] && shape[(own + 6) % 7] == shape[own];
+    let after = shape[own] == HEXAGON[(at + 1) % 6] && shape[(own + 1) % 7] == shape[own];
+    match (before, after) {
+        (true, _) => (a.0 + b.0 / 2, a.1 + b.1 / 2),
+        (_, true) => (b.0 + a.0 / 2, b.1 + a.1 / 2),
+        _ => plain,
+    }
+}
+
+/// Lo que un lado compartido pide al vecino: dirección, dónde está su mitad y si es vertical.
+type Side = (u8, (i128, i128), bool);
+
+/// Si un lado que mira al este o al oeste es vertical de verdad. En un heptágono inclinado no lo son los que
+/// tocan el sitio donde sobra un lado: para la fila están las formas de P-25.3.2.3.1, que no lo tienen ahí.
+/// En un pentágono da lo mismo —las otras formas ya dan esa fila— y distinguirlo multiplica la búsqueda.
+fn upright(shape: &[u8], own: usize) -> bool {
+    let tilted = shape.len() == 7 && !shape.iter().any(|side| matches!(side, 2 | 6));
+    if opened(shape).is_some() {
+        // El lado que se corre por el vértice de más queda fuera del eje.
+        let plain = STEP[shape[own] as usize];
+        return reach(shape, own) == (6 * i128::from(plain.0), 6 * i128::from(plain.1));
+    }
+    if !tilted {
+        return true;
+    }
+    let times = |side: u8| shape.iter().filter(|one| **one == side).count();
+    let at = HEXAGON.iter().position(|side| *side == shape[own]).unwrap_or(0);
+    [(at + 5) % 6, at, (at + 1) % 6].iter().all(|one| times(HEXAGON[*one]) == 1)
 }
 
 /// Dónde está cada anillo, en partes de `one`: lo que mide la mitad de un paso entre vecinos.
@@ -326,12 +387,11 @@ impl Search<'_> {
         for (row, ring) in rings.iter().enumerate().skip(1) {
             for &(own, other, its) in self.sides_of(*ring) {
                 let col = of(other)?;
-                let (mine, theirs) =
-                    (STEP[self.placed[ring][own] as usize], STEP[self.placed[&other][its] as usize]);
+                let (mine, theirs) = (reach(&self.placed[ring], own), reach(&self.placed[&other], its));
                 rows[row][row] += 2;
                 rows[row][col] -= 2;
-                rows[row][size] += i128::from(theirs.0 - mine.0);
-                rows[row][size + 1] += i128::from(theirs.1 - mine.1);
+                rows[row][size] += theirs.0 - mine.0;
+                rows[row][size + 1] += theirs.1 - mine.1;
             }
         }
         // Eliminación de Bareiss: todas las divisiones son exactas y el determinante queda de denominador.
@@ -360,7 +420,8 @@ impl Search<'_> {
             .iter()
             .enumerate()
             .map(|(at, ring)| (*ring, (sign * rows[at][size], sign * rows[at][size + 1])));
-        Some(Spots { at: at.collect(), one: last.abs() })
+        // Los desplazamientos van en sextos.
+        Some(Spots { at: at.collect(), one: 6 * last.abs() })
     }
 
     /// Cuánto falta para que los anillos cierren: la menor deformación posible (P-25.3.2.3.2) también es ésta.
@@ -368,11 +429,10 @@ impl Search<'_> {
         let mut out = 0;
         for ring in &self.order {
             for &(own, other, its) in self.sides_of(*ring) {
-                let (mine, theirs) =
-                    (STEP[self.placed[ring][own] as usize], STEP[self.placed[&other][its] as usize]);
+                let (mine, theirs) = (reach(&self.placed[ring], own), reach(&self.placed[&other], its));
                 let (here, there) = (spots.at[ring], spots.at[&other]);
-                out += (2 * (here.0 - there.0) - i128::from(theirs.0 - mine.0) * spots.one).abs();
-                out += (2 * (here.1 - there.1) - i128::from(theirs.1 - mine.1) * spots.one).abs();
+                out += (2 * (here.0 - there.0) - (theirs.0 - mine.0) * (spots.one / 6)).abs();
+                out += (2 * (here.1 - there.1) - (theirs.1 - mine.1) * (spots.one / 6)).abs();
             }
         }
         // Cada contacto se ha contado desde sus dos anillos, y el sitio va al doble.
@@ -384,7 +444,8 @@ impl Search<'_> {
     fn rows(&self) -> Vec<Vec<usize>> {
         let beside = |ring: usize, way: u8| {
             let sides = self.sides_of(ring).iter().copied();
-            let mut all = sides.filter(|(own, _, _)| self.placed[&ring][*own] == way);
+            let mut all = sides
+                .filter(|(own, _, _)| self.placed[&ring][*own] == way && upright(&self.placed[&ring], *own));
             let one = all.next();
             one.filter(|_| all.next().is_none())
         };
@@ -436,7 +497,7 @@ impl Search<'_> {
             if self.best.as_ref().is_some_and(|(best, _)| *best < key) {
                 continue;
             }
-            for one in self.numbered(&spots) {
+            for one in self.numbered(&spots, row) {
                 match &mut self.best {
                     Some((best, ways)) if *best == key => {
                         if !ways.contains(&one) {
@@ -474,10 +535,34 @@ impl Search<'_> {
         (0..outline.len()).map(|step| outline[(from + step) % outline.len()]).find(|atom| alone(*atom))
     }
 
+    /// El piso de cada anillo sobre la fila (P-25.3.3.1.1): por un lado vertical se sigue en el mismo, y por
+    /// otro se sube o se baja uno, mida lo que mida el anillo. El más cercano a la fila, si hay dos caminos.
+    fn floors(&self, row: &[usize]) -> BTreeMap<usize, i32> {
+        let mut floors: BTreeMap<usize, i32> = row.iter().map(|ring| (*ring, 0)).collect();
+        let mut open: VecDeque<usize> = row.iter().copied().collect();
+        while let Some(ring) = open.pop_front() {
+            for (own, other, _) in self.sides_of(ring) {
+                let step = match self.placed[&ring][*own] {
+                    EAST | WEST => 0,
+                    1..=3 => 1,
+                    _ => -1,
+                };
+                let floor = floors[&ring] + step;
+                if floors.get(other).is_none_or(|old| floor.abs() < old.abs()) {
+                    floors.insert(*other, floor);
+                    open.push_back(*other);
+                }
+            }
+        }
+        floors
+    }
+
     /// Una por cada anillo que esté arriba a la derecha; sólo son varios si se pisan.
-    fn numbered(&self, spots: &Spots) -> Vec<Numbering> {
-        let Some(top) = spots.at.values().map(|at| (at.1, at.0)).max() else { return Vec::new() };
-        let rings = spots.at.iter().filter(|(_, at)| (at.1, at.0) == top);
+    fn numbered(&self, spots: &Spots, row: &[usize]) -> Vec<Numbering> {
+        let floors = self.floors(row);
+        let floor = |ring: usize| (floors[&ring], spots.at[&ring].0);
+        let Some(top) = self.order.iter().map(|ring| floor(*ring)).max() else { return Vec::new() };
+        let rings = self.order.iter().filter(|ring| floor(**ring) == top);
         let way = |ring: usize| {
             let mut outline = self.web.outline(self.mask, self.back);
             let first = self.first(ring, &outline)?;
@@ -485,7 +570,7 @@ impl Search<'_> {
             outline.rotate_left(at);
             Some(self.web.labelled(self.mask, outline))
         };
-        rings.filter_map(|(ring, _)| way(*ring)).collect()
+        rings.filter_map(|ring| way(*ring)).collect()
     }
 }
 
@@ -621,12 +706,13 @@ impl Fused<'_> {
                 for ring in &order {
                     let size = self.rings[*ring].len();
                     let used: Vec<usize> = search.sides_of(*ring).iter().map(|(own, _, _)| *own).collect();
-                    let mut seen: Vec<Vec<u8>> = Vec::new();
+                    let mut seen: Vec<Vec<Side>> = Vec::new();
                     let mut options = Vec::new();
                     for shape in shapes(size) {
                         for turn in 0..size {
                             let sides: Vec<u8> = (0..size).map(|at| shape[(at + turn) % size]).collect();
-                            let kept: Vec<u8> = used.iter().map(|at| sides[*at]).collect();
+                            let told = |at: &usize| (sides[*at], reach(&sides, *at), upright(&sides, *at));
+                            let kept: Vec<_> = used.iter().map(told).collect();
                             if !seen.contains(&kept) {
                                 seen.push(kept);
                                 options.push(sides);

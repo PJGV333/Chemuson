@@ -192,3 +192,38 @@ fn kekule_or_aromatic_is_the_same_molecule() {
         assert_eq!(named(one).map(|n| n.text), named(two).map(|n| n.text), "{one} y {two}");
     }
 }
+
+#[test]
+fn the_explanation_is_of_the_name_that_was_given() {
+    use chemuson_chemistry::naming::explain::explain;
+    let told = std::sync::atomic::AtomicUsize::new(0);
+    for_each_row(|service, smiles, name| {
+        let graph = formats::from_smiles(service, smiles).expect("se lee");
+        let all = explain(service, &graph, &Cancel::new()).expect("contestó");
+        assert!(!all.is_empty(), "{smiles}");
+        if let [one] = &all[..] {
+            assert_eq!(one.name.as_deref(), Some(name), "{smiles}");
+            assert!(!one.method.1.is_empty(), "{smiles}: sin la sección que lo permite");
+        }
+        for one in &all {
+            // Cada criba deja alguno y parte, como mucho, de los que dejó la anterior.
+            let mut left = usize::MAX;
+            for sieve in &one.parents {
+                assert!(
+                    0 < sieve.kept && sieve.kept < sieve.considered && sieve.considered <= left,
+                    "{smiles}"
+                );
+                assert!(sieve.reference.starts_with("P-") && !sieve.reason.is_empty());
+                left = sieve.kept;
+            }
+            for rival in &one.rivals {
+                assert_ne!(Some(&rival.name), one.name.as_ref(), "{smiles}");
+                assert!(rival.reference.starts_with("P-"), "{smiles}");
+            }
+            let some = !one.parents.is_empty() || !one.rivals.is_empty();
+            told.fetch_add(usize::from(some), std::sync::atomic::Ordering::Relaxed);
+        }
+    });
+    // Que no salga todo vacío: la mayoría de las moléculas tiene algo que elegir.
+    assert!(told.load(std::sync::atomic::Ordering::Relaxed) > 700, "{told:?}");
+}

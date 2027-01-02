@@ -343,7 +343,12 @@ pub struct Step {
     pub before: usize,
     /// Cuántos salieron.
     pub after: usize,
+    /// Algunos de los descartados, los primeros [`SHOWN`].
+    pub out: Vec<Vec<usize>>,
 }
+
+/// Cuántos descartados se guardan de cada etapa, para contarlos.
+pub const SHOWN: usize = 6;
 
 /// En qué se apoya una respuesta.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -424,10 +429,13 @@ pub fn choose(at: &Where, candidates: &[Candidate], order: &[Test]) -> Choice {
         let Some(keys) = keys(at, &alive, *test) else { break };
         let before = alive.len();
         let best = keys.iter().max().expect("hay candidatos").clone();
+        let out =
+            || alive.iter().zip(&keys).filter(|(_, key)| **key != best).map(|(one, _)| one.atoms.clone());
+        let out: Vec<Vec<usize>> = out().take(SHOWN).collect();
         let mut keep = keys.iter().map(|k| *k == best);
         alive.retain(|_| keep.next().unwrap_or(false));
         if alive.len() != before {
-            steps.push(Step { test: *test, before, after: alive.len() });
+            steps.push(Step { test: *test, before, after: alive.len(), out });
         }
     }
     if alive.len() == 1 {

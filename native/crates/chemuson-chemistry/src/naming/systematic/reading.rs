@@ -228,9 +228,11 @@ fn is_locant(text: &str) -> bool {
 /// palabra entera en la tabla o no se opina.
 fn infixed(word: &str) -> bool {
     let acids = ["phosphor", "phosphon", "phosphin", "arson", "arsin", "arsor", "stibon", "stibin", "boron"];
+    // «Selenotioico» es el selénico con un azufre, y no «seleno» y «tio».
+    let selenic = word.starts_with("selenothio");
     let ends = ["ic", "ate", "ous", "ite", "oyl", "oylium"].iter().any(|end| word.ends_with(end));
     let at = acids.iter().filter_map(|stem| word.find(stem)).min();
-    ends && at.is_some_and(|at| !words().contains_key(&word[at..]))
+    ends && (selenic || at.is_some_and(|at| !words().contains_key(&word[at..])))
 }
 
 impl Reader {
@@ -261,7 +263,10 @@ impl Reader {
                     return Err(word.to_owned());
                 }
                 if let Some(count) = list.take() {
-                    self.agree(count, word, text[end..].chars().next(), text);
+                    // «7,2-Nona[2,6]dieno»: los números son de los extremos de un puente (FR-8.3.1).
+                    if !bridge(&text[end..]) {
+                        self.agree(count, word, text[end..].chars().next(), text);
+                    }
                 }
                 // «Di-terc-butil»: lo que se repite es lo de detrás.
                 // «4-Metil-s-indaceno»: dice cuál es, no qué lleva.
@@ -393,6 +398,17 @@ impl Reader {
     }
 }
 
+/// «Nona» seguido de «[2,6]dieno»: un puente con dobles (FR-8.3.1). El resto es lo que va tras el prefijo.
+fn bridge(rest: &str) -> bool {
+    let Some((inside, after)) = rest.strip_prefix('[').and_then(|rest| rest.split_once(']')) else {
+        return false;
+    };
+    let count = multipliers().keys().filter_map(|times| after.strip_prefix(times.as_str()));
+    let ends = |text: &str| text.starts_with("eno") || text.starts_with("yno");
+    inside.split(',').all(|one| one.bytes().all(|b| b.is_ascii_digit()) && !one.is_empty())
+        && (ends(after) || count.into_iter().any(ends))
+}
+
 /// Dónde se cierra el paréntesis que se abre en `from`.
 fn closing(text: &str, from: usize) -> Option<usize> {
     let mut depth = 0;
@@ -412,11 +428,13 @@ fn closing(text: &str, from: usize) -> Option<usize> {
 /// «2R,3aS», «E».
 fn letters(inside: &str) -> Option<Sums> {
     let mut sum = Sum::default();
+    // «(R,2S)-Octano-2-sulfinilo», «(E,3S)-N',3-dihidroxi…amidina»: uno sin número no deja duda de cuál es.
+    let bare = inside.split(',').filter(|one| one.len() == 1).count();
     for one in inside.split(',') {
         let last = one.chars().last()?;
         let at = LETTERS.iter().position(|letter| letter.starts_with(last))?;
         let place = &one[..one.len() - 1];
-        if !(place.is_empty() || is_locant(place)) || (place.is_empty() && inside.contains(',')) {
+        if !(place.is_empty() || is_locant(place)) || bare > 1 {
             return None;
         }
         sum.letters[at] += 1;
@@ -516,7 +534,7 @@ fn entries(items: Pieces, at: usize, offset: usize) -> Vec<(usize, usize, Sum, b
                 let (item, next) = to(end);
                 out.push((item, next, sum, false));
             }
-            for (end, sum) in alternating(rest) {
+            for (end, sum) in alternating(rest).into_iter().chain(condensed(rest)) {
                 let (item, next) = to(end);
                 out.push((item, next, sum, false));
             }
@@ -524,6 +542,18 @@ fn entries(items: Pieces, at: usize, offset: usize) -> Vec<(usize, usize, Sum, b
                 let here = &rest[..end];
                 if let Some(word) = words().get(here) {
                     let (item, next) = to(end);
+                    // «Benz» a secas se fusiona a un anillo; «benzamida» o «benzoato» son otras palabras.
+                    let whole = [
+                        "yl", "ene", "oyl", "oic", "oat", "am", "aldeh", "ohydraz", "hydraz", "onitril",
+                        "nitril", "ate", "ic",
+                    ];
+                    let after = &rest[end..];
+                    let last = after.is_empty() && item == items.list.len();
+                    if matches!(here, "benz" | "benzo")
+                        && (last || whole.iter().any(|one| after.starts_with(one)))
+                    {
+                        continue;
+                    }
                     out.extend(word.sums.iter().map(|sum| (item, next, sum.clone(), word.chained)));
                 }
                 // «Heptano-2,3,4,5,6-pentailo» son cinco valencias; el radical de cinco carbonos es «pentilo».
@@ -708,6 +738,69 @@ fn alternating(text: &str) -> Vec<(usize, Sum)> {
     out
 }
 
+/// «Difosfato», «hipodiarsonoso», «trisulfúrico»: varias veces el ácido de un centro, con un agua menos por
+/// cada puente; en «hipo», con un peróxido de hidrógeno menos (P-67.2.1).
+fn condensed(text: &str) -> Vec<(usize, Sum)> {
+    /// La raíz, su elemento, los hidroxilos y los hidrógenos del centro, y los «=O» de «-ico» y de «-oso».
+    type Acid = (&'static str, usize, i16, i16, i16, Option<i16>);
+    const ACIDS: [Acid; 15] = [
+        ("phosphor", 11, 3, 0, 1, Some(0)),
+        ("phosphon", 11, 2, 1, 1, Some(0)),
+        ("phosph", 11, 3, 0, 1, Some(0)),
+        ("arsor", 12, 3, 0, 1, Some(0)),
+        ("arson", 12, 2, 1, 1, Some(0)),
+        ("stibor", 13, 3, 0, 1, Some(0)),
+        ("stibon", 13, 2, 1, 1, Some(0)),
+        ("sulfur", 8, 2, 0, 2, Some(1)),
+        ("sulf", 8, 2, 0, 2, Some(1)),
+        ("selen", 9, 2, 0, 2, Some(1)),
+        ("tellur", 10, 2, 0, 2, Some(1)),
+        ("thion", 8, 2, 0, 2, Some(1)),
+        ("silic", 15, 4, 0, 0, None),
+        ("boron", 19, 2, 1, 0, None),
+        ("bor", 19, 3, 0, 0, None),
+    ];
+    let mut out = Vec::new();
+    let (hypo, rest) = match text.strip_prefix("hypo") {
+        Some(rest) => (true, rest),
+        None => (false, text),
+    };
+    for end in 2..rest.len().min(20) {
+        let Some(count) = rest.get(..end).and_then(|word| multipliers().get(word)).copied() else { continue };
+        for (stem, element, hydroxyls, own, high, low) in ACIDS {
+            let Some(tail) = rest[end..].strip_prefix(stem) else { continue };
+            // «Ditiónico» ya es el ácido con los dos azufres unidos.
+            let direct = hypo || stem == "thion";
+            if direct && count != 2 {
+                continue;
+            }
+            let endings = [
+                ("ic", Some(high), false),
+                ("ate", Some(high), true),
+                ("ous", low, false),
+                ("ite", low, true),
+            ];
+            for (ending, doubles, salt) in endings {
+                // «Disilícico», no «disilicícico».
+                let ending = if stem == "silic" && ending == "ic" { "" } else { ending };
+                let (Some(doubles), true) = (doubles, tail.starts_with(ending)) else { continue };
+                let mut sum = Sum::default();
+                let acids = count * hydroxyls - 2 * (count - 1);
+                sum.atoms[element] = count;
+                sum.atoms[0] = count * own + acids;
+                sum.atoms[3] = count * (doubles + hydroxyls) - (count - 1) * if direct { 2 } else { 1 };
+                let long = text.len() - tail.len() + ending.len();
+                for lost in 0..=if salt { acids } else { 0 } {
+                    let mut anion = Sum { charge: -lost, ..sum.clone() };
+                    anion.atoms[0] -= lost;
+                    out.push((long, anion));
+                }
+            }
+        }
+    }
+    out
+}
+
 /// El átomo que comparten dos anillos unidos por él, que no siempre es un carbono.
 fn centred(present: u32, sum: Sum, shared: i16) -> Vec<Sum> {
     let mut all = Sums::from([sum]);
@@ -883,6 +976,12 @@ pub fn read_back(m: &Molecule, text: &str, declared: &BTreeMap<Site, String>) ->
             }
         }
     };
+    // «Metil … benzoico»: quien lleva el alcohol delante es un éster, y no acaba en «acid».
+    if let Some(words) = outer(&plain).strip_suffix(" acid") {
+        if words.split(' ').rev().skip(1).any(|word| word.ends_with("yl")) {
+            return Reading::Differs("un éster escrito como ácido".into());
+        }
+    }
     let lambda = plain.contains('λ');
     let open = m.atoms().iter().any(|atom| atom.radical);
     // «Azuleno-3a(1H)-carboxílico», «naftaleno-4a,8a-diol»: el sufijo pide un hidrógeno de más.
@@ -930,6 +1029,51 @@ pub fn read_back(m: &Molecule, text: &str, declared: &BTreeMap<Site, String>) ->
         "el texto no suma los átomos de la molécula".to_owned()
     };
     Reading::Differs(why)
+}
+
+/// Lo que no va entre paréntesis.
+fn outer(text: &str) -> String {
+    let (mut own, mut depth) = (String::new(), 0);
+    for c in text.chars() {
+        match c {
+            '(' | '[' | '{' => depth += 1,
+            ')' | ']' | '}' => depth -= 1,
+            _ if depth == 0 => own.push(c),
+            _ => {}
+        }
+    }
+    own
+}
+
+/// Los heteroátomos que dice una palabra que es un anillo —«tiazol», «benzodioxol»—, en su orden.
+fn heteroatoms(word: &str) -> Option<Vec<u8>> {
+    let fused = ["benzofuran", "benzopyran", "benzothiophen"].iter().position(|one| word.starts_with(one));
+    if let Some(at) = fused {
+        return Some(vec![[8, 8, 16][at]]);
+    }
+    let mut rest = word.strip_prefix("benzo").unwrap_or(word);
+    if heteroatom(rest).is_none() {
+        rest = word.strip_prefix("benz").unwrap_or(word);
+    }
+    let mut out = Vec::new();
+    while let Some((z, times, after)) = heteroatom(rest) {
+        out.extend(std::iter::repeat_n(z, times));
+        let ring = |text: &str| RINGS.iter().any(|(end, ..)| text.starts_with(end));
+        if ring(after) && heteroatom(after).is_none() {
+            return Some(out);
+        }
+        rest = after.strip_prefix(['a', 'o']).filter(|rest| heteroatom(rest).is_some()).unwrap_or(after);
+    }
+    None
+}
+
+/// «Tiazol» → el azufre, una vez y «azol».
+fn heteroatom(text: &str) -> Option<(u8, usize, &str)> {
+    let counts = [("di", 2), ("tri", 3), ("tetr", 4), ("tetra", 4), ("pent", 5), ("penta", 5), ("", 1)];
+    counts.iter().find_map(|(count, times)| {
+        let bare = text.strip_prefix(count)?;
+        HETERO.iter().find_map(|(stem, at, _)| Some((ELEMENTS[*at].1, *times, bare.strip_prefix(stem)?)))
+    })
 }
 
 /// Los superíndices, como cifras corrientes.
@@ -1029,12 +1173,29 @@ pub fn anchors(m: &Molecule, root: &Part) -> Vec<String> {
             part.parts.iter().any(|one| part.atoms.iter().any(|(atom, _)| one.covers.contains(atom)));
         if places.len() != part.atoms.len() || copies {
             // «4--2-Bromobenzoico» es el progenitor con su salida delante: lo demás va tal cual.
+            // La pieza del medio, con lo que cuelga de ella: «[17-(4-carboxi-3-fluorofenil)-…-2,7,12-triil]».
+            let linker = part.parts.first().map_or("", |one| &one.text[..]);
+            let linker = linker
+                .strip_suffix("yl")
+                .filter(|stem| ["di", "tri", "tetra"].iter().any(|n| stem.ends_with(n)));
+            if let Some(stem) =
+                linker.filter(|stem| copies && stem.contains('(') && !part.text.contains(stem))
+            {
+                wrong.push(format!("«{stem}yl» no está escrito"));
+            }
             for one in part.parts.iter().skip(1) {
-                let bare = one
-                    .text
-                    .strip_prefix('(')
-                    .and_then(|rest| rest.split_once(")-"))
-                    .map_or(&one.text[..], |it| it.1);
+                // «Metil (2E)-3-prop-2-enoato»: el alcohol va aparte, una vez y con su multiplicador.
+                let (alcohol, whole) =
+                    one.text.rsplit_once(' ').filter(|it| it.1.ends_with("ate")).unwrap_or(("", &one.text));
+                let plain = |text: &str| text.replace('\'', "");
+                if alcohol.contains(|c: char| c.is_ascii_digit())
+                    && !alcohol.contains(' ')
+                    && !plain(&part.text).contains(&plain(alcohol))
+                {
+                    wrong.push(format!("«{alcohol}» no está escrito"));
+                }
+                let bare =
+                    whole.strip_prefix('(').and_then(|rest| rest.split_once(")-")).map_or(whole, |it| it.1);
                 let unit = bare.rsplit_once("--").or(bare.split_once('-')).map_or(bare, |(_, rest)| rest);
                 // La clase va aparte: «bis(… acid)», y en el anhídrido, «… anhydride».
                 let unit = unit.trim_start_matches('-').trim_end_matches(" acid");
@@ -1053,8 +1214,35 @@ pub fn anchors(m: &Molecule, root: &Part) -> Vec<String> {
         for one in &part.parts {
             // «4-Fluorofenilo» se escribe «4-fluoroanilino»; «metilo», «metoxi».
             let stem = one.text.strip_suffix("phenyl").or(one.text.strip_suffix("yl")).unwrap_or(&one.text);
-            let located = stem.contains(|c: char| c.is_ascii_digit());
-            if located && !stem.contains([' ', '\'']) && !stem.contains("--") && !part.text.contains(stem) {
+            let located = stem.contains(|c: char| c.is_ascii_digit() || c == '(');
+            if located && !stem.contains(' ') && !stem.contains("--") {
+                let linker =
+                    ["diyl", "ylene", "triyl", "diylidene"].iter().any(|end| one.text.ends_with(end));
+                // «(131I)Yodo» no es compuesto (P-82.2.1).
+                let marked = stem.starts_with('(') && stem[1..].starts_with(|c: char| c.is_ascii_digit());
+                let marked = marked && !stem[..stem.find(')').unwrap_or(0)].contains('-');
+                // El nombre de una rama que se repite, o que cuelga de otra con primas, las cambia.
+                let same = part.text.contains(stem);
+                let bare = |text: &str| text.replace('\'', "");
+                let (whole, sought) = match same {
+                    true => (part.text.clone(), stem.to_owned()),
+                    false => (bare(&part.text), bare(stem)),
+                };
+                if !whole.contains(&sought) || (!same && !stem.contains('\'')) {
+                    wrong.push(format!("«{}» no está escrito", one.text));
+                } else if !linker && !marked && !enclosed(&whole, &sought, &one.text[stem.len()..]) {
+                    wrong.push(format!("«{}» no va entre sus paréntesis", one.text));
+                }
+            }
+            // «Metilo», «metoxi», «anilino»: los cortos también tienen que estar.
+            let short = one.text.bytes().all(|b| b.is_ascii_lowercase());
+            let ring = one.text.strip_suffix("phenyl").filter(|rest| !rest.is_empty());
+            let begun = ring.or(one.text.strip_suffix("yl")).unwrap_or(&one.text);
+            let contracted = one.text == "phenyl" && ["anil", "benz"].iter().any(|it| part.text.contains(it));
+            // «Tolueno», «anisol», «terc-butilo»: los metilos van en la palabra.
+            let kept = ["toluen", "xylen", "anisol", "tert-"];
+            let implied = one.text.starts_with("meth") && kept.iter().any(|it| part.text.contains(it));
+            if short && !part.text.contains(begun) && !contracted && !implied {
                 wrong.push(format!("«{}» no está escrito", one.text));
             }
             same.entry(&one.text).or_default().push(&one.at);
@@ -1073,15 +1261,31 @@ pub fn anchors(m: &Molecule, root: &Part) -> Vec<String> {
                 let mut seen: Vec<&str> = written.split(',').collect();
                 told.sort_unstable();
                 seen.sort_unstable();
-                let number = |c: char| c.is_ascii_digit();
-                let digit = |one: &&str| one.starts_with(|c| number(c) || c == 'N') && one.contains(number);
-                if told != seen && labels.iter().all(digit) && seen.iter().all(digit) {
+                let whole = |one: &&str| is_locant(one);
+                // Una rama que une dos sitios se apunta en uno, y la del tioéster, en su número o en la «S».
+                let same = told.len() == seen.len() && !matches!(seen[..], ["S" | "O"]);
+                if same && told != seen && labels.iter().all(whole) && seen.iter().all(whole) {
                     wrong.push(format!("«{text}» está en {} y se escribe en {written}", labels.join(",")));
                 }
             }
         }
     }
     wrong
+}
+
+/// Si un sustituyente compuesto va entre paréntesis (P-16.5.1), o es la palabra que abre el nombre de un
+/// éster. De `text` se ha quitado `cut`, que en el nombre puede ir contraído: «4-nitroanilino».
+fn enclosed(whole: &str, text: &str, cut: &str) -> bool {
+    whole.match_indices(text).any(|(at, _)| {
+        let before = whole[..at].chars().last();
+        let after = &whole[at + text.len()..];
+        before.is_none_or(|c| matches!(c, '(' | '[' | '{' | ' '))
+            && match cut {
+                "" => true,
+                "phenyl" => ["phen", "anil", "benz"].iter().any(|one| after.starts_with(one)),
+                _ => after.starts_with(|c: char| c.is_ascii_lowercase()),
+            }
+    })
 }
 
 /// Las terminaciones con localizador del propio trozo —«-2-ol», «-1,3-dieno», «-4-carboxílico»—: en
@@ -1113,15 +1317,14 @@ fn endings(m: &Molecule, part: &Part, places: &BTreeMap<&str, usize>) -> Vec<Str
         ("yn", 0, 3),
     ];
     // Lo de dentro de los paréntesis es de otros trozos.
-    let (mut own, mut depth) = (String::new(), 0);
-    for c in part.text.chars() {
-        match c {
-            '(' | '[' | '{' => depth += 1,
-            ')' | ']' | '}' => depth -= 1,
-            _ if depth == 0 => own.push(c),
-            _ => {}
-        }
+    let mut own = part.text.clone();
+    // Los dobles de un puente no son del esqueleto: «pent[1]eno» cuenta como «pentano».
+    while let Some(at) = own.char_indices().find_map(|(at, c)| (c == '[' && bridge(&own[at..])).then_some(at))
+    {
+        let end = own[at..].find("no").map_or(own.len(), |more| at + more);
+        own.replace_range(at..end, "a");
     }
+    own = outer(&own);
     // «Acetato de but-2-en-1-ilo»: el alcohol, que va delante, tiene su propia numeración.
     if let Some((alcohol, _)) = own.rsplit_once(' ').filter(|(_, last)| last.ends_with("ate")) {
         own = own[alcohol.len()..].to_owned();
@@ -1134,10 +1337,34 @@ fn endings(m: &Molecule, part: &Part, places: &BTreeMap<&str, usize>) -> Vec<Str
     let ring = |atom: usize| m.rings().atom_in_ring[atom];
     let tokens: Vec<&str> = own.split('-').collect();
     let mut wrong = Vec::new();
+    // Un hidrógeno indicado o añadido deja a su átomo sin dobles en el esqueleto.
+    let flat = |label: &&&str| {
+        let Some(atom) = places.get(**label) else { return false };
+        let inside = |other: usize| part.atoms.iter().any(|(one, _)| *one == other);
+        m.neighbors(*atom).iter().any(|near| m.order(near.bond) > 1 && inside(near.atom))
+    };
     for pair in tokens.windows(2) {
         let word = pair[1].split(' ').next().unwrap_or_default();
         let list = pair[0].rsplit(' ').next().unwrap_or_default();
         let labels: Vec<&str> = list.split(',').collect();
+        let indicated: Vec<&str> = labels.iter().filter_map(|one| one.strip_suffix('H')).collect();
+        // Al quitar los paréntesis, «(…-4-il)oxano» parece «4-oxano».
+        let adjacent = part.text.contains(&format!("{list}-{word}"));
+        let added = adjacent
+            && word.split_once("hydro").is_some_and(|(times, rest)| {
+                multipliers().contains_key(times) && !rest.starts_with("xy") && !rest.starts_with("pero")
+            });
+        // Con «didehidro» se quitan otros: no se echan cuentas.
+        let none = Vec::new();
+        let bare = match (own.contains("dehydro"), added) {
+            (true, _) => &none,
+            (_, true) => &labels,
+            _ => &indicated,
+        };
+        if let Some(bad) = bare.iter().find(flat) {
+            wrong
+                .push(format!("el átomo {bad} tiene un doble enlace y «{list}-{word}» le pone un hidrógeno"));
+        }
         if !labels.iter().all(|one| places.contains_key(one)) {
             continue;
         }
@@ -1155,6 +1382,23 @@ fn endings(m: &Molecule, part: &Part, places: &BTreeMap<&str, usize>) -> Vec<Str
             // «-1,1-diuro»: las dos en el mismo átomo.
             let times = labels.iter().filter(|one| *one == label).count() as i32;
             wrong.extend(charged(m, places[label], word, told.map(|bound| bound as i32), times));
+        }
+        // «1,3-Tiazol»: en esas posiciones, esos átomos y en ese orden.
+        let sure = |told: &Vec<u8>| {
+            // «Butano-1,4-ditiol» son dos tioles; «1,4-dioxiranilo», dos oxiranilos; «6,13-diazano», un puente.
+            let suffix = word.starts_with("dithiol") && labels.iter().all(|one| m.atom(places[*one]).z == 6);
+            let other = ["iran", "iren", "azano", "iridin"].iter().any(|one| word.contains(one));
+            adjacent
+                && !suffix
+                && !other
+                && told.len() == labels.len()
+                && (told.len() > 1 || word.starts_with("benzo"))
+        };
+        if let Some(told) = heteroatoms(word).filter(sure) {
+            let once = labels.iter().collect::<BTreeSet<_>>().len() == labels.len();
+            if !once || !labels.iter().zip(&told).all(|(label, z)| m.atom(places[label]).z == *z) {
+                wrong.push(format!("los átomos de «{list}-{word}» no están en esas posiciones"));
+            }
         }
         // «-2-enoico», «-2,4-dienamida», «-3-enonitrilo».
         let unsaturated = |word: &str| {
@@ -1180,7 +1424,8 @@ fn endings(m: &Molecule, part: &Part, places: &BTreeMap<&str, usize>) -> Vec<Str
         }
         let good = |label: &&str| {
             let atom = places[*label];
-            m.neighbors(atom).iter().any(|near| {
+            let asked = labels.iter().filter(|one| *one == label).count();
+            let fitting = m.neighbors(atom).iter().filter(|near| {
                 let right = m.order(near.bond) == order;
                 match part.atoms.iter().find(|(one, _)| *one == near.atom) {
                     // «But-2-eno»: el doble va a otro átomo del esqueleto, y éste es el más bajo.
@@ -1191,7 +1436,9 @@ fn endings(m: &Molecule, part: &Part, places: &BTreeMap<&str, usize>) -> Vec<Str
                     // Lo que ya cuenta un sustituyente no es del sufijo.
                     None => z != 0 && m.atom(near.atom).z == z && right && !hung.contains(&near.atom),
                 }
-            })
+            });
+            // «-3,3-dicarboxamida» pide dos en el mismo átomo.
+            fitting.count() >= if z == 0 { 1 } else { asked }
         };
         if let Some(bad) = labels.iter().find(|label| !good(label)) {
             wrong.push(format!("en la posición {bad} no hay lo que dice «{word}»"));
@@ -1203,7 +1450,10 @@ fn endings(m: &Molecule, part: &Part, places: &BTreeMap<&str, usize>) -> Vec<Str
 /// «-ilio» y «-uro» quitan un enlace al átomo; «-io» y «-uiuro» se lo añaden. Se cuentan los que tiene,
 /// que es lo que distingue una cosa de otra cuando los hidrógenos del texto no se saben contar.
 fn charged(m: &Molecule, atom: usize, word: &str, told: Option<i32>, times: i32) -> Option<String> {
-    let count = (1..word.len()).find(|at| multipliers().contains_key(&word[..*at]) && word[*at..].len() > 2);
+    let count = (1..word.len()).find(|at| {
+        // «λ⁵-…»: una palabra puede no ser de letras de un octeto.
+        word.get(..*at).is_some_and(|times| multipliers().contains_key(times)) && word.len() - at > 2
+    });
     let bare = [Some(word), count.map(|at| &word[at..])];
     let (ending, charge, more) = [("ylium", 1, -1), ("ium", 1, 1), ("ide", -1, -1), ("uide", -1, 1)]
         .into_iter()

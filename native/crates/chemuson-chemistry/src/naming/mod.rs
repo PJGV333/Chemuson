@@ -11,6 +11,7 @@
 mod composition;
 mod coordination;
 mod cyclic;
+pub mod explain;
 mod linear;
 mod pyrene;
 mod render;
@@ -27,9 +28,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
 use chemuson_cpe::graph::Bond as Link;
-use chemuson_cpe::stereo::{Assignment, Verdict};
+use chemuson_cpe::stereo::{Assignment, Settled, Verdict};
 use chemuson_cpe::Molecule;
 use chemuson_document::perception::{layout, structural};
+use chemuson_document::stereo::is_directional;
 use chemuson_document::{relation, AtomId, MolGraph, Relation};
 use serde_json::json;
 
@@ -292,7 +294,7 @@ pub fn reread(
     cancel: &Cancel,
 ) -> Result<Option<(Reading, Vec<String>)>, Fault> {
     let Some(m) = spelled(graph) else { return Ok(None) };
-    let Ok(letters) = configurations(service, graph, &m, cancel)? else { return Ok(None) };
+    let Ok((letters, _)) = configurations(service, graph, &m, cancel)? else { return Ok(None) };
     let reading = systematic::reading::read_back(&m, text, &letters);
     let Ok(built) = systematic::build(&m, letters, &|| cancel.is_cancelled()) else { return Ok(None) };
     let root = systematic::Part { text: text.into(), ..built.root };
@@ -457,7 +459,7 @@ fn single(service: &Service, graph: &MolGraph, cancel: &Cancel) -> Result<Compon
         return Ok(Component { report, charge: 0, organic: true, rank: (u8::MAX, 0) });
     };
     let charge = m.atoms().iter().map(|atom| atom.charge).sum();
-    if let Some(name) = composition::species(&m).or_else(|| composition::polynuclear(&m)) {
+    if let Some(name) = composition::species(&m) {
         let (atoms, bonds) = (m.atom_count(), m.bond_count());
         let report = Report {
             // La tabla pide la composición y la forma exactas: no queda nada sin contar.
@@ -490,14 +492,14 @@ fn molecule(service: &Service, graph: &MolGraph, m: &Molecule, cancel: &Cancel) 
     if let Some(report) = coordination::report(service, graph, m, cancel)? {
         return Ok(report);
     }
-    let letters = match configurations(service, graph, m, cancel)? {
-        Ok(letters) => letters,
+    let (letters, untold) = match configurations(service, graph, m, cancel)? {
+        Ok(found) => found,
         Err(why) => {
             let partial = partial_name(service, graph, cancel)?;
             return Ok(Report { partial, ..Report::without(Status::Ambiguous, why) });
         }
     };
-    if let Some(sugar) = saccharide::name(m, &layout(graph, m), &letters) {
+    if let Some(sugar) = saccharide::name(m, &layout(graph, m), &letters).filter(|_| untold.is_empty()) {
         let atoms: Vec<(AtomId, String)> =
             sugar.numbers.into_iter().map(|(atom, at)| (m.atom_id(atom), at)).collect();
         let locants = atoms.iter().cloned().collect();
@@ -517,7 +519,10 @@ fn molecule(service: &Service, graph: &MolGraph, m: &Molecule, cancel: &Cancel) 
         return Err(Fault::Cancelled);
     }
     let built = match built {
-        Ok(built) => built,
+        Ok(mut built) => {
+            built.cover.gaps.extend(untold.into_iter().map(Gap::Configuration));
+            built
+        }
         Err(systematic::Refusal::Limit) => {
             return Ok(Report::without(Status::ResourceLimit, "se acabó el trabajo permitido"));
         }
@@ -651,7 +656,13 @@ fn gaps_told(gaps: &[Gap]) -> Vec<&'static str> {
     out
 }
 
+/// El descriptor de cada sitio, y los sitios dibujados que se quedan sin él.
+type Declared = (BTreeMap<Site, String>, Vec<Site>);
+
 /// Los descriptores que el documento declara, o por qué no se pueden decir.
+///
+/// Van aparte los sitios dibujados de los que ningún descriptor cuenta lo que el dibujo dice: el nombre
+/// sale parcial y lo avisa.
 ///
 /// Los asigna el CPE y los contrasta RDKit, que es la referencia de producción. Si no coinciden, el
 /// nombre no elige: dice que la estructura es ambigua para él.
@@ -660,21 +671,38 @@ fn configurations(
     graph: &MolGraph,
     m: &Molecule,
     cancel: &Cancel,
-) -> Result<Result<BTreeMap<Site, String>, String>, Fault> {
+) -> Result<Result<Declared, String>, Fault> {
     let layout = layout(graph, m);
     let assigned = chemuson_cpe::stereo::assign(m, &layout, 0);
     // Donde el dibujo no declara nada no hay nada que decir, aunque no se sepa si podría haberlo.
     let silent = |one: &Assignment| match one.verdict() {
-        Verdict::Undeclared | Verdict::NotStereogenic | Verdict::Incomplete => true,
-        Verdict::Unsupported | Verdict::OutOfBudget => match (one.site.bond, one.site.chain) {
-            (Some(bond), _) => layout.bonds[bond].is_err(),
-            (None, Some(chain)) => layout.chains[chain].seen.is_err(),
-            (None, None) => layout.centres[one.site.atom].is_err(),
-        },
+        Verdict::Undeclared | Verdict::NotStereogenic => true,
+        Verdict::Incomplete | Verdict::Unsupported | Verdict::OutOfBudget => {
+            match (one.site.bond, one.site.chain) {
+                (Some(bond), _) => layout.bonds[bond].is_err(),
+                (None, Some(chain)) => layout.chains[chain].seen.is_err(),
+                (None, None) => layout.centres[one.site.atom].is_err(),
+            }
+        }
         _ => false,
     };
+    // Un nitrógeno de aziridina no se invierte, y el CPE no lo mira: si está dibujado, se avisa.
+    let held = |atom: usize| {
+        let near: Vec<usize> = m.neighbors(atom).iter().map(|next| next.atom).collect();
+        let tied = |a: &usize| near.iter().any(|b| m.bond_between(*a, *b).is_some());
+        let plain = m.atom(atom).z == 7 && m.atom(atom).charge == 0 && near.len() == 3;
+        plain && near.iter().any(tied) && !assigned.iter().any(|one| one.site.atom == atom)
+    };
+    let mut untold: Vec<Site> = (0..m.atom_count())
+        .filter(|atom| {
+            let id = m.atom_id(*atom);
+            let wedge = |bond: &chemuson_document::Bond| is_directional(bond) && bond.a1_id == id;
+            held(*atom) && graph.bonds_of(id).any(wedge)
+        })
+        .map(Site::Atom)
+        .collect();
     if assigned.iter().all(&silent) {
-        return Ok(Ok(BTreeMap::new()));
+        return Ok(Ok((BTreeMap::new(), untold)));
     }
     let drawn = stereo::derive(service, graph, cancel)?;
     let mut letters = BTreeMap::new();
@@ -685,6 +713,16 @@ fn configurations(
             (None, None) => (Site::Atom(one.site.atom), drawn.cip.get(&m.atom_id(one.site.atom))),
         };
         let element = &m.atom(one.site.atom).element;
+        // Está dibujado y depende de otro que no: lo que diga la referencia tampoco vale, que lo que falta lo
+        // cuenta como si no fuera nada.
+        if one.verdict() == Verdict::Incomplete {
+            match chemuson_cpe::stereo::settled(m, &layout, one) {
+                Settled::Always(letter) => _ = letters.insert(site, letter.to_owned()),
+                Settled::Nothing => {}
+                Settled::Partly | Settled::Unknown => untold.push(site),
+            }
+            continue;
+        }
         match (one.letter(), reference) {
             (Some(letter), Some(other)) if !letter.eq_ignore_ascii_case(other) => {
                 return Ok(Err(format!(
@@ -699,7 +737,7 @@ fn configurations(
             }
         }
     }
-    Ok(Ok(letters))
+    Ok(Ok((letters, untold)))
 }
 
 /// Lo que daba el motor de cadena y anillo sueltos: ya no nombra nada, sólo orienta.

@@ -52,6 +52,16 @@ pub fn payload(graph: &MolGraph, mode: &str) -> Value {
             let arm =
                 |from: AtomId| fischer.get(&from).is_some_and(|chain| !chain.contains(&bond.other(from)));
             let mut bond = bond.clone();
+            if !bond.style.is_structural() {
+                // Une, pero no es covalente: ni el ligando ni el metal pierden un hidrógeno por él.
+                bond.style = BondStyle::Coordination;
+                bond.order = 1;
+                let giver = if is_metal(graph, bond.a1_id) { bond.a2_id } else { bond.a1_id };
+                bond.donor_atom_id = Some(giver);
+            }
+            if halide(graph, &bond) {
+                (bond.style, bond.donor_atom_id) = (BondStyle::Plain, None);
+            }
             if let Some(from) = [bond.a1_id, bond.a2_id].into_iter().find(|end| arm(*end)) {
                 crate::redraw::set_wedge(&mut bond, Some((from, BondStereo::Up)));
             }
@@ -92,27 +102,53 @@ fn spelled(graph: &MolGraph) -> BTreeMap<BondId, Bond> {
 }
 
 /// Una interacción entre no metales es un puente de hidrógeno y no une nada: contándola, dos aguas
-/// con el suyo eran agua oxigenada. Hacia un metal, en cambio, la línea de puntos es la manera de
-/// siempre de dibujar un ligando, y sin ella un complejo guardado se deshacía en sus piezas.
+/// con el suyo eran agua oxigenada. Tampoco une el ion alcalino que aloja un éter corona. Hacia los demás
+/// metales, en cambio, la línea de puntos es la manera de siempre de dibujar un ligando, y sin ella un
+/// complejo guardado se deshacía en sus piezas.
 fn is_weak(graph: &MolGraph, bond: &Bond) -> bool {
+    const HOSTED: [&str; 12] = ["Li", "Na", "K", "Rb", "Cs", "Fr", "Be", "Mg", "Ca", "Sr", "Ba", "Ra"];
+    let ends = [bond.a1_id, bond.a2_id];
+    let hosted = |id: AtomId| graph.atom(id).is_some_and(|atom| HOSTED.contains(&&*atom.element));
+    ends.into_iter().any(hosted) || !ends.into_iter().any(|id| is_metal(graph, id))
+}
+
+/// Un «Cl» solo unido a un metal, con puntos o con flecha, es un cloruro: la hoja no le pone hidrógeno, y como
+/// donante neutro RDKit lo leería como cloruro de hidrógeno. Si une dos metales, cuenta así con el primero.
+fn halide(graph: &MolGraph, bond: &Bond) -> bool {
+    let joins = |bond: &Bond, id: AtomId| {
+        is_metal(graph, bond.other(id)) && (bond.style.is_structural() || !is_weak(graph, bond))
+    };
+    bond.style == BondStyle::Coordination
+        && [bond.a1_id, bond.a2_id].into_iter().any(|id| {
+            let alone = graph.atom(id).is_some_and(|atom| {
+                chemuson_document::elements::is_halogen(&atom.element) && atom.charge == 0
+            });
+            let first = graph.bonds_of(id).filter(|one| joins(one, id)).map(|one| one.id).min();
+            alone
+                && graph.bond_order_sum(id) == 0.0
+                && graph.total_hydrogens(id) == 0
+                && first == Some(bond.id)
+        })
+}
+
+fn is_metal(graph: &MolGraph, id: AtomId) -> bool {
     const NONMETALS: [&str; 24] = [
         "H", "B", "C", "N", "O", "F", "Si", "P", "S", "Cl", "Ge", "As", "Se", "Br", "Sb", "Te", "I", "At",
         "He", "Ne", "Ar", "Kr", "Xe", "Rn",
     ];
-    let metal = |id: AtomId| {
-        let element = graph.atom(id).map_or("", |atom| &*atom.element);
-        chemuson_document::elements::is_element(element) && !NONMETALS.contains(&element)
-    };
-    !metal(bond.a1_id) && !metal(bond.a2_id)
+    let element = graph.atom(id).map_or("", |atom| &*atom.element);
+    chemuson_document::elements::is_element(element) && !NONMETALS.contains(&element)
 }
 
 /// Los hidrógenos que alguien ha fijado —el archivo de entrada, o la ficha del átomo—, o nada
 /// si los deduce cada cual. Hay que decírselos a RDKit: sus reglas de valencia le pondrían dos
 /// a un `[Cl+]` y ninguno a un `C[PH2]=O`.
 ///
-/// Las etiquetas de grupo (`OH`, `NH2`) no cuentan: dicen cuántos caben como mucho.
+/// Las etiquetas de grupo (`OH`, `NH2`) no cuentan: dicen cuántos caben como mucho. Un radical
+/// declarado sí: lo que le falta para la valencia son electrones sueltos, y no hidrógenos.
 pub(crate) fn declared_hydrogens(graph: &MolGraph, atom: &Atom) -> Option<i32> {
-    let stated = atom.group_h_cap.is_none() && (atom.explicit_h.is_some() || atom.no_implicit);
+    let stated = atom.group_h_cap.is_none()
+        && (atom.explicit_h.is_some() || atom.no_implicit || atom.radical_electrons > 0);
     stated.then(|| graph.total_hydrogens(atom.id))
 }
 

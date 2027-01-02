@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use chemuson_document::numbering::level_color;
 use chemuson_document::{Atom, AtomId, Document, MolGraph, Point};
-use kurbo::{Affine, Rect};
+use kurbo::{Affine, BezPath, Rect, Shape};
 
 use crate::font::Font;
 use crate::label::{direction, segment_hits};
@@ -84,10 +84,29 @@ fn best_gap(graph: &MolGraph, atom: &Atom) -> Gap {
     similar.max_by(|a, b| score(a).total_cmp(&score(b))).unwrap_or_else(|| gap(-turn * 5.0 / 8.0, turn))
 }
 
+/// El contorno de un número. Lo que va entre `^{` y `}` es un superíndice, como en «10a^{1}»: así escribe
+/// la norma los átomos interiores de un sistema fusionado, y así los escribe el motor de nombres.
+fn outline(font: Font, value: &str) -> BezPath {
+    let mut path = BezPath::new();
+    let (mut x, mut rest) = (0.0, value);
+    let small = Font { size: font.size * 0.68, ..font };
+    while !rest.is_empty() {
+        let (plain, after) = rest.split_once("^{").unwrap_or((rest, ""));
+        let (raised, next) = after.split_once('}').unwrap_or((after, ""));
+        for (run, font, up) in [(plain, font, 0.0), (raised, small, font.size * 0.33)] {
+            path.extend((Affine::translate((x, -up)) * font.outline(run)).iter());
+            x += font.advance(run);
+        }
+        rest = next;
+    }
+    path
+}
+
 fn text(font: Font, value: &str, center: Point, color: Color) -> Prim {
-    let ink = font.ink(value);
+    let path = outline(font, value);
+    let ink = path.bounding_box();
     let place = Affine::translate((center.x - ink.center().x, center.y - ink.center().y));
-    Prim::fill(place * font.outline(value), color)
+    Prim::fill(place * path, color)
 }
 
 /// Dónde ha quedado: el centro de su tinta.
@@ -95,14 +114,6 @@ fn text(font: Font, value: &str, center: Point, color: Color) -> Prim {
 struct Spot {
     atom: AtomId,
     center: Point,
-    width: f64,
-    height: f64,
-}
-
-impl Spot {
-    fn area(&self) -> Rect {
-        Rect::from_center_size((self.center.x, self.center.y), (self.width, self.height))
-    }
 }
 
 /// Los números que se digan, que no están en el documento, dibujados con el mismo criterio que los que
@@ -120,36 +131,340 @@ struct Stroke {
     half: f64,
 }
 
-/// Los tramos de una figura, con las curvas hechas de rectas.
-fn strokes(prim: &Prim, out: &mut Vec<Stroke>) {
-    let (path, half) = match prim {
-        Prim::Stroke { path, width, .. } => (path, width / 2.0),
-        Prim::Fill { path, .. } => (path, 0.0),
-        Prim::Image { .. } => return,
-    };
-    let (mut start, mut last) = (Point::new(0.0, 0.0), Point::new(0.0, 0.0));
-    kurbo::flatten(path.iter(), 0.2, |element| match element {
-        kurbo::PathEl::MoveTo(to) => (start, last) = (Point::new(to.x, to.y), Point::new(to.x, to.y)),
-        kurbo::PathEl::LineTo(to) => {
-            let to = Point::new(to.x, to.y);
-            out.push(Stroke { from: last, to, half });
-            last = to;
-        }
-        kurbo::PathEl::ClosePath => out.push(Stroke { from: last, to: start, half }),
-        _ => {}
-    });
+/// Lo que ya está en la hoja y un número no debe tapar.
+#[derive(Default)]
+struct Drawn {
+    lines: Vec<Stroke>,
+    /// Las figuras rellenas: dentro de una cuña negra no se toca su contorno y tampoco se lee nada.
+    fills: Vec<(Rect, BezPath)>,
+    /// Los rótulos, enteros: entre sus letras tampoco cabe un número.
+    labels: Vec<Rect>,
 }
 
-/// Cuánto estorba lo que ya hay a un número puesto ahí: cuenta lo que pisa.
-fn crowding(area: Rect, lines: &[Stroke], boxes: &[Rect]) -> f64 {
-    let over_line = |line: &&Stroke| segment_hits(area.inflate(line.half, line.half), line.from, line.to);
-    let hit = lines.iter().filter(over_line).count() as f64;
-    let over = |other: &Rect| {
-        let both = area.intersect(*other);
-        // Un cruce sin área no es un cruce: `intersect` da un punto si no se tocan.
-        (both.width() * both.height() / area.area().max(1e-9)).min(1.0)
-    };
-    hit + 2.0 * boxes.iter().map(over).sum::<f64>()
+impl Drawn {
+    /// Los tramos de una figura, con las curvas hechas de rectas.
+    fn add(&mut self, prim: &Prim) {
+        let (path, half) = match prim {
+            Prim::Stroke { path, width, .. } => (path, width / 2.0),
+            Prim::Fill { path, .. } => {
+                self.fills.push((path.bounding_box(), path.clone()));
+                (path, 0.0)
+            }
+            Prim::Image { .. } => return,
+        };
+        let (mut start, mut last) = (Point::new(0.0, 0.0), Point::new(0.0, 0.0));
+        let lines = &mut self.lines;
+        kurbo::flatten(path.iter(), 0.2, |element| match element {
+            kurbo::PathEl::MoveTo(to) => (start, last) = (Point::new(to.x, to.y), Point::new(to.x, to.y)),
+            kurbo::PathEl::LineTo(to) => {
+                let to = Point::new(to.x, to.y);
+                lines.push(Stroke { from: last, to, half });
+                last = to;
+            }
+            kurbo::PathEl::ClosePath => lines.push(Stroke { from: last, to: start, half }),
+            _ => {}
+        });
+    }
+
+    /// Lo que puede llegar a tocar un número a menos de `reach` de `origin`.
+    fn near(&self, origin: Point, reach: f64) -> Drawn {
+        let around = Rect::from_center_size((origin.x, origin.y), (2.0 * reach, 2.0 * reach));
+        let meets =
+            |r: &Rect| r.x0 <= around.x1 && r.x1 >= around.x0 && r.y0 <= around.y1 && r.y1 >= around.y0;
+        Drawn {
+            lines: self
+                .lines
+                .iter()
+                .filter(|l| segment_hits(around.inflate(l.half, l.half), l.from, l.to))
+                .copied()
+                .collect(),
+            fills: self.fills.iter().filter(|(area, _)| meets(area)).cloned().collect(),
+            labels: self.labels.iter().filter(|area| meets(area)).copied().collect(),
+        }
+    }
+}
+
+/// Lo que cuesta un sitio, en el orden en que importa: que no se lea como el de otro átomo, que no pise
+/// nada, que respire, y quedarse cerca y donde siempre.
+const STOLEN: f64 = 1000.0;
+const HIT: f64 = 10.0;
+const TIGHT: f64 = 0.3;
+const FAR: f64 = 0.12;
+const MOVED: f64 = 0.05;
+/// Lo que se deja entre un número y lo de al lado, cuando cabe.
+const AIR: f64 = 0.6;
+/// Sitios que se miran como mucho por cada número, contando los de apartar a otros.
+const WORK: usize = 600;
+/// Lo que se deja al menos entre una raya y la tinta cuando la caja del número no cabe.
+const CLOSE: f64 = 0.25;
+/// Meterse ahí es lo último antes de pisar.
+const SQUEEZED: f64 = 1.5;
+/// Por encima, un sitio pisa algo; por debajo, es cuestión de gusto.
+const BAD: f64 = HIT / 2.0;
+
+fn overlap(a: Rect, b: Rect) -> f64 {
+    let both = (a.x1.min(b.x1) - a.x0.max(b.x0)).max(0.0) * (a.y1.min(b.y1) - a.y0.max(b.y0)).max(0.0);
+    (both / a.area().min(b.area()).max(1e-9)).min(1.0)
+}
+
+/// Lo que estorba una caja a otra.
+fn against(a: Rect, b: Rect) -> f64 {
+    let over = overlap(a, b);
+    if over > 1e-6 {
+        HIT * (1.0 + over)
+    } else if overlap(a.inflate(AIR, AIR), b) > 1e-6 {
+        TIGHT
+    } else {
+        0.0
+    }
+}
+
+/// La tinta de un número en franjas, respecto a su centro: entre la bandera de un 1 y la pata de un 4 cabe
+/// una raya que su caja no dejaría pasar.
+fn bands(path: &BezPath) -> Vec<Rect> {
+    const COUNT: usize = 6;
+    let ink = path.bounding_box();
+    let high = ink.height() / COUNT as f64;
+    let mut out = vec![Rect::new(f64::MAX, 0.0, f64::MIN, 0.0); COUNT];
+    let mut drawn = Drawn::default();
+    drawn.add(&Prim::fill(path.clone(), INK));
+    for line in &drawn.lines {
+        for (at, band) in out.iter_mut().enumerate() {
+            let (top, bottom) = (ink.y0 + high * at as f64, ink.y0 + high * (at + 1) as f64);
+            let (a, b) = if line.from.y <= line.to.y { (line.from, line.to) } else { (line.to, line.from) };
+            if b.y < top || a.y > bottom {
+                continue;
+            }
+            let along = |y: f64| {
+                let t = if b.y - a.y > 1e-9 { ((y - a.y) / (b.y - a.y)).clamp(0.0, 1.0) } else { 0.0 };
+                a.x + (b.x - a.x) * t
+            };
+            let (from, to) = if b.y - a.y > 1e-9 { (along(top), along(bottom)) } else { (a.x, b.x) };
+            band.x0 = band.x0.min(from.min(to));
+            band.x1 = band.x1.max(from.max(to));
+            (band.y0, band.y1) = (top, bottom);
+        }
+    }
+    let (dx, dy) = (-ink.center().x, -ink.center().y);
+    out.into_iter().filter(|b| b.x0 <= b.x1).map(|b| b + kurbo::Vec2::new(dx, dy)).collect()
+}
+
+/// Un número que hay que colocar, con lo que tiene alrededor.
+struct Piece {
+    atom: AtomId,
+    origin: Point,
+    width: f64,
+    height: f64,
+    bands: Vec<Rect>,
+    usual: Point,
+    /// A qué distancia empieza a caber, y hasta dónde puede irse.
+    least: f64,
+    reach: f64,
+    /// Los demás átomos que hay cerca.
+    others: Vec<Point>,
+    around: Drawn,
+    /// Los números que podrían llegar a tocarlo.
+    rivals: Vec<usize>,
+    /// Los sitios donde podría ir, del mejor al peor sin contar los otros números. Se buscan si hacen falta.
+    sites: Option<Vec<(f64, Point)>>,
+}
+
+impl Piece {
+    fn area(&self, center: Point) -> Rect {
+        Rect::from_center_size((center.x, center.y), (self.width, self.height))
+    }
+
+    /// Lo que cuesta ese sitio por lo dibujado, sin contar los otros números.
+    fn cost(&self, center: Point) -> f64 {
+        let area = self.area(center);
+        let own = center.distance(self.origin);
+        let nearest = self.others.iter().map(|other| other.distance(center)).fold(f64::MAX, f64::min);
+        let mut total = if nearest < own {
+            STOLEN
+        } else {
+            // A media distancia de dos átomos no se sabe de cuál es.
+            (own / nearest - 0.7).max(0.0)
+        };
+        for line in &self.around.lines {
+            let wide = line.half;
+            if segment_hits(area.inflate(wide, wide), line.from, line.to) {
+                let at = kurbo::Vec2::new(center.x, center.y);
+                let inked = |band: &Rect| {
+                    segment_hits((*band + at).inflate(wide + CLOSE, wide + CLOSE), line.from, line.to)
+                };
+                total += if self.bands.iter().any(inked) { HIT } else { SQUEEZED };
+            } else if segment_hits(area.inflate(wide + AIR, wide + AIR), line.from, line.to) {
+                total += TIGHT;
+            }
+        }
+        for (bounds, path) in &self.around.fills {
+            if overlap(*bounds, area) > 0.0 {
+                let inside = |x: f64, y: f64| path.contains(kurbo::Point::new(x, y));
+                let (c, dx, dy) = (area.center(), self.width * 0.3, self.height * 0.3);
+                let spots = [(0.0, 0.0), (-dx, -dy), (dx, -dy), (-dx, dy), (dx, dy)];
+                total += HIT * spots.iter().filter(|(x, y)| inside(c.x + x, c.y + y)).count() as f64;
+            }
+        }
+        total += self.around.labels.iter().map(|label| against(area, *label)).sum::<f64>();
+        let size = self.width.hypot(self.height);
+        total + FAR * (own - self.least).max(0.0) / size + MOVED * center.distance(self.usual) / size
+    }
+
+    /// Los sitios de alrededor, del mejor al peor. Cuanto más lejos, más direcciones se prueban; y si en
+    /// ninguno cabe, se vuelve a mirar más fino.
+    fn sites(&mut self) -> &[(f64, Point)] {
+        if self.sites.is_none() {
+            let mut all = vec![(self.cost(self.usual), self.usual)];
+            let size = self.width.hypot(self.height);
+            self.scan((size / 5.0).max(0.5), &mut all);
+            if all.iter().all(|site| site.0 >= BAD) {
+                self.scan((size / 24.0).max(0.25), &mut all);
+            }
+            all.sort_by(|a, b| a.0.total_cmp(&b.0));
+            self.sites = Some(all);
+        }
+        self.sites.as_deref().unwrap_or_default()
+    }
+
+    fn scan(&self, step: f64, out: &mut Vec<(f64, Point)>) {
+        let rings = ((self.reach - self.least) / step).ceil().max(1.0) as usize;
+        for ring in 0..=rings {
+            let far = self.least + (self.reach - self.least) * ring as f64 / rings as f64;
+            let turns = ((std::f64::consts::TAU * far / step).ceil() as usize).max(32);
+            for turn in 0..turns {
+                let angle = turn as f64 * std::f64::consts::TAU / turns as f64;
+                let center = Point::new(self.origin.x + far * angle.cos(), self.origin.y + far * angle.sin());
+                out.push((self.cost(center), center));
+            }
+        }
+    }
+}
+
+/// Coloca todos los números. Empieza por el sitio de siempre de cada uno; los que estorban a algo se
+/// mueven, empezando por el que menos pierde, y si uno no encuentra hueco se prueba a apartar a los que
+/// se lo quitan.
+struct Table {
+    pieces: Vec<Piece>,
+    places: Vec<Point>,
+    /// Lo que cuesta cada sitio elegido, sin contar los otros números.
+    alone: Vec<f64>,
+    /// Cuántos sitios se pueden mirar todavía apartando a otros. En una hoja donde no caben, se acaba.
+    work: usize,
+}
+
+impl Table {
+    fn between(&self, one: usize, place: Point) -> f64 {
+        let area = self.pieces[one].area(place);
+        self.pieces[one]
+            .rivals
+            .iter()
+            .map(|other| against(area, self.pieces[*other].area(self.places[*other])))
+            .sum()
+    }
+
+    fn total(&self, one: usize) -> f64 {
+        self.alone[one] + self.between(one, self.places[one])
+    }
+
+    fn put(&mut self, one: usize, (alone, place): (f64, Point)) {
+        self.alone[one] = alone;
+        self.places[one] = place;
+    }
+
+    /// El mejor sitio de uno con los demás quietos, y lo que costaría.
+    fn best(&mut self, one: usize) -> (f64, (f64, Point)) {
+        let mut best = (f64::MAX, (self.alone[one], self.places[one]));
+        let count = self.pieces[one].sites().len();
+        for index in 0..count {
+            let site = self.pieces[one].sites()[index];
+            // Los siguientes cuestan más aunque no les estorbe nadie.
+            if site.0 >= best.0 {
+                break;
+            }
+            let total = site.0 + self.between(one, site.1);
+            self.work = self.work.saturating_sub(1);
+            if total < best.0 - 1e-9 {
+                best = (total, site);
+            }
+        }
+        best
+    }
+
+    /// Pone a `one` en uno de sus sitios buenos y busca otro para los que estaban ahí. Lo deja hecho si
+    /// entre todos ganan, y si no, todo como estaba.
+    fn push(&mut self, one: usize, held: &mut Vec<usize>, deep: usize) -> bool {
+        const TRIES: usize = 48;
+        let before = self.total(one);
+        let old = (self.alone[one], self.places[one]);
+        let sites: Vec<(f64, Point)> = self.pieces[one].sites().iter().take(TRIES * 8).copied().collect();
+        let mut tried: Vec<Vec<usize>> = Vec::new();
+        for site in sites {
+            if site.0 >= before - 1e-9 || tried.len() >= TRIES || self.work == 0 {
+                break;
+            }
+            let area = self.pieces[one].area(site.1);
+            let hit: Vec<usize> = self.pieces[one]
+                .rivals
+                .iter()
+                .copied()
+                .filter(|other| overlap(area, self.pieces[*other].area(self.places[*other])) > 1e-6)
+                .collect();
+            // Echar a los mismos desde otro sitio parecido casi nunca cambia nada.
+            let same = tried.iter().filter(|set| **set == hit).count();
+            if hit.is_empty() || hit.len() > 2 || same >= 6 || hit.iter().any(|other| held.contains(other)) {
+                continue;
+            }
+            let moved: Vec<(usize, (f64, Point))> =
+                hit.iter().map(|other| (*other, (self.alone[*other], self.places[*other]))).collect();
+            let was = before + hit.iter().map(|other| self.total(*other)).sum::<f64>();
+            self.put(one, site);
+            held.push(one);
+            for other in &hit {
+                let (_, place) = self.best(*other);
+                self.put(*other, place);
+                if deep > 0 && self.total(*other) >= BAD {
+                    self.push(*other, held, deep - 1);
+                }
+            }
+            held.pop();
+            let now = self.total(one) + hit.iter().map(|other| self.total(*other)).sum::<f64>();
+            if now < was - 1e-6 {
+                return true;
+            }
+            moved.into_iter().for_each(|(other, place)| self.put(other, place));
+            self.put(one, old);
+            tried.push(hit);
+        }
+        false
+    }
+
+    fn settle(&mut self) {
+        // Cada vuelta mejora algo o se acaba; el tope es por si dos se empujan con ganancias mínimas.
+        for _ in 0..4 * self.pieces.len() + 16 {
+            let bad: Vec<usize> = (0..self.pieces.len()).filter(|one| self.total(*one) >= BAD).collect();
+            if bad.is_empty() {
+                return;
+            }
+            let mut chosen: Option<(f64, usize, (f64, Point))> = None;
+            for one in &bad {
+                let now = self.total(*one);
+                let (cost, site) = self.best(*one);
+                let won = now - cost;
+                // De los que se arreglan, el que queda mejor sitio; si no, el que más gana.
+                let score = if cost < BAD { 1e6 - cost } else { won };
+                if won > 1e-6 && chosen.as_ref().is_none_or(|(best, ..)| score > *best + 1e-9) {
+                    chosen = Some((score, *one, site));
+                }
+            }
+            if let Some((_, one, site)) = chosen {
+                self.put(one, site);
+                continue;
+            }
+            if !bad.into_iter().any(|one| self.push(one, &mut Vec::new(), 2)) {
+                return;
+            }
+        }
+    }
 }
 
 impl Layout<'_> {
@@ -167,71 +482,66 @@ impl Layout<'_> {
         self.place(tags, size, gap).into_iter().map(node).collect()
     }
 
-    /// El sitio de siempre si está libre; si no, el más despejado de alrededor.
     fn place(&self, tags: &[(AtomId, String, Color)], size: f64, gap: f64) -> Vec<Spot> {
         let (document, style, labels) = self.parts();
         let graph = document.graph();
         let font = Font::resolve(&document.settings().font_family, size, false, false);
         let atoms: Vec<&Atom> = graph.atoms().collect();
         // Lo que se dibuja de verdad: las dos rayas de un doble, la cuña entera y no su eje.
-        let mut lines: Vec<Stroke> = Vec::new();
+        let mut drawn = Drawn::default();
         for node in graph.bonds().filter_map(|bond| self.bond_node(bond)).chain(self.ring_nodes()) {
-            node.prims.iter().for_each(|prim| strokes(prim, &mut lines));
+            node.prims.iter().for_each(|prim| drawn.add(prim));
         }
-        let inks: Vec<Rect> = labels.values().filter_map(|label| label.ink_box()).collect();
-        let mut spots: Vec<Spot> = Vec::new();
+        for atom in
+            atoms.iter().filter(|atom| atom.is_coordination_center || document.settings().show_hydrogens)
+        {
+            self.atom_node(atom).iter().flat_map(|node| &node.prims).for_each(|prim| drawn.add(prim));
+        }
+        drawn.labels = labels.values().filter_map(|label| label.ink_box()).collect();
+        let mut pieces: Vec<Piece> = Vec::new();
         for (id, text, _) in tags {
             let Some(atom) = graph.atom(*id) else { continue };
-            let ink = font.ink(text);
+            let path = outline(font, text);
+            let ink = path.bounding_box();
             let origin = Point::new(atom.x, atom.y);
-            let at = |center: Point| Spot { atom: atom.id, center, width: ink.width(), height: ink.height() };
             let radius = ink.width().hypot(ink.height()) / 2.0;
-            let usual = at(self.usual(atom, radius, gap));
-            // Sólo cuenta lo que puede llegar a tocarlo.
-            let reach = (usual.center.distance(origin) + radius) * 2.5;
-            let near = |p: Point, more: f64| p.distance(origin) < reach + more;
-            let close = |line: &&Stroke| {
-                let middle = Point::new((line.from.x + line.to.x) / 2.0, (line.from.y + line.to.y) / 2.0);
-                near(middle, line.from.distance(line.to) / 2.0 + line.half)
-            };
-            let around: Vec<Stroke> = lines.iter().filter(close).copied().collect();
-            let boxed =
-                |r: &Rect| near(Point::new(r.center().x, r.center().y), r.width().hypot(r.height()) / 2.0);
-            let mut boxes: Vec<Rect> = inks.iter().copied().filter(boxed).collect();
-            boxes.extend(spots.iter().map(|spot| spot.area().inflate(0.6, 0.6)).filter(boxed));
-            // Más cerca de otro átomo que del suyo se lee como el número del otro.
-            let stolen = |center: Point| {
-                let own = center.distance(origin);
-                let taken = |other: &&Atom| {
-                    other.id != atom.id && Point::new(other.x, other.y).distance(center) < own
-                };
-                if atoms.iter().any(taken) {
-                    1.5
-                } else {
-                    0.0
-                }
-            };
-            let cost = |spot: &Spot| crowding(spot.area(), &around, &boxes) + stolen(spot.center);
-            let mut best = (cost(&usual), usual);
-            if best.0 > 1e-3 {
-                let first = usual.center.distance(origin).max(radius + style.stroke);
-                for (ring, times) in [1.0, 0.8, 1.25, 1.5, 1.75].into_iter().enumerate() {
-                    for step in 0..32 {
-                        let angle = f64::from(step) * std::f64::consts::TAU / 32.0;
-                        let far = first * times;
-                        let center = Point::new(origin.x + far * angle.cos(), origin.y + far * angle.sin());
-                        // Más lejos es peor.
-                        let spot = at(center);
-                        let total = cost(&spot) + 0.05 * ring as f64;
-                        if total + 1e-9 < best.0 {
-                            best = (total, spot);
-                        }
-                    }
+            let usual = self.usual(atom, radius, gap);
+            let least = ink.width().min(ink.height()) / 2.0 + style.stroke + gap.max(0.0);
+            let reach = (usual.distance(origin) * 1.75).max(least + 3.0 * radius);
+            let all = reach + radius + AIR;
+            let other = |a: &&&Atom| a.id != atom.id && Point::new(a.x, a.y).distance(origin) < 2.0 * all;
+            pieces.push(Piece {
+                atom: atom.id,
+                origin,
+                width: ink.width(),
+                height: ink.height(),
+                bands: bands(&path),
+                usual,
+                least,
+                reach,
+                others: atoms.iter().filter(other).map(|a| Point::new(a.x, a.y)).collect(),
+                around: drawn.near(origin, all),
+                rivals: Vec::new(),
+                sites: None,
+            });
+        }
+        for one in 0..pieces.len() {
+            for two in one + 1..pieces.len() {
+                let (a, b) = (&pieces[one], &pieces[two]);
+                let size = (a.width.hypot(a.height) + b.width.hypot(b.height)) / 2.0;
+                if a.origin.distance(b.origin) < a.reach + b.reach + size + AIR {
+                    pieces[one].rivals.push(two);
+                    pieces[two].rivals.push(one);
                 }
             }
-            spots.push(best.1);
         }
-        spots
+        let places: Vec<Point> = pieces.iter().map(|piece| piece.usual).collect();
+        let alone = pieces.iter().map(|piece| piece.cost(piece.usual)).collect();
+        let work = WORK * pieces.len();
+        let mut table = Table { pieces, places, alone, work };
+        table.settle();
+        let spot = |(piece, center): (&Piece, &Point)| Spot { atom: piece.atom, center: *center };
+        table.pieces.iter().zip(&table.places).map(spot).collect()
     }
 
     /// El centro del mejor hueco entre los enlaces de un átomo.

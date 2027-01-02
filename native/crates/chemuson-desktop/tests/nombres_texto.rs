@@ -148,6 +148,42 @@ fn spoil(name: &str) -> Vec<Spoiled> {
     for (old, new) in [("hydroxy", "sulfanyl"), ("-one", "-thione"), ("-ol", "-thiol"), ("chloro", "bromo")] {
         first(name, old, new, "otro grupo", &mut out);
     }
+    // «N-metil» → «2-metil», «N'-metil» → «N-metil».
+    let free = |at: usize| !name[..at].ends_with(|c: char| c.is_ascii_alphanumeric());
+    if let Some((at, _)) = name.match_indices("N-").find(|(at, _)| free(*at)) {
+        out.push(("otro localizador N", format!("{}2{}", &name[..at], &name[at + 1..])));
+    }
+    if let Some((at, _)) = name.match_indices("N'-").find(|(at, _)| free(*at)) {
+        out.push(("sin una prima", format!("{}N{}", &name[..at], &name[at + 2..])));
+    }
+    // «(4-clorofenil)» → «4-clorofenil», o «(4-cloro)fenil».
+    if let Some((front, rest)) = name.split_once('(') {
+        let inside = rest.split(')').next().unwrap_or_default();
+        let compound = inside.contains('-') && inside.ends_with("yl") && !inside.contains(['(', '[', ',']);
+        if compound && inside.starts_with(|c: char| c.is_ascii_digit()) {
+            let after = &rest[inside.len() + 1..];
+            out.push(("sin sus paréntesis", format!("{front}{inside}{after}")));
+            if let Some(short) = inside.strip_suffix("phenyl") {
+                out.push(("el paréntesis corrido", format!("{front}({short})phenyl{after}")));
+            }
+        }
+    }
+    for (old, new) in [
+        ("1,3-thiazol", "1,2-thiazol"),
+        ("1,2-oxazol", "1,3-oxazol"),
+        ("1,3-oxazol", "1,2-oxazol"),
+        ("1,3,5-triazin", "1,2,4-triazin"),
+        ("1,4-dioxan", "1,3-dioxan"),
+        ("1-benzofuran", "2-benzofuran"),
+    ] {
+        if name.contains(old) {
+            out.push(("otro sitio del heteroátomo", name.replacen(old, new, 1)));
+        }
+    }
+    // «Acetato de metilo» → «metil … ácido acético».
+    if let Some(front) = name.strip_suffix("oate").filter(|front| front.contains("yl ")) {
+        out.push(("un éster como ácido", format!("{front}oic acid")));
+    }
     out.retain(|(_, text)| text != name);
     out
 }
@@ -218,17 +254,23 @@ fn a_spoiled_name_does_not_read_back() {
 }
 
 /// Lo que se ha de notar, en tanto por ciento.
-const LEAST: [(&str, usize); 12] = [
-    ("un sustituyente menos", 97),
-    ("otro localizador de prefijo", 93),
-    ("otro localizador de sufijo", 94),
-    ("otro multiplicador", 96),
+const LEAST: [(&str, usize); 18] = [
+    ("un sustituyente menos", 99),
+    ("otro localizador de prefijo", 96),
+    ("otro localizador de sufijo", 96),
+    ("otro multiplicador", 97),
     ("sin una configuración", 100),
     ("R por S", 100),
     ("E por Z", 100),
     ("R por r", 100),
     ("sin un isótopo", 100),
     ("otro isótopo", 100),
-    ("otra carga", 92),
-    ("otro grupo", 97),
+    ("otra carga", 97),
+    ("otro grupo", 100),
+    ("otro localizador N", 94),
+    ("sin una prima", 38),
+    ("sin sus paréntesis", 84),
+    ("el paréntesis corrido", 100),
+    ("otro sitio del heteroátomo", 90),
+    ("un éster como ácido", 100),
 ];

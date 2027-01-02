@@ -2,8 +2,9 @@
 //! terminación. Las decisiones de P-41 y P-44 las toma el CPE sobre el grafo completo; aquí se les
 //! pone la palabra.
 
+use chemuson_cpe::characteristic::polyacids::acid_order;
 use chemuson_cpe::characteristic::{
-    closed_by, principal, senior_parents, Characteristic, Doubled, Function, Joined, Swap,
+    closed_by, principal, senior_parents, Characteristic, Doubled, Function, Joined, Stage, Swap,
 };
 use chemuson_cpe::priorities::Candidate;
 
@@ -24,6 +25,51 @@ pub struct Decision {
     pub centers: Vec<usize>,
     /// Los átomos del progenitor.
     pub parent: Vec<usize>,
+    /// Con qué clase de nombre se dice.
+    pub method: Method,
+    /// Cómo se llegó al progenitor.
+    pub stages: Vec<Stage>,
+    /// Los nombres que llegaron al final y perdieron. Sólo si se pidió la explicación.
+    pub rivals: Vec<Rival>,
+}
+
+/// La operación con que se forma el nombre (P-51).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Method {
+    #[default]
+    Substitutive,
+    /// Ésteres, haluros de ácido y óxidos, que se dicen con su clase en palabra aparte.
+    FunctionalClass,
+    /// Oxoácidos, carbónicos y anhídridos: su progenitor ya es el ácido.
+    FunctionalParent,
+    /// Varios ésteres de un mismo alcohol polivalente.
+    Polyol,
+    /// El mismo progenitor repetido.
+    Multiplicative,
+    /// Un nombre conservado que no admite sustituyentes.
+    Retained,
+}
+
+impl Method {
+    pub fn told(self) -> (&'static str, &'static str) {
+        match self {
+            Method::Substitutive => ("substitutive", "P-51.1"),
+            Method::FunctionalClass => ("functional class", "P-51.2"),
+            Method::FunctionalParent => ("functional parent", "P-65, P-67"),
+            Method::Polyol => ("functional class, polyol", "P-65.6.3.3.3"),
+            Method::Multiplicative => ("multiplicative", "P-51.3, P-45.1"),
+            Method::Retained => ("retained, unsubstituted", "P-22.1.3, P-63.2.4"),
+        }
+    }
+}
+
+/// Un nombre que también sería de la molécula y no gana, con la regla que lo deja atrás.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Rival {
+    pub text: String,
+    pub parent: Vec<usize>,
+    pub reference: &'static str,
+    pub told: &'static str,
 }
 
 /// Las palabras de una función: en la cadena que tiene su carbono, fuera de ella, y en el benceno.
@@ -163,6 +209,26 @@ pub(super) fn alike(one: &Piece, many: usize) -> String {
     }
 }
 
+/// Los que perdieron, cada texto una vez y por el orden en que van: el primero es el que más cerca estuvo.
+fn rivals(winner: &Key, chosen: &str, mut reached: Vec<(Key, String, Vec<usize>)>) -> Vec<Rival> {
+    reached.sort_by(|one, two| one.0.cmp(&two.0));
+    let mut out: Vec<Rival> = Vec::new();
+    for (key, text, parent) in reached {
+        if text == chosen || out.iter().any(|one| one.text == text) {
+            continue;
+        }
+        let Some((reference, told)) = winner.before(&key) else { continue };
+        out.push(Rival { text, parent, reference, told });
+        if out.len() == RIVALS {
+            break;
+        }
+    }
+    out
+}
+
+/// Cuántos nombres descartados se cuentan.
+const RIVALS: usize = 12;
+
 /// Los alcoholes de los ésteres, con la posición del carboxilo de cada uno.
 type Alkyls = Vec<(Label, std::rc::Rc<Piece>)>;
 
@@ -195,6 +261,7 @@ impl Builder<'_> {
             return Err(LOST);
         }
         let mut best: Option<(Key, Piece, Decision)> = None;
+        let mut reached: Vec<(Key, String, Vec<usize>)> = Vec::new();
         let mut failed = Fail::Unsupported("una molécula sin un esqueleto que este motor sepa nombrar");
         for candidate in &candidates {
             let groups: Vec<&Characteristic> =
@@ -202,11 +269,18 @@ impl Builder<'_> {
             for frame in self.numbered(candidate, &extra) {
                 match self.with_groups(&frame, &groups, parents.outside) {
                     Ok((key, piece)) => {
+                        if self.explain {
+                            let parent = frame.atoms.iter().map(|(atom, _)| *atom).collect();
+                            reached.push((key.clone(), piece.text.clone(), parent));
+                        }
                         if best.as_ref().is_none_or(|(old, _, _)| key < *old) {
                             let decision = Decision {
                                 function: groups.first().map(|group| group.function),
                                 centers: groups.iter().map(|group| group.center).collect(),
                                 parent: frame.atoms.iter().map(|(atom, _)| *atom).collect(),
+                                method: Method::Substitutive,
+                                stages: Vec::new(),
+                                rivals: Vec::new(),
                             };
                             best = Some((key, piece, decision));
                         }
@@ -216,15 +290,24 @@ impl Builder<'_> {
                 }
             }
         }
-        let (_, mut piece, decision) = best.ok_or(failed)?;
+        let (key, mut piece, mut decision) = best.ok_or(failed)?;
+        if decision
+            .function
+            .is_some_and(|one| matches!(one, Function::Ester | Function::AcylHalide) || one.is_oxide())
+        {
+            decision.method = Method::FunctionalClass;
+        }
+        decision.stages = parents.stages;
+        decision.rivals = rivals(&key, &piece.text, reached);
         if let Some(whole) = self.polyol(found, &senior, &decision)? {
-            return Ok((whole, decision));
+            return Ok((whole, Decision { method: Method::Polyol, ..decision }));
         }
         if let Some(whole) = self.repeated_parents(&candidates, &senior, &extra, parents.outside)? {
-            return Ok((whole, decision));
+            return Ok((whole, Decision { method: Method::Multiplicative, ..decision }));
         }
         if let Some(kept) = kept_whole(&piece.text) {
             piece.text = kept.into();
+            decision.method = Method::Retained;
         }
         Ok((piece, decision))
     }
@@ -693,7 +776,10 @@ impl Builder<'_> {
                     _ => Told::charged(self.z(center), self.charge(center)),
                 };
                 tail.claims.atoms.push((center, told));
-                if derived && self.letters.contains_key(&Site::Atom(center)) {
+                // El nitrógeno de un «-aminio» no tiene número, y su letra va sin él (P-93.2.1, P-93.2.2):
+                // «(R)-N-etil-N-metil-N-propilanilinio». Con otros centros no se sabría de cuál es.
+                let only = self.z(center) == 7 && self.letters.len() == 1;
+                if (derived || only) && self.letters.contains_key(&Site::Atom(center)) {
                     tail.claims.sites.push(Site::Atom(center));
                 }
                 if self.ring(place) && self.z(place) == 7 {
@@ -908,7 +994,15 @@ impl Builder<'_> {
         type Rank = (usize, Vec<Label>, String);
         let mut best: Option<(Rank, Piece, Decision)> = None;
         let mut failed = LOST;
-        for group in senior {
+        // Entre oxoácidos manda su orden (P-42.3 a P-42.5), y sólo entonces lo que lleven puesto.
+        let orders = senior.iter().filter(|one| one.function.is_oxoacid());
+        let orders: Vec<_> = orders.map(|one| (acid_order(self.m, one), one)).collect();
+        let first = orders.iter().map(|one| &one.0).min();
+        let senior: Vec<Characteristic> = match first {
+            Some(first) => orders.iter().filter(|one| one.0 == *first).map(|one| one.1.clone()).collect(),
+            None => senior.to_vec(),
+        };
+        for group in &senior {
             let named = if group.function == Function::Anhydride {
                 self.anhydride(group).map(|piece| vec![(Vec::new(), piece)])
             } else if group.function.is_oxoacid() {
@@ -930,6 +1024,9 @@ impl Builder<'_> {
                                 function: Some(group.function),
                                 centers: vec![group.center],
                                 parent: group.atoms.clone(),
+                                method: Method::FunctionalParent,
+                                stages: Vec::new(),
+                                rivals: Vec::new(),
                             };
                             best = Some((key, piece, decision));
                         }
@@ -1142,9 +1239,7 @@ impl Builder<'_> {
             }
             (_, _) if alkyls.is_empty() => {
                 let end = if acid_lettered {
-                    let mut letters: Vec<&str> = acids.iter().map(|one| affixes::letter(*one)).collect();
-                    letters.sort_unstable();
-                    format!("ic {}-acid", letters.join(","))
+                    format!("ic {}-acid", affixes::acid_letters(&acids))
                 } else {
                     "ic acid".into()
                 };

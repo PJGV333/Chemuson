@@ -51,8 +51,10 @@ pub fn valences(symbol: &str, charge: i32) -> Valences {
         return Valences::Unlimited;
     }
     match (symbol, charge) {
-        ("P", -2) => return Valences::Allowed(&[3, 5]),
-        ("S", -1) => return Valences::Allowed(&[2, 6]),
+        // Un tiolato es S⁻ y un fosfanodiuro P²⁻, sin hidrógeno: tienen la capa del cloro. El resto de
+        // valencias se admiten, pero no se completan. La edición de Python prefería 2 y 3, y ponía SH⁻.
+        ("P", -2) => return Valences::Allowed(&[1, 3, 5]),
+        ("S", -1) => return Valences::Allowed(&[1, 2, 3, 5, 6, 7]),
         _ => {}
     }
     // La tabla de Python acaba en Lr: los transactínidos no tienen regla.

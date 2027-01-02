@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use chemuson_chemistry::coordination::{spheres, Sphere};
-use chemuson_chemistry::elemental::{self, Composition, Found, Species, Substance, ELECTRON};
+use chemuson_chemistry::elemental::{self, Composition, Found, Pattern, Species, Substance};
 use chemuson_chemistry::naming::{self, Grouped, Preference, Report, NO_NAME};
 use chemuson_chemistry::{formats, stereo, Cancel};
 use chemuson_document::relation::{self, Kind};
@@ -339,9 +339,12 @@ fn summary_text(
         lines.push(UNDEFINED.to_owned());
         return lines.join("\n");
     }
-    let charged = value["charge"].as_i64().unwrap_or(0) != 0;
-    let what = if charged { "Patrón isotópico (m/z)" } else { "Patrón isotópico (Da)" };
-    lines.push(format!("{what}: {}", peaks_text(value)));
+    if let Some(pattern) = Pattern::of_summary(value) {
+        let what = if pattern.mz { "m/z" } else { "Da" };
+        let peaks: Vec<String> =
+            pattern.peaks.iter().map(|(at, percent)| format!("{at:.4} ({percent:.1} %)")).collect();
+        lines.push(format!("Patrón isotópico ({what}) de {}: {}", pattern.about(), peaks.join(", ")));
+    }
     let percentages: Vec<String> =
         composition.percentages().iter().map(|(e, percent)| format!("{e}, {percent:.2}")).collect();
     lines.push(format!("Análisis elemental (% en masa): {}", percentages.join("; ")));
@@ -351,17 +354,12 @@ fn summary_text(
 const UNDEFINED: &str = "Sin masa: el dibujo tiene partes sin definir.";
 
 /// La masa molar y la monoisotópica. Con partes variables —un grupo R— no hay ninguna de las
-/// dos: contarlas por cero daría un número con pinta de masa y que no lo es. La de un ion lleva
-/// descontados los electrones que le faltan, igual que su patrón isotópico.
+/// dos: contarlas por cero daría un número con pinta de masa y que no lo es. Salen de la misma
+/// composición que el análisis elemental, con la misma tabla; la de un ion lleva descontados los
+/// electrones que le faltan, igual que su patrón isotópico.
 fn masses_of(value: &Value) -> (Option<f64>, Option<f64>) {
-    let Some(molar) = value["descriptors"]["molecular_weight"].as_f64() else { return (None, None) };
-    let electrons = value["charge"].as_f64().unwrap_or(0.0) * ELECTRON;
-    (Some(molar), value["exact_mass"].as_f64().map(|mass| mass - electrons))
-}
-
-fn peaks_text(value: &Value) -> String {
-    let peak = |p: &Value| Some(format!("{:.4} ({:.1} %)", p["mz"].as_f64()?, p["percent"].as_f64()?));
-    value["peaks"].as_array().into_iter().flatten().filter_map(peak).collect::<Vec<_>>().join(", ")
+    let Some(species) = Species::of_summary(value) else { return (None, None) };
+    (Some(species.composition.weight()), species.monoisotopic())
 }
 
 /// Un valor que se copia al pulsarlo.
@@ -795,18 +793,14 @@ fn separate_sections(app: &mut App, ui: &mut Ui, value: &Value, current: bool) {
 
 fn peaks(ui: &mut Ui, app: &mut App, value: &Value) {
     let p = app.palette;
-    let peaks: Vec<(f64, f64)> = value["peaks"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(|peak| Some((peak["mz"].as_f64()?, peak["percent"].as_f64()?)))
-        .take(12)
-        .collect();
-    let charge = value["charge"].as_i64().unwrap_or(0);
-    // Sin carga lo que se lista son masas, en dalton; con carga, m/z, que es
-    // un cociente y no lleva unidad.
-    section(ui, &p, if charge == 0 { "PATRÓN ISOTÓPICO (M, Da)" } else { "PATRÓN ISOTÓPICO (m/z)" });
-    for (mz, percent) in peaks {
+    let Some(pattern) = Pattern::of_summary(value) else { return };
+    // De una molécula se listan masas, en dalton; de un ion, m/z, que es un cociente y no lleva
+    // unidad, y que sin decir de qué ion es no dice nada.
+    section(ui, &p, if pattern.mz { "PATRÓN ISOTÓPICO (m/z)" } else { "PATRÓN ISOTÓPICO (M, Da)" });
+    if pattern.mz {
+        ui.label(egui::RichText::new(format!("De {}.", pattern.about())).size(11.5).color(p.faint));
+    }
+    for (mz, percent) in pattern.peaks.into_iter().take(12) {
         let (rect, response) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 18.0), Sense::hover());
         response.widget_info(|| {
             egui::WidgetInfo::labeled(egui::Role::Label, true, format!("{mz:.4}: {percent:.1} %"))
@@ -993,21 +987,23 @@ mod tests {
         // Lo que se copia lleva la unidad escrita, y el patrón isotópico dice
         // si son masas o cocientes m/z.
         let neutral = serde_json::json!({
-            "formula": "C6H12O6", "exact_mass": 180.0633881, "charge": 0,
-            "descriptors": {"molecular_weight": 180.156},
-            "peaks": [{"mz": 180.0634, "percent": 100.0}],
+            "formula": "C6H12O6", "charge": 0, "pieces": 1, "isotopes": [],
+            "composition": {"C": 6, "H": 12, "O": 6},
+            "peaks": [{"mz": 180.0634, "mass": 180.0634, "percent": 100.0}],
         });
         let text = super::summary_text(&neutral, &super::Composition::default(), None, None);
         assert!(text.contains("Masa molar: 180.16 g/mol"), "{text}");
         assert!(text.contains("Masa monoisotópica: 180.0634 Da"), "{text}");
         assert!(text.contains("Patrón isotópico (Da)"), "{text}");
         let ion = serde_json::json!({
-            "formula": "C6H13O6", "exact_mass": 181.0707, "charge": 1,
-            "descriptors": {"molecular_weight": 181.164},
-            "peaks": [{"mz": 181.0707, "percent": 100.0}],
+            "formula": "C6H13O6+", "charge": 1, "pieces": 1, "isotopes": [],
+            "composition": {"C": 6, "H": 13, "O": 6},
+            "peaks": [{"mz": 181.0707, "mass": 181.0707, "percent": 100.0}],
         });
         let text = super::summary_text(&ion, &super::Composition::default(), None, None);
-        assert!(text.contains("Patrón isotópico (m/z)"), "{text}");
+        assert!(text.contains("Masa monoisotópica: 181.0707 Da"), "{text}");
+        let told = "Patrón isotópico (m/z) de C6H13O6+, ion dibujado, sin aducto, z = +1: 181.0707 (100.0 %)";
+        assert!(text.contains(told), "{text}");
     }
 
     #[test]
@@ -1015,8 +1011,8 @@ mod tests {
         // El nombre va debajo de la fórmula: la primera línea sigue siendo la
         // fórmula, que es la que se escribe con formato en la hoja.
         let value = serde_json::json!({
-            "formula": "C24H12", "exact_mass": 300.0939, "charge": 0,
-            "descriptors": {"molecular_weight": 300.355}, "peaks": [],
+            "formula": "C24H12", "charge": 0, "pieces": 1, "isotopes": [],
+            "composition": {"C": 24, "H": 12}, "peaks": [],
         });
         use chemuson_chemistry::naming::{Name, Preference, Report, Status};
         let name = |omits| Name { text: "coronene".to_owned(), omits, locants: Default::default() };

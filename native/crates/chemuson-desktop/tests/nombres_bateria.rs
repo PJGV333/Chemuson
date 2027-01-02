@@ -150,9 +150,10 @@ const CASES: [(&str, &str, Verdict); 75] = [
     ("C[N-]C", "N-methylmethanaminide", Right),
     ("[CH3]", "methyl", Right),
     ("C[N+]#N", "methanediazonium", Right),
-    // Lo que el motor todavía no sabe decir, y calla: los enlaces con un metal (P-69).
+    // Un metal de transición con enlaces a carbono (IR-10.2.2): callaba hasta N.4.
+    ("C[Zn]C", "dimethylzinc", Right),
+    // Lo que el motor todavía no sabe decir, y calla: los de los grupos principales (P-69).
     ("C[Mg]Br", "bromido(methyl)magnesium", Silent),
-    ("C[Zn]C", "dimethylzinc", Silent),
 ];
 
 /// El reparto exacto: cuántos nombra bien, cuántos mal y cuántos deja sin
@@ -178,10 +179,10 @@ fn the_engine_does_exactly_what_is_written_here() {
         }
     }
     assert!(surprises.is_empty(), "el motor ya no hace lo que dice la batería:\n{}", surprises.join("\n"));
-    assert_eq!(right, 73, "nombres correctos");
+    assert_eq!(right, 74, "nombres correctos");
     assert_eq!(wrong.len(), 0, "nombres equivocados: {wrong:?}");
     assert_eq!(style.len(), 0, "diferencias de estilo: {style:?}");
-    assert_eq!(silent.len(), 2, "sin nombre: {silent:?}");
+    assert_eq!(silent.len(), 1, "sin nombre: {silent:?}");
     assert_eq!(right + wrong.len() + style.len() + silent.len(), CASES.len(), "todos los casos contados");
 }
 
@@ -344,4 +345,33 @@ fn the_configuration_follows_its_atom_to_the_new_locant() {
         let found = naming::name(&service, &graph, &Cancel::default()).expect("contestó");
         assert_eq!(found.map(|name| name.text).as_deref(), Some(name), "{smiles}");
     }
+}
+
+/// Lo que antes no acababa, o pedía 23 GB: un ciclofano de treinta y cinco anillos y una escalera de
+/// veinticuatro. Y un SMILES de mil átomos, que no cabe en un MOL V2000, se lee entero y vuelve.
+#[test]
+fn a_thousand_atoms_are_read_and_nothing_is_searched_without_end() {
+    let service = service();
+    let none = Cancel::default();
+    let status = |smiles: &str| {
+        let graph = formats::from_smiles(&service, smiles).expect("se lee");
+        naming::describe(&service, &graph, &none).expect("el motor contestó").status
+    };
+    let cyclophane = format!("C1{}c2ccc1cc2", "c2ccc(cc2)C".repeat(34));
+    assert_eq!(status(&cyclophane), naming::Status::ResourceLimit, "se dice que no, sin buscar sin fin");
+    // Veinticuatro ciclohexanos en fila.
+    let ladder = "C1CCC2CC3CC4CC5CC6CC7CC8CC9CC%10CC%11CC%12CC%13CC%14CC%15CC%16CC%17CC%18CC%19CC%20CC%21CC%22CC%23CC%24CCCCC%24CC%23CC%22CC%21CC%20CC%19CC%18CC%17CC%16CC%15CC%14CC%13CC%12CC%11CC%10CC9CC8CC7CC6CC5CC4CC3CC2C1";
+    assert_eq!(status(ladder), naming::Status::Unsupported);
+
+    let ends = "N[C@@H](C)C(=O)[O-]";
+    let long = format!("{}C/C=C/[13CH2]{ends}", "C".repeat(1_000));
+    let graph = formats::from_smiles(&service, &long).expect("se lee");
+    assert_eq!(graph.atoms().len(), 1_010);
+    let written = formats::to_smiles(&service, &graph).expect("se escribe");
+    for part in ["[13CH2]", "[O-]", "@", "/"] {
+        assert!(written.contains(part), "se perdió «{part}»: {}", &written[written.len() - 60..]);
+    }
+    let block = formats::to_mol(&service, &graph).expect("se exporta");
+    let back = formats::from_mol(&service, &block).expect("y se vuelve a leer");
+    assert_eq!(formats::to_smiles(&service, &back).expect("se escribe"), written);
 }

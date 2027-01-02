@@ -154,12 +154,35 @@ pub fn export(service: &Service, graph: &MolGraph, format: Format) -> Result<Exp
     Ok(Exported { text, losses })
 }
 
-/// Guarda en el grafo los descriptores que RDKit asigna al leer un texto.
-fn apply_metadata(graph: &mut MolGraph, metadata: &Value) {
+/// Si es un nitrógeno con tres sustituyentes, si dos de ellos cierran con él un anillo de tres.
+fn trapped(graph: &MolGraph, id: i64) -> Option<bool> {
+    let near: Vec<i64> = graph.bonds_of(id).map(|bond| bond.a1_id + bond.a2_id - id).collect();
+    let small = near.iter().any(|a| near.iter().any(|b| a != b && graph.bond_between(*a, *b).is_some()));
+    let nitrogen = graph.atom(id).is_some_and(|atom| atom.element == "N" && atom.charge == 0);
+    (nitrogen && near.len() == 3).then_some(small)
+}
+
+/// Guarda en el grafo los descriptores que RDKit asigna al leer un texto. Da cuántos no caben en él.
+///
+/// El de un nitrógeno con tres sustituyentes sólo existe porque un anillo no lo deja invertirse, y ningún
+/// dibujo plano lo sostiene: guardarlo dejaba la quinina sin InChI, MOL ni SMILES. En ella no se pierde
+/// nada, que lo fijan los carbonos de la jaula; en una aziridina, sí.
+fn apply_metadata(graph: &mut MolGraph, metadata: &Value) -> usize {
     let ids: Vec<i64> = graph.atoms().map(|atom| atom.id).collect();
     let id = |value: &Value| value.as_u64().and_then(|i| ids.get(i as usize)).copied().unwrap_or(0);
     let list = |key: &str| metadata[key].as_array().map_or(&[][..], Vec::as_slice);
+    let trapped = |id: i64| trapped(graph, id);
+    let centres: Vec<(i64, Option<bool>)> = list("tetrahedral_centers")
+        .iter()
+        .map(|entry| id(&entry["atom_index"]))
+        .map(|id| (id, trapped(id)))
+        .collect();
+    let alone = centres.iter().all(|(_, trapped)| trapped.is_some());
+    let lost = centres.iter().filter(|(_, trapped)| trapped.is_some_and(|small| small || alone)).count();
     for entry in list("chiral_centers") {
+        if centres.iter().any(|(at, trapped)| *at == id(&entry["atom_idx"]) && trapped.is_some()) {
+            continue;
+        }
         if let (Some(atom), Some(label @ ("R" | "S"))) =
             (graph.atom(id(&entry["atom_idx"])), entry["cip"].as_str())
         {
@@ -175,6 +198,7 @@ fn apply_metadata(graph: &mut MolGraph, metadata: &Value) {
             graph.put_bond(bond);
         }
     }
+    lost
 }
 
 pub fn from_smiles(service: &Service, smiles: &str) -> Result<MolGraph> {
@@ -187,10 +211,10 @@ pub fn from_smiles_telling(service: &Service, smiles: &str) -> Result<(MolGraph,
     let warning = match lost {
         0 => None,
         1 => {
-            Some("El SMILES declara la configuración de un doble enlace, aleno o cumuleno que no se ha podido leer.".into())
+            Some("El SMILES declara la configuración de un doble enlace, aleno, cumuleno o nitrógeno que no se ha podido leer.".into())
         }
         n => Some(format!(
-            "El SMILES declara {n} configuraciones de dobles enlaces, alenos o cumulenos que no se han podido leer."
+            "El SMILES declara {n} configuraciones de dobles enlaces, alenos, cumulenos o nitrógenos que no se han podido leer."
         )),
     };
     Ok((graph, warning))
@@ -218,10 +242,11 @@ fn depict(service: &Service, text: &str, format: &str) -> Result<(MolGraph, usiz
     // Átomos uno encima de otro se leerían como uno solo, y un doble enlace con los dos sustituyentes
     // hacia el mismo lado no se lee: entonces se prueba con otra colocación, y vale la mejor.
     let faults = |graph: &MolGraph| (crate::prepare::stacks(graph), illegible(graph));
-    let mut graph = crate::prepare::unstacked(depicted(service, text, format, false)?);
+    let (graph, held) = depicted(service, text, format, false)?;
+    let mut graph = crate::prepare::unstacked(graph);
     let worst = faults(&graph);
     if worst != (false, 0) {
-        let other = crate::prepare::unstacked(depicted(service, text, format, true)?);
+        let other = crate::prepare::unstacked(depicted(service, text, format, true)?.0);
         if faults(&other) < worst {
             graph = other;
         }
@@ -229,7 +254,7 @@ fn depict(service: &Service, text: &str, format: &str) -> Result<(MolGraph, usiz
     let lost = line::declare(&mut graph, if format == "smiles" { text } else { "" });
     move_wedges(&mut graph);
     let lost = lost + line::origins(&mut graph, if format == "smiles" { text } else { "" });
-    Ok((scale_to(&graph, BOND_LENGTH), lost))
+    Ok((scale_to(&graph, BOND_LENGTH), lost + held))
 }
 
 /// Pone en otro enlace las cuñas que donde están no se leen.
@@ -260,7 +285,7 @@ fn illegible(graph: &MolGraph) -> usize {
 }
 
 /// Lo que RDKit dibuja, con lo que el bloque no dice. Con `roomy`, por el método que deja más sitio.
-fn depicted(service: &Service, text: &str, format: &str, roomy: bool) -> Result<MolGraph> {
+fn depicted(service: &Service, text: &str, format: &str, roomy: bool) -> Result<(MolGraph, usize)> {
     let request = json!({"mode": "to_molblock", "value": text.trim(), "format": format, "roomy": roomy});
     let answer = ask(service, &request)?;
     let mut graph = molfile::read(&text_of(&answer, "molblock")?)?;
@@ -270,9 +295,15 @@ fn depicted(service: &Service, text: &str, format: &str, roomy: bool) -> Result<
     for (id, count) in ids.into_iter().zip(answer["hydrogens"].as_array().into_iter().flatten()) {
         molfile::keep_hydrogens(&mut graph, id, count.as_i64().unwrap_or(-1) as i32);
     }
-    apply_metadata(&mut graph, &answer["metadata"]);
+    let lost = apply_metadata(&mut graph, &answer["metadata"]);
+    // Este dibujo es nuestro: la cuña de un nitrógeno, que nadie leería, sobra.
+    let useless = |bond: &&Bond| is_directional(bond) && trapped(&graph, bond.a1_id).is_some();
+    for mut bond in graph.bonds().filter(useless).cloned().collect::<Vec<_>>() {
+        crate::redraw::set_wedge(&mut bond, None);
+        graph.put_bond(bond);
+    }
     apply_dative(&mut graph, &answer["dative"]);
-    Ok(graph)
+    Ok((graph, lost))
 }
 
 /// Los enlaces que el bloque trae como sencillos y son de coordinación: donante, metal y los

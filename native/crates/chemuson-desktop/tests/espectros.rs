@@ -98,7 +98,7 @@ fn no_mass_peaks_are_invented() {
     // 46,04186 de los átomos menos los 0,00055 del electrón que falta. Antes decía 46,0419, que
     // es la masa de la molécula neutra, no el m/z de su catión.
     assert_eq!(with.mass[0].mz, 46.0413);
-    assert_eq!(with.mass[0].label, "M⁺");
+    assert_eq!(with.mass[0].label, "[M]⁺•");
     assert!((with.mass[1].mz - 47.0491).abs() < 0.00015, "{:?}", with.mass[1]);
     assert_eq!(with.mass[1].label, "[M+H]⁺");
 
@@ -173,12 +173,15 @@ fn the_panel_says_what_it_is_and_points_at_the_atoms() {
 /// Un ion se ve como está dibujado: ni se protona otra vez ni se le cambia la carga.
 #[test]
 fn an_ion_is_not_protonated_again() {
-    let ammonium = of("[NH4+]", Some(18.034_374));
+    let ammonium = of("[NH4+]", Some(18.033_826));
     let labels: Vec<_> = ammonium.mass.iter().map(|peak| (peak.mz, peak.label)).collect();
     assert_eq!(labels, [(18.0338, "ion dibujado")]);
-    let acetate = of("CC(=O)[O-]", Some(59.013_304));
+    let acetate = of("CC(=O)[O-]", Some(59.013_853));
     assert_eq!(acetate.mass[0].mz, 59.0139, "a un anión le sobra un electrón");
-    let double = of("[NH3+]CC[NH3+]", Some(62.084_398));
+    let double = of("[NH3+]CC[NH3+]", Some(62.083_301));
     assert_eq!(double.mass[0].mz, 31.0417, "con dos cargas, la mitad");
+    assert_eq!(double.mass[0].charge, 2);
+    let methyl = of("[CH3]", Some(15.023_475));
+    assert_eq!((methyl.mass[0].label, methyl.mass[0].mz), ("[M]⁺", 15.0229), "un radical pierde el suelto");
     assert!(of("[Na+].[Cl-]", Some(57.95862)).mass.is_empty(), "una sal no tiene un pico molecular");
 }

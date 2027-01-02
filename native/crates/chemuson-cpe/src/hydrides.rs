@@ -5,6 +5,7 @@
 //! Aquí sólo se dice **qué** átomos pueden ser uno de ellos. Cuál manda lo decide
 //! [`characteristic::senior_parents`](crate::characteristic::senior_parents), con P-44.
 
+use crate::characteristic::polyacids::polyacid;
 use crate::characteristic::{chain_carbons, Characteristic, Function};
 use crate::graph::Molecule;
 
@@ -112,7 +113,8 @@ impl Pool {
         for group in found {
             // El centro de un oxoácido es del ácido, y lo que forma el sufijo no es del esqueleto; las
             // aminas de dentro de una cadena sí (P-51.4.1.2).
-            if group.function.is_oxoacid() {
+            // Uno de varios centros, si no es el principal, es un hidruro: «difosfoxan-1-ilo» (P-67.2.6).
+            if group.function.is_oxoacid() && polyacid(m, group.center).is_none() {
                 hetero[group.center] = false;
             }
             if principal.contains(group) && group.function != Function::Amine {
@@ -207,7 +209,7 @@ impl<'a> Chains<'a> {
             (_, 1) if self.centers[path[0]] => true,
             (7, count) => count > 1,
             (9 | 17 | 35 | 53, count) => count == 1,
-            (16 | 34 | 52, 1) => sulfane(self.m, path[0]),
+            (16 | 34 | 52, 1) => sulfane(self.m, path[0]) || wanted(path),
             (8 | 16 | 34 | 52, count) => count > 2 || (count == 2 && wanted(path)),
             _ => true,
         };
@@ -423,8 +425,11 @@ fn eligible(m: &Molecule, atom: usize, centers: &[bool]) -> bool {
     }
     let doubles: Vec<usize> = near.iter().filter(|n| m.order(n.bond) == 2).map(|n| n.atom).collect();
     let organic = matches!(seen.z, 7 | 8 | 16 | 34 | 52);
-    if near.iter().any(|n| m.order(n.bond) > 2 || (organic && m.atom(n.atom).charge != 0 && !centers[n.atom]))
-    {
+    // «Disilino»: un triple entre dos del grupo 14.
+    let triple = |n: &crate::graph::Neighbor| {
+        m.order(n.bond) > 2 && !(matches!(seen.z, 14 | 32 | 50) && m.atom(n.atom).z == seen.z)
+    };
+    if near.iter().any(|n| triple(n) || (organic && m.atom(n.atom).charge != 0 && !centers[n.atom])) {
         return false;
     }
     match seen.z {
