@@ -23,13 +23,13 @@ Las pruebas son familias de `chemuson-desktop/tests/datos/nombres.tsv`.
 | Espiranos | P-24 | `s/spiro.rs` | no los ramificados | espiranos |
 | Fusión | P-25.1 a P-25.3, P-52.2.4 | `s/fusion.rs` | hasta 24 anillos; no un carbono común a cuatro enlaces de anillo | fusion |
 | Orientación y numeración de fusionados | P-25.3.2, P-25.3.3 | `s/layout.rs` | sobre una cuadrícula resuelta en enteros | `fused_check.txt` |
-| Puentes de fusionados | P-25.4 | `s/bridged.rs` | hasta 4, independientes; no «meteno» ni polivalentes | con puentes |
+| Puentes de fusionados | P-25.4 | `s/bridged.rs` | hasta 4, independientes, también con dobles; no «meteno» ni polivalentes | con puentes |
 | Conjuntos de anillos | P-28, P-29.3.5 | `s/assembly.rs` | entre corchetes si llevan carga o son sustituyente | conjuntos de anillos |
 | Copias con primas propias | P-69.2.7, P-16.9 | `s/words.rs`, `s/multiplied.rs` | dos series: `1,1''-` | N.3 normas |
 | Fanos | P-26, P-52.2.5 | `s/phane.rs` | **sólo se reconocen**: el nombre sale de otra forma y marcado `general`. Un macrociclo no es un fano lineal (P-52.2.5.1) | macrociclos y supramolecular |
 | Ácidos, ésteres y amidas | P-65, P-66 | `s/parent.rs`, `s/affixes.rs` | | clases funcionales con reemplazo |
-| Oxoácidos de P, S, B… | P-67 | `s/oxoacids.rs` | no los condensados ramificados | clases funcionales con reemplazo |
-| Oxoácidos sueltos, de uno y de varios centros | P-67.1.1.1, P-67.2.1 | `composition.rs` (`polynuclear`) | faltan, entre otros, azínico, azónico, telúrico y diarsónico | N.3 normas |
+| Oxoácidos de P, S, B… | P-67 | `s/oxoacids.rs` | no los condensados ramificados ni los anhídridos de ácidos de P distintos | clases funcionales con reemplazo |
+| Oxoácidos sueltos, de uno y de varios centros | P-67.1.1.1, P-67.2.1 | `composition.rs` (`polynuclear`) | también azínico, azónico, telúrico, diarsónico y distibónico; faltan el hidroxilamina-O-sulfónico y el tiohidroxilamina | N.3 normas |
 | Peroxoles, polisulfanos y polinitrógenos | P-63.4.2, P-68.3.1.4, P-68.4.1 | `cpe/hydrides.rs`, `s/affixes.rs` | | N.3 P-5 |
 | Cianamidas, tiocianatos, iminas sobre heteroátomos, aminas con un anillo | P-66.1.6.2, P-65.6.3.3.7, P-62.3.1.3, P-62.2.3 | `s/parent.rs`, `s/affixes.rs` | | N.3 P-6 |
 | Radicales e iones | P-71 a P-73 | `cpe/ions.rs`, `s/build.rs` | | iones y radicales |

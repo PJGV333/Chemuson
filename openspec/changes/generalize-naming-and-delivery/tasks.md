@@ -10,7 +10,7 @@
 - [x] I. Supramolecular
 - [x] J. Propiedades coherentes entre sí
 - [x] K. Rendimiento y robustez
-- [ ] L. Validación final
+- [x] L. Validación final
 
 ## Pendiente, fuera de N.4
 - [ ] Auditoría de enlaces, empaquetado, actualizador y documentación por el cambio de nombre del repositorio a ChemUSON (`docs/AUDITORIA_NOMBRE_REPOSITORIO.md`)

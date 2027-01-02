@@ -27,8 +27,10 @@ nombre; **error interno**: RDKit rechaza el SMILES de entrada.
 | N.3, PubChem: esqueleto nuevo, visto, iones, varias especies | 5909 + 11 383 + 1145 + 1538 | una pasada ciega; luego, regresión |
 | N.3, nombres de la norma no medidos antes | 193 | una pasada ciega; luego, regresión |
 | N.3, supramolecular | 198 | desarrollo |
+| N.4, PubChem: esqueleto nuevo, visto, iones, varias especies | 5616 + 11 786 + 1101 + 1468 | una pasada ciega; luego, regresión |
+| N.4, ejemplos de las normas de espiro y von Baeyer de 1999 | 68 | una pasada ciega; no mide PIN |
 
-Semillas: 20261231 (L2; el reparto, `n2-l2-20261231`), 20270101 (segunda) y 20270201 (N.3). Un conjunto que se ha mirado ya no vuelve a ser ciego.
+Semillas: 20261231 (L2; el reparto, `n2-l2-20261231`), 20270101 (segunda), 20270201 (N.3) y 20270401 (N.4). Un conjunto que se ha mirado ya no vuelve a ser ciego.
 
 ## Dos preguntas que no se mezclan
 ¿Es la misma molécula? La contestan OPSIN y RDKit. ¿Es el nombre de la norma? Se compara el texto, **literal** y **tipográfico** (sólo λ⁴/λ4,
@@ -36,7 +38,7 @@ superíndices, clase de prima y de guion), y únicamente donde la norma lo da. N
 igual no cambia una estructura distinta.
 
 ## Resultados a ciegas de N.2
-Los de N.3, en [CAMPAIGN_N3.md](CAMPAIGN_N3.md).
+Los de N.3, en [CAMPAIGN_N3.md](CAMPAIGN_N3.md); los de N.4, en [CAMPAIGN_N4.md](CAMPAIGN_N4.md).
 
 | | Primera, 7175 | Segunda, 14 767 | — esqueletos nuevos, 5331 |
 | --- | --: | --: | --: |
@@ -111,7 +113,13 @@ corpus de nombres, con mínimos por clase.
 
 En N.3 la relectura calló doce nombres buenos de 193 a ciegas. La causa era una sola: una palabra que la tabla leía a
 medias se tomaba por una contradicción. Una familia que no conozca puede volver a darlo; calla un nombre bueno, no
-enseña uno malo.
+enseña uno malo. **En N.4 volvió a pasar**, 6 veces en 19 971, otra vez visto sólo a ciegas: cuatro familias corrientes, 279 nombres en 805 moléculas vecinas.
+Corregido, la sensibilidad en otra muestra es del 97,8 % (43 598 textos). Los corpus de desarrollo no lo enseñaron: ninguno de sus 54 431 nombres cambió.
+
+## Los comprobadores que no son OPSIN
+Donde OPSIN no llega o puede equivocarse, hay uno escrito desde la norma o desde el grafo, sin usar el motor: la numeración de fusionados con FR-5
+(`05-fused/fr5.py`), las letras con el CIPLabeler de RDKit, los complejos ligando a ligando, los puentes y lo que cuelga en los macrociclos, y las propiedades.
+En N.4 encontraron un error que OPSIN compartía con el motor.
 
 Las cuatro comprobaciones siguen separadas: la cobertura del grafo no mira el texto, la relectura no mira cómo se
 construyó, OPSIN no está en el programa, y la conformidad con la norma sólo se mide contra nombres publicados.

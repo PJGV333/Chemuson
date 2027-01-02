@@ -608,3 +608,13 @@ paso. Comprobado que fallan cuando deben: escribiendo la versión en el
 armado, no hay aquí ni Windows ni Inno Setup—, el Flatpak —no hay
 `flatpak-builder`— y el AppImage —no hay `appimagetool`—. De los tres se ha
 comprobado el guion y el contrato de la versión, no el paquete.
+
+# N.4 · Desviaciones
+
+Campaña `generalize-naming-and-delivery`. Resumen: `docs/cpe/CAMPAIGN_N4.md`.
+
+- **Valencias de S⁻ y P²⁻** (`chemuson-document/src/elements.rs`): se apartan de la tabla de la edición de Python, que ponía un hidrógeno a un
+  tiolato dibujado. `src/` no se ha tocado.
+- **Criterio de la validación ciega no cumplido por una estructura**, explicado en `CAMPAIGN_N4.md`: no se ha cambiado el criterio.
+- No se ha ejecutado `pytest` ni nada en CI; los resultados son locales.
+- Pendiente aparte: `docs/AUDITORIA_NOMBRE_REPOSITORIO.md`.

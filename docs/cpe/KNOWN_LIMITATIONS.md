@@ -160,17 +160,17 @@ incremental (CPE-13).
 
 ## Nombres
 
-El motor está en [NAMING.md](NAMING.md) y lo medido en [CAMPAIGN_N3.md](CAMPAIGN_N3.md). Lo que no sabe decir, y calla:
+El motor está en [NAMING.md](NAMING.md) y lo medido en [CAMPAIGN_N4.md](CAMPAIGN_N4.md). Lo que no sabe decir, y calla:
 
 - fulerenos; fusionados con un carbono común a cuatro enlaces de anillo; puentes «meteno», polivalentes o que salen de otro
-  puente; espiranos ramificados;
+  puente; espiranos ramificados, o con el átomo común a tres anillos o λ⁶ y λ⁷;
 - complejos de más de dos metales, o de dos que no llevan lo mismo; η²-peróxido; un ligando unido por dos carbonos no seguidos, o por átomos seguidos que no
   son un sistema π (hidrazina, pirazolato, sulfóxido κ²S,O); metales de los grupos principales con carbono; la geometría (*cis*, SP-4) y la
   configuración en el metal; la E/Z de un doble con un donante, si unido al metal se lee distinto; el estado de oxidación, cuando el dibujo no basta;
 - la configuración de un amonio cuaternario, la de un doble dentro de un fusionado y la E/Z sobre un azufre(IV), que tampoco pasa a SMILES: se avisa;
 - atropisomería, hélices y planos: no se deducen de un dibujo plano;
 - uno solo de los dos oxígenos de un ácido marcado con isótopo; ¹⁵N en el amonio o el guanidinio; rel y rac;
-- oxoácidos azínico, azónico, telúrico, diarsónico y distibónico, nitruros y cianuros de sulfonilo, hidruro suelto, diinos de silicio, talano;
+- cianuros de sulfonilo, hidruro suelto, talano, el ácido hidroxilamina-O-sulfónico, un fosforodiamidato con éster y un S(IV) unido por dobles a N y C;
 - un anfitrión con un huésped cargado, si falta el contraión: las cargas no se compensan;
 - dos moléculas neutras juntas, si nadie declara lo que son. La CLI no lo declara, pero respeta lo declarado en el documento;
 - lo que agota el trabajo permitido: dendrímeros de varios cientos de átomos y ciclofanos de trece anillos o más. Un archivo MOL V2000 no pasa de 999 átomos: con más se escribe y se lee V3000;
@@ -179,11 +179,11 @@ El motor está en [NAMING.md](NAMING.md) y lo medido en [CAMPAIGN_N3.md](CAMPAIG
 Lo que dice bien, pero no como la norma prefiere: los fanos (P-52.2.5), porfirinas, ftalocianinas y ciclodextrinas (nombre sistemático, no el
 propio) y los sistemas que no cabe nombrar por fusión. Y **hay nombres `by-rules` que no son el preferido**: conjuntos de anillos neutros unidos por un
 puente, que no se multiplican; fosfanos con varios centros y grupo ácido; cadenas de reemplazo con grupos en los extremos; un acetato de
-dialquilborano, que sale como cetona; biurets y biguanidas. A ciegas, la mitad de los nombres de la norma salió como ella los da.
+dialquilborano, que sale como cetona; biurets y biguanidas; anhídridos de dos ácidos de fósforo distintos, que salen como cadena de reemplazo. A ciegas, la mitad de los nombres de la norma salió como ella los da.
 
 - **Un nombre `complete` puede estar mal.** En las 19 975 estructuras ciegas de N.3, OPSIN leyó otra cosa en 15. Una era culpa nuestra (primas de las copias) y otra, del dibujo a
-  partir del SMILES; corregidas. Siete siguen sin zanjar: cuatro por la numeración del sistema fusionado, una octaamina, un
-  cumuleno en un anillo y un metanuro de estaño.
+  partir del SMILES; corregidas. Las siete que quedaban se resolvieron en N.4: seis, del intérprete; el metanuro de estaño tiene un nombre ambiguo.
+- **Numeración de fusionados sin dibujo exacto** según FR-5.1 (207 de 1671 sistemas mirados): inconclusa.
 - **Nombres sin confirmación externa**: 41 de los 71 que dejó N.2.
 - **Los nombres de coordinación no los lee ningún programa externo entero.** Se comprobaron por partes: OPSIN lee cada ligando y RDKit lo compara con el
   dibujo ([evidencia N.4-H](N4_PROGRESS.md)). En cerca del 1 % la κ admite otra lectura: poliaminas y aminoácidos unidos sólo por algunos donantes.

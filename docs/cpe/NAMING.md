@@ -1,7 +1,7 @@
 # El motor de nombres
 
 De dónde sale el nombre que ChemUSON enseña, qué garantiza y qué no. Empezó en [N.1](CAMPAIGN_N1.md) y se amplió en
-[N.2](CAMPAIGN_N2.md) y [N.3](CAMPAIGN_N3.md), donde están los números. Las reglas, una a una: [PIN_RULES.md](PIN_RULES.md).
+[N.2](CAMPAIGN_N2.md), [N.3](CAMPAIGN_N3.md) y [N.4](CAMPAIGN_N4.md), donde están los números. Las reglas, una a una: [PIN_RULES.md](PIN_RULES.md).
 
 ## La regla
 
@@ -84,6 +84,8 @@ Si lo que falla es el servicio químico, no hay informe: es un error, y la CLI s
 | `pending` | la norma no fija todavía el preferido (toda la química inorgánica), o hay un empate que no decide |
 | `general` | es un nombre válido y la norma prefiere otra forma, que el motor no escribe |
 
+La elección se puede pedir con sus motivos (`explain.rs`): qué candidatos hubo, cuál se descartó y con qué sección.
+
 `alternative` sigue en la CLI, por compatibilidad: es verdadero cuando la preferencia es `general`.
 
 ## Coste
@@ -92,7 +94,7 @@ Lo que cuelga de un esqueleto lo hace por un puente, así que su nombre sólo de
 guarda. No hay tope por tamaño hasta 4000 átomos; lo que se cuenta es el trabajo, en cada búsqueda que puede crecer
 (anillo principal, reparto de la fusión, colocación de anillos, puentes) y en el conjunto. Por encima de 100 átomos, la
 recursión va en un hilo con su propia pila. Agotar un tope deja el sistema sin ese nombre o sin la marca de preferido. Se puede
-cancelar en todo momento menos en la relectura: lo más que tardó en parar fue 15 ms.
+cancelar en todo momento menos en la relectura: en N.4, lo más que tardó en parar fue 9 ms.
 
 ## Numeración
 

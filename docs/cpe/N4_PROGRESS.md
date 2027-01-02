@@ -13,10 +13,12 @@
 | I. Supramolecular | hecha | `N4/09-supramolecular` |
 | J. Propiedades coherentes | hecha | `N4/10-properties` |
 | K. Rendimiento | hecha | `N4/11-performance` |
-| L. Validación final | pendiente | reserva congelada en `N4/12-validation`, **sin mirar** |
+| L. Validación final | hecha | `N4/12-validation` y `N4/13-final` |
 
 Las evidencias están en `~/Documentos/ChemUSON-evidencias/naming-integrity/`, fuera del repositorio.
 
-**Siguiente paso:** L. Escribir los criterios **antes** de abrir `12-validation/ciega4_*`.
+**Terminada.** El resumen está en [CAMPAIGN_N4.md](CAMPAIGN_N4.md). Las muestras `ciega4_*` y `norma4` ya están vistas: son de regresión.
+
+**Pendiente de una persona:** la estética de los números, sobre todo a 12 puntos o más. Sin probar: Windows, macOS y AppImage.
 
 **Aparte, pendiente:** la auditoría del cambio de nombre del repositorio, en `docs/AUDITORIA_NOMBRE_REPOSITORIO.md`.
