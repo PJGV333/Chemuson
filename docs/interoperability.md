@@ -4,11 +4,11 @@ Esta matriz describe el soporte actual de intercambio químico. Los formatos mar
 
 | Formato | Importar | Exportar/copiar | Estado | Notas |
 | --- | --- | --- | --- | --- |
-| `.cmsn` | Sí | Sí | Nativo | Conserva modelo, anotaciones, estilos y semántica Chemuson. |
+| `.cmsn` | Sí | Sí | Nativo | Conserva modelo, anotaciones, estilos y semántica ChemUSON. |
 | SMILES | Sí | Sí | Parcial | Usa RDKit aislado cuando está disponible y fallback interno para subconjuntos. No conserva layout ni anotaciones. |
 | Molfile `.mol` | Sí | Sí | Base | Conserva conectividad, coordenadas 2D y parte de atributos químicos. Algunas extensiones visuales degradan. |
 | SDF `.sdf` | Sí | Sí | Base/parcial | Se trata como Molfile para estructura principal; propiedades SDF avanzadas no se modelan todavía. |
-| CML `.cml` | Sí | Sí | Inicial semántico | Disponible en abrir, guardar, exportar y copiar. Conserva átomos, enlaces, coordenadas 2D, carga, isótopos, radicales y extensiones Chemuson básicas. |
+| CML `.cml` | Sí | Sí | Inicial semántico | Disponible en abrir, guardar, exportar y copiar. Conserva átomos, enlaces, coordenadas 2D, carga, isótopos, radicales y extensiones ChemUSON básicas. |
 | XYZ `.xyz` | No | Sí | 3D/compchem | Exporta el `CoordinateSet3D` activo del dock 3D. No conserva conectividad ni semántica 2D. |
 | ORCA/Gaussian/NWChem input | No | Sí | CompChem MVP | Exporta geometría 3D activa, carga y parámetros básicos. No intenta validar el método/base para cada paquete. |
 | SVG | No químico | Sí | Publicación | Exporta visual; no es round-trip químico. |
@@ -25,7 +25,7 @@ El soporte CML actual usa CML estándar para `atomArray`/`bondArray` y extension
 Se preserva:
 - Elemento, coordenadas `x2`/`y2`, carga formal, isótopos y radicales.
 - Orden de enlace y aromaticidad básica (`order="A"`).
-- Estilo/estereo básico de Chemuson como metadatos namespaced.
+- Estilo/estereo básico de ChemUSON como metadatos namespaced.
 - Sustituyentes Markush de átomos `R/Rn` mediante `chemuson:rGroupSubstituents`.
 
 Limitaciones actuales:

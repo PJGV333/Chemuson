@@ -55,7 +55,7 @@ def validate_release_artifacts(
     update = json.loads(update_path.read_text(encoding="utf-8"))
     update_track = "latest-all" if channel == "beta" else "latest"
     expected_update_information = (
-        f"gh-releases-zsync|PJGV333|Chemuson|{update_track}|{appimage_path.name}.zsync"
+        f"gh-releases-zsync|PJGV333|ChemUSON|{update_track}|{appimage_path.name}.zsync"
     )
     expected_update = {
         "version": version,
@@ -77,7 +77,7 @@ def validate_release_artifacts(
     zsync_lines = zsync_path.read_text(encoding="utf-8", errors="replace").splitlines()
     zsync_url = next((line[5:] for line in zsync_lines if line.startswith("URL: ")), "")
     expected_zsync_url = (
-        f"https://github.com/PJGV333/Chemuson/releases/download/{tag}/{appimage_path.name}"
+        f"https://github.com/PJGV333/ChemUSON/releases/download/{tag}/{appimage_path.name}"
     )
     if zsync_url != expected_zsync_url:
         raise ValueError("AppImage .zsync URL does not match the immutable release asset URL.")

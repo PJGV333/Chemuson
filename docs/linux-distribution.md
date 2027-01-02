@@ -36,7 +36,7 @@ Fecha: 2026-10-08
 Pagina indice de canales realmente publicados:
 
 ```text
-https://pjgv333.github.io/Chemuson/
+https://pjgv333.github.io/ChemUSON/
 ```
 
 Instalar desde el canal oficial estable:
@@ -44,14 +44,14 @@ Instalar desde el canal oficial estable:
 ```bash
 sudo pacman -S flatpak
 flatpak --user remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-flatpak install --user https://pjgv333.github.io/Chemuson/flatpak/stable/Chemuson-stable.flatpakref
+flatpak install --user https://pjgv333.github.io/ChemUSON/flatpak/stable/Chemuson-stable.flatpakref
 flatpak run io.github.PJGV333.Chemuson
 ```
 
 Fallback con `.flatpakrepo`:
 
 ```bash
-flatpak remote-add --user --if-not-exists --from chemuson-stable https://pjgv333.github.io/Chemuson/flatpak/stable/Chemuson-stable.flatpakrepo
+flatpak remote-add --user --if-not-exists --from chemuson-stable https://pjgv333.github.io/ChemUSON/flatpak/stable/Chemuson-stable.flatpakrepo
 flatpak install --user chemuson-stable io.github.PJGV333.Chemuson//stable
 flatpak run io.github.PJGV333.Chemuson
 ```
@@ -59,8 +59,23 @@ flatpak run io.github.PJGV333.Chemuson
 Canal beta:
 
 ```bash
-flatpak install --user https://pjgv333.github.io/Chemuson/flatpak/beta/Chemuson-beta.flatpakref
+flatpak install --user https://pjgv333.github.io/ChemUSON/flatpak/beta/Chemuson-beta.flatpakref
 ```
+
+#### Si ya lo tenías instalado desde el canal (cambio de dirección)
+
+El repositorio se llama ahora `ChemUSON`, y GitHub Pages no redirige las direcciones anteriores: un remoto que apunte a
+`pjgv333.github.io/Chemuson/` contesta 404 y Flatpak deja de ver versiones nuevas. Se arregla una sola vez, sin reinstalar:
+
+```bash
+flatpak remotes --user --columns=name,url      # para ver cómo se llama el tuyo
+flatpak remote-modify --user --url=https://pjgv333.github.io/ChemUSON/flatpak/beta/repo/ chemuson-beta
+flatpak remote-modify --user --url=https://pjgv333.github.io/ChemUSON/flatpak/stable/repo/ chemuson-stable
+flatpak update
+```
+
+Los `.flatpakref` publicados hasta la 0.3.0-beta.4 llevan dentro la dirección anterior. Mientras no se publique el canal de nuevo, instala
+el `.flatpak` de la página de descargas o añade el remoto a mano con la dirección de arriba. El identificador de la aplicación no cambia.
 
 Desinstalar:
 
@@ -102,7 +117,7 @@ bash packaging/linux/build_appimage.sh \
   "${CHEMUSON_OUTPUT_DIR}/dist" \
   "${CHEMUSON_OUTPUT_DIR}/dist-appimage" \
   "PJGV333" \
-  "Chemuson" \
+  "ChemUSON" \
   "stable" \
   "v<version>" \
   "$(git rev-parse HEAD)"

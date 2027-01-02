@@ -112,7 +112,7 @@ def test_release_absence_accepts_only_github_404(monkeypatch) -> None:
             return self.status
 
     monkeypatch.setattr(validate_release_tag.urllib.request, "urlopen", lambda *_a, **_k: _Response())
-    validate_release_tag.assert_release_absent("PJGV333/Chemuson", "v0.3.0", "token")
+    validate_release_tag.assert_release_absent("PJGV333/ChemUSON", "v0.3.0", "token")
 
     def _existing(*_args, **_kwargs):
         response = _Response()
@@ -121,7 +121,7 @@ def test_release_absence_accepts_only_github_404(monkeypatch) -> None:
 
     monkeypatch.setattr(validate_release_tag.urllib.request, "urlopen", _existing)
     with pytest.raises(ValueError, match="already exists"):
-        validate_release_tag.assert_release_absent("PJGV333/Chemuson", "v0.3.0", "token")
+        validate_release_tag.assert_release_absent("PJGV333/ChemUSON", "v0.3.0", "token")
 
 
 def test_release_absence_fails_closed_on_api_errors(monkeypatch) -> None:
@@ -130,10 +130,10 @@ def test_release_absence_fails_closed_on_api_errors(monkeypatch) -> None:
 
     monkeypatch.setattr(validate_release_tag.urllib.request, "urlopen", _forbidden)
     with pytest.raises(RuntimeError, match="failing closed"):
-        validate_release_tag.assert_release_absent("PJGV333/Chemuson", "v0.3.0", "token")
+        validate_release_tag.assert_release_absent("PJGV333/ChemUSON", "v0.3.0", "token")
 
     with pytest.raises(ValueError, match="GITHUB_TOKEN"):
-        validate_release_tag.assert_release_absent("PJGV333/Chemuson", "v0.3.0", "")
+        validate_release_tag.assert_release_absent("PJGV333/ChemUSON", "v0.3.0", "")
 
 
 def test_release_absence_rejects_invalid_repo() -> None:
@@ -202,7 +202,7 @@ def _rehearsal_environment(root: Path, version: str, sha: str, *, event_sha: str
         "GITHUB_SHA": event_sha or sha,
         "GITHUB_EVENT_PATH": str(event_path),
         "GITHUB_OUTPUT": str(root / "preflight-output.txt"),
-        "GITHUB_REPOSITORY": "PJGV333/Chemuson",
+        "GITHUB_REPOSITORY": "PJGV333/ChemUSON",
         "PATH": os.environ.get("PATH", ""),
         "GIT_CONFIG_GLOBAL": "/dev/null",
         "GIT_CONFIG_SYSTEM": "/dev/null",
@@ -282,7 +282,7 @@ def test_full_preflight_main_succeeds_on_simulated_tag_run(tmp_path: Path, monke
         "channel=beta",
         f"sha={sha}",
     ]
-    assert looked_up == [("PJGV333/Chemuson", "v0.3.0-beta.3", "read-only-token")]
+    assert looked_up == [("PJGV333/ChemUSON", "v0.3.0-beta.3", "read-only-token")]
 
 
 def test_preflight_subprocess_fails_closed_offline_after_all_local_gates(tmp_path: Path) -> None:

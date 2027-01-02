@@ -31,7 +31,7 @@ def _make_release_dir(root: Path, *, version: str = "0.3.0-beta.1", channel: str
     sha = "a" * 40
     appimage_name = f"Chemuson-v{version}-linux-x86_64.AppImage"
     update_track = "latest-all" if channel == "beta" else "latest"
-    update_information = f"gh-releases-zsync|PJGV333|Chemuson|{update_track}|{appimage_name}.zsync"
+    update_information = f"gh-releases-zsync|PJGV333|ChemUSON|{update_track}|{appimage_name}.zsync"
     names = [
         f"Chemuson-v{version}-windows-x86_64-portable.exe",
         f"Chemuson-v{version}-windows-x86_64-setup.exe",
@@ -46,7 +46,7 @@ def _make_release_dir(root: Path, *, version: str = "0.3.0-beta.1", channel: str
     (root / appimage_name).write_bytes(_fake_type2_header())
     (root / f"{appimage_name}.updateinfo").write_text(update_information + "\n", encoding="utf-8")
     (root / f"{appimage_name}.zsync").write_text(
-        f"zsync: 0.6.2\nURL: https://github.com/PJGV333/Chemuson/releases/download/{tag}/{appimage_name}\n",
+        f"zsync: 0.6.2\nURL: https://github.com/PJGV333/ChemUSON/releases/download/{tag}/{appimage_name}\n",
         encoding="utf-8",
     )
     (root / f"{appimage_name}.update.json").write_text(
@@ -97,7 +97,7 @@ def test_build_provenance_and_release_artifact_set_match_exact_release(tmp_path)
     assert record["source_sha"] == sha
     updateinfo = (tmp_path / f"Chemuson-v{version}-linux-x86_64.AppImage.updateinfo").read_text(encoding="utf-8")
     assert updateinfo == (
-        "gh-releases-zsync|PJGV333|Chemuson|latest-all|"
+        "gh-releases-zsync|PJGV333|ChemUSON|latest-all|"
         f"Chemuson-v{version}-linux-x86_64.AppImage.zsync\n"
     )
 

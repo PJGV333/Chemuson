@@ -1,6 +1,6 @@
-# Arquitectura de Chemuson
+# Arquitectura de ChemUSON
 
-Este documento describe los límites actuales del código para que futuras limpiezas y refactors mantengan Chemuson entendible sin cambiar comportamiento químico o de UI por accidente.
+Este documento describe los límites actuales del código para que futuras limpiezas y refactors mantengan ChemUSON entendible sin cambiar comportamiento químico o de UI por accidente.
 
 ## 1. Fuentes de Verdad
 
@@ -188,7 +188,7 @@ capa terminal: ningún módulo M00–M18 puede depender del bootstrap.
 
 ## Dependencias observadas entre paquetes
 
-| Paquete | Importa actualmente paquetes Chemuson |
+| Paquete | Importa actualmente paquetes ChemUSON |
 | --- | --- |
 | `core` | Ninguno. |
 | `chemio` | `core`. La persistencia recibe en runtime un objeto que satisface `PersistenceDocument`, sin importar GUI. |
@@ -214,7 +214,7 @@ no crea una dependencia de módulo M01→M09: ChemIO sólo conoce el Protocol
 estructural `PersistenceDocument`, mientras M09 implementa sus operaciones por
 compatibilidad estructural.
 
-## Reglas de arquitectura para mantener Chemuson entendible
+## Reglas de arquitectura para mantener ChemUSON entendible
 
 | Regla | Motivo |
 | --- | --- |

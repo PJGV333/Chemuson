@@ -244,18 +244,18 @@ def test_generate_flatpak_remote_files_builds_repo_and_ref_payloads() -> None:
 
     repo_text = module.build_flatpak_repo_config(
         title="ChemUSON (beta)",
-        repo_url="https://pjgv333.github.io/Chemuson/flatpak/beta/repo",
-        homepage="https://github.com/PJGV333/Chemuson",
+        repo_url="https://pjgv333.github.io/ChemUSON/flatpak/beta/repo",
+        homepage="https://github.com/PJGV333/ChemUSON",
         comment="Canal oficial beta",
         description="Repositorio oficial beta",
-        icon_url="https://pjgv333.github.io/Chemuson/flatpak/icon.svg",
+        icon_url="https://pjgv333.github.io/ChemUSON/flatpak/icon.svg",
         default_branch="beta",
     )
     ref_text = module.build_flatpak_ref_config(
         title="ChemUSON (beta)",
         app_id="io.github.PJGV333.Chemuson",
         branch="beta",
-        repo_url="https://pjgv333.github.io/Chemuson/flatpak/beta/repo",
+        repo_url="https://pjgv333.github.io/ChemUSON/flatpak/beta/repo",
         runtime_repo="https://dl.flathub.org/repo/flathub.flatpakrepo",
         suggest_remote_name="chemuson-beta",
         gpg_key="ZmFrZS1rZXk=",
@@ -263,7 +263,7 @@ def test_generate_flatpak_remote_files_builds_repo_and_ref_payloads() -> None:
 
     assert "[Flatpak Repo]" in repo_text
     assert "Title=ChemUSON (beta)" in repo_text
-    assert "Url=https://pjgv333.github.io/Chemuson/flatpak/beta/repo/" in repo_text
+    assert "Url=https://pjgv333.github.io/ChemUSON/flatpak/beta/repo/" in repo_text
     assert "DefaultBranch=beta" in repo_text
     assert "[Flatpak Ref]" in ref_text
     assert "Branch=beta" in ref_text
@@ -443,7 +443,7 @@ def test_build_appimage_script_embeds_existing_update_information(tmp_path) -> N
     subprocess.run(
         [
             "bash", str(script_path), "1.2.3-beta.1", str(dist_dir), str(out_dir),
-            "PJGV333", "Chemuson", "beta", "v1.2.3-beta.1", source_sha,
+            "PJGV333", "ChemUSON", "beta", "v1.2.3-beta.1", source_sha,
         ],
         check=True,
         cwd=str(repo_root),
@@ -457,13 +457,13 @@ def test_build_appimage_script_embeds_existing_update_information(tmp_path) -> N
     assert appimage.read_bytes()[8:11] == b"AI\x02"
     assert os.access(appimage, os.X_OK)
     update_information = (
-        "gh-releases-zsync|PJGV333|Chemuson|latest-all|"
+        "gh-releases-zsync|PJGV333|ChemUSON|latest-all|"
         "Chemuson-v1.2.3-beta.1-linux-x86_64.AppImage.zsync"
     )
     assert updateinfo.read_text(encoding="utf-8").strip() == update_information
     assert update_information in json.loads(capture.read_text(encoding="utf-8"))
     assert json.loads(updatejson.read_text(encoding="utf-8"))["appimage_update_information"] == update_information
-    assert "URL: https://github.com/PJGV333/Chemuson/releases/download/v1.2.3-beta.1/" in zsync.read_text(encoding="utf-8")
+    assert "URL: https://github.com/PJGV333/ChemUSON/releases/download/v1.2.3-beta.1/" in zsync.read_text(encoding="utf-8")
 
 
 def test_build_appimage_preview_creates_type2_without_public_updater_metadata(tmp_path) -> None:

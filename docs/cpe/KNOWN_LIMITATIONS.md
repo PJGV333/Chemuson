@@ -195,3 +195,10 @@ dialquilborano, que sale como cetona; biurets y biguanidas; anhídridos de dos �
 - **Un documento antiguo hecho a partir de un SMILES de ciclofano** puede conservar la E/Z dibujada al revés. La revisión de estereoquímica lo
   enseña; no se corrige sola.
 - **Un nombre difícil tarda**: el peor de las muestras, unos 0,9 s.
+
+## Números en la hoja
+- **Con letra grande, no siempre caben.** De 20 412 números, a 12 pt pisan el dibujo 2, a 14 pt 6 y a 18 pt 20, con 14 parejas que se pisan. Parte es inevitable;
+  en los cucurbiturilos grandes a 18 pt existe algo mejor que no se encuentra ([medidas](CAMPAIGN_N4_1.md)).
+- **Si el dibujo pone dos átomos en el mismo punto**, como un triptyceno plano, los dos números quedan juntos y no se sabe cuál es de cuál.
+- **Unos 56 números de 20 412, a 8 pt, quedan al otro lado de un enlace ajeno.** Siguen más cerca de su átomo que de otro.
+- **Un macrociclo de unos cien números a 18 pt tarda hasta 0,3 s** en recolocarlos, una vez por cambio y en el hilo de la ventana.
