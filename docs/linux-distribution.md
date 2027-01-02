@@ -67,17 +67,22 @@ flatpak install --user https://pjgv333.github.io/ChemUSON/flatpak/beta/Chemuson-
 El repositorio se llama ahora `ChemUSON`, y GitHub Pages no redirige las direcciones anteriores: un remoto que apunte a
 `pjgv333.github.io/Chemuson/` contesta 404 y Flatpak deja de ver versiones nuevas. Se arregla una sola vez, sin reinstalar:
 
-```bash
-flatpak remotes --user --columns=name,url      # para ver cómo se llama el tuyo
-# una sola de estas, la del remoto que salga con la dirección anterior:
-flatpak remote-modify --user --url=https://pjgv333.github.io/ChemUSON/flatpak/beta/repo/ chemuson-beta      # canal beta
-flatpak remote-modify --user --url=https://pjgv333.github.io/ChemUSON/flatpak/stable/repo/ chemuson-stable  # canal estable
-flatpak remote-modify --user --url=https://pjgv333.github.io/ChemUSON/flatpak/beta/repo/ chemuson-origin    # instalado desde el archivo .flatpak de una beta
-flatpak update
-```
+1. Busca el remoto afectado. Sale su nombre, el canal (en la dirección) y si es de usuario (`user`) o de sistema (`system`); si no sale nada, no hay nada que arreglar:
 
-Si lo instalaste para todo el equipo, `--system` en vez de `--user`. Nada lo avisa con claridad: con la dirección anterior `flatpak update` enseña
-una advertencia, dice «Nothing to update» y termina bien. Ni la aplicación ni tus documentos se tocan.
+   ```bash
+   flatpak remotes --columns=name,url,options | grep 'pjgv333.github.io/Chemuson/'
+   ```
+
+2. Cambia la dirección, con ese nombre en lugar de `NOMBRE`. Es `--user` o `--system`, y `beta` o `stable`, según lo que salió:
+
+   ```bash
+   flatpak remote-modify --user --url=https://pjgv333.github.io/ChemUSON/flatpak/beta/repo/ NOMBRE
+   ```
+
+3. Actualiza con `flatpak update io.github.PJGV333.Chemuson`.
+
+El nombre depende de cómo se instaló: `chemuson-beta` o `chemuson-stable` desde el canal, y `chemuson-origin` desde un archivo `.flatpak`. Con la
+dirección anterior, `flatpak update` enseña una advertencia, dice «Nothing to update» y termina bien. Ni la aplicación ni tus documentos se tocan.
 
 Los `.flatpakref` y `.flatpakrepo` del sitio se corrigieron aparte, en la rama `gh-pages`. Los adjuntos de las versiones publicadas hasta la
 0.3.0-beta.4 conservan la dirección anterior: usa los del sitio, o la orden de arriba después de instalar. El identificador de la aplicación no cambia.

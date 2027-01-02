@@ -20,7 +20,7 @@ dos canales. Lo que no arregla:
 - **`main`**: su flujo toma la dirección del nombre del repositorio, así que no volvería a escribir la vieja, pero sus validadores aún esperan `Chemuson` y pararían la publicación. Hay tres
   parches ensayados sobre una copia en las evidencias de N.4.2.
 
-Una copia del canal en `/Chemuson/`, desde un repositorio `PJGV333.github.io` que hoy no existe, arreglaría también las instalaciones hechas. No está probado: lo decide la persona responsable.
+No se hará una copia del canal en la dirección anterior: lo decidió la persona propietaria. Quien ya lo instaló tiene el aviso de los README y de las notas de la 0.3.0-beta.4.
 
 **La siguiente publicación.** El flujo toma el nombre de `GITHUB_REPOSITORY`, que ya es `ChemUSON`, y el validador exigía `Chemuson` en los metadatos de actualización del AppImage: habría
 rechazado la entrega. Corregido junto con los valores por omisión de los guiones.

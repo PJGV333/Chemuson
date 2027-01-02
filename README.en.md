@@ -10,6 +10,33 @@ Developed by the **Supramolecular Chemistry Group at the University of Sonora, M
 
 **📘 User documentation:** [**Open the illustrated ChemUSON 0.3.0-beta.4 user manual (Spanish)**](docs/MANUAL_USUARIO.md) · [Download the latest public release](https://github.com/PJGV333/ChemUSON/releases/tag/v0.3.0-beta.4)
 
+> [!IMPORTANT]
+> **Did you install ChemUSON with Flatpak? You may have stopped receiving updates.**
+> The repository was renamed and the previous channel address no longer responds. This also affects anyone installing the 0.3.0-beta.4 `.flatpak` file. It is a one-time fix, **with no reinstallation** and no changes to your documents.
+>
+> **1. Find the affected remote.** If nothing is printed, there is nothing to do:
+>
+> ```bash
+> flatpak remotes --columns=name,url,options | grep 'pjgv333.github.io/Chemuson/'
+> ```
+>
+> Each line shows the remote **name** (`chemuson-beta`, `chemuson-stable`, `chemuson-origin` or another one), its **channel**, in the address (`/flatpak/beta/` or `/flatpak/stable/`), and whether it is a **user** (`user`) or **system-wide** (`system`) installation.
+>
+> **2. Correct the address** with the command for your case, replacing `NAME` with the name you found:
+>
+> | Channel | Installation | Command |
+> | --- | --- | --- |
+> | beta | user | `flatpak remote-modify --user --url=https://pjgv333.github.io/ChemUSON/flatpak/beta/repo/ NAME` |
+> | beta | system | `flatpak remote-modify --system --url=https://pjgv333.github.io/ChemUSON/flatpak/beta/repo/ NAME` |
+> | stable | user | `flatpak remote-modify --user --url=https://pjgv333.github.io/ChemUSON/flatpak/stable/repo/ NAME` |
+> | stable | system | `flatpak remote-modify --system --url=https://pjgv333.github.io/ChemUSON/flatpak/stable/repo/ NAME` |
+>
+> System-wide commands may ask for an administrator password. If several lines were printed, repeat this for each one.
+>
+> **3. Update:** `flatpak update io.github.PJGV333.Chemuson`. Running step 1 again should now print nothing.
+>
+> Until you fix it, `flatpak update` may say “Nothing to update” even when a new version exists.
+
 ChemUSON is an open-source desktop application to **draw, visualize, analyze and communicate chemical structures**. It combines a 2D editor, a molecular 3D viewer, and supporting tools for computational chemistry, nomenclature and scientific figures.
 
 > **RECOMMENDED DOWNLOAD — [ChemUSON 0.3.0-beta.4](https://github.com/PJGV333/ChemUSON/releases/tag/v0.3.0-beta.4)** (October 27, 2026). This is the **newest public release and the recommended version to evaluate ChemUSON** on Windows and Linux. Packages have passed automated checks, but not exhaustive manual acceptance testing on every platform. This is still a **beta**: bugs and incomplete functions may remain. Back up your work and independently verify scientific results.
@@ -28,8 +55,6 @@ ChemUSON is an open-source desktop application to **draw, visualize, analyze and
 | Linux (64-bit) | Flatpak | [Download `.flatpak`](https://github.com/PJGV333/ChemUSON/releases/download/v0.3.0-beta.4/Chemuson-v0.3.0-beta.4-linux-x86_64.flatpak) |
 
 Linux users can also [install through the published Flatpak beta channel](https://pjgv333.github.io/ChemUSON/flatpak/beta/Chemuson-beta.flatpakref) to receive repository-based updates. A GitHub account is not needed to download public release files.
-
-> If you installed ChemUSON from the Flatpak channel before the repository was renamed, [update the remote address](docs/linux-distribution.md#si-ya-lo-tenías-instalado-desde-el-canal-cambio-de-dirección) (in Spanish; the commands are the same): the old one no longer responds.
 
 [**All release assets and notes**](https://github.com/PJGV333/ChemUSON/releases/tag/v0.3.0-beta.4) · [**SHA-256 checksums**](https://github.com/PJGV333/ChemUSON/releases/download/v0.3.0-beta.4/checksums.txt)
 
