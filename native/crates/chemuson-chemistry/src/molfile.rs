@@ -397,6 +397,16 @@ pub fn write(graph: &MolGraph) -> String {
     text + &aliases + "M  END\n"
 }
 
+/// Lo que un bloque declara y el documento no sabe guardar.
+pub fn unread(text: &str) -> Option<String> {
+    let relative = ["/STERAC", "/STEREL"].iter().any(|group| text.contains(group));
+    relative.then(|| {
+        "El MOL dice que la configuración de algunos centros es relativa o racémica. Se leen como están \
+         dibujados, sin ese dato."
+            .into()
+    })
+}
+
 /// Bloques MOL de un archivo SDF, sin sus campos de datos.
 pub fn split_sdf(text: &str) -> Vec<String> {
     let text = text.replace("\r\n", "\n").replace('\r', "\n");

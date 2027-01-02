@@ -136,7 +136,7 @@ fn read_line(service: &Service, line: &str) -> Told {
 }
 
 fn read_mol(service: &Service, block: &str) -> Told {
-    formats::from_mol(service, block).map(|graph| (graph, None))
+    formats::from_mol(service, block).map(|graph| (graph, molfile::unread(block)))
 }
 
 /// Lee cualquier formato químico, reconociéndolo por su contenido.

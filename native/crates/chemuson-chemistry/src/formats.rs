@@ -337,7 +337,8 @@ fn unscaled_from_mol(service: &Service, text: &str) -> Result<MolGraph> {
             let request = json!({"mode": "to_molblock", "value": text, "format": "molblock"});
             let answer =
                 ask(service, &request).map_err(|reason| if error == "V3000" { reason } else { error })?;
-            let mut graph = molfile::read(&text_of(&answer, "molblock")?)?;
+            let mut graph = molfile::read(&text_of(&answer, "molblock")?)
+                .map_err(|_| "El MOL V3000 usa algo que ChemUSON no sabe leer.".to_owned())?;
             apply_metadata(&mut graph, &answer["metadata"]);
             apply_dative(&mut graph, &answer["dative"]);
             return Ok(graph);

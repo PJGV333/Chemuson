@@ -1058,6 +1058,9 @@ object toMolblock(const object &request) {
       dative.push_back(array{donor->getIdx(), metal->getIdx(), donor->getTotalNumHs(), metal->getTotalNumHs()});
       bond->setBondType(Bond::SINGLE);
     }
+    // Con centros racémicos o relativos RDKit escribe V3000, que es de donde se viene. El documento no
+    // los guarda; quien lee el archivo lo avisa.
+    mol->setStereoGroups({});
     const std::string block = MolToMolBlock(*mol);
     return {{"ok", true}, {"molblock", block}, {"metadata", metadata}, {"dative", dative},
             {"hydrogens", hydrogens}};
