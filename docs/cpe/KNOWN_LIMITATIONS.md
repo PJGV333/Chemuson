@@ -189,6 +189,7 @@ dialquilborano, que sale como cetona; biurets y biguanidas; anhídridos de dos �
   dibujo ([evidencia N.4-H](N4_PROGRESS.md)). En cerca del 1 % la κ admite otra lectura: poliaminas y aminoácidos unidos sólo por algunos donantes.
 - **La línea de puntos hacia un metal** une el complejo en el SMILES, como coordinación, salvo si el metal es alcalino o alcalinotérreo. El nombre no la
   cuenta: para nombrar el complejo hay que dibujar el enlace de coordinación.
+- **Un Se, Te, As o Sb dibujado con huecos** no enseña hidrógenos en la hoja, y la fórmula se los pone, con metal o sin él.
 - **La relectura no reconstruye la conectividad**, y puede callar un nombre bueno de una familia que no conozca.
 - **Un anillo marcado como aromático cuyos dobles no se dejan repartir** no tiene nombre: `ambiguous`.
 - **Un documento antiguo hecho a partir de un SMILES de ciclofano** puede conservar la E/Z dibujada al revés. La revisión de estereoquímica lo

@@ -59,6 +59,9 @@ pub fn payload(graph: &MolGraph, mode: &str) -> Value {
                 let giver = if is_metal(graph, bond.a1_id) { bond.a2_id } else { bond.a1_id };
                 bond.donor_atom_id = Some(giver);
             }
+            if halide(graph, &bond) {
+                (bond.style, bond.donor_atom_id) = (BondStyle::Plain, None);
+            }
             if let Some(from) = [bond.a1_id, bond.a2_id].into_iter().find(|end| arm(*end)) {
                 crate::redraw::set_wedge(&mut bond, Some((from, BondStereo::Up)));
             }
@@ -107,6 +110,25 @@ fn is_weak(graph: &MolGraph, bond: &Bond) -> bool {
     let ends = [bond.a1_id, bond.a2_id];
     let hosted = |id: AtomId| graph.atom(id).is_some_and(|atom| HOSTED.contains(&&*atom.element));
     ends.into_iter().any(hosted) || !ends.into_iter().any(|id| is_metal(graph, id))
+}
+
+/// Un «Cl» solo unido a un metal, con puntos o con flecha, es un cloruro: la hoja no le pone hidrógeno, y como
+/// donante neutro RDKit lo leería como cloruro de hidrógeno. Si une dos metales, cuenta así con el primero.
+fn halide(graph: &MolGraph, bond: &Bond) -> bool {
+    let joins = |bond: &Bond, id: AtomId| {
+        is_metal(graph, bond.other(id)) && (bond.style.is_structural() || !is_weak(graph, bond))
+    };
+    bond.style == BondStyle::Coordination
+        && [bond.a1_id, bond.a2_id].into_iter().any(|id| {
+            let alone = graph.atom(id).is_some_and(|atom| {
+                chemuson_document::elements::is_halogen(&atom.element) && atom.charge == 0
+            });
+            let first = graph.bonds_of(id).filter(|one| joins(one, id)).map(|one| one.id).min();
+            alone
+                && graph.bond_order_sum(id) == 0.0
+                && graph.total_hydrogens(id) == 0
+                && first == Some(bond.id)
+        })
 }
 
 fn is_metal(graph: &MolGraph, id: AtomId) -> bool {

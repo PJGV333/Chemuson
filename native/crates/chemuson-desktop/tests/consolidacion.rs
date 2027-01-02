@@ -688,3 +688,55 @@ fn cleaning_keeps_a_hydrogen_bond_between_two_molecules() {
     b.keeps("limpiar otra vez", |b| b.run("structure.clean"));
     assert!((20.0..200.0).contains(&far(&b)), "{}", far(&b));
 }
+
+/// Lo que se une a un metal con puntos o con flecha lleva en la fórmula los hidrógenos que enseña la hoja, ni
+/// uno más: un «Cl» unido así es un cloruro y no cloruro de hidrógeno.
+#[test]
+fn a_ligand_counts_the_hydrogens_the_sheet_shows() {
+    let service =
+        Service::new(env!("CARGO_BIN_EXE_chemuson-desktop").into(), vec![worker::ARGUMENT.to_owned()]);
+    let mut wrong = Vec::new();
+    for style in [BondStyle::Interaction, BondStyle::Coordination] {
+        for donor in ["F", "Cl", "Br", "I", "O", "S", "Se", "Te", "N", "P", "As", "Sb"] {
+            for (methyls, metals) in [(0, 1), (1, 1), (2, 1), (3, 1), (0, 2), (1, 2)] {
+                let most = match donor {
+                    "F" | "Cl" | "Br" | "I" => 0,
+                    "O" | "S" | "Se" | "Te" => 2,
+                    _ => 3,
+                };
+                // A un «Se» con huecos la hoja no le pone hidrógenos y la fórmula sí, haya metal o no.
+                let gaps = matches!(donor, "Se" | "Te" | "As" | "Sb") && methyls < most;
+                if methyls > most || gaps {
+                    continue;
+                }
+                let mut d = Document::new();
+                d.begin("Un ligando");
+                let center = d.add_atom(Atom::new(donor, 0.0, 0.0));
+                for at in 0..methyls {
+                    let methyl = d.add_atom(Atom::new("C", -40.0, 40.0 * f64::from(at - 1)));
+                    d.add_bond(Bond::new(center, methyl));
+                }
+                for at in 0..metals {
+                    let metal = d.add_atom(Atom::new("Pd", 40.0, 40.0 * f64::from(at)));
+                    d.add_bond(Bond { style, donor_atom_id: Some(center), ..Bond::new(center, metal) });
+                }
+                d.commit();
+                let shown: i32 = d.graph().atoms().map(|atom| d.graph().total_hydrogens(atom.id)).sum();
+                let told = match formats::summary(&service, d.graph(), &Cancel::default()) {
+                    Ok(read) => read["formula"].as_str().unwrap_or_default().to_owned(),
+                    Err(error) => format!("{error:?}"),
+                };
+                let counted = told.split_once('H').map_or(0, |(_, rest)| {
+                    let digits: String = rest.chars().take_while(char::is_ascii_digit).collect();
+                    digits.parse().unwrap_or(1)
+                });
+                if counted != shown {
+                    wrong.push(format!(
+                        "{style:?} {donor} {methyls}·CH3 {metals}·Pd: {told}, y la hoja, {shown} H"
+                    ));
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}

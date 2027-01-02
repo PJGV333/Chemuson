@@ -47,7 +47,7 @@ Motor, conjuntos y criterios congelados antes de medir; cada conjunto se abrió 
 | Varias especies, 1468: con nombre | 216 | 217 | 217 |
 | — identidad | 187 | 188 | 188 |
 | Normas de espiro y von Baeyer, 68: con nombre | 57 | 57 | 57 |
-| — literal o igual salvo tipografía | 43 | 43 | 43 |
+| — literal o igual salvo tipografía | 44 | 44 | 44 |
 
 **En química corriente, N.4 no generaliza mejor que N.3: rinde igual**, en torno al 99,8 %. Su mejora está en las familias que se trabajaron y se
 mide en ellas, no en PubChem.
@@ -61,7 +61,7 @@ mide en ellas, no en PubChem.
 - **La pasada ciega sí encontró un defecto**: la relectura callaba nombres buenos de cuatro familias corrientes: sulfóxidos y amidoximas quirales, ésteres
   con configuración en nombres multiplicativos, y puentes con dobles. En 805 moléculas vecinas eran **279 nombres callados; quedan 0**. N.3 tenía el mismo.
 - **No hay una reserva nueva de nombres preferidos.** Los publicados en 2013 se agotaron en N.3. La de espiro y von Baeyer es anterior a 2013 y no mide PIN.
-  De sus 68, 14 difieren por convenio posterior a 2013 o porque el ejemplo es justo el que la norma da como incorrecto, y 11 no tienen nombre.
+  De sus 68, 13 difieren, casi todos por un convenio posterior o porque el ejemplo es justo el que la norma da como incorrecto, y 11 no tienen nombre.
 
 ## Regresión
 54 431 estructuras de N.1, N.2 y N.3: cambian 107 nombres. 20 se ganan y se confirman; 5 se ganan y OPSIN no los lee; 1 pasa de confirmado a «otra»: una numeración de
@@ -82,6 +82,8 @@ fusionado demostrada con FR-5. Ninguno se pierde. Frente a la norma, 27 textos p
 - El enlace de una interacción se contaba como covalente en el nombre y en la fórmula.
 - La masa de un ion no descontaba sus electrones en todas las vistas, y el espectro daba un m/z sin decir de qué.
 - `[Ac]` y `[Ts]` de un archivo se leían como acetilo y tosilo.
+- Un cloruro unido a un metal con flecha se contaba como cloruro de hidrógeno. La fase I lo extendió a la línea de puntos; lo vieron dos documentos reales en la
+  validación final, no las pruebas. Ahora la fórmula lleva los hidrógenos que enseña la hoja.
 - Tres búsquedas sin tope: un ciclofano llegó a 22 GiB.
 
 ## Decisiones
